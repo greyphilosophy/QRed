@@ -2,15 +2,17 @@
 import React from "react";
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "./App.jsx";
 import { PdfSealForm } from "./PdfSealForm.jsx";
 import { sealPdfInBrowser } from "./pdfClientSeal.js";
 import { createQRedSeals } from "./qredSealer.js";
 import { verifyQRedSeals } from "./qredVerifier.js";
 import { deriveSigningPublicKey } from "./signingKeys.js";
+import { scanPdfSeals } from "./verifier/scanPdf.js";
 
 vi.mock("./pdfClientSeal.js", () => ({ sealPdfInBrowser: vi.fn() }));
+vi.mock("./verifier/scanPdf.js", async importOriginal => ({ ...await importOriginal(), scanPdfSeals: vi.fn() }));
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes=";
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q=";
@@ -23,6 +25,14 @@ function openStampTool() {
 
 function chooseOfflineSealing() {
   fireEvent.click(screen.getByRole("button", { name: "Private key (offline)" }));
+}
+
+async function showExampleActions() {
+  const compare = await screen.findByRole("button", { name: "Compare a copy", exact: true });
+  await waitFor(() => expect(compare.disabled).toBe(false));
+  fireEvent.click(compare);
+  fireEvent.click(await screen.findByRole("button", { name: "Try your own document", exact: true }));
+  await screen.findByRole("button", { name: "Seal my PDF", exact: true });
 }
 
 async function generateKeys() {
@@ -65,6 +75,7 @@ describe("App PDF signing keys", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
     vi.spyOn(window, "confirm").mockReturnValue(true);
     sealPdfInBrowser.mockReset();
+    vi.mocked(scanPdfSeals).mockReset();
     sealPdfInBrowser.mockResolvedValue({
       blob: new Blob(["sealed in browser"], { type: "application/pdf" }),
       sealResult: { document_id: "DOC-DEFAULT", total_seals: 1 },
@@ -87,6 +98,7 @@ describe("App PDF signing keys", () => {
     expect(screen.getByRole("button", { name: "File", exact: true })).toBeTruthy();
     expect(screen.getByRole("button", { name: "QRed home" }).textContent).toBe("QRed");
     expect(screen.getByRole("button", { name: "Seal PDF" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New to QRed? Try an example" })).toBeTruthy();
     expect(screen.queryByLabelText("Private Key")).toBeNull();
   });
 
@@ -103,6 +115,92 @@ describe("App PDF signing keys", () => {
     expect(screen.getByRole("heading", { name: "Seal PDF" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back", exact: true }));
     expect(screen.getByRole("heading", { name: "Check document" })).toBeTruthy();
+  });
+
+  it("opens direct example links, focuses its heading, and safely returns home", () => {
+    window.history.replaceState(null, "", "/#/example");
+    render(<App />);
+    const heading = screen.getByRole("heading", { name: "Try an example", exact: true });
+    expect(document.title).toBe("QRed — Try an example");
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByRole("heading", { name: "Meet a seal", exact: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back", exact: true }));
+    expect(screen.getByRole("heading", { name: "Check document", exact: true })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue document check" })).toBeNull();
+  });
+
+  it("resets only the example when browser history reopens it", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "New to QRed? Try an example" }));
+    const compare = await screen.findByRole("button", { name: "Compare a copy", exact: true });
+    await waitFor(() => expect(compare.disabled).toBe(false));
+    fireEvent.click(compare);
+    expect(screen.getByRole("heading", { name: "Compare the copy", exact: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
+    expect(screen.queryByRole("button", { name: "Continue document check" })).toBeNull();
+    window.history.back();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Meet a seal", exact: true })).toBeTruthy());
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Try an example", exact: true }));
+    window.history.forward();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Check document", exact: true })).toBeTruthy());
+    expect(document.querySelector('[data-qred-view="example"]')).toBeNull();
+  });
+
+  it("keeps a real PDF check separate while the example is open and returns to the check choices", async () => {
+    const { seals } = await createQRedSeals({ content: "Keep this real document", privateKey, publicKey });
+    let pending;
+    vi.mocked(scanPdfSeals).mockImplementation((_file, options) => new Promise(resolve => { pending = { ...options, resolve }; }));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "File", exact: true }));
+    fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
+      target: { files: [new File(["%PDF-1.4"], "real-check.pdf", { type: "application/pdf" })] },
+    });
+    await waitFor(() => expect(pending).toBeTruthy());
+    await act(async () => { for (const seal of seals) await pending.onSeal(seal); });
+    fireEvent.change(await screen.findByLabelText("Open issuer public key file"), {
+      target: { files: [keyFile(publicKey, "real-issuer.txt")] },
+    });
+    await waitFor(() => expect(document.querySelector(".verification-result h3")?.textContent).toBe("Seal authenticated"));
+    fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
+    const picker = vi.spyOn(HTMLInputElement.prototype, "click");
+    fireEvent.click(screen.getByRole("button", { name: "New to QRed? Try an example" }));
+    const heading = screen.getByRole("heading", { name: "Try an example", exact: true });
+    await act(async () => pending.resolve({ sealCount: seals.length, pagesWithSeals: 1, pageCount: 1, missingPages: [], failedPages: [] }));
+    expect(window.location.hash).toBe("#/example");
+    expect(document.activeElement).toBe(heading);
+    expect(pending.signal.aborted).toBe(false);
+    await showExampleActions();
+    fireEvent.click(screen.getByRole("button", { name: "Check my document", exact: true }));
+    expect(screen.getByRole("heading", { name: "Check document", exact: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Camera", exact: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "File", exact: true })).toBeTruthy();
+    expect(picker).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-qred-view="camera"]')).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continue document check" }));
+    expect(screen.getByText(`Found ${seals.length} QRed seal${seals.length === 1 ? "" : "s"} across 1 of 1 PDF pages.`)).toBeTruthy();
+    expect(document.querySelectorAll(".verification-result")).toHaveLength(1);
+    expect(document.querySelector(".verification-result h3").textContent).toBe("Seal authenticated");
+    expect(document.querySelector(".verification-result pre").textContent).toBe("Keep this real document");
+  });
+
+  it("resumes the selected PDF, signing key and layout from the example sealing action", async () => {
+    openStampTool();
+    fireEvent.change(screen.getByLabelText("Private Key"), { target: { value: privateKey } });
+    const pdf = new File(["%PDF-1.4"], "keep-for-sealing.pdf", { type: "application/pdf" });
+    fireEvent.change(screen.getByLabelText("Open PDF"), { target: { files: [pdf] } });
+    fireEvent.click(screen.getByRole("button", { name: "Change layout" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Separate seal pages" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this layout" }));
+    fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
+    fireEvent.click(screen.getByRole("button", { name: "New to QRed? Try an example" }));
+    await showExampleActions();
+    fireEvent.click(screen.getByRole("button", { name: "Seal my PDF", exact: true }));
+    expect(window.location.hash).toBe("#/seal");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Seal PDF", exact: true }));
+    expect(screen.getByLabelText("Open PDF").files[0]).toBe(pdf);
+    expect(screen.getByLabelText("Private Key").value).toBe(privateKey);
+    expect(screen.getByText("Separate seal pages", { exact: true })).toBeTruthy();
+    expect(sealPdfInBrowser).not.toHaveBeenCalled();
   });
 
   it("keeps the PDF, key and layout when opening About and using app/browser Back", async () => {
