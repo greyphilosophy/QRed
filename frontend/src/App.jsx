@@ -97,6 +97,12 @@ function App() {
           <span className="qred-example-entry-label">New to QRed?</span><span>Try an example <span aria-hidden="true">›</span></span>
         </button>
         {verification.notice === "Check cleared. Camera off." && <p className="qred-completion" role="status">{verification.notice}</p>}
+        <footer className="qred-home-footer">
+          <a href="https://github.com/greyphilosophy/QRed" target="_blank" rel="noopener noreferrer"
+            aria-label="QRed on GitHub (opens in a new tab)" title="QRed on GitHub (opens in a new tab)">
+            GitHub <AppIcon name="external" />
+          </a>
+        </footer>
       </section>
 
       {route === "example" && <section data-qred-view="example" className="qred-example-view">

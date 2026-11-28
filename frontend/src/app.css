@@ -54,6 +54,12 @@
 .qred-example-entry .qred-example-entry-label { color: var(--qred-muted); }
 .qred-app .qred-resume { width: 100%; margin-top: 12px; min-height: 44px; border: 0; background: transparent; color: var(--qred-action); font: inherit; cursor: pointer; }
 .qred-completion { margin-top: 18px; color: var(--qred-muted); font-size: .85rem; text-align: center; line-height: 1.5; }
+.qred-home-footer { margin-top: 4px; text-align: center; }
+.qred-home-footer a {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 12px;
+  color: var(--qred-muted); font-size: .85rem; text-underline-offset: 3px;
+}
+.qred-home-footer svg { width: 14px; height: 14px; }
 .qred-check-toolbar { display: flex; gap: 10px; margin-bottom: 16px; }
 .qred-app .qred-check-toolbar button, .qred-app .qred-secondary-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 10px 16px;
