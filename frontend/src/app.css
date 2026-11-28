@@ -44,6 +44,14 @@
   color: var(--qred-text); font: inherit; font-size: 1.05rem; font-weight: 600; cursor: pointer;
 }
 .qred-seal-entry .stamp-icon { display: inline-block; transform: rotate(-8deg); font-size: 1.5rem; font-weight: 400; }
+.qred-app .qred-example-entry {
+  display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 44px;
+  margin-top: 12px; padding: 8px 4px; border: 0; background: transparent; color: var(--qred-action);
+  font: inherit; font-size: .88rem; cursor: pointer; flex-wrap: wrap;
+}
+.qred-example-entry > span { white-space: nowrap; }
+.qred-example-entry > span:last-child { text-decoration: underline; text-underline-offset: 3px; }
+.qred-example-entry .qred-example-entry-label { color: var(--qred-muted); }
 .qred-app .qred-resume { width: 100%; margin-top: 12px; min-height: 44px; border: 0; background: transparent; color: var(--qred-action); font: inherit; cursor: pointer; }
 .qred-completion { margin-top: 18px; color: var(--qred-muted); font-size: .85rem; text-align: center; line-height: 1.5; }
 .qred-check-toolbar { display: flex; gap: 10px; margin-bottom: 16px; }

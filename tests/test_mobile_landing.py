@@ -23,8 +23,10 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     scan = page.get_by_role("button", name="Camera", exact=True)
     files = page.get_by_role("button", name="File", exact=True)
     stamp = page.get_by_role("button", name="Seal PDF")
+    example = page.get_by_role("button", name="New to QRed? Try an example", exact=True)
     expect(scan).to_be_visible()
     expect(stamp).to_be_visible()
+    expect(example).to_be_visible()
 
     # A visible button can still be cut off below the browser viewport;
     # require the entire touch target to fit without scrolling.
@@ -33,7 +35,7 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     assert document_height <= viewport_height, (width, height, document_height, viewport_height)
     scan_box = scan.bounding_box()
     stamp_box = stamp.bounding_box()
-    for button_box in (scan_box, files.bounding_box(), stamp_box):
+    for button_box in (scan_box, files.bounding_box(), stamp_box, example.bounding_box()):
         assert button_box is not None
         assert button_box["y"] >= 0, (width, height, button_box)
         assert button_box["y"] + button_box["height"] <= viewport_height, (
@@ -64,6 +66,60 @@ def test_desktop_groups_camera_and_file_with_seal_below(page):
     expect(page.get_by_text("Use airplane mode for extra security", exact=True)).to_have_count(0)
     expect(page.locator('[data-qred-view="home"]').get_by_text("Files stay on this device.", exact=True)).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollHeight <= (window.visualViewport?.height ?? window.innerHeight)")
+
+
+def test_mobile_example_teaches_comparison_and_returns_to_the_real_tasks(page):
+    page.add_init_script("Object.defineProperty(navigator, 'userAgentData', {value: {mobile: true}, configurable: true})")
+    page.set_viewport_size({"width": 393, "height": 700})
+    page.goto(BASE_URL)
+    page.get_by_role("button", name="New to QRed? Try an example", exact=True).click()
+    heading = page.get_by_role("heading", name="Try an example", exact=True)
+    expect(heading).to_be_focused()
+    expect(page).to_have_title("QRed — Try an example")
+    expect(page.get_by_role("heading", name="Meet a seal", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Compare a copy", exact=True).click()
+    expect(page.get_by_role("heading", name="Compare the copy", exact=True)).to_be_visible()
+    expect(page.get_by_text("Text matches the seal", exact=True)).to_be_visible()
+    changed = page.get_by_role("button", name="Changed copy", exact=True)
+    changed.click()
+    expect(changed).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_text("Review the changed date", exact=True)).to_be_visible()
+    close_up = page.get_by_role("img", name="Magnified photo difference", exact=True)
+    expect(close_up).to_be_visible()
+    close_up_box = close_up.bounding_box()
+    assert close_up_box is not None and close_up_box["width"] > 150, close_up_box
+    opener = page.get_by_role("button", name="Enlarge close-up", exact=True)
+    previous_overflow = page.evaluate("document.body.style.overflow")
+    opener.click()
+    viewer = page.get_by_role("dialog", name="Enlarged close-up", exact=True)
+    expect(viewer).to_be_visible()
+    back_to_review = viewer.get_by_role("button", name="Back to review", exact=True).bounding_box()
+    assert back_to_review is not None and back_to_review["height"] >= 44, back_to_review
+    page.keyboard.press("Escape")
+    expect(viewer).to_have_count(0)
+    expect(opener).to_be_focused()
+    assert page.evaluate("document.body.style.overflow") == previous_overflow
+    decision = page.get_by_role("button", name="Printed text differs", exact=True)
+    decision.click()
+    expect(decision).to_have_attribute("aria-pressed", "true")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.get_by_role("button", name="Try your own document", exact=True).click()
+    expect(page.get_by_role("heading", name="Try your own document", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Seal my PDF", exact=True).click()
+    expect(page.get_by_role("heading", name="Seal PDF", exact=True)).to_be_focused()
+
+    # Browser Back reopens a fresh example, without creating a real check.
+    page.go_back()
+    expect(page.get_by_role("heading", name="Meet a seal", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Compare a copy", exact=True).click()
+    page.get_by_role("button", name="Try your own document", exact=True).click()
+    page.get_by_role("button", name="Check my document", exact=True).click()
+    expect(page.get_by_role("heading", name="Check document", exact=True)).to_be_focused()
+    expect(page.get_by_role("button", name="Camera", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="File", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Continue document check", exact=True)).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollHeight <= (window.visualViewport?.height ?? window.innerHeight)")
+
 
 def test_stamp_tool_asks_for_pdf_and_layout_before_signing_method(page):
     page.set_viewport_size({"width": 393, "height": 700})

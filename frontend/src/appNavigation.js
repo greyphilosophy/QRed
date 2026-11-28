@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-const paths = { home: "/", check: "/check", camera: "/check/camera", seal: "/seal", about: "/about" };
+const paths = { home: "/", check: "/check", camera: "/check/camera", seal: "/seal", about: "/about", example: "/example" };
 const routes = Object.fromEntries(Object.entries(paths).map(([name, path]) => [path, name]));
 export const routeFromHash = hash => routes[hash.replace(/^#/, "")] || "home";
 const currentRoute = () => routeFromHash(window.location.hash);

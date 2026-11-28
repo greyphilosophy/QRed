@@ -3,12 +3,13 @@ import { QrScanner } from "./QrScanner.jsx";
 import { PdfSealForm } from "./PdfSealForm.jsx";
 import { SealVerification, useSealVerification } from "./SealVerification.jsx";
 import { AboutQRed } from "./AboutQRed.jsx";
+import { ExampleWalkthrough } from "./ExampleWalkthrough.jsx";
 import { AppIcon } from "./AppIcon.jsx";
 import { isMobileDevice, useAppNavigation } from "./appNavigation.js";
 import "./verification.css";
 import "./app.css";
 
-const titles = { home: "Document Verifier", check: "Document check", camera: "Camera", seal: "Seal PDF", about: "About QRed" };
+const titles = { home: "Document Verifier", check: "Document check", camera: "Camera", seal: "Seal PDF", about: "About QRed", example: "Try an example" };
 
 function App() {
   const { route, navigate, back, review } = useAppNavigation();
@@ -92,8 +93,15 @@ function App() {
           {hasCheck && <button type="button" className="qred-resume" onClick={() => navigate("check")}>Continue document check</button>}
         </section>
         <button type="button" className="qred-seal-entry" onClick={() => navigate("seal")}><span className="stamp-icon" aria-hidden="true">▣</span>Seal PDF</button>
+        <button type="button" className="qred-example-entry" onClick={() => navigate("example")}>
+          <span className="qred-example-entry-label">New to QRed?</span><span>Try an example <span aria-hidden="true">›</span></span>
+        </button>
         {verification.notice === "Check cleared. Camera off." && <p className="qred-completion" role="status">{verification.notice}</p>}
       </section>
+
+      {route === "example" && <section data-qred-view="example" className="qred-example-view">
+        <ExampleWalkthrough onSeal={() => navigate("seal")} onCheck={() => navigate("home")} />
+      </section>}
 
       {route === "camera" && <section data-qred-view="camera" className="qred-camera-view">
         <QrScanner key={verification.session} autoStart compact returnPayload collectSeals
