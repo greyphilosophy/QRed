@@ -100,7 +100,7 @@ function App() {
         <footer className="qred-home-footer">
           <a href="https://github.com/greyphilosophy/QRed" target="_blank" rel="noopener noreferrer"
             aria-label="QRed on GitHub (opens in a new tab)" title="QRed on GitHub (opens in a new tab)">
-            GitHub <span aria-hidden="true">↗</span>
+            GitHub <AppIcon name="external" />
           </a>
         </footer>
       </section>
