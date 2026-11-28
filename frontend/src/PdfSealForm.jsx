@@ -546,11 +546,13 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
         </details>
       </section>}
 
-      {loading && usesAccount && authenticating && <button type="button" className="seal-secondary-action"
-        onClick={checkSignInStatus} disabled={checkingAccount}>
-        {checkingAccount ? "Checking sign-in..." : "Check sign-in status"}
-      </button>}
-      {loading && usesAccount && <button type="button" className="seal-inline-action" onClick={cancelSealing}>Cancel sealing</button>}
+      {loading && usesAccount && <div className="seal-progress-actions">
+        {authenticating && <button type="button" className="seal-secondary-action"
+          onClick={checkSignInStatus} disabled={checkingAccount}>
+          {checkingAccount ? "Checking sign-in..." : "Check sign-in status"}
+        </button>}
+        <button type="button" className="seal-secondary-action" onClick={cancelSealing}>Cancel sealing</button>
+      </div>}
       {message && <p id="stamp-result" role="status" className={`seal-status${message.includes("failed") ? " seal-status-error" : ""}`}>
         {message}
       </p>}

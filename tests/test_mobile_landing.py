@@ -19,6 +19,7 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     expect(page.get_by_role("heading", name="Check document", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="QRed home")).to_have_text("QRed")
     expect(page.get_by_text("Use airplane mode for extra security", exact=True)).to_be_visible()
+    expect(page.locator('[data-qred-view="home"]').get_by_text("Files stay on this device.", exact=True)).to_have_count(0)
     scan = page.get_by_role("button", name="Camera", exact=True)
     files = page.get_by_role("button", name="File", exact=True)
     stamp = page.get_by_role("button", name="Seal PDF")
@@ -27,7 +28,9 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
 
     # A visible button can still be cut off below the browser viewport;
     # require the entire touch target to fit without scrolling.
-    viewport_height = page.evaluate("window.innerHeight")
+    viewport_height = page.evaluate("window.visualViewport?.height ?? window.innerHeight")
+    document_height = page.evaluate("document.documentElement.scrollHeight")
+    assert document_height <= viewport_height, (width, height, document_height, viewport_height)
     scan_box = scan.bounding_box()
     stamp_box = stamp.bounding_box()
     for button_box in (scan_box, files.bounding_box(), stamp_box):
@@ -59,6 +62,8 @@ def test_desktop_groups_camera_and_file_with_seal_below(page):
     assert file_box["x"] > scan_box["x"]
     assert stamp_box["y"] > scan_box["y"] + scan_box["height"]
     expect(page.get_by_text("Use airplane mode for extra security", exact=True)).to_have_count(0)
+    expect(page.locator('[data-qred-view="home"]').get_by_text("Files stay on this device.", exact=True)).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollHeight <= (window.visualViewport?.height ?? window.innerHeight)")
 
 def test_stamp_tool_asks_for_pdf_and_layout_before_signing_method(page):
     page.set_viewport_size({"width": 393, "height": 700})
@@ -126,6 +131,8 @@ def test_prepared_provider_link_opens_direct_popup_without_losing_pdf(page, prov
     import json
     from pathlib import Path
 
+    page.add_init_script("Object.defineProperty(navigator, 'userAgentData', {value: {mobile: true}, configurable: true})")
+    page.set_viewport_size({"width": 393, "height": 700})
     file_path = Path(__file__).parent / "fixtures" / "live-qa-invoice.pdf"
     calls = []
 
@@ -182,6 +189,21 @@ def test_prepared_provider_link_opens_direct_popup_without_losing_pdf(page, prov
       count: document.querySelector("#pdf-to-stamp").files.length,
       filename: document.querySelector("#pdf-to-stamp").files[0].name
     })""") == {"count": 1, "filename": "live-qa-invoice.pdf"}
+
+    check_status = page.get_by_role("button", name="Check sign-in status", exact=True)
+    cancel = page.get_by_role("button", name="Cancel sealing", exact=True)
+    expect(check_status).to_be_visible(timeout=30000)
+    expect(cancel).to_be_visible()
+    check_status.scroll_into_view_if_needed()
+    status_box, cancel_box = check_status.bounding_box(), cancel.bounding_box()
+    for button_box in (status_box, cancel_box):
+        assert button_box is not None
+        assert button_box["width"] >= 44 and button_box["height"] >= 44, button_box
+    horizontal_gap = max(cancel_box["x"] - status_box["x"] - status_box["width"],
+                         status_box["x"] - cancel_box["x"] - cancel_box["width"])
+    vertical_gap = max(cancel_box["y"] - status_box["y"] - status_box["height"],
+                       status_box["y"] - cancel_box["y"] - cancel_box["height"])
+    assert max(horizontal_gap, vertical_gap) >= 8, (status_box, cancel_box, horizontal_gap, vertical_gap)
 
     # The only network requests bearing a document commitment go to QRed,
     # never to the third-party provider. No PDF bytes are in any auth body.

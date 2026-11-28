@@ -92,7 +92,6 @@ function App() {
           {hasCheck && <button type="button" className="qred-resume" onClick={() => navigate("check")}>Continue document check</button>}
         </section>
         <button type="button" className="qred-seal-entry" onClick={() => navigate("seal")}><span className="stamp-icon" aria-hidden="true">▣</span>Seal PDF</button>
-        <p className="qred-device-note">Files stay on this device.</p>
         {verification.notice === "Check cleared. Camera off." && <p className="qred-completion" role="status">{verification.notice}</p>}
       </section>
 
