@@ -54,3 +54,4 @@
 .seal-help-details p { margin: 0 0 .875rem; }
 .seal-status { margin-block: 1rem; color: var(--seal-muted); font-size: .875rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .seal-status-error { color: #a12626; }
+.seal-progress-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
