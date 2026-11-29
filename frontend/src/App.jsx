@@ -14,15 +14,13 @@ const titles = { home: "Document Verifier", check: "Document check", camera: "Ca
 function App() {
   const { route, navigate, back, review } = useAppNavigation();
   const [visitedSeal, setVisitedSeal] = useState(route === "seal");
-  const [visitedCheck, setVisitedCheck] = useState(route === "check" || route === "camera");
   const [mobile] = useState(isMobileDevice);
   const app = useRef(null);
   const cameraWasScanning = useRef(false);
   const verification = useSealVerification();
-  const hasCheck = Boolean(visitedCheck || verification.seals.length || verification.scanImages.photos.length || verification.busy);
+  const hasCheck = Boolean(verification.hasActivity || verification.seals.length || verification.scanImages.photos.length || verification.busy);
 
   useEffect(() => { if (route === "seal") setVisitedSeal(true); }, [route]);
-  useEffect(() => { if (route === "check" || route === "camera") setVisitedCheck(true); }, [route]);
   useEffect(() => {
     document.title = `QRed — ${titles[route]}`;
     const view = app.current?.querySelector(`[data-qred-view="${route}"]`);
@@ -57,7 +55,6 @@ function App() {
 
   function finishCheck() {
     verification.clear();
-    setVisitedCheck(false);
     navigate("home", { replace: true });
   }
 
@@ -90,7 +87,7 @@ function App() {
             <button type="button" className="qred-method qred-method-primary" onClick={() => navigate("camera")}><AppIcon name="camera" /><span>Camera</span></button>
             <button type="button" className="qred-method" onClick={() => choosePhoto(true)}><AppIcon name="file" /><span>File</span></button>
           </div>
-          {hasCheck && <button type="button" className="qred-resume" onClick={() => navigate("check")}>Continue document check</button>}
+          {hasCheck && <button type="button" className="qred-resume" onClick={() => navigate("check")}>Return to document check</button>}
         </section>
         <button type="button" className="qred-seal-entry" onClick={() => navigate("seal")}><span className="stamp-icon" aria-hidden="true">▣</span>Seal PDF</button>
         <button type="button" className="qred-example-entry" onClick={() => navigate("example")}>

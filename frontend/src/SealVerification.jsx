@@ -20,14 +20,19 @@ export function useSealVerification() {
   const { seals } = snapshot;
   const [publicKey, setPublicKey] = useState("");
   const [notice, setNotice] = useState("");
+  const [hasActivity, setHasActivity] = useState(false);
   const [scanImages, setScanImages] = useState({ photos: [], notice: "" });
   const [photoCollection] = useState(() => createScanPhotoCollection(setScanImages));
   useEffect(() => photoCollection.bindResults(snapshot.results), [photoCollection, snapshot.results]);
   useEffect(() => () => { photoCollection.clear(); textChecks.dispose(); }, [photoCollection, textChecks]);
   const clear = useCallback(() => {
     textChecks.clear(); photoCollection.clear(); collection.clear();
+    setHasActivity(false);
     setNotice("Check cleared. Camera off."); setScanning(false);
   }, [textChecks, photoCollection, collection]);
+  const markActivity = useCallback(() => {
+    if (collection.getSnapshot().session === snapshot.session) setHasActivity(true);
+  }, [collection, snapshot.session]);
   useEffect(() => {
     // Also clear a page restored from the back/forward cache.
     window.addEventListener("pagehide", clear);
@@ -51,6 +56,7 @@ export function useSealVerification() {
 
   const addSeal = useCallback((text, frame, { replaceImage = false, originalPage = false, documentId } = {}) => {
     if (collection.getSnapshot().session !== snapshot.session) return;
+    markActivity();
     if (isQRedEntryLink(text)) {
       setNotice("That code opens qred.org. Scan the pale watermark to read the document seal.");
       return;
@@ -63,7 +69,7 @@ export function useSealVerification() {
     const captured = photoCollection.capture(text, frame, { replace: replaceImage, originalPage, documentId });
     collection.add(text);
     return captured;
-  }, [photoCollection, collection, snapshot.session]);
+  }, [photoCollection, collection, snapshot.session, markActivity]);
 
   useEffect(() => {
     collection.verify(publicKey);
@@ -71,7 +77,7 @@ export function useSealVerification() {
   }, [collection, seals, publicKey]);
 
   return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages,
-    scanning, setScanning, textChecks, clear,
+    scanning, setScanning, textChecks, clear, hasActivity, markActivity,
     replacePhoto: (id, file) => {
       if (collection.getSnapshot().session === snapshot.session) photoCollection.replacePage(id, file);
     } };
@@ -105,6 +111,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
   const hasLocalSeals = seals.some(seal => decodeSeal(seal)?.version === "3") || results.some(result => result.version === "3");
 
   function startFileActivity() {
+    verification.markActivity();
     if (fileDetails.current) fileDetails.current.open = true;
     onActivity?.();
   }

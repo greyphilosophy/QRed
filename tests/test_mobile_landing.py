@@ -43,6 +43,14 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
         )
         assert button_box["height"] >= 44
 
+    # Opening the native picker without selecting a document creates no check.
+    with page.expect_file_chooser() as chooser:
+        files.click()
+    chooser.value.set_files([])
+    page.get_by_role("button", name="Back", exact=True).click()
+    expect(page.get_by_role("heading", name="Check document", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Return to document check", exact=True)).to_have_count(0)
+
     # The Seal PDF action must still open its actual stamping workflow.
     stamp.click()
     expect(page.get_by_role("heading", name="Seal PDF", exact=True)).to_be_visible()
@@ -117,7 +125,7 @@ def test_mobile_example_teaches_comparison_and_returns_to_the_real_tasks(page):
     expect(page.get_by_role("heading", name="Check document", exact=True)).to_be_focused()
     expect(page.get_by_role("button", name="Camera", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="File", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="Continue document check", exact=True)).to_have_count(0)
+    expect(page.get_by_role("button", name="Return to document check", exact=True)).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollHeight <= (window.visualViewport?.height ?? window.innerHeight)")
 
 

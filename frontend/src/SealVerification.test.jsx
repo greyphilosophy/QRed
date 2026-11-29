@@ -87,14 +87,24 @@ it("does not accept late camera or file callbacks from a cleared session", async
   const { result } = renderHook(useSealVerification);
   const oldAdd = result.current.addSeal;
   const oldRetake = result.current.replacePhoto;
+  const oldActivity = result.current.markActivity;
+  act(() => result.current.markActivity());
+  expect(result.current.hasActivity).toBe(true);
   act(() => result.current.clear());
-  await act(async () => oldAdd(seals[0]));
+  expect(result.current.hasActivity).toBe(false);
+  await act(async () => { oldActivity(); await oldAdd(seals[0]); });
   act(() => oldRetake(decodeSeal(seals[0]).document_id, new Blob(["late photo"])));
   expect(result.current.seals).toEqual([]);
   expect(result.current.scanImages.photos).toEqual([]);
+  expect(result.current.hasActivity).toBe(false);
   await act(async () => result.current.addSeal(seals[0]));
   expect(result.current.seals).toEqual(seals);
+  expect(result.current.hasActivity).toBe(true);
+  const beforePageHideAdd = result.current.addSeal;
+  const beforePageHideActivity = result.current.markActivity;
   act(() => window.dispatchEvent(new Event("pagehide")));
+  await act(async () => { beforePageHideActivity(); await beforePageHideAdd(seals[0]); });
+  expect(result.current.hasActivity).toBe(false);
   expect(result.current.seals).toEqual([]);
   expect(result.current.results).toEqual([]);
   expect(result.current.textChecks.getSnapshot().pages).toEqual([]);
@@ -132,9 +142,13 @@ it("displays the signed timestamp of scanned seals and clears previous results",
   expect(await screen.findByRole("heading", { name: "Seal authenticated", hidden: true })).toBeTruthy();
   expect(container.querySelector("time").textContent).toBe(timestamp);
   expect(container.textContent).not.toContain("Claimed issuer");
+  fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
+  fireEvent.click(screen.getByRole("button", { name: "Return to document check", exact: true }));
+  expect(container.querySelector("time").textContent).toBe(timestamp);
   fireEvent.click(screen.getByRole("button", { name: "Finish & clear" }));
   await waitFor(() => expect(screen.queryByRole("heading", { name: "Seal authenticated", hidden: true })).toBeNull());
   expect(screen.queryByLabelText("Open issuer public key file")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Return to document check", exact: true })).toBeNull();
 });
 
 it("keeps a normal QR visible without treating it as a verified document", async () => {
@@ -142,6 +156,9 @@ it("keeps a normal QR visible without treating it as a verified document", async
   await scanSeals(["https://example.org/ordinary"]);
   expect(screen.getByText("Unverified QR content: https://example.org/ordinary")).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Seal authenticated", hidden: true })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
+  fireEvent.click(screen.getByRole("button", { name: "Return to document check", exact: true }));
+  expect(screen.getByText("Unverified QR content: https://example.org/ordinary")).toBeTruthy();
 });
 
 it("displays recovered PDF pages in page order when scanned in reverse", async () => {
@@ -232,6 +249,45 @@ it("does not collect an uploaded image that finishes opening after the user clea
   await act(async () => opened());
   expect(screen.queryByText(/No QR code found/)).toBeNull();
   expect(verificationView.props.verification.progress).toBeNull();
+});
+
+it("returns to an unfinished photo and retains its no-seal result until Finish & clear", async () => {
+  let pending;
+  vi.mocked(scanPhotoInWorker).mockImplementation((_image, options) => new Promise(resolve => {
+    pending = { ...options, resolve };
+  }));
+  vi.stubGlobal("Image", class {
+    naturalWidth = 20; naturalHeight = 30;
+    decode() { return Promise.resolve(); }
+  });
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:unfinished-photo"; }
+    static revokeObjectURL() {}
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(20 * 30 * 4), width: 20, height: 30 }),
+  });
+  renderFilesApp();
+  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
+    target: { files: [new File(["synthetic"], "page.png", { type: "image/png" })] },
+  });
+  await waitFor(() => expect(pending).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
+  fireEvent.click(screen.getByRole("button", { name: "Return to document check", exact: true }));
+  expect(screen.getByRole("button", { name: "Cancel photo scan" })).toBeTruthy();
+  expect(document.querySelectorAll(".verification-result")).toHaveLength(0);
+  expect(pending.signal.aborted).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
+  await act(async () => pending.resolve({ status: "feedback", message: "No readable seal found. Try another photo." }));
+  expect(screen.getByRole("heading", { name: "Check document", exact: true })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Return to document check", exact: true }));
+  const status = screen.getByText(/^No readable seal found\. Try another photo\./);
+  expect(status.textContent).toContain("Selected photo: 20 × 30");
+  expect(screen.queryByRole("button", { name: "Cancel photo scan" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Finish & clear" }));
+  expect(screen.queryByRole("button", { name: "Return to document check", exact: true })).toBeNull();
+  expect(status.isConnected).toBe(false);
 });
 
 it.each(["cancel", "clear", "replace"])("discards a pending photo result after %s and can read another photo", async reason => {
@@ -439,6 +495,9 @@ it.each([[0, 800], [10000, 10000]])("rejects an invalid %i×%i selected image be
   expect(context).not.toHaveBeenCalled();
   expect(scanPhotoInWorker).not.toHaveBeenCalled();
   expect(revoke).toHaveBeenCalledWith("blob:invalid-photo");
+  fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
+  fireEvent.click(screen.getByRole("button", { name: "Return to document check", exact: true }));
+  expect(screen.getByText("This photo could not be opened at a usable size. Choose another photo.")).toBeTruthy();
 });
 
 
@@ -513,7 +572,7 @@ it("resumes a PDF before its first seal and can stop reading without losing coll
   await waitFor(() => expect(pending).toBeTruthy());
   expect(verificationView.props.verification.seals).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
-  fireEvent.click(screen.getByRole("button", { name: "Continue document check" }));
+  fireEvent.click(screen.getByRole("button", { name: "Return to document check" }));
   const status = screen.getByText("Opening PDF on this device…");
   expect(status.closest("details")).toBeNull();
   const stop = screen.getByRole("button", { name: "Stop reading PDF" });
@@ -529,9 +588,9 @@ it("resumes a PDF before its first seal and can stop reading without losing coll
   expect(screen.queryByRole("button", { name: "Stop reading PDF" })).toBeNull();
 });
 
-it("finishes an inactive PDF without changing the visible route or focus and keeps its result reachable", async () => {
-  let finish;
-  vi.mocked(scanPdfSeals).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+it.each(["no seals", "read error"])("finishes an inactive PDF with %s without changing route or focus and keeps its result reachable", async outcome => {
+  let finish, fail;
+  vi.mocked(scanPdfSeals).mockImplementation(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
   renderFilesApp();
   fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
     target: { files: [new File(["%PDF-1.4"], "empty.pdf", { type: "application/pdf" })] },
@@ -540,14 +599,23 @@ it("finishes an inactive PDF without changing the visible route or focus and kee
   fireEvent.click(screen.getByRole("button", { name: "About QRed" }));
   const about = screen.getByRole("heading", { name: "What is QRed?" });
   expect(document.activeElement).toBe(about);
-  await act(async () => finish({ sealCount: 0, pagesWithSeals: 0, pageCount: 1, missingPages: [1], failedPages: [] }));
+  await act(async () => {
+    if (outcome === "read error") fail(new Error("The selected PDF could not be decoded."));
+    else finish({ sealCount: 0, pagesWithSeals: 0, pageCount: 1, missingPages: [1], failedPages: [] });
+  });
   expect(window.location.hash).toBe("#/about");
   expect(document.activeElement).toBe(about);
   fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
-  fireEvent.click(screen.getByRole("button", { name: "Continue document check" }));
-  const status = screen.getByText("Found 0 QRed seals across 0 of 1 PDF pages. No readable seal on PDF page(s): 1.");
+  fireEvent.click(screen.getByRole("button", { name: "Return to document check" }));
+  const message = outcome === "read error" ? "Could not read PDF seals: The selected PDF could not be decoded."
+    : "Found 0 QRed seals across 0 of 1 PDF pages. No readable seal on PDF page(s): 1.";
+  const status = screen.getByText(message);
   expect(status.closest("details")).toBeNull();
   expect(screen.queryByRole("button", { name: "Stop reading PDF" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Finish & clear" }));
+  expect(screen.getByRole("heading", { name: "Check document", exact: true })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Return to document check", exact: true })).toBeNull();
+  expect(screen.queryByText(message)).toBeNull();
 });
 
 it.each([["page.png", "image/png"], ["QRed-scan-photo.zip", "application/zip"]])(
