@@ -89,7 +89,10 @@ function App() {
           </div>
           {hasCheck && <button type="button" className="qred-resume" onClick={() => navigate("check")}>Return to document check</button>}
         </section>
-        <button type="button" className="qred-seal-entry" onClick={() => navigate("seal")}><span className="stamp-icon" aria-hidden="true">▣</span>Seal PDF</button>
+        <section className="qred-seal-group" aria-labelledby="qred-secure-title">
+          <h2 id="qred-secure-title">Secure document</h2>
+          <button type="button" className="qred-seal-entry" onClick={() => navigate("seal")}><span className="stamp-icon" aria-hidden="true">▣</span>Seal PDF</button>
+        </section>
         <button type="button" className="qred-example-entry" onClick={() => navigate("example")}>
           <span className="qred-example-entry-label">New to QRed?</span><span>Try an example <span aria-hidden="true">›</span></span>
         </button>

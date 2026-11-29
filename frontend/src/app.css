@@ -28,7 +28,9 @@
 .qred-app .qred-about-link svg, .qred-app .qred-back svg { width: 19px; height: 19px; }
 .qred-app .qred-back { color: var(--qred-muted); margin: -10px 0 14px; }
 .qred-app button:focus-visible, .qred-app a:focus-visible, .qred-app summary:focus-visible { outline: 3px solid #2563eb; outline-offset: 4px; }
-.qred-check-group { padding: 24px 18px 18px; background: var(--qred-panel); border: 1px solid var(--qred-line); border-radius: 18px; }
+.qred-check-group, .qred-seal-group { padding: 24px 18px 18px; background: var(--qred-panel); border: 1px solid var(--qred-line); border-radius: 18px; }
+.qred-seal-group { margin-top: 20px; }
+.qred-seal-group h2 { margin: 0 0 12px; font-size: 1.35rem; line-height: 1.25; letter-spacing: -.025em; }
 .qred-mobile-security { margin: -8px 0 18px; color: var(--qred-muted); font-size: .88rem; line-height: 1.4; }
 .qred-check-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .qred-app .qred-method {
@@ -40,7 +42,7 @@
 .qred-app .qred-method-primary { background: var(--qred-action); border-color: var(--qred-action); color: var(--qred-action-text); }
 .qred-app .qred-seal-entry {
   display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 58px;
-  margin: 20px 0 0; padding: 12px 16px; border: 1px solid var(--qred-line); border-radius: 14px; background: var(--qred-panel);
+  margin: 0; padding: 12px 16px; border: 1px solid var(--qred-line); border-radius: 14px; background: var(--qred-soft);
   color: var(--qred-text); font: inherit; font-size: 1.05rem; font-weight: 600; cursor: pointer;
 }
 .qred-seal-entry .stamp-icon { display: inline-block; transform: rotate(-8deg); font-size: 1.5rem; font-weight: 400; }
@@ -94,5 +96,7 @@
   .qred-app { padding: 12px 12px 24px; }
   .qred-app-header { margin-bottom: 16px; }
   .qred-check-group { padding: 20px 14px 14px; }
+  .qred-seal-group { margin-top: 12px; padding: 12px 14px; }
+  .qred-seal-group h2 { margin-bottom: 8px; font-size: 1.2rem; }
   .qred-app .verification-card { padding: 12px; }
 }
