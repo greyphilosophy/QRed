@@ -10,6 +10,7 @@ import { createQRedSeals } from "./qredSealer.js";
 import { verifyQRedSeals } from "./qredVerifier.js";
 import { deriveSigningPublicKey } from "./signingKeys.js";
 import { scanPdfSeals } from "./verifier/scanPdf.js";
+import * as photoOcr from "./verifier/photoOcr.js";
 
 vi.mock("./pdfClientSeal.js", () => ({ sealPdfInBrowser: vi.fn() }));
 vi.mock("./verifier/scanPdf.js", async importOriginal => ({ ...await importOriginal(), scanPdfSeals: vi.fn() }));
@@ -102,6 +103,45 @@ describe("App PDF signing keys", () => {
     expect(screen.queryByLabelText("Private Key")).toBeNull();
   });
 
+  it("does not offer a return after cancelling the File picker", async () => {
+    render(<App />);
+    const input = screen.getByLabelText("Browse for a PDF, photo or scan ZIP");
+    const open = vi.spyOn(input, "click");
+    fireEvent.click(screen.getByRole("button", { name: "File", exact: true }));
+    expect(open).toHaveBeenCalledOnce();
+    fireEvent(input, new Event("cancel"));
+    fireEvent.click(screen.getByRole("button", { name: "Back", exact: true }));
+    await screen.findByRole("heading", { name: "Check document", exact: true });
+    expect(screen.queryByRole("button", { name: "Return to document check", exact: true })).toBeNull();
+    expect(scanPdfSeals).not.toHaveBeenCalled();
+  });
+
+  it("does not offer a return after opening the camera and going Back without a capture", async () => {
+    vi.spyOn(photoOcr, "createPhotoOcrReader").mockReturnValue({
+      prepare: vi.fn().mockResolvedValue(), read: vi.fn(), dispose: vi.fn(),
+    });
+    const stop = vi.fn();
+    const stream = { getTracks: () => [{ stop }], getVideoTracks: () => [] };
+    const originalDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
+      getUserMedia: vi.fn().mockResolvedValue(stream),
+    } });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "Camera", exact: true }));
+      await waitFor(() => expect(document.querySelector("video")?.srcObject).toBe(stream));
+      fireEvent.click(screen.getByRole("button", { name: "Back", exact: true }));
+      await screen.findByRole("heading", { name: "Check document", exact: true });
+      expect(stop).toHaveBeenCalled();
+      expect(document.querySelector("video")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Return to document check", exact: true })).toBeNull();
+    } finally {
+      if (originalDevices) Object.defineProperty(navigator, "mediaDevices", originalDevices);
+      else delete navigator.mediaDevices;
+    }
+  });
+
   it.each([["Mozilla/5.0 (Linux; Android 17) Mobile", true], ["Mozilla/5.0 (X11; Linux x86_64)", false]])(
     "shows the airplane-mode note only for mobile devices (%s)", (agent, mobile) => {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
@@ -126,7 +166,7 @@ describe("App PDF signing keys", () => {
     expect(screen.getByRole("heading", { name: "Meet a seal", exact: true })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back", exact: true }));
     expect(screen.getByRole("heading", { name: "Check document", exact: true })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Continue document check" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Return to document check" })).toBeNull();
   });
 
   it("resets only the example when browser history reopens it", async () => {
@@ -137,7 +177,7 @@ describe("App PDF signing keys", () => {
     fireEvent.click(compare);
     expect(screen.getByRole("heading", { name: "Compare the copy", exact: true })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
-    expect(screen.queryByRole("button", { name: "Continue document check" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Return to document check" })).toBeNull();
     window.history.back();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Meet a seal", exact: true })).toBeTruthy());
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Try an example", exact: true }));
@@ -176,7 +216,7 @@ describe("App PDF signing keys", () => {
     expect(screen.getByRole("button", { name: "File", exact: true })).toBeTruthy();
     expect(picker).not.toHaveBeenCalled();
     expect(document.querySelector('[data-qred-view="camera"]')).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Continue document check" }));
+    fireEvent.click(screen.getByRole("button", { name: "Return to document check" }));
     expect(screen.getByText(`Found ${seals.length} QRed seal${seals.length === 1 ? "" : "s"} across 1 of 1 PDF pages.`)).toBeTruthy();
     expect(document.querySelectorAll(".verification-result")).toHaveLength(1);
     expect(document.querySelector(".verification-result h3").textContent).toBe("Seal authenticated");

@@ -32,7 +32,7 @@ def show_check(page):
     view = page.locator('[data-qred-view="check"]')
     if view.count() and not view.is_visible():
         page.get_by_role("button", name="QRed home", exact=True).click()
-        resume = page.get_by_role("button", name="Continue document check", exact=True)
+        resume = page.get_by_role("button", name="Return to document check", exact=True)
         if resume.count():
             resume.click()
         else:
