@@ -97,9 +97,9 @@ describe("App PDF signing keys", () => {
     expect(screen.getByRole("heading", { name: "Check document" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Camera", exact: true })).toBeTruthy();
     expect(screen.getByRole("button", { name: "File", exact: true })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "QRed home" }).textContent).toBe("QRed");
+    expect(screen.getByRole("button", { name: "QRed home", description: "Document sealing & verification" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Seal PDF" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "New to QRed? Try an example" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "What if a date changes? Try an example" })).toBeTruthy();
     expect(screen.queryByLabelText("Private Key")).toBeNull();
   });
 
@@ -171,7 +171,7 @@ describe("App PDF signing keys", () => {
 
   it("resets only the example when browser history reopens it", async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "New to QRed? Try an example" }));
+    fireEvent.click(screen.getByRole("button", { name: "What if a date changes? Try an example" }));
     const compare = await screen.findByRole("button", { name: "Compare a copy", exact: true });
     await waitFor(() => expect(compare.disabled).toBe(false));
     fireEvent.click(compare);
@@ -203,7 +203,7 @@ describe("App PDF signing keys", () => {
     await waitFor(() => expect(document.querySelector(".verification-result h3")?.textContent).toBe("Seal authenticated"));
     fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
     const picker = vi.spyOn(HTMLInputElement.prototype, "click");
-    fireEvent.click(screen.getByRole("button", { name: "New to QRed? Try an example" }));
+    fireEvent.click(screen.getByRole("button", { name: "What if a date changes? Try an example" }));
     const heading = screen.getByRole("heading", { name: "Try an example", exact: true });
     await act(async () => pending.resolve({ sealCount: seals.length, pagesWithSeals: 1, pageCount: 1, missingPages: [], failedPages: [] }));
     expect(window.location.hash).toBe("#/example");
@@ -232,7 +232,7 @@ describe("App PDF signing keys", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Separate seal pages" }));
     fireEvent.click(screen.getByRole("button", { name: "Use this layout" }));
     fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
-    fireEvent.click(screen.getByRole("button", { name: "New to QRed? Try an example" }));
+    fireEvent.click(screen.getByRole("button", { name: "What if a date changes? Try an example" }));
     await showExampleActions();
     fireEvent.click(screen.getByRole("button", { name: "Seal my PDF", exact: true }));
     expect(window.location.hash).toBe("#/seal");

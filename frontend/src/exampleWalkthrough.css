@@ -13,7 +13,6 @@
 .qred-example-illustration > svg, .qred-example-matching-copy > img { display: block; width: 100%; height: auto; max-height: 300px; border: 1px solid var(--qred-line); box-shadow: 0 3px 9px #15243b12; }
 .qred-example-illustration figcaption, .qred-example-matching-copy figcaption { display: flex; flex-direction: column; gap: 9px; font-size: .9rem; line-height: 1.45; }
 .qred-example-illustration figcaption > span:last-child, .qred-example-matching-copy figcaption > span { color: var(--qred-muted); }
-.qred-example-illustration .stamp-icon { font-size: 2.25rem; line-height: 1; color: var(--qred-action); }
 .qred-example-seal-outline { fill: none; stroke: #1c3d67; stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
 .qred-example .qred-example-caption { margin: 14px 0; color: var(--qred-muted); font-size: .85rem; line-height: 1.5; }
 .qred-example .qred-example-primary, .qred-example .qred-example-secondary, .qred-example .qred-example-back { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 11px 14px; border: 1px solid var(--qred-line); border-radius: 10px; color: var(--qred-action); background: #fff; font: inherit; font-weight: 600; cursor: pointer; }

@@ -6,12 +6,13 @@
   <meta name="theme-color" content="#ffffff">
   <meta name="description" content="Data flows, trust boundaries, offline capability, and limitations for organizational security reviews.">
   <title>Security & Architecture | QRed</title>
+  <link rel="icon" type="image/svg+xml" href="/qred-mark.svg">
   <link rel="stylesheet" href="/legal.css">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header"><nav class="nav-shell" aria-label="Primary">
-  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">Q</span>QRed</a>
+  <a class="brand" href="/"><img class="brand-mark" src="/qred-mark.svg" width="34" height="34" alt="">QRed</a>
   <div class="site-nav"><a href="/">Home</a><a href="/verify.htm">Verifier</a><a href="/privacy.html">Privacy</a>
 <a href="/data-deletion.html">Data deletion</a>
 <a href="/terms.html">Terms</a>
@@ -23,7 +24,7 @@
   <p class="lead">Data flows, trust boundaries, offline capability, and limitations for organizational security reviews.</p>
   <p class="meta">Last updated: November 2, 2026</p>
   
-<div class="note"><p><strong>Architecture overview, not an audit:</strong> this is a logical diagram of the current open-source implementation, not a guarantee about every network packet, a penetration-test report, a security certification, or approval to process CJI.</p></div>
+<div class="note"><p><strong>Architecture overview, not an audit:</strong> this is a logical diagram of the current source-available implementation, not a guarantee about every network packet, a penetration-test report, a security certification, or approval to process CJI.</p></div>
 <section aria-labelledby="s1"><h2 id="s1">1. Logical network and data-flow diagram</h2>
 <figure class="figure">
   <img src="/qred-network-data-flow.svg" alt="Logical diagram of QRed. Cloudflare delivers web resources to a user's browser, where PDFs, photographs, local keys and document sealing stay. The user can share a sealed result with a recipient who verifies offline. Optional account sealing communicates with an identity provider and a Cloudflare Worker, sending page commitments and returning signed attestations.">
@@ -66,11 +67,11 @@
 <section aria-labelledby="s5"><h2 id="s5">5. Security evidence and organization reviews</h2>
 <p>Implementation and automated tests are available in <a href="https://github.com/greyphilosophy/QRed">QRed's repository</a>; <a href="https://github.com/greyphilosophy/QRed/actions">CI runs</a> provide repeatable evidence for tested functionality. Tests do not replace independent penetration testing, operational monitoring, organization-specific risk assessment, incident-response plans, or compliance authorization.</p>
 <p>For an organization handling criminal justice information, QRed does not claim CJIS compliance or authorization. An organization's responsible officials should review endpoint security, hosting and subcontractor obligations, network egress, identity assurance, key management, auditability, retention, accessibility, and printed/sealed-document disclosure risk. An offline-capable browser application is not automatically suitable for processing CJI.</p>
-<p>See the <a href="/privacy.html">Privacy Policy</a>, <a href="/data-deletion.html">Data Deletion Instructions</a>, and <a href="/terms.html">Terms of Service</a>. Questions about architecture and data handling: <a class="contact" href="mailto:greyphilosophy@gmail.com">greyphilosophy@gmail.com</a>.</p></section>
+<p>See the <a href="/privacy.html">Privacy Policy</a>, <a href="/data-deletion.html">Data Deletion Instructions</a>, and <a href="/terms.html">Terms of Service</a>. Questions about architecture and data handling: <a class="contact" href="mailto:greyphilosophy%2BQRed@gmail.com">greyphilosophy+QRed@gmail.com</a>.</p></section>
 </main>
 <footer class="site-footer">
   <p>QRed · Tamper-evident document sealing and verification</p>
   <p><a href="/">Home</a><a href="/privacy.html">Privacy</a><a href="/data-deletion.html">Data deletion</a><a href="/terms.html">Terms</a><a href="/security.html">Security</a></p>
-  <p>Questions? <a class="contact" href="mailto:greyphilosophy@gmail.com">greyphilosophy@gmail.com</a></p>
+  <p>Questions? <a class="contact" href="mailto:greyphilosophy%2BQRed@gmail.com">greyphilosophy+QRed@gmail.com</a></p>
 </footer>
 </body></html>

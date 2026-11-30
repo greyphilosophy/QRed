@@ -6,6 +6,7 @@ import { decodeSigningKey, deriveSigningPublicKey, generateSigningKeyPair, readS
 import { encodeBase64Url } from "./sealSignature.js";
 import { beginAccountSignIn, finishAccountSignIn, checkAccountSignInStatus, attestPagesWithAccount, accountSealingAvailable } from "./accountSealing.js";
 import { AUTH_PROVIDERS, authProvider } from "./authProviders.js";
+import { QRedMark } from "./AppIcon.jsx";
 import { ProviderMark } from "./ProviderMark.jsx";
 import { ACCOUNT_SESSION_SECONDS } from "./accountAuthLimits.js";
 import { SealLayoutPicker } from "./SealLayoutPicker.jsx";
@@ -398,7 +399,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
 
   return (
     <div className="pdf-seal-form">
-      <h2 className="seal-form-heading"><span aria-hidden="true">▣</span>Seal PDF</h2>
+      <h2 className="seal-form-heading"><QRedMark />Seal PDF</h2>
       <input ref={pdfInput} id="pdf-to-stamp" className="seal-file-input" aria-label="Open PDF"
         type="file" accept="application/pdf" disabled={loading}
         onChange={event => {

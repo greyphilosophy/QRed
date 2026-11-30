@@ -4,7 +4,7 @@ import { PdfSealForm } from "./PdfSealForm.jsx";
 import { SealVerification, useSealVerification } from "./SealVerification.jsx";
 import { AboutQRed } from "./AboutQRed.jsx";
 import { ExampleWalkthrough } from "./ExampleWalkthrough.jsx";
-import { AppIcon } from "./AppIcon.jsx";
+import { AppIcon, QRedMark } from "./AppIcon.jsx";
 import { isMobileDevice, useAppNavigation } from "./appNavigation.js";
 import "./verification.css";
 import "./app.css";
@@ -71,37 +71,50 @@ function App() {
   }
 
   return <main className={`homepage qred-app qred-view-${route}`} ref={app}>
+    <header className="qred-app-header">
+      <div className="qred-shell">
+        <button type="button" className="qred-wordmark" aria-label="QRed home"
+          aria-describedby={route === "home" ? "qred-brand-purpose" : undefined} onClick={() => navigate("home")}>
+          <QRedMark size={36} />
+          <span className="qred-brand-type"><span className="qred-brand-name">QRed</span>
+            {route === "home" && <span id="qred-brand-purpose">Document sealing &amp; verification</span>}
+          </span>
+        </button>
+        <button type="button" className="qred-about-link" aria-label="About QRed" aria-current={route === "about" ? "page" : undefined}
+          onClick={() => navigate("about")}><AppIcon name="info" />{route === "home" ? "About" : "About QRed"}</button>
+      </div>
+    </header>
     <div className="qred-shell">
-      <header className="qred-app-header">
-        <button type="button" className="qred-wordmark" aria-label="QRed home" onClick={() => navigate("home")}>QRed</button>
-        <button type="button" className="qred-about-link" aria-current={route === "about" ? "page" : undefined}
-          onClick={() => navigate("about")}><AppIcon name="info" />About QRed</button>
-      </header>
       {route !== "home" && <button type="button" className="qred-back" onClick={back}><AppIcon name="back" />Back</button>}
 
       <section data-qred-view="home" hidden={route !== "home"} className="qred-home">
         <section className="qred-check-group" aria-labelledby="qred-check-title">
           <h1 id="qred-check-title">Check document</h1>
-          {mobile && <p className="qred-mobile-security">Use airplane mode for extra security</p>}
+          <p className="qred-check-note">Your browser checks the seal. No sign-in needed.</p>
           <div className="qred-check-methods">
             <button type="button" className="qred-method qred-method-primary" onClick={() => navigate("camera")}><AppIcon name="camera" /><span>Camera</span></button>
             <button type="button" className="qred-method" onClick={() => choosePhoto(true)}><AppIcon name="file" /><span>File</span></button>
           </div>
+          {mobile && <p className="qred-mobile-security">Use airplane mode for extra security</p>}
           {hasCheck && <button type="button" className="qred-resume" onClick={() => navigate("check")}>Return to document check</button>}
         </section>
         <section className="qred-seal-group" aria-labelledby="qred-secure-title">
           <h2 id="qred-secure-title">Secure document</h2>
-          <button type="button" className="qred-seal-entry" onClick={() => navigate("seal")}><span className="stamp-icon" aria-hidden="true">▣</span>Seal PDF</button>
+          <button type="button" className="qred-seal-entry" onClick={() => navigate("seal")}><QRedMark size={20} />Seal PDF</button>
         </section>
         <button type="button" className="qred-example-entry" onClick={() => navigate("example")}>
-          <span className="qred-example-entry-label">New to QRed?</span><span>Try an example <span aria-hidden="true">›</span></span>
+          <span className="qred-example-entry-label">What if a date changes?</span><span>Try an example <span aria-hidden="true">›</span></span>
         </button>
         {verification.notice === "Check cleared. Camera off." && <p className="qred-completion" role="status">{verification.notice}</p>}
         <footer className="qred-home-footer">
-          <a href="https://github.com/greyphilosophy/QRed" target="_blank" rel="noopener noreferrer"
-            aria-label="QRed on GitHub (opens in a new tab)" title="QRed on GitHub (opens in a new tab)">
-            GitHub <AppIcon name="external" />
-          </a>
+          <nav aria-label="Project information">
+            <a href="/privacy.html" target="_blank" rel="noopener noreferrer" aria-label="Privacy (opens in a new tab)">Privacy</a>
+            <a href="/security.html" target="_blank" rel="noopener noreferrer" aria-label="Security (opens in a new tab)">Security</a>
+            <a href="https://github.com/greyphilosophy/QRed" target="_blank" rel="noopener noreferrer" aria-label="Code on GitHub (opens in a new tab)">
+              GitHub <AppIcon name="external" />
+            </a>
+            <a href="mailto:greyphilosophy%2BQRed@gmail.com">Contact</a>
+          </nav>
         </footer>
       </section>
 

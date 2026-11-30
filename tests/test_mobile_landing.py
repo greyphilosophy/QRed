@@ -17,15 +17,23 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     page.goto(BASE_URL)
 
     expect(page.get_by_role("heading", name="Check document", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="QRed home")).to_have_text("QRed")
+    brand = page.get_by_role("button", name="QRed home")
+    expect(brand.get_by_text("QRed", exact=True)).to_be_visible()
+    expect(brand.get_by_text("Document sealing & verification", exact=True)).to_be_visible()
+    logo = brand.locator("img")
+    expect(logo).to_be_visible()
+    expect(logo).to_have_js_property("naturalWidth", 64)
+    expect(page.locator('link[rel="icon"]')).to_have_attribute("href", logo.get_attribute("src"))
+    expect(page.get_by_text("Your browser checks the seal. No sign-in needed.", exact=True)).to_be_visible()
     expect(page.get_by_text("Use airplane mode for extra security", exact=True)).to_be_visible()
     expect(page.locator('[data-qred-view="home"]').get_by_text("Files stay on this device.", exact=True)).to_have_count(0)
     scan = page.get_by_role("button", name="Camera", exact=True)
     files = page.get_by_role("button", name="File", exact=True)
     stamp = page.get_by_role("button", name="Seal PDF")
-    example = page.get_by_role("button", name="New to QRed? Try an example", exact=True)
+    example = page.get_by_role("button", name="What if a date changes? Try an example", exact=True)
     expect(scan).to_be_visible()
     expect(stamp).to_be_visible()
+    expect(stamp.locator("img")).to_have_attribute("src", logo.get_attribute("src"))
     expect(example).to_be_visible()
 
     # A visible button can still be cut off below the browser viewport;
@@ -35,7 +43,10 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     assert document_height <= viewport_height, (width, height, document_height, viewport_height)
     scan_box = scan.bounding_box()
     stamp_box = stamp.bounding_box()
-    for button_box in (scan_box, files.bounding_box(), stamp_box, example.bounding_box()):
+    project_links = page.get_by_role("navigation", name="Project information").get_by_role("link")
+    expect(project_links).to_have_text(["Privacy", "Security", "GitHub", "Contact"])
+    for button_box in (scan_box, files.bounding_box(), stamp_box, example.bounding_box(),
+                       *(link.bounding_box() for link in project_links.all())):
         assert button_box is not None
         assert button_box["y"] >= 0, (width, height, button_box)
         assert button_box["y"] + button_box["height"] <= viewport_height, (
@@ -54,6 +65,14 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     # The Seal PDF action must still open its actual stamping workflow.
     stamp.click()
     expect(page.get_by_role("heading", name="Seal PDF", exact=True)).to_be_visible()
+
+
+def test_masthead_fits_with_large_text_on_a_narrow_phone(page):
+    page.set_viewport_size({"width": 320, "height": 568})
+    page.goto(BASE_URL)
+    page.add_style_tag(content="html { font-size: 200%; }")
+    expect(page.get_by_role("button", name="About QRed")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def test_desktop_groups_camera_and_file_with_seal_below(page):
@@ -75,12 +94,21 @@ def test_desktop_groups_camera_and_file_with_seal_below(page):
     expect(page.locator('[data-qred-view="home"]').get_by_text("Files stay on this device.", exact=True)).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollHeight <= (window.visualViewport?.height ?? window.innerHeight)")
 
+    links = page.get_by_role("navigation", name="Project information")
+    for label, title in [("Privacy", "Privacy Policy"), ("Security", "Security & Architecture")]:
+        with page.expect_popup() as popup:
+            links.get_by_role("link", name=f"{label} (opens in a new tab)").click()
+        expect(popup.value.get_by_role("heading", name=title, exact=True)).to_be_visible()
+        popup.value.close()
+    expect(links.get_by_role("link", name="Code on GitHub", exact=False)).to_have_attribute("href", "https://github.com/greyphilosophy/QRed")
+    expect(links.get_by_role("link", name="Contact", exact=True)).to_have_attribute("href", "mailto:greyphilosophy%2BQRed@gmail.com")
+
 
 def test_mobile_example_teaches_comparison_and_returns_to_the_real_tasks(page):
     page.add_init_script("Object.defineProperty(navigator, 'userAgentData', {value: {mobile: true}, configurable: true})")
     page.set_viewport_size({"width": 393, "height": 700})
     page.goto(BASE_URL)
-    page.get_by_role("button", name="New to QRed? Try an example", exact=True).click()
+    page.get_by_role("button", name="What if a date changes? Try an example", exact=True).click()
     heading = page.get_by_role("heading", name="Try an example", exact=True)
     expect(heading).to_be_focused()
     expect(page).to_have_title("QRed — Try an example")

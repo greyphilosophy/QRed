@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AppIcon } from "./AppIcon.jsx";
+import { AppIcon, QRedMark } from "./AppIcon.jsx";
 import { verifyQRedSeals } from "./qredVerifier.js";
 import { EXAMPLE_DOCUMENT, EXAMPLE_PUBLIC_KEY, EXAMPLE_SEALS, getExampleWords } from "./exampleData.js";
 import { comparePhotoText } from "./verifier/photoTextComparison.js";
@@ -80,7 +80,7 @@ export function ExampleWalkthrough({ onSeal, onCheck }) {
               width={EXAMPLE_DOCUMENT.sealBox.x1 - EXAMPLE_DOCUMENT.sealBox.x0}
               height={EXAMPLE_DOCUMENT.sealBox.y1 - EXAMPLE_DOCUMENT.sealBox.y0} rx="8" />}
           </svg>
-          <figcaption><span className="stamp-icon" aria-hidden="true">▣</span>
+          <figcaption><QRedMark size={32} />
             <strong>This square is a seal.</strong>
             <span>Its record travels with the document, even when printed.</span>
           </figcaption>
@@ -136,7 +136,7 @@ export function ExampleWalkthrough({ onSeal, onCheck }) {
       {step === 2 && <>
         <p>Add seals before sharing a PDF, or check a document that already has them.</p>
         <div className="qred-example-actions">
-          <button type="button" className="qred-example-primary" onClick={onSeal}><span className="stamp-icon" aria-hidden="true">▣</span>Seal my PDF</button>
+          <button type="button" className="qred-example-primary" onClick={onSeal}><QRedMark size={20} />Seal my PDF</button>
           <button type="button" className="qred-example-secondary" onClick={onCheck}><AppIcon name="camera" />Check my document</button>
         </div>
         <p className="qred-example-caption">A matching check compares text with its seal. It does not establish whether the document’s claims are true.</p>

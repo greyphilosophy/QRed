@@ -10,7 +10,6 @@
 }
 .pdf-seal-form, .pdf-seal-form * { box-sizing: border-box; }
 .pdf-seal-form .seal-form-heading { display: flex; align-items: center; gap: .625rem; margin: 0 0 1.25rem; font-size: clamp(1.5rem, 5vw, 1.85rem); line-height: 1.25; }
-.seal-form-heading > span { font-size: 1.6rem; transform: rotate(-8deg); }
 .seal-file-input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .pdf-seal-form .seal-file-picker { display: grid; justify-items: stretch; gap: .75rem; padding: 1.5rem .875rem; border: 1px dashed var(--seal-line); border-radius: 16px; background: var(--seal-panel); }
 .seal-file-placeholder { justify-self: center; margin-bottom: .25rem; font-size: 2.5rem; line-height: 1; color: var(--seal-muted); }

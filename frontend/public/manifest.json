@@ -4,7 +4,8 @@
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f8fafc",
-  "theme_color": "#3b82f6",
+  "theme_color": "#152942",
+  "icons": [{ "src": "/qred-mark.png", "sizes": "192x192", "type": "image/png" }],
   "orientation": "portrait-primary",
   "categories": ["utilities"],
   "description": "Scan and verify QRed document seals with your camera"

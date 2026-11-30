@@ -1,3 +1,7 @@
+export function QRedMark({ size = 24 }) {
+  return <img src="/qred-mark.svg" width={size} height={size} alt="" />;
+}
+
 export function AppIcon({ name }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
