@@ -23,7 +23,7 @@
   <p class="lead">Data flows, trust boundaries, offline capability, and limitations for organizational security reviews.</p>
   <p class="meta">Last updated: November 2, 2026</p>
   
-<div class="note"><p><strong>Architecture overview, not an audit:</strong> this is a logical diagram of the current open-source implementation, not a guarantee about every network packet, a penetration-test report, a security certification, or approval to process CJI.</p></div>
+<div class="note"><p><strong>Architecture overview, not an audit:</strong> this is a logical diagram of the current source-available implementation, not a guarantee about every network packet, a penetration-test report, a security certification, or approval to process CJI.</p></div>
 <section aria-labelledby="s1"><h2 id="s1">1. Logical network and data-flow diagram</h2>
 <figure class="figure">
   <img src="/qred-network-data-flow.svg" alt="Logical diagram of QRed. Cloudflare delivers web resources to a user's browser, where PDFs, photographs, local keys and document sealing stay. The user can share a sealed result with a recipient who verifies offline. Optional account sealing communicates with an identity provider and a Cloudflare Worker, sending page commitments and returning signed attestations.">

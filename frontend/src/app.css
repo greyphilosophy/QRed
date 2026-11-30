@@ -31,7 +31,10 @@
 .qred-check-group, .qred-seal-group { padding: 24px 18px 18px; background: var(--qred-panel); border: 1px solid var(--qred-line); border-radius: 18px; }
 .qred-seal-group { margin-top: 20px; }
 .qred-seal-group h2 { margin: 0 0 12px; font-size: 1.35rem; line-height: 1.25; letter-spacing: -.025em; }
-.qred-mobile-security { margin: -8px 0 18px; color: var(--qred-muted); font-size: .88rem; line-height: 1.4; }
+.qred-check-group h1 { margin-bottom: 6px; }
+.qred-check-note, .qred-mobile-security { color: var(--qred-muted); font-size: .88rem; line-height: 1.4; }
+.qred-check-note { margin-bottom: 16px; text-wrap: balance; }
+.qred-mobile-security { margin-top: 10px; text-align: center; }
 .qred-check-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .qred-app .qred-method {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 112px;
@@ -56,9 +59,10 @@
 .qred-example-entry .qred-example-entry-label { color: var(--qred-muted); }
 .qred-app .qred-resume { width: 100%; margin-top: 12px; min-height: 44px; border: 0; background: transparent; color: var(--qred-action); font: inherit; cursor: pointer; }
 .qred-completion { margin-top: 18px; color: var(--qred-muted); font-size: .85rem; text-align: center; line-height: 1.5; }
-.qred-home-footer { margin-top: 4px; text-align: center; }
+.qred-home-footer { margin-top: 4px; border-top: 1px solid var(--qred-line); }
+.qred-home-footer nav { display: flex; flex-wrap: wrap; justify-content: center; }
 .qred-home-footer a {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 12px;
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 8px;
   color: var(--qred-muted); font-size: .85rem; text-underline-offset: 3px;
 }
 .qred-home-footer svg { width: 14px; height: 14px; }
@@ -94,8 +98,10 @@
 .qred-policy-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--qred-action); font-size: .85rem; }
 @media (max-width: 360px) {
   .qred-app { padding: 12px 12px 24px; }
+  .qred-view-home { padding-bottom: 12px; }
   .qred-app-header { margin-bottom: 16px; }
   .qred-check-group { padding: 20px 14px 14px; }
+  .qred-app .qred-method { min-height: 88px; gap: 8px; padding-block: 10px; }
   .qred-seal-group { margin-top: 12px; padding: 12px 14px; }
   .qred-seal-group h2 { margin-bottom: 8px; font-size: 1.2rem; }
   .qred-app .verification-card { padding: 12px; }

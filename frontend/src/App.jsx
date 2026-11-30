@@ -82,11 +82,12 @@ function App() {
       <section data-qred-view="home" hidden={route !== "home"} className="qred-home">
         <section className="qred-check-group" aria-labelledby="qred-check-title">
           <h1 id="qred-check-title">Check document</h1>
-          {mobile && <p className="qred-mobile-security">Use airplane mode for extra security</p>}
+          <p className="qred-check-note">Your browser checks the seal. No sign-in needed.</p>
           <div className="qred-check-methods">
             <button type="button" className="qred-method qred-method-primary" onClick={() => navigate("camera")}><AppIcon name="camera" /><span>Camera</span></button>
             <button type="button" className="qred-method" onClick={() => choosePhoto(true)}><AppIcon name="file" /><span>File</span></button>
           </div>
+          {mobile && <p className="qred-mobile-security">Use airplane mode for extra security</p>}
           {hasCheck && <button type="button" className="qred-resume" onClick={() => navigate("check")}>Return to document check</button>}
         </section>
         <section className="qred-seal-group" aria-labelledby="qred-secure-title">
@@ -94,14 +95,18 @@ function App() {
           <button type="button" className="qred-seal-entry" onClick={() => navigate("seal")}><span className="stamp-icon" aria-hidden="true">▣</span>Seal PDF</button>
         </section>
         <button type="button" className="qred-example-entry" onClick={() => navigate("example")}>
-          <span className="qred-example-entry-label">New to QRed?</span><span>Try an example <span aria-hidden="true">›</span></span>
+          <span className="qred-example-entry-label">What if a date changes?</span><span>Try an example <span aria-hidden="true">›</span></span>
         </button>
         {verification.notice === "Check cleared. Camera off." && <p className="qred-completion" role="status">{verification.notice}</p>}
         <footer className="qred-home-footer">
-          <a href="https://github.com/greyphilosophy/QRed" target="_blank" rel="noopener noreferrer"
-            aria-label="QRed on GitHub (opens in a new tab)" title="QRed on GitHub (opens in a new tab)">
-            GitHub <AppIcon name="external" />
-          </a>
+          <nav aria-label="Project information">
+            <a href="/privacy.html" target="_blank" rel="noopener noreferrer" aria-label="Privacy (opens in a new tab)">Privacy</a>
+            <a href="/security.html" target="_blank" rel="noopener noreferrer" aria-label="Security (opens in a new tab)">Security</a>
+            <a href="https://github.com/greyphilosophy/QRed" target="_blank" rel="noopener noreferrer" aria-label="Code on GitHub (opens in a new tab)">
+              GitHub <AppIcon name="external" />
+            </a>
+            <a href="mailto:greyphilosophy@gmail.com">Contact</a>
+          </nav>
         </footer>
       </section>
 
