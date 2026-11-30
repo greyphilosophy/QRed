@@ -10,6 +10,7 @@ import { startCameraSession } from "./qr/cameraSession.js";
 import { observePageScanGuide } from "./qr/pageScanGuide.js";
 import { CameraCaptureNotice, PhotoScanProgress, usePhotoScanProgress } from "./qr/PhotoScanProgress.jsx";
 import { readCameraFrame, canCaptureCameraPhoto, captureCameraPhoto, readCameraPhotoFile, cameraFrameDiagnostic, cameraCaptureFeedback, cameraPhotoFailure, cameraCaptureContext, downloadCameraPhoto } from "./qr/cameraPhoto.js";
+import { QRedMark } from "./AppIcon.jsx";
 import "./qrScanner.css";
 import "./qr/cameraLight.css";
 
@@ -165,7 +166,7 @@ export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSeal
       onClick: onOpenPdfStampTool,
       type: "button",
     },
-      React.createElement("span", { "aria-hidden": "true", className: "stamp-icon" }, "▣"),
+      React.createElement(QRedMark, { size: 20 }),
       React.createElement("span", null, "Seal PDF")
     ) : null,
     onChoosePhoto ? React.createElement("button", {

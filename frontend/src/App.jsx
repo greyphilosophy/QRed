@@ -4,7 +4,7 @@ import { PdfSealForm } from "./PdfSealForm.jsx";
 import { SealVerification, useSealVerification } from "./SealVerification.jsx";
 import { AboutQRed } from "./AboutQRed.jsx";
 import { ExampleWalkthrough } from "./ExampleWalkthrough.jsx";
-import { AppIcon } from "./AppIcon.jsx";
+import { AppIcon, QRedMark } from "./AppIcon.jsx";
 import { isMobileDevice, useAppNavigation } from "./appNavigation.js";
 import "./verification.css";
 import "./app.css";
@@ -75,7 +75,7 @@ function App() {
       <div className="qred-shell">
         <button type="button" className="qred-wordmark" aria-label="QRed home"
           aria-describedby={route === "home" ? "qred-brand-purpose" : undefined} onClick={() => navigate("home")}>
-          <img src="/qred-mark.png" width="36" height="36" alt="" />
+          <QRedMark size={36} />
           <span className="qred-brand-type"><span className="qred-brand-name">QRed</span>
             {route === "home" && <span id="qred-brand-purpose">Document sealing &amp; verification</span>}
           </span>
@@ -100,7 +100,7 @@ function App() {
         </section>
         <section className="qred-seal-group" aria-labelledby="qred-secure-title">
           <h2 id="qred-secure-title">Secure document</h2>
-          <button type="button" className="qred-seal-entry" onClick={() => navigate("seal")}><span className="stamp-icon" aria-hidden="true">▣</span>Seal PDF</button>
+          <button type="button" className="qred-seal-entry" onClick={() => navigate("seal")}><QRedMark size={20} />Seal PDF</button>
         </section>
         <button type="button" className="qred-example-entry" onClick={() => navigate("example")}>
           <span className="qred-example-entry-label">What if a date changes?</span><span>Try an example <span aria-hidden="true">›</span></span>

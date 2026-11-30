@@ -61,7 +61,6 @@
   margin: 0; padding: 12px 16px; border: 1px solid var(--qred-line); border-radius: 14px; background: var(--qred-soft);
   color: var(--qred-text); font: inherit; font-size: 1.05rem; font-weight: 600; cursor: pointer;
 }
-.qred-seal-entry .stamp-icon { display: inline-block; transform: rotate(-8deg); font-size: 1.5rem; font-weight: 400; }
 .qred-app .qred-example-entry {
   display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 44px;
   margin-top: 12px; padding: 8px 4px; border: 0; background: transparent; color: var(--qred-action);

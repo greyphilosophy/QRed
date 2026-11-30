@@ -22,7 +22,7 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     expect(brand.get_by_text("Document sealing & verification", exact=True)).to_be_visible()
     logo = brand.locator("img")
     expect(logo).to_be_visible()
-    expect(logo).to_have_js_property("naturalWidth", 192)
+    expect(logo).to_have_js_property("naturalWidth", 64)
     expect(page.locator('link[rel="icon"]')).to_have_attribute("href", logo.get_attribute("src"))
     expect(page.get_by_text("Your browser checks the seal. No sign-in needed.", exact=True)).to_be_visible()
     expect(page.get_by_text("Use airplane mode for extra security", exact=True)).to_be_visible()
@@ -33,6 +33,7 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     example = page.get_by_role("button", name="What if a date changes? Try an example", exact=True)
     expect(scan).to_be_visible()
     expect(stamp).to_be_visible()
+    expect(stamp.locator("img")).to_have_attribute("src", logo.get_attribute("src"))
     expect(example).to_be_visible()
 
     # A visible button can still be cut off below the browser viewport;

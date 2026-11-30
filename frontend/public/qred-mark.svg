@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>QRed</title>
+  <g transform="rotate(-8 32 32)">
+    <path fill="#fff" d="M6 6h52v52H6z"/>
+    <path fill="#1e4cbd" fill-rule="evenodd" d="M8 8h48v48H8z M13 13h38v38H13z"/>
+    <path fill="#1e4cbd" d="M18 18h28v28H18z"/>
+  </g>
+</svg>
