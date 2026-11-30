@@ -113,7 +113,7 @@ function App() {
             <a href="https://github.com/greyphilosophy/QRed" target="_blank" rel="noopener noreferrer" aria-label="Code on GitHub (opens in a new tab)">
               GitHub <AppIcon name="external" />
             </a>
-            <a href="mailto:greyphilosophy@gmail.com">Contact</a>
+            <a href="mailto:greyphilosophy%2BQRed@gmail.com">Contact</a>
           </nav>
         </footer>
       </section>

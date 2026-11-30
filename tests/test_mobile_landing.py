@@ -101,7 +101,7 @@ def test_desktop_groups_camera_and_file_with_seal_below(page):
         expect(popup.value.get_by_role("heading", name=title, exact=True)).to_be_visible()
         popup.value.close()
     expect(links.get_by_role("link", name="Code on GitHub", exact=False)).to_have_attribute("href", "https://github.com/greyphilosophy/QRed")
-    expect(links.get_by_role("link", name="Contact", exact=True)).to_have_attribute("href", "mailto:greyphilosophy@gmail.com")
+    expect(links.get_by_role("link", name="Contact", exact=True)).to_have_attribute("href", "mailto:greyphilosophy%2BQRed@gmail.com")
 
 
 def test_mobile_example_teaches_comparison_and_returns_to_the_real_tasks(page):
