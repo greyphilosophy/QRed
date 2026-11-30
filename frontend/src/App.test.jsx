@@ -97,7 +97,7 @@ describe("App PDF signing keys", () => {
     expect(screen.getByRole("heading", { name: "Check document" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Camera", exact: true })).toBeTruthy();
     expect(screen.getByRole("button", { name: "File", exact: true })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "QRed home" }).textContent).toBe("QRed");
+    expect(screen.getByRole("button", { name: "QRed home", description: "Document sealing & verification" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Seal PDF" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "What if a date changes? Try an example" })).toBeTruthy();
     expect(screen.queryByLabelText("Private Key")).toBeNull();

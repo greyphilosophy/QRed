@@ -71,12 +71,20 @@ function App() {
   }
 
   return <main className={`homepage qred-app qred-view-${route}`} ref={app}>
+    <header className="qred-app-header">
+      <div className="qred-shell">
+        <button type="button" className="qred-wordmark" aria-label="QRed home"
+          aria-describedby={route === "home" ? "qred-brand-purpose" : undefined} onClick={() => navigate("home")}>
+          <img src="/qred-mark.png" width="36" height="36" alt="" />
+          <span className="qred-brand-type"><span className="qred-brand-name">QRed</span>
+            {route === "home" && <span id="qred-brand-purpose">Document sealing &amp; verification</span>}
+          </span>
+        </button>
+        <button type="button" className="qred-about-link" aria-label="About QRed" aria-current={route === "about" ? "page" : undefined}
+          onClick={() => navigate("about")}><AppIcon name="info" />{route === "home" ? "About" : "About QRed"}</button>
+      </div>
+    </header>
     <div className="qred-shell">
-      <header className="qred-app-header">
-        <button type="button" className="qred-wordmark" aria-label="QRed home" onClick={() => navigate("home")}>QRed</button>
-        <button type="button" className="qred-about-link" aria-current={route === "about" ? "page" : undefined}
-          onClick={() => navigate("about")}><AppIcon name="info" />About QRed</button>
-      </header>
       {route !== "home" && <button type="button" className="qred-back" onClick={back}><AppIcon name="back" />Back</button>}
 
       <section data-qred-view="home" hidden={route !== "home"} className="qred-home">
