@@ -66,6 +66,14 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     expect(page.get_by_role("heading", name="Seal PDF", exact=True)).to_be_visible()
 
 
+def test_masthead_fits_with_large_text_on_a_narrow_phone(page):
+    page.set_viewport_size({"width": 320, "height": 568})
+    page.goto(BASE_URL)
+    page.add_style_tag(content="html { font-size: 200%; }")
+    expect(page.get_by_role("button", name="About QRed")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 def test_desktop_groups_camera_and_file_with_seal_below(page):
     page.set_viewport_size({"width": 1280, "height": 800})
     page.goto(BASE_URL)

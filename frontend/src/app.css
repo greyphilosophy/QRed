@@ -20,7 +20,7 @@
 /* Route headings receive focus for screen readers, but are not controls. */
 .qred-app h1[tabindex="-1"]:focus, .qred-app .seal-form-heading[tabindex="-1"]:focus { outline: none; }
 .qred-app-header { margin-bottom: 22px; }
-.qred-app-header > .qred-shell { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.qred-app-header > .qred-shell { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .qred-view-home .qred-app-header { padding: clamp(12px, 2vw, 26px) 0; margin-bottom: clamp(16px, 3vw, 36px); background: #152942; color: #fff; }
 .qred-app .qred-wordmark, .qred-app .qred-about-link, .qred-app .qred-back {
   display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 6px 0;
