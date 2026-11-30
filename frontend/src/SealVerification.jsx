@@ -54,7 +54,7 @@ export function useSealVerification() {
     return () => { cancelled = true; controller.abort(); clearTimeout(timer); };
   }, []);
 
-  const addSeal = useCallback((text, frame, { replaceImage = false, originalPage = false, documentId } = {}) => {
+  const addSeal = useCallback((text, frame, { replaceImage = false, originalPage = false, documentId, pdfPage = false } = {}) => {
     if (collection.getSnapshot().session !== snapshot.session) return;
     markActivity();
     if (isQRedEntryLink(text)) {
@@ -66,7 +66,7 @@ export function useSealVerification() {
       return;
     }
     setNotice("");
-    const captured = photoCollection.capture(text, frame, { replace: replaceImage, originalPage, documentId });
+    const captured = photoCollection.capture(text, frame, { replace: replaceImage, originalPage, documentId, pdfPage });
     collection.add(text);
     return captured;
   }, [photoCollection, collection, snapshot.session, markActivity]);

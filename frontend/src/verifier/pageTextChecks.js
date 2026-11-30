@@ -64,7 +64,8 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
             && event.progress >= 0 && event.progress < 1 ? event.progress : null;
           if (record.progress === progress) return;
           record.progress = progress; publish();
-        }, { text: record.page.content, evidence: record.page.evidence, file: record.file, pageNumber: record.page.page_number });
+        }, { text: record.page.content, evidence: record.page.evidence, file: record.file, pageNumber: record.page.page_number,
+          ...(record.pdfPage ? { pdfPage: true } : {}) });
         if (!valid()) return;
         record.comparison = comparePageReading(record.page.content, words, canvas, record.page.evidence, { pageNumber: record.page.page_number });
         record.state = record.comparison.status;
@@ -100,6 +101,7 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
         if (job?.record === old && old) cancelJob();
         if (old) release(old);
         records.set(id, { id, page, reference, captureId: capture?.id, file: capture?.file,
+          pdfPage: capture?.pdfPage === true,
           state: capture ? "queued" : "missing", comparison: null, url: null });
       }
       for (const [id, record] of records) if (!keep.has(id)) {

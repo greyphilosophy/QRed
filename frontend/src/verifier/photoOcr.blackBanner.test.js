@@ -13,7 +13,7 @@ import { comparePageReading } from "./photoReading.js";
 
 // Adapt native canvas/worker transport only. Recognition, image preparation,
 // localized retries and comparison are all the production implementations.
-it.each(["normal", "tall"])("reads the %s white banner and flags changed status text and digits with real offline OCR", async kind => {
+async function withReader(run) {
   const model = dirname(createRequire(import.meta.url).resolve("@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz"));
   vi.stubGlobal("document", { createElement: () => createCanvas(1, 1) });
   vi.stubGlobal("ImageData", ImageData);
@@ -32,7 +32,12 @@ it.each(["normal", "tall"])("reads the %s white banner and flags changed status 
     copy.getContext("2d").putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
     return { canvas: copy, codes, corners };
   });
-  try {
+  try { await run(reader); }
+  finally { reader.dispose(); vi.unstubAllGlobals(); }
+}
+
+it.each(["normal", "tall"])("reads the %s white banner and flags changed status text and digits with real offline OCR", async kind => {
+  await withReader(async reader => {
     const verified = await verifyQRedSeals(bannerReference.seals, bannerReference.publicKey);
     expect(verified.status).toBe("VALID");
     const source = framedBanner(await renderBanner(kind));
@@ -61,5 +66,35 @@ it.each(["normal", "tall"])("reads the %s white banner and flags changed status 
       }
       expect(Buffer.from(context.getImageData(0, 0, canvas.width, canvas.height).data).equals(before)).toBe(true);
     }
-  } finally { reader.dispose(); vi.unstubAllGlobals(); }
+  });
+}, 30000);
+
+it.each([true, false])("locates missing banner lettering using known PDF page bounds only (PDF: %s)", async pdfPage => {
+  await withReader(async reader => {
+    const verified = await verifyQRedSeals(bannerReference.seals, bannerReference.publicKey);
+    const source = await renderBanner("normal");
+    const canvas = createCanvas(source.width, source.height), context = canvas.getContext("2d");
+    context.putImageData(new ImageData(source.data, source.width, source.height), 0, 0);
+    // Cover the banner so OCR has no lettering to locate, while retaining
+    // the signed text and its position in the original document.
+    // There is no photographed desk/border around a rendered PDF page.
+    context.fillStyle = "white";
+    context.fillRect(84, 684, 1056, 44);
+    const reading = await reader.read(canvas, () => {}, { text: verified.content,
+      evidence: verified.evidence, pageNumber: 1, pdfPage });
+    const comparison = comparePageReading(verified.content, reading, canvas, verified.evidence, { pageNumber: 1 });
+    const missing = comparison.differences.find(d => d.expected.includes("Orientation Complete"));
+    expect(missing).toBeTruthy();
+    expect(comparison.status).not.toBe("matches");
+    if (pdfPage) {
+      expect(reading.corners).toHaveLength(4);
+      expect(missing.observed).toBe("");
+      expect(missing.boxes).toHaveLength(1);
+      expect(missing.boxes[0].y0).toBeGreaterThan(680);
+      expect(missing.boxes[0].y1).toBeLessThan(730);
+    } else {
+      expect(reading.corners).toBeNull();
+      expect(missing.boxes).toBeUndefined();
+    }
+  });
 }, 30000);

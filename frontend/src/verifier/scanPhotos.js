@@ -47,7 +47,7 @@ export function createScanPhotoCollection(onChange, snapshot = snapshotScanPhoto
         for (const id of [page.document_id, ...(page.photo_ids || [])]) aliases.set(id, page.record_id);
       }
     },
-    async capture(seal, source, { replace = false, originalPage = false, documentId } = {}) {
+    async capture(seal, source, { replace = false, originalPage = false, documentId, pdfPage = false } = {}) {
       const decoded = decodeSeal(seal);
       if (!decoded) return;
       const key = originalPage && documentId ? documentId : decoded.document_id;
@@ -75,6 +75,7 @@ export function createScanPhotoCollection(onChange, snapshot = snapshotScanPhoto
         if (epoch !== generation || pending.get(key)?.id !== id) return;
         if (!file?.size || file.size > MAX_SCAN_PHOTO_BYTES) throw new Error("Image too large.");
         photos = [...photos, { id, key, documentId: key, chunkNumber: decoded.chunk_number, file,
+          ...(pdfPage ? { pdfPage: true } : {}),
           ...(decoded.document_bundle ? { bundleId: decoded.document_id } : {}) }]
           .sort((a, b) => a.id - b.id);
         let bytes = photos.reduce((sum, photo) => sum + photo.file.size, 0);

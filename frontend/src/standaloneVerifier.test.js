@@ -82,6 +82,20 @@ afterEach(() => {
   delete navigator.mediaDevices;
 });
 
+it("retains known PDF page bounds when routing imported pages into standalone text review", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  const { seals } = await createQRedSeals({ content: "PDF with a banner", privateKey, publicKey });
+  let submitPage;
+  const update = vi.fn();
+  loadStandalone({
+    mountPdfSealInput: (_element, callback) => { submitPage = callback; return { update: vi.fn() }; },
+    mountPhotoTextVerification: () => ({ update, prepare: vi.fn().mockResolvedValue(), clear: vi.fn() }),
+  });
+  await submitPage(seals[0], { width: 400, height: 600 }, { pdfPage: true, replaceImage: true });
+  expect(update.mock.lastCall[2].photos).toMatchObject([{ pdfPage: true, documentId: verifier.decodeSeal(seals[0]).document_id }]);
+});
+
 it.each(Object.keys(AUTH_PROVIDERS))("shows an authenticated %s identity and server time offline with safely escaped names", async provider => {
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
