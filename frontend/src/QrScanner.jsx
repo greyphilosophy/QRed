@@ -133,9 +133,13 @@ export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSeal
     },
     choosePhoto: chooseSavedPhoto,
   }));
+  const offerFileFallback = mode === "scanning" && cameraFailed && !readingPhoto && onChoosePhoto;
   const controls = React.createElement("div", { className: "ar-controls" },
+    offerFileFallback ? React.createElement("button", {
+      className: "ar-button ar-button-primary", type: "button", onClick: () => chooseSavedPhoto(true),
+    }, "Browse files") : null,
     React.createElement("button", {
-      className: "ar-button ar-button-primary",
+      className: offerFileFallback ? "ar-button ar-button-secondary" : "ar-button ar-button-primary",
       ref: startButton,
       "aria-describedby": completionNotice ? "check-clear-note" : undefined,
       disabled: preparing,
@@ -154,7 +158,7 @@ export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSeal
     mode === "scanning" && collectSeals && collectionProgress?.pagesCollected > 0 ? React.createElement("button", {
       className: "ar-button ar-button-secondary", onClick: reviewPages,
     }, collectionProgress?.pagesCollected > 1 ? "Check captured pages now" : "Check this page now") : null,
-    mode === "scanning" && onChoosePhoto ? React.createElement("button", {
+    mode === "scanning" && onChoosePhoto && !offerFileFallback ? React.createElement("button", {
       className: "ar-button ar-button-secondary", onClick: () => chooseSavedPhoto(false),
     }, "Choose photo") : null,
     onOpenPdfStampTool && !compact && mode !== "scanning" ? React.createElement("button", {
@@ -168,7 +172,7 @@ export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSeal
       React.createElement("span", { "aria-hidden": "true", className: "stamp-icon" }, "▣"),
       React.createElement("span", null, "Seal PDF")
     ) : null,
-    onChoosePhoto ? React.createElement("button", {
+    onChoosePhoto && !offerFileFallback ? React.createElement("button", {
       className: "ar-button ar-button-secondary", type: "button", onClick: () => chooseSavedPhoto(true),
     }, "Browse files") : null,
     compact && mode !== "scanning" && onClose ? React.createElement("button", {
@@ -509,8 +513,14 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
         // A previously captured photo can finish even if reopening the
         // preview fails after a tab switch. Keep its canvas mounted.
         if (!processingCapture) liveScan.stop();
-        setError((stage === "access" ? "Camera access needed: " : "Camera preview could not start: ")
-          + (error.message || "environment camera"));
+        if (stage === "access" && error.name === "NotFoundError") {
+          setError("No camera was found on this device.");
+        } else if (stage === "access" && !navigator.mediaDevices?.getUserMedia) {
+          setError("Camera access is unavailable in this browser.");
+        } else {
+          setError((stage === "access" ? "Camera access needed: " : "Camera preview could not start: ")
+            + (error.message || "environment camera"));
+        }
         onCameraFailed(true);
       },
     });

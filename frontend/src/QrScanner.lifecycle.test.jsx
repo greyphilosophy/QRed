@@ -77,6 +77,27 @@ describe("QrScanner route lifecycle", () => {
     else expect(onChoosePhoto).toHaveBeenCalledWith(true);
   });
 
+  it.each([
+    ["no connected camera", "No camera was found on this device."],
+    ["no browser camera API", "Camera access is unavailable in this browser."],
+  ])("offers file verification when there is %s", async (scenario, message) => {
+    if (scenario === "no connected camera") {
+      getUserMedia.mockRejectedValue(new DOMException("Requested device not found", "NotFoundError"));
+    } else {
+      delete navigator.mediaDevices;
+    }
+    const onChoosePhoto = vi.fn(), onScanningChange = vi.fn();
+    render(<QrScanner autoStart compact onChoosePhoto={onChoosePhoto} onScanningChange={onScanningChange} />);
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", message);
+    expect(screen.queryByRole("button", { name: "Choose photo" })).toBeNull();
+    const browse = screen.getByRole("button", { name: "Browse files" });
+    expect(browse.classList.contains("ar-button-primary")).toBe(true);
+
+    fireEvent.click(browse);
+    expect(onChoosePhoto).toHaveBeenCalledWith(true);
+    expect(onScanningChange).toHaveBeenLastCalledWith(false);
+  });
+
   it("shows a short preparation error with a working retry in the task view", async () => {
     const beforeScan = vi.fn().mockRejectedValueOnce(new Error("Text reader is unavailable."))
       .mockResolvedValueOnce();
