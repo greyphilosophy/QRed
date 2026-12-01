@@ -150,9 +150,11 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     }
     return { sealedBytes, watermarkLayout, failed, failureReasons };
   }
-  // Give a failed watermark one distinct placement before sacrificing the
-  // original page size for a footer. Both candidates must pass every check.
+  // Keep the full-page footprint when modestly stronger ink is enough. A
+  // smaller square remains the next option; every candidate passes the same
+  // checks, with at most one stronger-ink and one alternative-layout retry.
   const triedAlternative = new Set();
+  const triedStronger = new Set();
   const firstLayouts = plannedWatermarkLayout?.slice();
   const strongerGray = 0.87; // Previously used print strength for pages that fail at 10% ink.
   let triedWithoutEntry = false;
@@ -169,8 +171,10 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       const { planPdfWatermarks } = await import("./watermark.js");
       entryless = await planPdfWatermarks(file, watermarkRecords, [0], { omitEntry: true });
     }
+    const strengthenFullPage = new Set(rendered.failed.filter(index =>
+      !entryless?.[index] && plannedWatermarkLayout[index]?.pageAligned && !triedStronger.has(index)));
     const needAlternative = rendered.failed.filter(index =>
-      !entryless?.[index] && !triedAlternative.has(index));
+      !entryless?.[index] && !strengthenFullPage.has(index) && !triedAlternative.has(index));
     for (const index of needAlternative) triedAlternative.add(index);
     let alternatives = null;
     if (needAlternative.length) {
@@ -183,12 +187,14 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     for (const index of rendered.failed) {
       if (entryless?.[index]) {
         plannedWatermarkLayout[index] = entryless[index];
+        firstLayouts[index] = entryless[index];
+      } else if (strengthenFullPage.has(index) || (!alternatives?.[index] && !triedStronger.has(index))) {
+        triedStronger.add(index);
+        // Full-page layouts get this retry before shrinking. For an original
+        // square, retain the existing preference for a light alternative.
+        plannedWatermarkLayout[index] = { ...firstLayouts[index], gray: strongerGray };
       } else if (alternatives?.[index]) {
         plannedWatermarkLayout[index] = alternatives[index];
-      } else if (plannedWatermarkLayout[index]?.gray !== strongerGray) {
-        // Prefer a verified light placement. Before moving data to another page,
-        // retry the original geometry once with the established darker ink.
-        plannedWatermarkLayout[index] = { ...firstLayouts[index], gray: strongerGray };
       } else if (!fallbackPages.includes(index + 1)) {
         fallbackPages.push(index + 1);
         fallbackReasons[index + 1] = rendered.failureReasons[index + 1] ?? "The watermark did not pass verification.";

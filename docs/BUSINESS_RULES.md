@@ -35,7 +35,7 @@ for protocol details.
 ## PDF layout
 
 1. A physical sheet carries up to four payload QR codes. A watermark uses one full-page symbol or exactly four balanced pieces. Explicit footer layouts may use one through four codes.
-2. Automatic mode first tries rectangular watermarks on text pages, then verified square fallbacks and a footer when needed. Image-only and blank pages use footers.
+2. Automatic mode first tries rectangular watermarks on text pages at 10% black. If recovery fails, retry the same full-page geometry once at 13% black before trying verified square fallbacks and a footer when needed. Every attempt must pass the same exact-payload and simulated-print checks. Image-only and blank pages use footers.
 3. Full-page watermarks share one physical margin across the document: 54 points by default, reduced to 36 points when any original rendered page has at least four square points of visible ink within half an inch of an edge. Navigation panels and square fallbacks retain 54-point clearance.
 4. A navigation overlay must avoid original page marks and keep its own quiet zone. Both the navigation code and all signed chunks must pass clean and softened/shaded recovery checks. If it fails, try the text-only instruction before a footer.
 5. Watermarks preserve original page dimensions. Footer fallback extends Letter to Legal or shrinks other page contents to reserve space; the UI reports affected pages.
