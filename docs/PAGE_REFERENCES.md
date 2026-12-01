@@ -17,6 +17,11 @@ text, or the same wording in another position is compared normally. Old seals
 retain their original evidence. Documents, recognized text and positions stay
 in the browser. Account signing receives only the existing page commitments.
 
+Source-reading exceptions require unambiguous word-to-line assignment and valid
+photo boxes with at least half of each box inside the projected signed line.
+Oversized, invalid or ambiguously assigned observations use the ordinary text
+comparison, including for the source-based colon and vertical-stroke exceptions.
+
 ## Budget and representation
 
 The planner measures the compressed or plaintext size of the page text, all
