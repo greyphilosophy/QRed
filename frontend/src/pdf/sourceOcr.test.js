@@ -24,7 +24,16 @@ it("keeps native wording, blank lines and separate occurrences of the same lette
   expect(addSourceReadings("Invoice", [box(.4)], [word("Unrelated", .4, 0)]).ocrReadings).toEqual([]);
 });
 
-it("reads actual raster lettering and signs its location even when the footer has identical native text", async () => {
+it.each([[.1, .6], [.6, .1]])("keeps graphic lettering at y=%s separate from native text at y=%s", (graphicY, nativeY) => {
+  const result = addSourceReadings("Invoice 2017", [box(nativeY)], [
+    word("HARBOR INN", graphicY, 0), word("Invoice 2017", nativeY, 1),
+  ]);
+  expect(result.text).toBe(graphicY < nativeY ? "HARBOR INN\nInvoice 2017" : "Invoice 2017\nHARBOR INN");
+  expect(result.lines).toHaveLength(2);
+  expect(result.ocrReadings).toEqual([]);
+});
+
+it.each([360, 210])("reads actual raster lettering with native body text at y=%s, even when the footer repeats the lettering", async (bodyY) => {
   const pdf = await PDFDocument.create(), page = pdf.addPage([480, 600]);
   // Render the same fixture pixels regardless of the runner's system fonts.
   const font = createRequire(import.meta.url).resolve("pdfjs-dist/standard_fonts/LiberationSans-Bold.ttf");
@@ -35,7 +44,7 @@ it("reads actual raster lettering and signs its location even when the footer ha
   ctx.fillText("HARBOR INN", 30, 80);
   const logo = await pdf.embedPng(canvas.toBuffer("image/png"));
   page.drawImage(logo, { x: 90, y: 465, width: 315, height: 72 });
-  page.drawText("Invoice 2017", { x: 70, y: 360, size: 18 });
+  page.drawText("Invoice 2017", { x: 70, y: bodyY, size: 18 });
   page.drawText("HARBOR INN", { x: 70, y: 40, size: 18 });
   pdf.addPage([480, 600]).drawImage(logo, { x: 90, y: 465, width: 315, height: 72 });
   const file = new File([await pdf.save()], "synthetic-lettering.pdf", { type: "application/pdf" });

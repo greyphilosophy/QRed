@@ -68,6 +68,13 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
             throw new DOMException("Reading cancelled", "AbortError");
           }
           prepared = result;
+          // A PDF raster is already the complete visible page. Preserve that
+          // known boundary even though its PNG has no desk/paper edge to find.
+          // Signed layout validation still checks page shape and text anchors.
+          if (reference.pdfPage === true) prepared.corners = [
+            { x: 0, y: 0 }, { x: canvas.width, y: 0 },
+            { x: canvas.width, y: canvas.height }, { x: 0, y: canvas.height },
+          ];
         });
         let [words] = await Promise.all([recognize(canvas), preparation]);
         if (controller.signal.aborted) throw new DOMException("Reading cancelled", "AbortError");

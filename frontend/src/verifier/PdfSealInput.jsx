@@ -27,7 +27,7 @@ export function PdfSealInput({ onSeal, session = 0, controlsRef, onActivity, onS
     setStatus("Opening PDF on this device…");
     async function submitPage(seal, image, options) {
       controller.signal.throwIfAborted();
-      const context = { replaceImage: true, session, ...options };
+      const context = { replaceImage: true, session, ...options, pdfPage: true };
       if (!image) return onSeal(seal, null, context);
       const canvas = document.createElement("canvas");
       canvas.width = image.width; canvas.height = image.height;

@@ -183,7 +183,7 @@ function contains(polygon, x, y) {
   return sides.every(n => n >= 0) || sides.every(n => n <= 0);
 }
 
-export function assignPhotoLines(lines, words) {
+export function assignPhotoLines(lines, words, { edgeTolerance = .5 } = {}) {
   const assigned = lines.map(line => ({ ...line, wordIndices: [] }));
   words.forEach((word, index) => {
     const box = word.bbox;
@@ -192,8 +192,9 @@ export function assignPhotoLines(lines, words) {
     let candidates = assigned.filter(line => contains(line.polygon, x, y));
     // OCR rounds box edges to whole photo pixels; signed polygons project
     // to fractional positions. Allow half a pixel at an unambiguous row edge.
-    if (!candidates.length) {
-      const near = assigned.filter(line => contains(line.polygon, x, y - .5) || contains(line.polygon, x, y + .5));
+    // Callers using other coordinate units must scale or disable this tolerance.
+    if (!candidates.length && edgeTolerance > 0) {
+      const near = assigned.filter(line => contains(line.polygon, x, y - edgeTolerance) || contains(line.polygon, x, y + edgeTolerance));
       if (near.length === 1) candidates = near;
     }
     // A narrow field separator can fall just beyond the registered line edge.

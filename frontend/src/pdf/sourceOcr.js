@@ -82,7 +82,10 @@ export function addSourceReadings(text, lines, words) {
   const rows = text.split("\n"), nonempty = rows.filter(line => line.trim());
   if (nonempty.length !== lines.length) return { text, lines };
   const native = nonempty.map((line, i) => lineGeometry(line, lines[i]));
-  const assigned = assignPhotoLines(native, words), covered = new Set(), variants = new Map();
+  // These coordinates are fractions of the page, not photo pixels. Applying
+  // the photo reader's half-pixel tolerance here would reach half a page away
+  // and wrongly mark unrelated graphic lettering as already-covered PDF text.
+  const assigned = assignPhotoLines(native, words, { edgeTolerance: 0 }), covered = new Set(), variants = new Map();
   assigned.forEach((line, i) => {
     for (const index of line.wordIndices) covered.add(index);
     const observed = line.wordIndices.map(index => words[index].text).join(" ").trim();

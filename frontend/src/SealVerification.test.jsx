@@ -13,6 +13,7 @@ import { decodeSeal } from "./qredVerifier.js";
 import { scanPhotoInWorker } from "./qr/photoScanClient.js";
 import { scanPdfSeals } from "./verifier/scanPdf.js";
 import { readScanPhotoZip } from "./qr/scanPhotoArchive.js";
+import * as photoOcr from "./verifier/photoOcr.js";
 
 vi.mock("./trustedAuthorities.json", () => ({ default: { da522162396ab2d0: "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q" } }));
 
@@ -559,6 +560,39 @@ it.each([["download", "application/pdf"], ["SEALED.PDF", ""]])(
     expect(scanPhotoInWorker).not.toHaveBeenCalled();
     expect(readScanPhotoZip).not.toHaveBeenCalled();
   });
+
+it("preserves PDF page bounds through file capture and text review, then clears them on a photo retake", async () => {
+  const content = "Selected PDF record";
+  const { seals } = await createQRedSeals({ content, privateKey, publicKey });
+  const reader = { prepare: vi.fn().mockResolvedValue(), dispose: vi.fn(),
+    read: vi.fn().mockResolvedValue([{ text: content, confidence: 99, bbox: { x0: 1, y0: 1, x1: 19, y1: 10 } }]) };
+  vi.spyOn(photoOcr, "createPhotoOcrReader").mockReturnValue(reader);
+  vi.spyOn(photoOcr, "openPagePhoto").mockImplementation(async () => ({ width: 20, height: 30 }));
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:pdf-page"; }
+    static revokeObjectURL() {}
+  });
+  vi.stubGlobal("ImageData", class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ putImageData() {}, fillRect() {}, drawImage() {} });
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(callback => callback(new Blob(["rendered page"], { type: "image/png" })));
+  vi.mocked(scanPdfSeals).mockImplementation(async (_file, options) => {
+    await options.onSeal(seals[0], { width: 20, height: 30, data: new Uint8ClampedArray(20 * 30 * 4) });
+    return { sealCount: 1, pagesWithSeals: 1, pageCount: 1, missingPages: [], failedPages: [] };
+  });
+  renderFilesApp();
+  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
+    target: { files: [new File(["%PDF-1.4"], "page.pdf", { type: "application/pdf" })] },
+  });
+  await screen.findByText("Found 1 QRed seal across 1 of 1 PDF pages.");
+  selectKey(publicKey);
+  await waitFor(() => expect(reader.read).toHaveBeenCalledOnce());
+  expect(reader.read.mock.calls[0][2].pdfPage).toBe(true);
+  const verification = verificationView.props.verification;
+  await act(async () => verification.replacePhoto(verification.results[0].document_id,
+    new Blob(["camera retake"], { type: "image/png" })));
+  await waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2));
+  expect(reader.read.mock.calls[1][2].pdfPage).not.toBe(true);
+});
 
 it("resumes a PDF before its first seal and can stop reading without losing collected pieces", async () => {
   const { seals } = await createQRedSeals({ content: "A".repeat(3000), encodingStrategy: "plaintext", privateKey, publicKey });
