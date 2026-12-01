@@ -206,10 +206,47 @@ export function assignPhotoLines(lines, words, { edgeTolerance = .5 } = {}) {
     // Overlapping PDF line boxes must not reuse one photographed word twice.
     candidates.sort((a, b) => Math.abs(y - (a.bbox.y0 + a.bbox.y1) / 2)
       - Math.abs(y - (b.bbox.y0 + b.bbox.y1) / 2));
+    if (candidates.length > 1) candidates[0].ambiguousAssignment = true;
     candidates[0]?.wordIndices.push(index);
   });
   for (const line of assigned) line.wordIndices.sort((a, b) => words[a].bbox.x0 - words[b].bbox.x0);
   return assigned;
+}
+
+function areaInsideLine(polygon, box) {
+  // Clip the projected line to the word rectangle. Its axis-aligned bounds
+  // alone can greatly overstate coverage on a tilted or perspective page.
+  let clipped = polygon;
+  for (const [axis, edge, direction] of [["x", box.x0, 1], ["x", box.x1, -1],
+    ["y", box.y0, 1], ["y", box.y1, -1]]) {
+    const next = [];
+    for (let i = 0; i < clipped.length; i++) {
+      const a = clipped[i], b = clipped[(i + 1) % clipped.length];
+      const insideA = (a[axis] - edge) * direction >= 0;
+      const insideB = (b[axis] - edge) * direction >= 0;
+      if (insideA) next.push(a);
+      if (insideA !== insideB) {
+        const t = (edge - a[axis]) / (b[axis] - a[axis]);
+        next.push({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
+      }
+    }
+    clipped = next;
+  }
+  return Math.abs(clipped.reduce((area, p, i) => {
+    const next = clipped[(i + 1) % clipped.length];
+    return area + p.x * next.y - p.y * next.x;
+  }, 0)) / 2;
+}
+
+function locatedSourceReading(line, words, { width, height }) {
+  if (!line.sourceReading || line.ambiguousAssignment || !words.length) return undefined;
+  // A center point is enough to assign a word for ordinary comparison, but
+  // cannot justify an exception based on a repeated source reading. Require
+  // valid observed boxes with at least half their area inside this one line.
+  return words.every(({ bbox: b }) => b && [b.x0, b.y0, b.x1, b.y1].every(Number.isFinite)
+    && b.x0 >= 0 && b.y0 >= 0 && b.x1 <= width && b.y1 <= height && b.x1 > b.x0 && b.y1 > b.y0
+    && areaInsideLine(line.polygon, b) >= (b.x1 - b.x0) * (b.y1 - b.y0) / 2)
+    ? line.sourceReading : undefined;
 }
 
 export function compareLocatedPhotoText(expected, words, dimensions, lines) {
@@ -221,8 +258,9 @@ export function compareLocatedPhotoText(expected, words, dimensions, lines) {
     const indices = line.wordIndices;
     indices.forEach(index => used.add(index));
     const observed = indices.map(index => words[index]);
-    const comparison = comparePhotoText(line.text, observed, dimensions, line.sourceReading);
-    const repeated = line.sourceReading && observed.map(word => word.text).join(" ").normalize("NFC") === line.sourceReading.normalize("NFC");
+    const sourceReading = locatedSourceReading(line, observed, dimensions);
+    const comparison = comparePhotoText(line.text, observed, dimensions, sourceReading);
+    const repeated = sourceReading && observed.map(word => word.text).join(" ").normalize("NFC") === sourceReading.normalize("NFC");
     if (repeated) {
       const ending = comparison.differences.at(-1);
       if (ending?.expected === ":" && !ending.observed && /[\p{L}.]\s*:\s*$/u.test(line.text) &&
@@ -235,7 +273,7 @@ export function compareLocatedPhotoText(expected, words, dimensions, lines) {
         // the value. A different reading, even on this line, has no exemption.
         const numeric = /[\p{N}\p{Sc}%]/u.test(difference.expected + difference.observed);
         difference.review = numeric ? "number" : "sourceOcr";
-        difference.sourceReading = line.sourceReading;
+        difference.sourceReading = sourceReading;
       }
     }
     const first = words[indices[0]];
