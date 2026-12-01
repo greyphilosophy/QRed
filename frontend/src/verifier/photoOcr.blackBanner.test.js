@@ -13,7 +13,7 @@ import { comparePageReading } from "./photoReading.js";
 
 // Adapt native canvas/worker transport only. Recognition, image preparation,
 // localized retries and comparison are all the production implementations.
-async function withReader(run) {
+async function withReader(run, cornersForImage) {
   const model = dirname(createRequire(import.meta.url).resolve("@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz"));
   vi.stubGlobal("document", { createElement: () => createCanvas(1, 1) });
   vi.stubGlobal("ImageData", ImageData);
@@ -30,7 +30,7 @@ async function withReader(run) {
     const { image, codes, corners } = preparePhotoReadingPixels(pixels);
     const copy = createCanvas(image.width, image.height);
     copy.getContext("2d").putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
-    return { canvas: copy, codes, corners };
+    return { canvas: copy, codes, corners: cornersForImage ? cornersForImage(canvas) : corners };
   });
   try { await run(reader); }
   finally { reader.dispose(); vi.unstubAllGlobals(); }
@@ -69,7 +69,7 @@ it.each(["normal", "tall"])("reads the %s white banner and flags changed status 
   });
 }, 30000);
 
-it.each([true, false])("locates missing banner lettering using known PDF page bounds only (PDF: %s)", async pdfPage => {
+it.each(["pdf", "borderless", "inner-frame"])("locates missing banner lettering with known or independently anchored bounds (%s)", async kind => {
   await withReader(async reader => {
     const verified = await verifyQRedSeals(bannerReference.seals, bannerReference.publicKey);
     const source = await renderBanner("normal");
@@ -81,20 +81,21 @@ it.each([true, false])("locates missing banner lettering using known PDF page bo
     context.fillStyle = "white";
     context.fillRect(84, 684, 1056, 44);
     const reading = await reader.read(canvas, () => {}, { text: verified.content,
-      evidence: verified.evidence, pageNumber: 1, pdfPage });
+      evidence: verified.evidence, pageNumber: 1, pdfPage: kind === "pdf" });
     const comparison = comparePageReading(verified.content, reading, canvas, verified.evidence, { pageNumber: 1 });
     const missing = comparison.differences.find(d => d.expected.includes("Orientation Complete"));
     expect(missing).toBeTruthy();
     expect(comparison.status).not.toBe("matches");
-    if (pdfPage) {
-      expect(reading.corners).toHaveLength(4);
-      expect(missing.observed).toBe("");
-      expect(missing.boxes).toHaveLength(1);
-      expect(missing.boxes[0].y0).toBeGreaterThan(680);
-      expect(missing.boxes[0].y1).toBeLessThan(730);
-    } else {
-      expect(reading.corners).toBeNull();
-      expect(missing.boxes).toBeUndefined();
-    }
-  });
+    expect(comparison.lineAware).toBe(true);
+    expect(missing.observed).toBe("");
+    expect(missing.boxes).toHaveLength(1);
+    expect(missing.boxes[0].y0).toBeGreaterThan(680);
+    expect(missing.boxes[0].y1).toBeLessThan(730);
+    if (kind === "borderless") expect(reading.corners).toBeNull();
+    else expect(reading.corners).toHaveLength(4);
+  }, kind === "inner-frame" ? ({ width, height }) => [
+    // Simulate an interior frame being detected; keep real pixels and OCR.
+    { x: width * .1, y: height * .1 }, { x: width * .9, y: height * .1 },
+    { x: width * .9, y: height * .9 }, { x: width * .1, y: height * .9 },
+  ] : undefined);
 }, 30000);

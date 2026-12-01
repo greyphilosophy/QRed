@@ -22,6 +22,15 @@ photo boxes with at least half of each box inside the projected signed line.
 Oversized, invalid or ambiguously assigned observations use the ordinary text
 comparison, including for the source-based colon and vertical-stroke exceptions.
 
+For edge-to-edge scans with no detected page boundary, or an inner frame that
+cannot locate the text, the verifier can try the full image bounds. Its aspect
+must match the signed page within the stricter 2% log-ratio limit. At least three
+distinctive independently read lines, spread vertically across the page, must
+support one bounded scale/offset/tilt transform. Sparse, duplicated or clustered
+anchors do not qualify. This fallback preserves the normal comparison of changed,
+missing and added text and the source-reading location checks above. A valid
+detected page boundary retains precedence.
+
 ## Budget and representation
 
 The planner measures the compressed or plaintext size of the page text, all
