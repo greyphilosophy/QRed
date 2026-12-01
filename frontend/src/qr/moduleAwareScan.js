@@ -2,13 +2,16 @@
 // Use jsQR's existing finder/alignment geometry and Reed-Solomon decoder;
 // only the per-module pixel decision differs from the ordinary decoder.
 import jsQR from "jsqr";
+import { readErasedQrMatrix } from "./qrErasureRecovery.js";
+import { bytePayloadFromCodewords, qredPayloadFromScanResult } from "./qrPayload.js";
 import { isChromaticForeground, normalizeWatermarkLuminance } from "./watermarkFilter.js";
 
 const OFFSETS = [0.15, 0.325, 0.5, 0.675, 0.85];
 const MIN_SAMPLES = 4;
 
-function moduleVote(matrix, mapping, original, normalized, width, height, paperColor, shouldContinue) {
+function moduleVote(matrix, mapping, original, normalized, width, height, paperColor, shouldContinue, onCandidate) {
   const votes = [];
+  const unknown = new Uint8Array(matrix.width * matrix.height);
   for (let y = 0; y < matrix.height; y++) {
     if (shouldContinue && !shouldContinue()) return null;
     for (let x = 0; x < matrix.width; x++) {
@@ -29,12 +32,33 @@ function moduleVote(matrix, mapping, original, normalized, width, height, paperC
       const count = ink + light;
       const reliable = count >= MIN_SAMPLES && Math.abs(ink - light) >= Math.max(2, Math.ceil(count * 0.2));
       if (reliable) votes.push([x, y, ink > light]);
+      else unknown[y * matrix.width + x] = 1;
       // Fully hidden modules retain the existing local-filter estimate.
     }
   }
   if (votes.length < matrix.width * matrix.height * 0.25) return null;
   for (const [x, y, dark] of votes) matrix.set(x, y, dark);
+  if (onCandidate && unknown.some(Boolean)) {
+    const bits = Uint8Array.from(unknown, (_, i) =>
+      Number(matrix.get(i % matrix.width, Math.floor(i / matrix.width))));
+    onCandidate({ bits, unknown, version: (matrix.width - 17) / 4 });
+  }
   return matrix;
+}
+
+ // Only recover ordinary QRed byte payloads; generic QR decoding stays with jsQR.
+export function recoverModuleAwareCandidate(candidate, shouldContinue = () => true) {
+  if (!shouldContinue()) return null;
+  const { bits, unknown, version } = candidate;
+  if (!Number.isInteger(version) || version < 1 || version > 40) return null;
+  const recovered = readErasedQrMatrix(bits, unknown, version, null,
+    { allowRankedErasures: false });
+  if (!recovered || !shouldContinue()) return null;
+  const bytes = bytePayloadFromCodewords(recovered.dataCodewords, version);
+  if (!bytes) return null;
+  const result = { data: "", binaryData: Array.from(bytes), version,
+    moduleAware: true, erasureRecovered: true };
+  return qredPayloadFromScanResult(result) ? result : null;
 }
 
 export function scanModuleAwareQr(originalRgba, filteredRgba, width, height, normalizedImage = null,
@@ -46,11 +70,18 @@ export function scanModuleAwareQr(originalRgba, filteredRgba, width, height, nor
   const normalized = normalizedImage ?? normalizeWatermarkLuminance(originalRgba, width, height);
   // Extend jsQR with a synchronous per-module callback;
   // no second QR implementation, and no dependence on the original PDF.
+  const candidates = [];
   const code = jsQR(filteredRgba, width, height, {
     inversionAttempts: "dontInvert",
     ...(shouldContinue ? { shouldContinue } : {}),
     moduleSampler: (matrix, mapping) => moduleVote(matrix, mapping, originalRgba, normalized, width, height,
-      paperColor, shouldContinue),
+      paperColor, shouldContinue, candidate => candidates.push(candidate)),
   });
-  return code ? { ...code, moduleAware: true } : null;
+  if (code) return { ...code, moduleAware: true };
+  for (const candidate of candidates) {
+    if (shouldContinue && !shouldContinue()) return null;
+    const recovered = recoverModuleAwareCandidate(candidate, shouldContinue);
+    if (recovered) return recovered;
+  }
+  return null;
 }
