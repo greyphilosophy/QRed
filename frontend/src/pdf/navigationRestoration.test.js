@@ -9,10 +9,10 @@ import { ENTRY_URL, findEntryForWatermark, findEntryPlacement } from "./watermar
 import { scanPdfPage } from "../verifier/scanPdf.js";
 
 // Exercise the real signer, renderer, QR decoder, and signed-payload preflight.
-// Force the initial failure that starts each retry sequence; every successful
+// Force failures that exercise each retry sequence; every successful
 // candidate still passes the real decoding and signed-payload preflight.
 const preflight = vi.hoisted(() => ({ forceSquare: true, failFirstEntry: true,
-  failFirstAligned: false, failEntryText: false, layouts: [] }));
+  failAligned: false, failEntryText: false, layouts: [] }));
 vi.mock("./watermark.js", async importOriginal => {
   const real = await importOriginal();
   return {
@@ -28,8 +28,7 @@ vi.mock("./watermark.js", async importOriginal => {
     },
     checkWatermarks: async (bytes, layouts, pageSeals, options) => {
       preflight.layouts.push(layouts[0]?.pageAligned ? "page-aligned" : layouts[0]?.entry ? "entry" : "no-entry");
-      if (preflight.failFirstAligned && layouts[0]?.pageAligned) {
-        preflight.failFirstAligned = false;
+      if (preflight.failAligned && layouts[0]?.pageAligned) {
         options?.onFailure?.(0, "Simulated unreadable full-page rectangle.");
         return [0];
       }
@@ -70,7 +69,7 @@ function intersectsWithClearance(a, b, clearance = 8) {
 beforeEach(() => {
   preflight.forceSquare = true;
   preflight.failFirstEntry = true;
-  preflight.failFirstAligned = false;
+  preflight.failAligned = false;
   preflight.failEntryText = false;
   preflight.layouts.length = 0;
   vi.setSystemTime(new Date("2026-10-22T06:00:00Z"));
@@ -119,15 +118,15 @@ it("restores a decodable navigation QR after recovering a readable signed waterm
     .resolves.toMatchObject({ status: "VALID", page_number: 1, page_count: 1 });
 }, 60000);
 
-it.each([false, true])("verifies a smaller square after the rectangle fails (narrow margins: %s)", async narrowMargins => {
+it.each([false, true])("verifies a smaller square after both rectangle strengths fail (narrow margins: %s)", async narrowMargins => {
   preflight.forceSquare = false;
   preflight.failFirstEntry = false;
-  preflight.failFirstAligned = true;
+  preflight.failAligned = true;
   const result = await sealPdfInBrowser({
     file: await makeInvoice(narrowMargins), privateKey, publicKey, pageScalingStrategy: "automatic",
   });
-  expect(preflight.layouts[0]).toBe("page-aligned");
-  expect(preflight.layouts.slice(1)).not.toContain("page-aligned");
+  expect(preflight.layouts.slice(0, 2)).toEqual(["page-aligned", "page-aligned"]);
+  expect(preflight.layouts.slice(2)).not.toContain("page-aligned");
   expect(preflight.layouts).toContain("no-entry");
   expect(preflight.layouts.at(-1)).toBe("entry");
   expect(result.footerPages).toEqual([]);
