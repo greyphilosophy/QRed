@@ -1,0 +1,103 @@
+import { PDFDocument, rgb } from "pdf-lib";
+import { describe, expect, it } from "vitest";
+import { createQRedSeals } from "../qredSealer.js";
+import { verifyQRedSeals } from "../qredVerifier.js";
+import { scanPageAlignedImage } from "../qr/pageAlignedScan.js";
+import { scanPdfPage } from "../verifier/scanPdf.js";
+import { renderSealedPdf } from "./renderSealedPdf.js";
+import { renderPdfPage, withPdfDocument } from "./readPdfText.js";
+import { checkWatermarks, planPdfWatermarks, stampWatermarks, WATERMARK_GRAY } from "./watermark.js";
+import { simulatePrintPhoto } from "./watermarkPreflight.js";
+
+const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes";
+const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
+
+async function fixture(style, shade) {
+  const lines = Array.from({ length: 12 }, (_, i) =>
+    `Record ${i + 1}: Inspection complete. Reference DEMO-2037-${i + 1}.`);
+  const pdf = await PDFDocument.create(), page = pdf.addPage([612, 792]);
+  if (style === "rules") {
+    for (let y = 140; y < 700; y += 14) {
+      page.drawRectangle({ x: 54, y, width: 504, height: 5, color: rgb(shade, shade, shade) });
+    }
+  } else if (style === "banner") {
+    page.drawRectangle({ x: 54, y: 600, width: 504, height: 100, color: rgb(shade, shade, shade) });
+  }
+  lines.forEach((line, i) => page.drawText(line, { x: 72, y: 680 - i * 42, size: 11 }));
+  const content = lines.join("\n");
+  const record = await createQRedSeals({ privateKey, publicKey, content,
+    timestamp: "2026-10-31T12:00:00Z", pageContext: { pageNumber: 1, pageCount: 1 } });
+  const file = new File([await pdf.save()], "synthetic-watermark-retry.pdf", { type: "application/pdf" });
+  return { file, record, content };
+}
+
+async function trial(file, record, layout) {
+  const pdf = await PDFDocument.load(await file.arrayBuffer());
+  await stampWatermarks(pdf, [layout], [record]);
+  return checkWatermarks(await pdf.save(), [layout], [record]);
+}
+
+function photograph(image) {
+  const softened = simulatePrintPhoto(image), border = 60;
+  const width = image.width + 2 * border, height = image.height + 2 * border;
+  const data = new Uint8ClampedArray(width * height * 4).fill(51);
+  for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  for (let y = 0; y < image.height; y++) {
+    data.set(softened.data.subarray(y * image.width * 4, (y + 1) * image.width * 4),
+      ((y + border) * width + border) * 4);
+  }
+  // The decoder gets pixels only, without the PDF bounds or expected seal.
+  return { data, width, height };
+}
+
+describe("full-page watermark retries", () => {
+  it.each([["rules", .94], ["banner", .90]])(
+    "retains the full-page footprint over pale %s that need more contrast", async (style, shade) => {
+      const { file, record, content } = await fixture(style, shade);
+      const [initial] = await planPdfWatermarks(file, [record]);
+      expect(initial.pageAligned).toBe(true);
+      // Real regression: the light rectangle fails, while its unchanged
+      // geometry at the established stronger ink passes the same preflight.
+      expect(await trial(file, record, initial)).toEqual([0]);
+      expect(await trial(file, record, { ...initial, gray: .87 })).toEqual([]);
+      const result = await renderSealedPdf({ file, pageSealResults: [record], pagesWithText: [true] });
+      expect(result.watermarkLayout[0]).toMatchObject({ pageAligned: true, boxes: initial.boxes, gray: .87 });
+      expect(result.sheetCount).toBe(0);
+      expect(result.pageSealStrings).toEqual([record.seals]);
+      await withPdfDocument(result.blob, async pdf => {
+        const image = await renderPdfPage(pdf, 1);
+        const recovered = scanPageAlignedImage(photograph(image)).map(result => result.seal);
+        expect(recovered).toEqual(record.seals);
+        await expect(verifyQRedSeals(recovered, publicKey)).resolves.toMatchObject({ status: "VALID", content });
+      });
+    }, 60000);
+
+  it("keeps the lighter ink when the first full-page render already passes", async () => {
+    const { file, record } = await fixture("plain");
+    const result = await renderSealedPdf({ file, pageSealResults: [record], pagesWithText: [true] });
+    const layout = result.watermarkLayout[0];
+    expect(layout.pageAligned).toBe(true);
+    expect(layout.gray ?? WATERMARK_GRAY).toBe(.90);
+    expect(result.sheetCount).toBe(0);
+  }, 20000);
+
+  it("still uses a verified square when both full-page ink strengths fail", async () => {
+    const { file, record, content } = await fixture("banner", .86);
+    const [initial] = await planPdfWatermarks(file, [record]);
+    for (const gray of [.90, .87]) {
+      expect(await trial(file, record, { ...initial, gray })).toEqual([0]);
+    }
+    const result = await renderSealedPdf({ file, pageSealResults: [record], pagesWithText: [true] });
+    const layout = result.watermarkLayout[0];
+    expect(layout).toBeTruthy();
+    expect(layout.pageAligned).not.toBe(true);
+    expect(layout.boxes[0].width).toBeCloseTo(layout.boxes[0].height);
+    expect(layout.gray ?? WATERMARK_GRAY).toBe(.90);
+    expect(result.sheetCount).toBe(0);
+    await withPdfDocument(result.blob, async pdf => {
+      const scanned = await scanPdfPage(await renderPdfPage(pdf, 1));
+      expect(scanned.seals).toEqual(record.seals);
+      await expect(verifyQRedSeals(scanned.seals, publicKey)).resolves.toMatchObject({ status: "VALID", content });
+    });
+  }, 60000);
+});
