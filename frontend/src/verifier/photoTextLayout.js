@@ -26,8 +26,24 @@ export function indicesInsidePhotoCrop(words, box) {
 // Signed locations describe the ORIGINAL page. Coarse line starts and a
 // different paper aspect (for example a Letter page extended with a Legal
 // footer) are not enough to infer safe line boxes: keep sequence comparison.
-export function signedPhotoLayout(text, evidence, corners, { width, height }, words = []) {
+export function signedPhotoLayout(text, evidence, corners, dimensions, words = []) {
+  const detected = locateSignedLayout(text, evidence, corners, dimensions, words);
+  if (detected || !corners) return detected;
+  // Edge detection can find an inner frame instead of the paper. Retry the
+  // full image only through the strictly anchored borderless path below.
+  return locateSignedLayout(text, evidence, null, dimensions, words);
+}
+
+function locateSignedLayout(text, evidence, corners, { width, height }, words) {
   const lines = text.split("\n").filter(line => line.trim());
+  const borderless = !corners;
+  if (borderless) {
+    // Image bounds are a candidate for an edge-to-edge scan, not evidence of
+    // a page boundary. Require matching aspect and a calibrated transform.
+    if (![width, height, evidence?.width, evidence?.height].every(value => Number.isFinite(value) && value > 0)
+      || Math.abs(Math.log((width / height) / (evidence.width / evidence.height))) > .02) return null;
+    corners = [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }];
+  }
   if (evidence?.text !== text || evidence.layout?.mode !== 3 || lines.length > MAX_PHOTO_TOKENS
       || words.length > MAX_PHOTO_TOKENS || lines.length * words.length > MAX_LAYOUT_PAIRS
       || !Array.isArray(evidence.layout.lines) || evidence.layout.lines.length !== lines.length || corners?.length !== 4
@@ -43,6 +59,7 @@ export function signedPhotoLayout(text, evidence, corners, { width, height }, wo
     || box.x < 0 || box.y < 0 || box.width <= 0 || box.height <= 0 || box.height > .15
     || box.x + box.width > 1.001 || box.y + box.height > 1.001)) return null;
   const adjustment = words.length ? printAdjustment(lines, evidence.layout.lines, words, mapping) : null;
+  if (borderless && !adjustment) return null;
   const project = (x, y) => adjustment ? mapping(x * adjustment.scale + adjustment.x,
     y * adjustment.scale + adjustment.y + adjustment.tilt * x) : mapping(x, y);
   const readings = new Map((evidence.ocrReadings || []).map(entry => [entry.line, entry.observed]));
