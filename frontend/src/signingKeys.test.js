@@ -1,7 +1,10 @@
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeSigningKey, deriveSigningPublicKey, generateSigningKeyPair, readSigningKeyFile, validateSigningKeyPair } from "./signingKeys.js";
+import { decodeSigningKey, deriveSigningPublicKey, generateSigningKeyPair, readSigningKeyFile, readVerificationKeyFile, validateSigningKeyPair } from "./signingKeys.js";
+import { createQRedSeals } from "./qredSealer.js";
+import { verifyQRedSeals } from "./qredVerifier.js";
+import { qrPayloadBytes, sealString } from "./sealFormat.js";
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes=";
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q=";
@@ -80,5 +83,84 @@ describe("saved key files", () => {
     const file = new File(["not a key; confidential text"], "key.txt");
     await expect(readSigningKeyFile(file, "public")).rejects.toThrow(/Base64URL- or Base64-encoded/);
     await expect(readSigningKeyFile(file, "public")).rejects.not.toThrow(/confidential/);
+  });
+});
+
+describe("verification key files", () => {
+  it.each([
+    ["qred-ed25519-private-key.txt", privateKey],
+    ["qred-ed25519-private-key (1).txt", privateKey.replace(/=$/, "")],
+    ["QRED-ED25519-PRIVATE-KEY(2).TXT", privateKey.replace(/-/g, "+").replace(/_/g, "/")],
+  ])("derives only the public key from the recognized private export %s", async (name, text) => {
+    const file = new File([`\uFEFF \r\n${text}\r\n`], name);
+    await expect(readVerificationKeyFile(file)).resolves.toEqual({
+      publicKey: publicKey.replace(/=$/, ""), derivedFromPrivateKey: true,
+    });
+  });
+
+  it.each(["qred-ed25519-public-key.txt", "issuer.txt", "qred-ed25519-private-key.txt.backup"])(
+    "keeps the public interpretation of %s even when its bytes are also a valid private seed", async (name) => {
+      const file = new File([privateKey], name);
+      await expect(readVerificationKeyFile(file)).resolves.toEqual({
+        publicKey: privateKey.replace(/=$/, ""), derivedFromPrivateKey: false,
+      });
+    });
+
+  it("verifies the same real seal with either export and still rejects altered seal contents", async () => {
+    const keys = await generateSigningKeyPair();
+    const { seals } = await createQRedSeals({ content: "Verified with either key file.", ...keys, encodingStrategy: "plaintext" });
+    const expected = await verifyQRedSeals(seals, keys.publicKey);
+    expect(expected).toMatchObject({ status: "VALID", signature_valid: true });
+    const altered = qrPayloadBytes(seals[0]);
+    altered[altered.length - 1] ^= 1;
+    for (const kind of ["private", "public"]) {
+      const file = new File([keys[`${kind}Key`]], `qred-ed25519-${kind}-key.txt`);
+      const loaded = await readVerificationKeyFile(file);
+      expect(loaded.publicKey).toBe(keys.publicKey);
+      expect(await verifyQRedSeals(seals, loaded.publicKey)).toEqual(expected);
+      expect(await verifyQRedSeals([sealString(altered)], loaded.publicKey)).toMatchObject({ status: "INVALID", signature_valid: false });
+    }
+  });
+
+  it("rejects a seal when a different recognized private key is imported", async () => {
+    const { seals } = await createQRedSeals({ content: "Signed by the original issuer.", privateKey, publicKey });
+    const otherKeys = await generateSigningKeyPair();
+    const loaded = await readVerificationKeyFile(new File([otherKeys.privateKey], "qred-ed25519-private-key.txt"));
+    expect(loaded.derivedFromPrivateKey).toBe(true);
+    expect(await verifyQRedSeals(seals, loaded.publicKey)).toMatchObject({ status: "INVALID", signature_valid: false });
+  });
+
+  it("rejects forged seals signed with publicly known key bytes treated as a private seed", async () => {
+    // An attacker knows the issuer's public bytes and can use them as a different
+    // private seed. Retrying a public-key import as a seed would accept this forgery.
+    const { seals } = await createQRedSeals({ content: "Forged issuer document.", privateKey: publicKey });
+    const attackerPublicKey = await deriveSigningPublicKey(publicKey);
+    expect(await verifyQRedSeals(seals, attackerPublicKey)).toMatchObject({ status: "VALID" });
+    for (const name of ["qred-ed25519-public-key.txt", "issuer.txt"]) {
+      const loaded = await readVerificationKeyFile(new File([publicKey], name));
+      expect(loaded).toEqual({ publicKey: publicKey.replace(/=$/, ""), derivedFromPrivateKey: false });
+      expect(await verifyQRedSeals(seals, loaded.publicKey)).toMatchObject({ status: "INVALID", signature_valid: false });
+    }
+  });
+
+  it("keeps the size limit for private exports and rejects missing files", async () => {
+    await expect(readVerificationKeyFile(null)).rejects.toThrow(/Choose a key text file/);
+    const file = new File(["x".repeat(4097)], "qred-ed25519-private-key.txt");
+    const read = vi.spyOn(file, "text");
+    await expect(readVerificationKeyFile(file)).rejects.toThrow(/4 KB or less/);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("reports malformed or unreadable private files without revealing their contents", async () => {
+    const file = new File(["not a key; confidential text"], "qred-ed25519-private-key.txt");
+    const error = await readVerificationKeyFile(file).catch(error => error);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toMatch(/Base64URL- or Base64-encoded/);
+    expect(error.message).not.toContain("confidential");
+    const unreadable = { name: file.name, size: 44, text: () => Promise.reject(new Error("confidential reader failure")) };
+    const readError = await readVerificationKeyFile(unreadable).catch(error => error);
+    expect(readError).toBeInstanceOf(Error);
+    expect(readError.message).toMatch(/Could not read the key file/);
+    expect(readError.message).not.toContain("confidential");
   });
 });

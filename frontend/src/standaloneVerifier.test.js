@@ -15,7 +15,7 @@ import { qrFrameAction } from "./qr/decodePhoto.js";
 import * as verifier from "./qredVerifier.js";
 import { createQRedSeals } from "./qredSealer.js";
 import { createQRedQrData, createQRedQrSymbol } from "./qredQr.js";
-import { readSigningKeyFile } from "./signingKeys.js";
+import { deriveSigningPublicKey, readVerificationKeyFile } from "./signingKeys.js";
 import { createVerificationSession } from "./verifier/verificationSession.js";
 import { createScanPhotoCollection } from "./verifier/scanPhotos.js";
 import { signAsync } from "@noble/ed25519";
@@ -59,7 +59,7 @@ function loadStandalone(overrides = {}) {
     terminate() { this.stopped = true; }
   });
   const bindings = {
-    authProvider, startCameraSession, observePageScanGuide, createLiveScanWorker, readSigningKeyFile, createVerificationSession, ...verifier, decodeQRedSeal: verifier.decodeSeal,
+    authProvider, startCameraSession, observePageScanGuide, createLiveScanWorker, readVerificationKeyFile, createVerificationSession, ...verifier, decodeQRedSeal: verifier.decodeSeal,
     preparePhotoScanner: vi.fn(), scanPhotoInWorker, readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto,
     createScanPhotoCollection: callback => createScanPhotoCollection(callback, async () => new Blob(["frame"], { type: "image/png" })),
     mountPhotoTextVerification: () => ({ update: vi.fn(), prepare: vi.fn().mockResolvedValue(), clear: vi.fn() }),
@@ -122,19 +122,26 @@ it.each(Object.keys(AUTH_PROVIDERS))("shows an authenticated %s identity and ser
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("opens a saved issuer key in the standalone verifier and rejects invalid files without replacing it", async () => {
+it.each([
+  ["public", publicKey, "qred-ed25519-public-key.txt", "Public key opened"],
+  ["private", privateKey, "qred-ed25519-private-key (1).txt", "Private key recognized"],
+])("opens a saved issuer %s key in the standalone verifier and rejects invalid files without replacing it", async (_kind, selectedKey, name, notice) => {
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
   const { seals } = await createQRedSeals({ content: "Standalone imported key", privateKey, publicKey });
-  loadStandalone();
+  const verify = vi.fn(verifier.verifyQRedSeals);
+  loadStandalone({ verifyQRedSeals: verify });
   expect(document.getElementById("issuerKeyControls").hidden).toBe(true);
   await window.__qredTestVerify(seals);
   expect(document.getElementById("resultStatus").textContent).toBe("UNVERIFIED");
   expect(document.getElementById("issuerKeyControls").hidden).toBe(false);
   const picker = document.getElementById("publicKeyFileInput");
-  fireEvent.change(picker, { target: { files: [{ name: "qred-ed25519-public-key.txt", size: 45, text: async () => publicKey + "\n" }] } });
+  fireEvent.change(picker, { target: { files: [{ name, size: 45, text: async () => selectedKey + "\n" }] } });
   await waitFor(() => expect(document.getElementById("resultStatus").textContent).toBe("Seal authenticated"));
-  fireEvent.change(picker, { target: { files: [{ name: "key.txt", size: 3, text: async () => "bad" }] } });
+  expect(document.getElementById("publicKeyFileStatus").textContent).toContain(notice);
+  expect(verify.mock.lastCall[1]).toBe(publicKey.replace(/=$/, ""));
+  expect(document.body.textContent).not.toContain(privateKey.replace(/=$/, ""));
+  fireEvent.change(picker, { target: { files: [{ name: "qred-ed25519-private-key.txt", size: 3, text: async () => "bad" }] } });
   await waitFor(() => expect(document.getElementById("publicKeyFileStatus").textContent).toContain("Key import failed"));
   await window.__qredTestVerify(seals);
   await waitFor(() => expect(document.getElementById("resultStatus").textContent).toBe("Seal authenticated"));
@@ -143,6 +150,63 @@ it("opens a saved issuer key in the standalone verifier and rejects invalid file
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ clearRect() {} });
   fireEvent.click(document.getElementById("btnNewScan"));
   expect(document.getElementById("issuerKeyControls").hidden).toBe(true);
+});
+
+it("rejects a seal when the standalone verifier imports an unrelated private key", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  const { seals } = await createQRedSeals({ content: "Original issuer", privateKey, publicKey });
+  const unrelatedPrivateKey = "A".repeat(43);
+  const verify = vi.fn(verifier.verifyQRedSeals);
+  loadStandalone({ verifyQRedSeals: verify });
+  await window.__qredTestVerify(seals);
+  await document.getElementById("publicKeyFileInput").onchange({ target: {
+    files: [{ name: "qred-ed25519-private-key.txt", size: 43, text: async () => unrelatedPrivateKey }], value: "",
+  } });
+  expect(document.getElementById("resultStatus").textContent).toBe("INVALID");
+  expect(verify.mock.lastCall[1]).toBe(await deriveSigningPublicKey(unrelatedPrivateKey));
+  expect(document.body.textContent).not.toContain(unrelatedPrivateKey);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(["qred-ed25519-public-key.txt", "issuer.txt"])("does not reinterpret %s as a private seed to authenticate a forged seal", async name => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  // The public key is known to everyone. Treating these bytes as a private seed
+  // creates a different identity that an attacker can use to sign documents.
+  const { seals } = await createQRedSeals({ content: "Forged issuer", privateKey: publicKey });
+  const attackPublicKey = await deriveSigningPublicKey(publicKey);
+  expect((await verifier.verifyQRedSeals(seals, attackPublicKey)).status).toBe("VALID");
+  loadStandalone();
+  await window.__qredTestVerify(seals);
+  await document.getElementById("publicKeyFileInput").onchange({ target: {
+    files: [{ name, size: 44, text: async () => publicKey }], value: "",
+  } });
+  expect(document.getElementById("resultStatus").textContent).toBe("INVALID");
+  expect(document.getElementById("publicKeyFileStatus").textContent).toContain("Public key opened");
+});
+
+it("discards a pending standalone private-key import when the check is cleared", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ clearRect() {} });
+  const { seals } = await createQRedSeals({ content: "Cleared check", privateKey, publicKey });
+  loadStandalone();
+  await window.__qredTestVerify(seals);
+  let resolveKey;
+  const pendingText = new Promise(resolve => { resolveKey = resolve; });
+  const picker = document.getElementById("publicKeyFileInput");
+  const importing = picker.onchange({ target: {
+    files: [{ name: "qred-ed25519-private-key.txt", size: 44, text: () => pendingText }], value: "",
+  } });
+  expect(picker.disabled).toBe(true);
+  fireEvent.click(document.getElementById("btnNewScan"));
+  expect(picker.disabled).toBe(false);
+  resolveKey(privateKey);
+  await importing;
+  expect(document.getElementById("publicKeyFileStatus").textContent).toBe("");
+  expect(document.getElementById("resultStatus").textContent).toBe("");
+  expect((await window.__qredTestVerify(seals)).status).toBe("UNVERIFIED");
 });
 
 it("the standalone camera recovers standard byte payloads before verifying and renders metadata safely", async () => {

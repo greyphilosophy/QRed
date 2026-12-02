@@ -3,7 +3,7 @@ import { preparePhotoScanner, scanPhotoInWorker } from "./qr/photoScanClient.js"
 import { readCameraPhotoFile, cameraCaptureFeedback } from "./qr/cameraPhoto.js";
 import { decodeSeal } from "./qredVerifier.js";
 import { isQRedEntryLink } from "./qr/qrPayload.js";
-import { readSigningKeyFile } from "./signingKeys.js";
+import { readVerificationKeyFile } from "./signingKeys.js";
 import { createVerificationSession } from "./verifier/verificationSession.js";
 import { createPageTextChecks } from "./verifier/pageTextChecks.js";
 import { PhotoTextVerification } from "./verifier/PhotoTextVerification.jsx";
@@ -89,6 +89,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
   const [readingImage, setReadingImage] = useState(false);
   const [pdfState, setPdfState] = useState({ busy: false, status: "" });
   const [imageAttempt, setImageAttempt] = useState(0);
+  const keyRead = useRef(0);
   const imageRead = useRef(0);
   const imageScan = useRef(null);
   const pdfControls = useRef(null);
@@ -102,9 +103,14 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
   }, [active, readingImage, imageAttempt, pdfState.busy]);
   useEffect(() => { preparePhotoScanner(); }, []);
   useEffect(() => {
+    keyRead.current += 1;
+    setOpeningKey(false); setKeyFileStatus("");
+    return () => { keyRead.current += 1; };
+  }, [verification.session]);
+  useEffect(() => {
     imageRead.current += 1;
     photoProgress.clear();
-    setReadingImage(false); setKeyFileStatus("");
+    setReadingImage(false);
     return () => { imageRead.current += 1; imageScan.current?.abort(); };
   }, [verification.session, photoProgress]);
   const { seals, setPublicKey, results, notice, setNotice, busy, addSeal } = verification;
@@ -132,15 +138,20 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     const file = input.files?.[0];
     input.value = "";
     if (!file) return;
+    const request = ++keyRead.current;
     setOpeningKey(true);
-    setKeyFileStatus("Reading public key on this device...");
+    setKeyFileStatus("Reading key on this device...");
     try {
-      setPublicKey(await readSigningKeyFile(file, "public"));
-      setKeyFileStatus("Public key opened. Collected seals are checked with this key.");
+      const key = await readVerificationKeyFile(file);
+      if (request !== keyRead.current) return;
+      setPublicKey(key.publicKey);
+      setKeyFileStatus(key.derivedFromPrivateKey
+        ? "Private key recognized. Using its public key to check collected seals."
+        : "Public key opened. Collected seals are checked with this key.");
     } catch (error) {
-      setKeyFileStatus(`Key import failed: ${error.message}`);
+      if (request === keyRead.current) setKeyFileStatus(`Key import failed: ${error.message}`);
     } finally {
-      setOpeningKey(false);
+      if (request === keyRead.current) setOpeningKey(false);
     }
   }
 
