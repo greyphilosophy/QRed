@@ -2,6 +2,7 @@ import { assignPhotoLines, enclosingBox, indicesInsidePhotoCrop } from "./photoT
 import { comparePhotoText, OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
 import { planProseRetry } from "./photoProseRetry.js";
 import { disputedDateFields, isDateReading } from "./photoDateField.js";
+import { insertObservedWords, validObservedBox } from "./photoReadingOrder.js";
 
 export const MAX_TEXT_RETRIES = 12;
 export const TEXT_RETRY_PIXELS = 2_500_000;
@@ -211,6 +212,11 @@ function settlesFirstReading(candidate, before, after, matchedPageWords) {
     : /^\p{P}+$/u.test(d.expected));
 }
 
+function unplacedReading(candidate, reading) {
+  const boxes = validObservedBox(candidate.bbox) ? [candidate.bbox] : reading.map(word => word.bbox).filter(validObservedBox);
+  return { readingOrder: true, original: "", observed: reading.map(word => word.text).join(" "), boxes };
+}
+
 export function applyTextRetries(words, replacements, compareWords) {
   const removed = new Set(), inserts = new Map(), extra = [], retryReviews = [], accepted = [];
   for (const { candidate, words: retry } of replacements) {
@@ -235,6 +241,10 @@ export function applyTextRetries(words, replacements, compareWords) {
       }
     }
     if (!wholeRowAccepted) {
+      if (!candidate.indices.length && reading.length && reading.some(word => !validObservedBox(word.bbox))) {
+        retryReviews.push(unplacedReading(candidate, reading));
+        continue;
+      }
       if (candidate.dateField) continue;
       const additions = omittedNumericFields(before, reading, candidate);
       if (!additions.length) continue;
@@ -242,14 +252,30 @@ export function applyTextRetries(words, replacements, compareWords) {
       observed = reading.map(word => word.text).join(" ");
     }
     if (changed) conflict ??= { original, observed, boxes: [candidate.bbox] };
+    // A newly read region has no old word index to replace. Establish its
+    // sequence position only after the other replacements have been applied.
+    // Appending it would invent a page-ending insertion in sequence alignment.
+    if (!candidate.indices.length) {
+      extra.push({ candidate, before, after: reading, conflict });
+      continue;
+    }
     if (wholeRowAccepted && accountsForFirstReading(before, reading)) {
       accepted.push({ candidate, before, after: reading, conflict });
     } else if (conflict) retryReviews.push(conflict);
     candidate.indices.forEach(index => removed.add(index));
-    if (candidate.indices.length) inserts.set(Math.min(...candidate.indices), reading);
-    else extra.push(...reading);
+    inserts.set(Math.min(...candidate.indices), reading);
   }
-  const finalWords = [...words.flatMap((word, index) => inserts.get(index) || (removed.has(index) ? [] : [word])), ...extra];
+  let finalWords = words.flatMap((word, index) => inserts.get(index) || (removed.has(index) ? [] : [word]));
+  for (const entry of extra) {
+    const { candidate, after } = entry;
+    const ordered = insertObservedWords(finalWords, after, candidate.bbox);
+    if (!ordered) {
+      retryReviews.push(unplacedReading(candidate, after));
+    } else if (ordered !== finalWords) {
+      finalWords = ordered;
+      accepted.push(entry);
+    }
+  }
   // Older seals can lack signed line boxes. In that case use the accepted
   // words' actual positions in the final page alignment, not a substring search.
   let matchedPageWords;

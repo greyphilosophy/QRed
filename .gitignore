@@ -16,6 +16,7 @@ build/
 # Node
 node_modules/
 frontend/build/
+frontend/build-smoke/
 frontend/dist/
 frontend/public/pdfjs/
 frontend/public/ocr/

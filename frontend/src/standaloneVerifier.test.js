@@ -108,9 +108,9 @@ it.each(Object.keys(AUTH_PROVIDERS))("shows an authenticated %s identity and ser
     attestation: { ...metadata, salt, public_key: publicKey.replace(/=$/, ""), signature: encodeBase64Url(signature) } });
   loadStandalone({ verifyQRedSeals: (items, key) => verifier.verifyQRedSeals(items, key, { [metadata.key_id]: publicKey }) });
   expect(document.getElementById("publicKeyInput")).toBeNull();
-  expect(document.getElementById("issuerKeyControls").hidden).toBe(true);
+  expect(document.getElementById("issuerKeyControls").open).toBe(false);
   await window.__qredTestVerify(seals, "");
-  expect(document.getElementById("issuerKeyControls").hidden).toBe(true);
+  expect(document.getElementById("issuerKeyControls").open).toBe(false);
   await waitFor(() => expect(document.getElementById("resultStatus").textContent).toBe("Seal authenticated"));
   const details = document.getElementById("resultMeta");
   expect(details.textContent).toContain("alice@gmail.com");
@@ -119,6 +119,27 @@ it.each(Object.keys(AUTH_PROVIDERS))("shows an authenticated %s identity and ser
   expect(details.textContent).toContain(metadata.identity.name);
   expect(details.querySelector("img")).toBeNull();
   expect(details.textContent.includes("QRed did not separately verify control of that mailbox")).toBe(provider !== "google");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("offers an optional issuer key before the first standalone scan", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  const { seals } = await createQRedSeals({ content: "First standalone page", privateKey, publicKey });
+  const verify = vi.fn(verifier.verifyQRedSeals);
+  loadStandalone({ verifyQRedSeals: verify });
+  const options = document.getElementById("issuerKeyControls");
+  expect(options.hidden).toBe(false);
+  expect(options.open).toBe(false);
+  expect(options.querySelector("summary").textContent).toBe("Optional: issuer public key");
+  options.open = true;
+  await document.getElementById("publicKeyFileInput").onchange({ target: { files: [
+    { name: "issuer.txt", size: publicKey.length, text: async () => publicKey },
+  ] } });
+  expect(document.getElementById("publicKeyFileStatus").textContent).toContain("Public key opened");
+  await window.__qredTestVerify(seals);
+  expect(document.getElementById("resultStatus").textContent).toBe("Seal authenticated");
+  expect(verify.mock.lastCall[1]).toBe(publicKey.replace(/=$/, ""));
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -131,10 +152,10 @@ it.each([
   const { seals } = await createQRedSeals({ content: "Standalone imported key", privateKey, publicKey });
   const verify = vi.fn(verifier.verifyQRedSeals);
   loadStandalone({ verifyQRedSeals: verify });
-  expect(document.getElementById("issuerKeyControls").hidden).toBe(true);
+  expect(document.getElementById("issuerKeyControls").open).toBe(false);
   await window.__qredTestVerify(seals);
   expect(document.getElementById("resultStatus").textContent).toBe("UNVERIFIED");
-  expect(document.getElementById("issuerKeyControls").hidden).toBe(false);
+  expect(document.getElementById("issuerKeyControls").open).toBe(true);
   const picker = document.getElementById("publicKeyFileInput");
   fireEvent.change(picker, { target: { files: [{ name, size: 45, text: async () => selectedKey + "\n" }] } });
   await waitFor(() => expect(document.getElementById("resultStatus").textContent).toBe("Seal authenticated"));
@@ -149,7 +170,7 @@ it.each([
   expect(fetch).not.toHaveBeenCalled();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ clearRect() {} });
   fireEvent.click(document.getElementById("btnNewScan"));
-  expect(document.getElementById("issuerKeyControls").hidden).toBe(true);
+  expect(document.getElementById("issuerKeyControls").open).toBe(false);
 });
 
 it("rejects a seal when the standalone verifier imports an unrelated private key", async () => {

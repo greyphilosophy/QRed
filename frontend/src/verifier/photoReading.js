@@ -3,6 +3,7 @@ import { renderVisualReference } from "../pageEvidence.js";
 import { assignPhotoLines, compareLocatedPhotoText, enclosingBox, indicesInsidePhotoCrop, overlapsReferenceInk, signedPhotoLayout } from "./photoTextLayout.js";
 import { accountsForFirstReading, preferTextRetry } from "./photoOcrRetry.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
+import { insertObservedWords } from "./photoReadingOrder.js";
 
 // This is a second reading, never a replacement for the displayed original.
 // Removing a pale watermark can also remove pale writing: a result using this
@@ -195,14 +196,16 @@ function reconcileOriginalReading(original, crops) {
     if (!accountsForFirstReading(raw, after)) continue;
     indices.forEach(index => removed.add(index));
     if (indices.length) insertions.set(indices[0], after);
-    else extra.push(...after);
+    else extra.push({ candidate, after });
   }
-  return [...original.flatMap((word, i) => insertions.get(i) || (removed.has(i) ? [] : [word])), ...extra];
+  let words = original.flatMap((word, i) => insertions.get(i) || (removed.has(i) ? [] : [word]));
+  for (const { candidate, after } of extra) words = insertObservedWords(words, after, candidate.bbox) || words;
+  return words;
 }
 
 export function comparePageReading(expected, reading, dimensions, evidence, options = {}) {
   const { words, codes = [], contrastAssisted = false, corners, retryReviews = [], originalReading,
-    resolvedCrops = [] } = Array.isArray(reading) ? { words: reading } : reading;
+    resolvedCrops = [], inkInspection } = Array.isArray(reading) ? { words: reading } : reading;
   const layout = signedPhotoLayout(expected, evidence, corners, dimensions, words);
   const compare = input => compareLocatedPhotoText(expected, input, dimensions, layout?.lines);
   let comparison = compare(words);
@@ -225,6 +228,7 @@ export function comparePageReading(expected, reading, dimensions, evidence, opti
   const originalComparison = originalReading ? comparePageReading(expected,
     { words: reconcileOriginalReading(originalReading, resolvedCrops), codes, corners }, dimensions, evidence, options) : null;
   if (comparison.status === "matches" && (contrastAssisted || (originalComparison && originalComparison.status !== "matches") ||
-      markings.length || retryReviews.length)) comparison.status = "uncertain";
-  return { ...comparison, contrastAssisted, markings, retryReviews, originalComparison };
+      markings.length || retryReviews.length || inkInspection?.regions?.length || inkInspection?.complete === false)) comparison.status = "uncertain";
+  return { ...comparison, contrastAssisted, markings, retryReviews, originalComparison,
+    ...(inkInspection ? { inkInspection } : {}) };
 }

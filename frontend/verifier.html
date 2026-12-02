@@ -368,12 +368,13 @@
 
     <section id="pdfSealInput" class="result-card" style="margin-bottom: 1rem;"></section>
 
-    <section id="issuerKeyControls" class="result-card" style="margin-bottom: 1rem;" hidden>
-      <p>This collection includes a seal made with a private key file. Obtain the issuer’s public key file through a trusted channel to verify it.</p>
+    <details id="issuerKeyControls" class="result-card" style="margin-bottom: 1rem;">
+      <summary>Optional: issuer public key</summary>
+      <p>If the issuer supplied a public key, open it before scanning or choosing a page. Obtain it through a trusted channel.</p>
       <label for="publicKeyFileInput" style="display:block; color: var(--text-dim); font-size: 0.85rem; margin-bottom: 0.35rem;">Open issuer public key file</label>
       <input id="publicKeyFileInput" type="file" accept=".txt,text/plain" style="width:100%; margin-bottom:0.75rem;">
       <p id="publicKeyFileStatus" role="status"></p>
-    </section>
+    </details>
 
     <div id="photoTextComparison"></div>
     <details><summary>Seal details and recovered text</summary>
@@ -462,7 +463,7 @@
       var snapshot = collection.getSnapshot();
       scanPhotos?.bindResults(snapshot.results);
       photoComparison.update(results || snapshot.results, snapshot.session, state.scanImages, state.isScanning, {
-        verifying: snapshot.busy,
+        verifying: snapshot.busy, publicKey: state.publicKey || state.defaultPublicKey || "",
         collectionProgress: snapshot.progress,
         seals: snapshot.seals,
         onScanMore: async function() {
@@ -511,6 +512,7 @@
     var progressContainer = document.getElementById("progressContainer");
     var progressFill = document.getElementById("progressFill");
     var issuerKeyControls = document.getElementById("issuerKeyControls");
+    var hadLocalSeals = false;
     var publicKeyFileInput = document.getElementById("publicKeyFileInput");
     var publicKeyFileStatus = document.getElementById("publicKeyFileStatus");
 
@@ -579,7 +581,7 @@
       });
       collection.clear();
       pdfInput.update(collection.getSnapshot().session);
-      issuerKeyControls.hidden = true;
+      issuerKeyControls.open = false;
       publicKeyFileStatus.textContent = "";
       scanPhotos.clear();
       sealList.innerHTML = "";
@@ -615,7 +617,7 @@
         state.publicKey = key.publicKey;
         publicKeyFileStatus.textContent = key.derivedFromPrivateKey
           ? "Private key recognized. Using its public key to check collected seals."
-          : "Public key opened. Collected seals are checked with this key.";
+          : "Public key opened. New and collected seals are checked with this key.";
         await collection.verify(state.publicKey, verifyWithDefaultKey);
       } catch (error) {
         if (isCurrent()) publicKeyFileStatus.textContent = "Key import failed: " + error.message;
@@ -630,6 +632,12 @@
           .then(function(response) {
             if (!response.ok) throw new Error("Default keys request failed with HTTP " + response.status);
             return response.json();
+          })
+          .then(function(keys) {
+            // Reuse an already fetched public key for later local recovery.
+            // Scanning never fetches a key or trusts one carried by a seal.
+            state.defaultPublicKey = typeof keys?.public_key === "string" ? keys.public_key : "";
+            return keys;
           })
           .catch(function() {
             return null;
@@ -660,9 +668,11 @@
 
 
     collection.subscribe(function() {
-      issuerKeyControls.hidden = !collection.getSnapshot().seals.some(function(seal) {
+      var hasLocalSeals = collection.getSnapshot().seals.some(function(seal) {
         return decodeQRedSeal(seal)?.version === "3";
-      }) && !collection.getSnapshot().results.some(result => result.version === "3");
+      }) || collection.getSnapshot().results.some(result => result.version === "3");
+      if (hasLocalSeals && !hadLocalSeals) issuerKeyControls.open = true;
+      hadLocalSeals = hasLocalSeals;
       updatePhotoComparison();
       updateSealList();
       refreshCollectionProgress();
@@ -733,6 +743,7 @@
         if (previewError && !state.photoScan && !processingCapture) cameraError(previewError);
       }
       var liveScan = createLiveScanWorker({
+        getPublicKey: () => state.publicKey || state.defaultPublicKey || "",
         returnPayload: true,
         requirePageQuality: !sealOnly, sealOnly,
         onQuality: function(quality) {
@@ -819,7 +830,7 @@
             return;
           }
           progress.photoReady();
-          var action = await scanPhotoInWorker(still, { returnPayload: true, sealOnly, signal: controller.signal, onStage: progress.stage });
+          var action = await scanPhotoInWorker(still, { returnPayload: true, publicKey: state.publicKey || state.defaultPublicKey || "", sealOnly, signal: controller.signal, onStage: progress.stage });
           if (current()) {
             if (action.timedOut) autoPaused = true;
             if (nativeBlob && (action.timedOut || action.status === "feedback")) offerFailedPhoto(nativeBlob);

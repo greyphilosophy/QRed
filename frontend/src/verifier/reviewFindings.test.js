@@ -4,6 +4,31 @@ import { changedCharacters, createReviewItems, currentReview, reviewCounts, seal
 const box = { x0: 10, y0: 20, x1: 80, y1: 40 };
 const comparison = overrides => ({ differences: [], words: [], ...overrides });
 
+it("keeps an unplaced independent reading as an inspection without inventing a first-reading conflict", () => {
+  const result = comparison({ retryReviews: [{ readingOrder: true, original: "", observed: "Orientation Complete", boxes: [box] }] });
+  const items = createReviewItems(result);
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({ reason: "Reading location needs review", inspection: true,
+    difference: { observed: "Orientation Complete", boxes: [box] } });
+  expect(items[0].difference.expected).toBeUndefined();
+  expect(items[0].readings).toBeUndefined();
+});
+
+it("retains extra ink inspections and incomplete coverage independently of existing text differences", () => {
+  const result = comparison({ differences: [{ expected: "2017", observed: "2012", boxes: [box] }],
+    inkInspection: { regions: [{ bbox: box }], complete: false } });
+  const items = createReviewItems(result);
+  expect(items).toHaveLength(3);
+  expect(items[0].reason).toBe("Number or date");
+  expect(items[1].reason).toBe("Unread text or marks");
+  expect(items[1].difference).toEqual({ boxes: [box] });
+  expect(items[2].id).toBe("ink-incomplete");
+  expect(reviewCounts(items, Object.fromEntries(items.map(item => [item.id, "matches"]))))
+    .toMatchObject({ reviewed: 3, matches: 3, pending: 0 });
+  expect(result.inkInspection.complete).toBe(false);
+  expect(result.differences[0].observed).toBe("2012");
+});
+
 it("keeps faint additions, unlocated readings and spacing in the review queue", () => {
   const result = comparison({ differences: [
     { expected: "now here", observed: "nowhere", spacing: true, wordIndices: [0] },

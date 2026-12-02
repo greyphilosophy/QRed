@@ -1,9 +1,10 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createQRedSeals } from "../qredSealer.js";
 import { createQRedQrData } from "../qredQr.js";
-import { sealSheetString } from "../sealFormat.js";
+import { qrPayloadBytes, sealString, sealSheetString } from "../sealFormat.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
-import { decodePhoto } from "./decodePhoto.js";
+import { decodePhoto, qrScanAction } from "./decodePhoto.js";
+import { decodePhotoWithRecovery } from "./decodePhotoRecovery.js";
 import { PHOTO_SCAN_BUDGET_MS } from "./photoScanBudget.js";
 import { scanQrImage, scanWatermarkPreview } from "./scanQrImage.js";
 import { createPageAlignedScanner, scanPageAlignedImage, scanPageAlignedPreview } from "./pageAlignedScan.js";
@@ -80,6 +81,56 @@ it("shares one preparation between compatible readers and creates a fresh one fo
   decodePhoto(image, { returnPayload: true });
   expect(createPhotoScanPreparation).toHaveBeenCalledTimes(2);
   expect(createPhotoScanPreparation.mock.results[1].value).not.toBe(preparation);
+});
+
+it("continues after a rejected early candidate without restarting preparation or adding it to later chunks", async () => {
+  const sealed = await createQRedSeals({ privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,
+    content: "Independent original-pixel recovery", encodingStrategy: "plaintext" });
+  const bytes = qrPayloadBytes(sealed.seals[0]); bytes[bytes.length - 1] ^= 1;
+  const damaged = sealString(bytes), checkpoints = [], stages = [];
+  scanPageAlignedPreview.mockReturnValue([{ seal: damaged }]);
+  scanRectifiedSeal.mockImplementationOnce(() => {
+    expect(createPageAlignedScanner.mock.calls[0][1].acceptPayload(damaged)).toBe(false);
+    expect(createPageAlignedScanner.mock.calls[0][1].acceptPayload(single)).toBe(true);
+    return { seal: single };
+  });
+  const result = await decodePhotoWithRecovery(image, { returnPayload: true, publicKey,
+    onProgress: action => checkpoints.push(action), onStage: ({ stage }) => stages.push(stage) });
+  expect(result).toEqual({ status: "found", text: single });
+  expect(createPhotoScanPreparation).toHaveBeenCalledOnce();
+  expect(createPageAlignedScanner).toHaveBeenCalledOnce();
+  expect(scanPageAlignedPreview).toHaveBeenCalledOnce();
+  expect(stages.filter(stage => stage === "page-aligned-preview")).toHaveLength(1);
+  expect(stages.at(-1)).toBe("rectified-fast");
+  expect(checkpoints).toEqual([]);
+  await expect(verifyQRedSeals([result.text], publicKey)).resolves.toMatchObject({ status: "VALID" });
+});
+
+it("does not let a malformed QRed URL bypass body validation as ordinary QR text", async () => {
+  const sealed = await createQRedSeals({ privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,
+    content: "Fictional plain text", encodingStrategy: "plaintext" });
+  const bytes = qrPayloadBytes(sealed.seals[0]); bytes[bytes.length - 1] = 255;
+  const damaged = sealString(bytes), invalid = { data: damaged };
+  expect(qrScanAction(image.data, image.width, image.height, invalid, { returnPayload: true })).toEqual({ status: "continue" });
+  expect(qrScanAction(image.data, image.width, image.height, { data: "An ordinary QR message" }, { returnPayload: true }))
+    .toEqual({ status: "found", text: "An ordinary QR message" });
+  scanQrImage.mockReturnValue(invalid);
+  scanWatermarkPreview.mockReturnValue(invalid);
+  scanPageAlignedImage.mockReturnValue([{ seal: single }]);
+  expect(decodePhoto(image, { returnPayload: true })).toEqual({ status: "found-multiple", texts: [single] });
+  expect(scanPageAlignedImage).toHaveBeenCalledOnce();
+});
+
+it("resumes later stages after rejecting a complete original from the late footer pass", async () => {
+  const sealed = await createQRedSeals({ privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,
+    content: "Fictional late footer", encodingStrategy: "plaintext" });
+  const bytes = qrPayloadBytes(sealed.seals[0]); bytes[bytes.length - 1] ^= 1;
+  scanFooterSeals.mockReturnValue([code(sealString(bytes))]);
+  scanPageAlignedImage.mockReturnValue([{ seal: single }]);
+  const result = await decodePhotoWithRecovery(image, { returnPayload: true, publicKey });
+  expect(result).toEqual({ status: "found-multiple", texts: [single] });
+  expect(scanPageAlignedImage).toHaveBeenCalledOnce();
+  expect(createPhotoScanPreparation).toHaveBeenCalledOnce();
 });
 
 it("keeps wider recovery reachable when early evidence gathering is interrupted", async () => {

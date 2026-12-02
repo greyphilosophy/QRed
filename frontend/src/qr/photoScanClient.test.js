@@ -11,6 +11,46 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 const image = () => ({ data: new Uint8ClampedArray(24), width: 2, height: 3 });
 
+it("retains a rejected candidate separately and keeps the original watchdog deadline", async () => {
+  vi.useFakeTimers();
+  try {
+    const pixels = image(), candidate = { status: "found", text: "rejected original" };
+    const pending = scanPhotoInWorker(pixels, { returnPayload: true, publicKey: "trusted public key" });
+    expect(worker.postMessage.mock.calls[0][0]).toMatchObject({ publicKey: "trusted public key" });
+    vi.advanceTimersByTime(1000);
+    worker.onmessage({ data: { rejectedCandidate: candidate } });
+    expect(worker.terminate).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(PHOTO_SCAN_BUDGET_MS - 1000);
+    await expect(pending).resolves.toMatchObject({ ...candidate, timedOut: true });
+    expect(worker.terminate).toHaveBeenCalledOnce();
+  } finally { vi.useRealTimers(); }
+});
+
+it("preserves real multipart progress instead of merging a rejected candidate into it", async () => {
+  vi.useFakeTimers();
+  try {
+    const pending = scanPhotoInWorker(image(), { returnPayload: true });
+    worker.onmessage({ data: { rejectedCandidate: { status: "found", text: "rejected original" } } });
+    const partial = { status: "found-multiple", texts: ["genuine partial"] };
+    worker.onmessage({ data: { progress: partial } });
+    vi.advanceTimersByTime(PHOTO_SCAN_BUDGET_MS);
+    await expect(pending).resolves.toMatchObject({ ...partial, timedOut: true });
+  } finally { vi.useRealTimers(); }
+});
+
+it("reads the current public key for each live frame without restarting the camera worker", () => {
+  let key = "first public key";
+  const live = createLiveScanWorker({ onResult: vi.fn(), onError: vi.fn(), getPublicKey: () => key });
+  live.scan(image());
+  expect(worker.postMessage.mock.calls[0][0].publicKey).toBe(key);
+  worker.onmessage({ data: { action: { status: "continue" } } });
+  key = "replacement public key";
+  live.scan(image());
+  expect(worker.postMessage.mock.calls[1][0].publicKey).toBe(key);
+  expect(Worker).toHaveBeenCalledTimes(1);
+  live.stop();
+});
+
 it("reports sanitized photo stages without transferring the callback or accepting stale stages", async () => {
   const onStage = vi.fn(), controller = new AbortController();
   const pending = scanPhotoInWorker(image(), { signal: controller.signal, onStage });

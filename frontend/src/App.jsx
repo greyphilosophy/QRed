@@ -18,6 +18,7 @@ function App() {
   const [mobile] = useState(isMobileDevice);
   const app = useRef(null);
   const cameraWasScanning = useRef(false);
+  const issuerKeyRequested = useRef(false);
   const verification = useSealVerification();
   const hasCheck = Boolean(verification.hasActivity || verification.seals.length || verification.scanImages.photos.length || verification.busy);
 
@@ -32,6 +33,15 @@ function App() {
       heading.focus({ preventScroll: true });
       if (route !== "check") (heading.matches(".seal-progress-panel") ? heading : app.current)?.scrollIntoView?.({ block: "start" });
     }
+  }, [route]);
+  useEffect(() => {
+    if (route !== "check" || !issuerKeyRequested.current) return;
+    issuerKeyRequested.current = false;
+    const details = document.getElementById("issuer-key-options");
+    if (!details) return;
+    details.open = true;
+    details.querySelector("summary")?.focus({ preventScroll: true });
+    details.scrollIntoView?.({ block: "start" });
   }, [route]);
   useEffect(() => {
     if (route !== "camera") { cameraWasScanning.current = false; return; }
@@ -97,6 +107,9 @@ function App() {
             <button type="button" className="qred-method qred-method-primary" onClick={() => navigate("camera")}><AppIcon name="camera" /><span>Camera</span></button>
             <button type="button" className="qred-method" onClick={() => choosePhoto(true)}><AppIcon name="file" /><span>File</span></button>
           </div>
+          <button type="button" className="qred-resume" onClick={() => { issuerKeyRequested.current = true; navigate("check"); }}>
+            Optional: issuer public key
+          </button>
           {mobile && <p className="qred-mobile-security">Use airplane mode for extra security</p>}
           {hasCheck && <button type="button" className="qred-resume" onClick={() => navigate("check")}>Return to document check</button>}
         </section>
@@ -125,7 +138,7 @@ function App() {
       </section>}
 
       {route === "camera" && <section data-qred-view="camera" className="qred-camera-view">
-        <QrScanner key={verification.session} autoStart compact returnPayload collectSeals
+        <QrScanner key={verification.session} autoStart compact returnPayload collectSeals publicKey={verification.publicKey}
           beforeScan={() => { verification.setNotice(""); return verification.textChecks.prepare(); }}
           onScanningChange={verification.setScanning} onChoosePhoto={choosePhoto}
           collectionProgress={verification.progress} onSealDetected={verification.addSeal}

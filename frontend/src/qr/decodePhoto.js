@@ -8,12 +8,15 @@ import { createPhotoScanPreparation } from "./photoScanPreparation.js";
 import { assessPageLayout, promotedPhotoMethods } from "./photoScanPlan.js";
 import { scanDecisionDiagnostic } from "./photoScanDiagnostics.js";
 import { pageScanQualityFeedback } from "./pageCaptureQuality.js";
-import { isQRedEntryLink, qredPayloadFromScanResult } from "./qrPayload.js";
+import { isQRedEntryLink, isQRedSealText, qredPayloadFromScanResult } from "./qrPayload.js";
 import { decodeSeal, qredTextFromPhotoScanResult, qredPayloadFromPhotoScanResult,
   qredTextFromScanResult } from "../qredVerifier.js";
 
 export function qrScanAction(data, width, height, code, { returnPayload = false } = {}) {
   if (!code) return { status: "continue" };
+  // A declared QRed URL whose body failed structural validation must not
+  // sneak back through the ordinary-QR display-text fallback.
+  if (returnPayload && isQRedSealText(code.data) && !qredPayloadFromScanResult(code)) return { status: "continue" };
   const text = returnPayload
     ? qredPayloadFromPhotoScanResult(data, width, height, code)
     : qredTextFromPhotoScanResult(data, width, height, code);
@@ -32,7 +35,7 @@ export function qrFrameAction(image, code, options = {}) {
 
 // The same decoder serves a chosen photo and a manually captured camera frame.
 // Browser callers run this synchronous work in photoScan.worker.js.
-export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOTO_SCAN_BUDGET_MS,
+export function* createPhotoScan(image, { returnPayload = false, maxDurationMs = PHOTO_SCAN_BUDGET_MS,
   onProgress, onStage, onDecision, sealOnly = false } = {}) {
   const { data, width, height } = image;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0
@@ -62,18 +65,19 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
     else if (assessment?.status === "unavailable") reportDecision(stage, "unavailable", assessment.reason);
     else reportDecision(stage, "miss", assessment?.reason ?? "decode-miss");
   };
-  const partials = new Set();
+  const partials = new Set(), rejected = new Set();
+  const acceptPayload = seal => !rejected.has(seal);
   let straightMapping;
   const singleOriginal = seal => {
     const decoded = decodeSeal(seal);
-    return decoded?.total_chunks === 1 && !decoded.seal_sheet;
+    return acceptPayload(seal) && decoded?.total_chunks === 1 && !decoded.seal_sheet;
   };
   // A later complete seal must not discard chunks from another collected
   // record, including a sheet whose other pages still need to be read.
   const canReturnSingle = seal => singleOriginal(seal) &&
     (partials.size === 0 || (partials.size === 1 && partials.has(seal)));
   const keepPartial = seal => {
-    if (!decodeSeal(seal) || partials.has(seal)) return;
+    if (!acceptPayload(seal) || !decodeSeal(seal) || partials.has(seal)) return;
     partials.add(seal);
     // Checkpoint recovered chunks before another synchronous attempt. The
     // worker watchdog can then stop a slow miss without losing useful data.
@@ -102,6 +106,17 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
     return texts.length === 1 && singleOriginal(texts[0]) ? { status: "found", text: texts[0] }
       : { status: "found-multiple", texts };
   };
+  // Suspend only between optical stages. An async worker can reject a complete
+  // candidate and resume this same image/preparation under the original clock.
+  // Rejected alternatives never become multipart collection members.
+  function* acceptAction(action) {
+    if (yield action) return true;
+    for (const seal of action.texts || [action.text]) {
+      rejected.add(seal); partials.delete(seal);
+    }
+    checkedChunks = -1;
+    return false;
+  }
   if (sealOnly) {
     // A close-up QR needs no page corners, watermark alignment or OCR image.
     const code = attempt("ordinary-qr", () => scanQrImage(data, width, height,
@@ -131,10 +146,10 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
       // A complete original read from a measured dark crop needs no further
       // watermark search. Authentication still belongs to the verifier.
       const complete = originalCollectionAction();
-      if (complete) return complete;
+      if (complete && (yield* acceptAction(complete))) return complete;
     }
     const preparation = createPhotoScanPreparation(image);
-    const alignedScanner = createPageAlignedScanner(image, { preparation });
+    const alignedScanner = createPageAlignedScanner(image, { preparation, acceptPayload });
     // Inspection and the first direct read share an allowance and retained
     // preparation. Public-pattern scores rank grids, not payload validity.
     const layoutDeadline = Math.min(deadline, performance.now() + Math.min(1500, maxDurationMs / 20));
@@ -159,7 +174,7 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
     // evidence defers it; the deep/quadrant fallback remains independent.
     if (layout.decision === "promising" || inspected.status === "interrupted") {
       const action = tryPagePreview(layoutDeadline);
-      if (action) return action;
+      if (action && (yield* acceptAction(action))) return action;
     }
 
     let curved = null, regionsEvidence = { status: "interrupted", regions: [] };
@@ -228,7 +243,7 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
       const ordinary = attempt("ordinary-qr", () => scanQrImage(data, width, height,
         { tryRescaling: false, tryWatermark: false, maxAttempts: 2, maxScanPixels: 1_500_000, fastResize: true,
           shouldContinue: () => performance.now() < ordinaryDeadline }));
-      const payload = ordinary && qredPayloadFromPhotoScanResult(data, width, height, ordinary);
+      const payload = qredPayloadFromScanResult(ordinary);
       reportOutcome("ordinary-qr", Boolean(decodeSeal(payload)), performance.now() >= ordinaryDeadline);
       if (canReturnSingle(payload)) return { status: "found", text: payload };
       keepPartial(payload);
@@ -241,7 +256,7 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
       reportDecision(method.stage, method.decision, method.reason);
       const action = method.stage === "curved-page" ? tryCurved(1 / 6, true)
         : method.stage === "watermark-regions" ? tryRegional(true) : tryOrdinary();
-      if (action) return action;
+      if (action && (yield* acceptAction(action))) return action;
     }
 
     // An interrupted promoted pass stays eligible later. A completed miss
@@ -253,27 +268,33 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
       searchRadius: 12, shouldContinue: () => performance.now() < fastDeadline,
     })) : null;
     if (fastAttempted) reportOutcome("rectified-fast", Boolean(fast?.seal), performance.now() >= fastDeadline, scanRectified.assessment?.());
-    if (canReturnSingle(fast?.seal)) return { status: "found", text: fast.seal };
+    if (canReturnSingle(fast?.seal)) {
+      const action = { status: "found", text: fast.seal };
+      if (yield* acceptAction(action)) return action;
+    }
     keepPartial(fast?.seal);
     if (!curved && shouldContinue()) curved = prepareCurvedPageScan(image, straightMapping, shouldContinue, { preparation });
     if (curved?.preferred && !curvedAttempted && shouldContinue()) {
       const action = tryCurved(.5);
-      if (action) return action;
+      if (action && (yield* acceptAction(action))) return action;
     }
     const previewAttempted = shouldContinue();
     const preview = previewAttempted ? attempt("watermark-preview", () => scanWatermarkPreview(data, width, height)) : null;
-    const payload = preview && qredPayloadFromPhotoScanResult(data, width, height, preview);
+    const payload = qredPayloadFromScanResult(preview);
     if (previewAttempted) reportOutcome("watermark-preview", Boolean(decodeSeal(payload)), !shouldContinue());
     // A complete single-code seal can skip the expensive alignment search.
     // Navigation/ordinary QRs must not hide a watermark, and one chunk must
     // not stop recovery of a four-code page. Trust is checked by the normal
     // verification session after either decoding path returns its payload.
-    if (canReturnSingle(payload)) return { status: "found", text: payload };
+    if (canReturnSingle(payload)) {
+      const action = { status: "found", text: payload };
+      if (yield* acceptAction(action)) return action;
+    }
     keepPartial(payload);
     if (!regionalAttempted && partials.size && !haveAllChunks()) {
       reportDecision("watermark-regions", "promising", "remaining-chunks");
       const action = tryRegional(true);
-      if (action) return action;
+      if (action && (yield* acceptAction(action))) return action;
     }
     // This is a quick ordinary-code preflight, not a full-photo exhaustive
     // search. An indivisible 12 MP jsQR miss can otherwise consume the entire
@@ -281,7 +302,7 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
     // Keep dense-code evidence in the original photo for those later passes.
     if (!ordinaryAttempted) {
       const action = tryOrdinary();
-      if (action) return action;
+      if (action && (yield* acceptAction(action))) return action;
     }
     // Isolate adjacent dark footer symbols before the expensive watermark
     // fallback. Whole-frame finder triples can span two different symbols.
@@ -296,35 +317,44 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
     if (chunks.some(chunk => chunk.seal_sheet)) return { status: "found-multiple", texts: [...partials] };
     // This is a collection shortcut, not authentication. The verification
     // session still checks assembled bytes and every signature normally.
-    if (footerTexts.length && haveAllChunks()) return { status: "found-multiple", texts: [...partials] };
+    if (footerTexts.length && haveAllChunks()) {
+      const action = { status: "found-multiple", texts: [...partials] };
+      if (yield* acceptAction(action)) return action;
+    }
     // Compact pale seals and four-piece pages need their own regions, not a
     // whole-page finder triple. Reserve the wider fallbacks' time and stop
     // once every collected original-page transport is complete. This is still
     // only recovery: the caller authenticates the actual bytes normally.
     if (!regionalAttempted || regionalInterrupted) {
       const action = tryRegional();
-      if (action) return action;
+      if (action && (yield* acceptAction(action))) return action;
     }
     if (curved && (!curvedAttempted || curvedInterrupted) && shouldContinue()) {
       const action = tryCurved(1 / 3);
-      if (action) return action;
+      if (action && (yield* acceptAction(action))) return action;
     }
     if (!pagePreviewAttempted && inspected.status !== "unavailable" && shouldContinue()) {
       const action = tryPagePreview(Math.min(deadline, performance.now() + Math.min(1500, maxDurationMs / 20)));
-      if (action) return action;
+      if (action && (yield* acceptAction(action))) return action;
     }
     // Retain the original wider alignment search for larger print distortions.
     const wideAttempted = shouldContinue();
     const rectified = wideAttempted ? attempt("rectified-wide", () => scanRectified({ shouldContinue })) : null;
     if (wideAttempted) reportOutcome("rectified-wide", Boolean(rectified?.seal), !shouldContinue(), scanRectified.assessment?.());
-    if (canReturnSingle(rectified?.seal)) return { status: "found", text: rectified.seal };
+    if (canReturnSingle(rectified?.seal)) {
+      const action = { status: "found", text: rectified.seal };
+      if (yield* acceptAction(action)) return action;
+    }
     keepPartial(rectified?.seal);
     const alignedAttempted = shouldContinue();
     const aligned = alignedAttempted ? attempt("page-aligned", () => alignedScanner.scan(
       { deep: true, shouldContinue, onSeal: keepPartial })) : [];
     if (alignedAttempted) reportOutcome("page-aligned", aligned.length > 0, !shouldContinue());
-    const texts = [...new Set([...aligned.map(result => result.seal), ...partials])];
-    if (texts.length) return { status: "found-multiple", texts };
+    const texts = [...new Set([...aligned.map(result => result.seal), ...partials])].filter(acceptPayload);
+    if (texts.length) {
+      const action = { status: "found-multiple", texts };
+      if (yield* acceptAction(action)) return action;
+    }
   }
   const code = shouldContinue() ? attempt("general-qr", () => scanQrImage(data, width, height,
     { shouldContinue, ...(onStage ? { onStage: reportStage } : {}) })) : null;
@@ -336,4 +366,15 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
     return { status: "feedback", message: "That code opens qred.org. Include the full printed page against a contrasting background for its pale watermark, or frame an individual larger footer seal." };
   }
   return qrScanAction(data, width, height, code, { returnPayload });
+}
+
+// Existing synchronous callers accept the first structurally valid optical
+// result. The photo worker uses decodePhotoWithRecovery to check available
+// signatures between these same stages before deciding to stop.
+export function decodePhoto(image, options) {
+  const scan = createPhotoScan(image, options);
+  try {
+    const first = scan.next();
+    return first.value;
+  } finally { scan.return(); }
 }

@@ -1,0 +1,107 @@
+{
+  "origin": "Fictional issue #266 OCR evaluation corpus, generated 2026-12-02. These PNG bytes are unchanged from the recorded benchmark.",
+  "degradation": {
+    "id": "phone-lowres",
+    "scale": 0.94,
+    "x": 0.03,
+    "y": 0.025,
+    "downsample": 0.45,
+    "jpegQuality": 60
+  },
+  "sourceFont": {
+    "family": "QRedBenchmarkDejaVu",
+    "file": "DejaVuSans.ttf",
+    "sha256": "57f73e11f51999432bf7ab22ce55b6f945d5eca1bf824404cfa9ec2e3718c84e"
+  },
+  "reference": {
+    "text": "FABLE HARBOR TRAINING OFFICE\nRecord reference: FH-4826\nParticipant: Rowan Example\nBatch year: 2037\nOrientation Complete\nNo outstanding conditions are recorded.\nThis result applies only to the listed training course.\nQuestions: contact the fictional records desk.\nDemonstration record FH-4826. Not valid for official use.",
+    "evidence": {
+      "width": 1200,
+      "height": 1553,
+      "text": "FABLE HARBOR TRAINING OFFICE\nRecord reference: FH-4826\nParticipant: Rowan Example\nBatch year: 2037\nOrientation Complete\nNo outstanding conditions are recorded.\nThis result applies only to the listed training course.\nQuestions: contact the fictional records desk.\nDemonstration record FH-4826. Not valid for official use.",
+      "layout": {
+        "mode": 3,
+        "lines": [
+          {
+            "x": 0.07166666666666667,
+            "y": 0.06503541532517708,
+            "width": 0.4029366048177083,
+            "height": 0.016097875080489377
+          },
+          {
+            "x": 0.07166666666666667,
+            "y": 0.14230521571152607,
+            "width": 0.26931966145833336,
+            "height": 0.014810045074050225
+          },
+          {
+            "x": 0.07166666666666667,
+            "y": 0.2215067611075338,
+            "width": 0.2808333333333333,
+            "height": 0.0180296200901481
+          },
+          {
+            "x": 0.07166666666666667,
+            "y": 0.29813264649066323,
+            "width": 0.17271809895833334,
+            "height": 0.0180296200901481
+          },
+          {
+            "x": 0.07083333333333333,
+            "y": 0.40373470701867353,
+            "width": 0.2708536783854167,
+            "height": 0.021249195106245976
+          },
+          {
+            "x": 0.07166666666666667,
+            "y": 0.5286542176432711,
+            "width": 0.4029850260416667,
+            "height": 0.0180296200901481
+          },
+          {
+            "x": 0.06916666666666667,
+            "y": 0.6368319381841597,
+            "width": 0.5228776041666666,
+            "height": 0.0180296200901481
+          },
+          {
+            "x": 0.07083333333333333,
+            "y": 0.8390212491951062,
+            "width": 0.45458984375,
+            "height": 0.01674179008370895
+          },
+          {
+            "x": 0.07166666666666667,
+            "y": 0.9195106245975532,
+            "width": 0.4961238606770833,
+            "height": 0.0128783000643915
+          }
+        ]
+      }
+    },
+    "pageNumber": 1
+  },
+  "cases": [
+    {
+      "id": "letter--unchanged--phone-lowres",
+      "variant": "unchanged",
+      "imageSha256": "0094889259de9298ff20b9398cb27a4de47bb31d2565eb22803dfb870e432130",
+      "observedGroundTruth": "FABLE HARBOR TRAINING OFFICE\nRecord reference: FH-4826\nParticipant: Rowan Example\nBatch year: 2037\nOrientation Complete\nNo outstanding conditions are recorded.\nThis result applies only to the listed training course.\nQuestions: contact the fictional records desk.\nDemonstration record FH-4826. Not valid for official use.",
+      "file": "unchanged.png"
+    },
+    {
+      "id": "letter--status-altered--phone-lowres",
+      "variant": "status-altered",
+      "imageSha256": "46c3b643dedf3159355c1d85c65540eaf44cd435e4373364297f802d00d7ea0e",
+      "observedGroundTruth": "FABLE HARBOR TRAINING OFFICE\nRecord reference: FH-4826\nParticipant: Rowan Example\nBatch year: 2037\nOrientation Incomplete\nNo outstanding conditions are recorded.\nThis result applies only to the listed training course.\nQuestions: contact the fictional records desk.\nDemonstration record FH-4826. Not valid for official use.",
+      "file": "status-altered.png"
+    },
+    {
+      "id": "letter--year-7-to-2--phone-lowres",
+      "variant": "year-7-to-2",
+      "imageSha256": "ad475fce12180b44af2415d33f3dafcb92e2ff40d66abdcbbddae4321b3629a0",
+      "observedGroundTruth": "FABLE HARBOR TRAINING OFFICE\nRecord reference: FH-4826\nParticipant: Rowan Example\nBatch year: 2032\nOrientation Complete\nNo outstanding conditions are recorded.\nThis result applies only to the listed training course.\nQuestions: contact the fictional records desk.\nDemonstration record FH-4826. Not valid for official use.",
+      "file": "year-7-to-2.png"
+    }
+  ]
+}

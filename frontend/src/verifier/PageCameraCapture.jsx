@@ -18,7 +18,9 @@ export function confirmsPageSeal(action, seals) {
 }
 
 // Camera capture, file selection and photo comparison all run locally.
-export function PageCameraCapture({ pageLabel, seals = [], separateOriginal = false, onCapture, onClose }) {
+export function PageCameraCapture({ pageLabel, seals = [], publicKey = "", separateOriginal = false, onCapture, onClose }) {
+  const publicKeyRef = useRef(publicKey);
+  publicKeyRef.current = publicKey;
   const title = separateOriginal ? `Photograph original ${pageLabel.toLowerCase()}` : `Retake ${pageLabel}`;
   const video = useRef(null), camera = useRef(null), generation = useRef(0);
   const lightButton = useRef(null);
@@ -43,7 +45,7 @@ export function PageCameraCapture({ pageLabel, seals = [], separateOriginal = fa
     const picker = photoInput.current;
     picker.addEventListener("cancel", resumePhotoPicker);
     const stopGuide = observePageScanGuide(video.current, guideArea.current, guide.current);
-    live.current = createLiveScanWorker({ returnPayload: true, requirePageQuality: true,
+    live.current = createLiveScanWorker({ returnPayload: true, getPublicKey: () => publicKeyRef.current, requirePageQuality: true,
       onQuality: value => {
         if (epoch === generation.current && !busyRef.current) { lastQuality.current = { state: value.state }; setQuality(value); }
       },
@@ -190,7 +192,7 @@ export function PageCameraCapture({ pageLabel, seals = [], separateOriginal = fa
         await acceptFrame({}, canvas, epoch, controller);
         return;
       }
-      const action = await scanPhotoInWorker(still, { returnPayload: true, signal: controller.signal, onStage: attemptProgress.stage });
+      const action = await scanPhotoInWorker(still, { returnPayload: true, publicKey: publicKeyRef.current, signal: controller.signal, onStage: attemptProgress.stage });
       if (!current()) return;
       if (action.timedOut) autoPaused.current = true;
       if (nativeBlob && (action.timedOut || action.status === "feedback")) setFailedPhoto(nativeBlob);

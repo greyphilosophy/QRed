@@ -1,0 +1,2056 @@
+{
+  "source": "Frozen watermark ink experiment; original-pixel recognition without signed-text hints. Expected wording is comparison-only ground truth.",
+  "cases": [
+    {
+      "id": "challenge--letter--serif--w010--a000--clean",
+      "expected": "FABLE HARBOR TRAINING OFFICE\nTraining record: FH-5821\nParticipant: Rowan Example\nBatch year: 2037\nOrientation Complete\nNo outstanding conditions are recorded.\nThis record applies only to the named training course.\nQuestions: contact the fictional records desk.\nDemonstration only. Not valid for official use.",
+      "dimensions": {
+        "width": 1344,
+        "height": 1704
+      },
+      "words": [
+        {
+          "text": "FABLE",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 164,
+            "x1": 248,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "HARBOR",
+          "confidence": 96,
+          "bbox": {
+            "x0": 261,
+            "y0": 164,
+            "x1": 399,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "TRAINING",
+          "confidence": 96,
+          "bbox": {
+            "x0": 407,
+            "y0": 164,
+            "x1": 567,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "OFFICE",
+          "confidence": 96,
+          "bbox": {
+            "x0": 580,
+            "y0": 164,
+            "x1": 698,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "Training",
+          "confidence": 96,
+          "bbox": {
+            "x0": 148,
+            "y0": 289,
+            "x1": 253,
+            "y1": 312
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "record:",
+          "confidence": 92,
+          "bbox": {
+            "x0": 262,
+            "y0": 289,
+            "x1": 349,
+            "y1": 307
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "FH-5821",
+          "confidence": 90,
+          "bbox": {
+            "x0": 360,
+            "y0": 289,
+            "x1": 465,
+            "y1": 307
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "Participant:",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 415,
+            "x1": 290,
+            "y1": 438
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Rowan",
+          "confidence": 96,
+          "bbox": {
+            "x0": 302,
+            "y0": 415,
+            "x1": 384,
+            "y1": 433
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Example",
+          "confidence": 96,
+          "bbox": {
+            "x0": 394,
+            "y0": 415,
+            "x1": 499,
+            "y1": 438
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Batch",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 536,
+            "x1": 219,
+            "y1": 554
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "year:",
+          "confidence": 95,
+          "bbox": {
+            "x0": 227,
+            "y0": 541,
+            "x1": 288,
+            "y1": 559
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "2037",
+          "confidence": 96,
+          "bbox": {
+            "x0": 299,
+            "y0": 536,
+            "x1": 359,
+            "y1": 554
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "No",
+          "confidence": 95,
+          "bbox": {
+            "x0": 149,
+            "y0": 901,
+            "x1": 183,
+            "y1": 919
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "outstanding",
+          "confidence": 95,
+          "bbox": {
+            "x0": 193,
+            "y0": 901,
+            "x1": 339,
+            "y1": 924
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "conditions",
+          "confidence": 95,
+          "bbox": {
+            "x0": 348,
+            "y0": 901,
+            "x1": 475,
+            "y1": 919
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "are",
+          "confidence": 96,
+          "bbox": {
+            "x0": 485,
+            "y0": 906,
+            "x1": 523,
+            "y1": 919
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "recorded.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 533,
+            "y0": 901,
+            "x1": 650,
+            "y1": 919
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "This",
+          "confidence": 96,
+          "bbox": {
+            "x0": 148,
+            "y0": 1072,
+            "x1": 199,
+            "y1": 1090
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "record",
+          "confidence": 96,
+          "bbox": {
+            "x0": 209,
+            "y0": 1072,
+            "x1": 289,
+            "y1": 1090
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "applies",
+          "confidence": 95,
+          "bbox": {
+            "x0": 299,
+            "y0": 1072,
+            "x1": 385,
+            "y1": 1095
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "only",
+          "confidence": 95,
+          "bbox": {
+            "x0": 395,
+            "y0": 1072,
+            "x1": 446,
+            "y1": 1095
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "to",
+          "confidence": 96,
+          "bbox": {
+            "x0": 454,
+            "y0": 1073,
+            "x1": 477,
+            "y1": 1090
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "the",
+          "confidence": 96,
+          "bbox": {
+            "x0": 487,
+            "y0": 1072,
+            "x1": 525,
+            "y1": 1090
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "named",
+          "confidence": 96,
+          "bbox": {
+            "x0": 535,
+            "y0": 1072,
+            "x1": 617,
+            "y1": 1090
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "training",
+          "confidence": 96,
+          "bbox": {
+            "x0": 626,
+            "y0": 1072,
+            "x1": 724,
+            "y1": 1095
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "course.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 734,
+            "y0": 1077,
+            "x1": 821,
+            "y1": 1090
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "Questions:",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 1393,
+            "x1": 277,
+            "y1": 1414
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "contact",
+          "confidence": 95,
+          "bbox": {
+            "x0": 288,
+            "y0": 1394,
+            "x1": 379,
+            "y1": 1411
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "the",
+          "confidence": 96,
+          "bbox": {
+            "x0": 388,
+            "y0": 1393,
+            "x1": 426,
+            "y1": 1411
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "fictional",
+          "confidence": 96,
+          "bbox": {
+            "x0": 436,
+            "y0": 1393,
+            "x1": 535,
+            "y1": 1411
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "records",
+          "confidence": 96,
+          "bbox": {
+            "x0": 544,
+            "y0": 1393,
+            "x1": 637,
+            "y1": 1411
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "desk.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 647,
+            "y0": 1393,
+            "x1": 709,
+            "y1": 1411
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "Demonstration",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 1519,
+            "x1": 309,
+            "y1": 1535
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "only.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 317,
+            "y0": 1518,
+            "x1": 364,
+            "y1": 1540
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "Not",
+          "confidence": 96,
+          "bbox": {
+            "x0": 373,
+            "y0": 1519,
+            "x1": 413,
+            "y1": 1535
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "valid",
+          "confidence": 96,
+          "bbox": {
+            "x0": 419,
+            "y0": 1518,
+            "x1": 471,
+            "y1": 1535
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "for",
+          "confidence": 96,
+          "bbox": {
+            "x0": 479,
+            "y0": 1518,
+            "x1": 510,
+            "y1": 1535
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "official",
+          "confidence": 96,
+          "bbox": {
+            "x0": 517,
+            "y0": 1518,
+            "x1": 590,
+            "y1": 1535
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "use.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 597,
+            "y0": 1523,
+            "x1": 639,
+            "y1": 1535
+          },
+          "lineId": "1:7:0:0"
+        }
+      ],
+      "recovered": [
+        {
+          "bbox": {
+            "x0": 329,
+            "y0": 693,
+            "x1": 494,
+            "y1": 741
+          },
+          "words": [
+            {
+              "text": "Complete",
+              "confidence": 95,
+              "bbox": {
+                "x0": 337,
+                "y0": 703,
+                "x1": 483,
+                "y1": 731
+              },
+              "lineId": "faint:1:0:0:0"
+            }
+          ],
+          "cropPixelSha256": "7fc30b20b11fc16694c1f8dc90ede16ba76d0ce0c67ecb712c331c858134421b"
+        }
+      ],
+      "baselineRecordSha256": "06b262f5d6024ad6c40526c2eed73f6b9871884e76ed02ba284935971972b836",
+      "discoveryRecordSha256": "7d0b79d5ee6f0e9ace072e6cc10c0c8cf6c38352293e53d8813f39f179c6100e",
+      "imageSha256": "ee203c2c3253d96506202670cf6b19504719df0769536114effee826ffe68a8c"
+    },
+    {
+      "id": "challenge--letter--serif--w013--a000--clean",
+      "expected": "FABLE HARBOR TRAINING OFFICE\nTraining record: FH-5821\nParticipant: Rowan Example\nBatch year: 2037\nOrientation Complete\nNo outstanding conditions are recorded.\nThis record applies only to the named training course.\nQuestions: contact the fictional records desk.\nDemonstration only. Not valid for official use.",
+      "dimensions": {
+        "width": 1344,
+        "height": 1704
+      },
+      "words": [
+        {
+          "text": "FABLE",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 164,
+            "x1": 248,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "HARBOR",
+          "confidence": 96,
+          "bbox": {
+            "x0": 261,
+            "y0": 164,
+            "x1": 399,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "TRAINING",
+          "confidence": 96,
+          "bbox": {
+            "x0": 407,
+            "y0": 164,
+            "x1": 567,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "OFFICE",
+          "confidence": 96,
+          "bbox": {
+            "x0": 580,
+            "y0": 164,
+            "x1": 698,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "Training",
+          "confidence": 96,
+          "bbox": {
+            "x0": 148,
+            "y0": 289,
+            "x1": 253,
+            "y1": 312
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "record:",
+          "confidence": 92,
+          "bbox": {
+            "x0": 262,
+            "y0": 289,
+            "x1": 349,
+            "y1": 307
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "FH-5821",
+          "confidence": 91,
+          "bbox": {
+            "x0": 360,
+            "y0": 289,
+            "x1": 465,
+            "y1": 307
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "Participant:",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 415,
+            "x1": 290,
+            "y1": 438
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Rowan",
+          "confidence": 96,
+          "bbox": {
+            "x0": 302,
+            "y0": 415,
+            "x1": 384,
+            "y1": 433
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Example",
+          "confidence": 96,
+          "bbox": {
+            "x0": 394,
+            "y0": 415,
+            "x1": 499,
+            "y1": 438
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Batch",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 536,
+            "x1": 219,
+            "y1": 554
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "year:",
+          "confidence": 96,
+          "bbox": {
+            "x0": 227,
+            "y0": 541,
+            "x1": 288,
+            "y1": 559
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "2037",
+          "confidence": 96,
+          "bbox": {
+            "x0": 299,
+            "y0": 536,
+            "x1": 359,
+            "y1": 554
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "No",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 901,
+            "x1": 183,
+            "y1": 919
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "outstanding",
+          "confidence": 96,
+          "bbox": {
+            "x0": 193,
+            "y0": 901,
+            "x1": 339,
+            "y1": 924
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "conditions",
+          "confidence": 95,
+          "bbox": {
+            "x0": 348,
+            "y0": 901,
+            "x1": 475,
+            "y1": 919
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "are",
+          "confidence": 95,
+          "bbox": {
+            "x0": 485,
+            "y0": 906,
+            "x1": 523,
+            "y1": 919
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "recorded.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 533,
+            "y0": 901,
+            "x1": 650,
+            "y1": 919
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "This",
+          "confidence": 96,
+          "bbox": {
+            "x0": 148,
+            "y0": 1072,
+            "x1": 199,
+            "y1": 1090
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "record",
+          "confidence": 96,
+          "bbox": {
+            "x0": 209,
+            "y0": 1072,
+            "x1": 289,
+            "y1": 1090
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "applies",
+          "confidence": 95,
+          "bbox": {
+            "x0": 299,
+            "y0": 1072,
+            "x1": 385,
+            "y1": 1095
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "only",
+          "confidence": 95,
+          "bbox": {
+            "x0": 395,
+            "y0": 1072,
+            "x1": 446,
+            "y1": 1095
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "to",
+          "confidence": 95,
+          "bbox": {
+            "x0": 454,
+            "y0": 1073,
+            "x1": 477,
+            "y1": 1090
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "the",
+          "confidence": 95,
+          "bbox": {
+            "x0": 487,
+            "y0": 1072,
+            "x1": 525,
+            "y1": 1090
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "named",
+          "confidence": 96,
+          "bbox": {
+            "x0": 535,
+            "y0": 1072,
+            "x1": 617,
+            "y1": 1090
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "training",
+          "confidence": 96,
+          "bbox": {
+            "x0": 626,
+            "y0": 1072,
+            "x1": 724,
+            "y1": 1095
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "course.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 734,
+            "y0": 1077,
+            "x1": 821,
+            "y1": 1090
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "Questions:",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 1393,
+            "x1": 277,
+            "y1": 1414
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "contact",
+          "confidence": 96,
+          "bbox": {
+            "x0": 288,
+            "y0": 1394,
+            "x1": 379,
+            "y1": 1411
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "the",
+          "confidence": 96,
+          "bbox": {
+            "x0": 388,
+            "y0": 1393,
+            "x1": 426,
+            "y1": 1411
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "fictional",
+          "confidence": 96,
+          "bbox": {
+            "x0": 436,
+            "y0": 1393,
+            "x1": 535,
+            "y1": 1411
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "records",
+          "confidence": 96,
+          "bbox": {
+            "x0": 544,
+            "y0": 1393,
+            "x1": 637,
+            "y1": 1411
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "desk.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 647,
+            "y0": 1393,
+            "x1": 709,
+            "y1": 1411
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "Demonstration",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 1519,
+            "x1": 309,
+            "y1": 1535
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "only.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 317,
+            "y0": 1518,
+            "x1": 364,
+            "y1": 1540
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "Not",
+          "confidence": 96,
+          "bbox": {
+            "x0": 373,
+            "y0": 1519,
+            "x1": 413,
+            "y1": 1535
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "valid",
+          "confidence": 96,
+          "bbox": {
+            "x0": 419,
+            "y0": 1518,
+            "x1": 471,
+            "y1": 1535
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "for",
+          "confidence": 96,
+          "bbox": {
+            "x0": 479,
+            "y0": 1518,
+            "x1": 510,
+            "y1": 1535
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "official",
+          "confidence": 96,
+          "bbox": {
+            "x0": 517,
+            "y0": 1518,
+            "x1": 590,
+            "y1": 1535
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "use.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 597,
+            "y0": 1523,
+            "x1": 639,
+            "y1": 1535
+          },
+          "lineId": "1:7:0:0"
+        }
+      ],
+      "recovered": [
+        {
+          "bbox": {
+            "x0": 329,
+            "y0": 693,
+            "x1": 494,
+            "y1": 741
+          },
+          "words": [
+            {
+              "text": "Complete",
+              "confidence": 96,
+              "bbox": {
+                "x0": 337,
+                "y0": 703,
+                "x1": 483,
+                "y1": 731
+              },
+              "lineId": "faint:1:0:0:0"
+            }
+          ],
+          "cropPixelSha256": "5bcb5c2346cbeafeaf967f0ceafcabadc66425c6a6bbf5a53da9f0e8b0becf9f"
+        }
+      ],
+      "baselineRecordSha256": "9585d7ba690eeaab476b641aed2b9133386ed0b59d8a83975297ca5e51bf12d4",
+      "discoveryRecordSha256": "3a318176bb94aa49f50115c489fae621e7007c41fe3825b3b8b8cac552b202f0",
+      "imageSha256": "490ba5a365f78aecc2395033f998f43328f5a3c528bf30ff1efa31b29b9fecf5"
+    },
+    {
+      "id": "challenge--letter--serif--w010--a000--lowres",
+      "expected": "FABLE HARBOR TRAINING OFFICE\nTraining record: FH-5821\nParticipant: Rowan Example\nBatch year: 2037\nOrientation Complete\nNo outstanding conditions are recorded.\nThis record applies only to the named training course.\nQuestions: contact the fictional records desk.\nDemonstration only. Not valid for official use.",
+      "dimensions": {
+        "width": 1344,
+        "height": 1704
+      },
+      "words": [
+        {
+          "text": "FABLE",
+          "confidence": 96,
+          "bbox": {
+            "x0": 181,
+            "y0": 197,
+            "x1": 274,
+            "y1": 219
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "HARBOR",
+          "confidence": 96,
+          "bbox": {
+            "x0": 287,
+            "y0": 197,
+            "x1": 415,
+            "y1": 219
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "TRAINING",
+          "confidence": 95,
+          "bbox": {
+            "x0": 422,
+            "y0": 197,
+            "x1": 574,
+            "y1": 219
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "OFFICE",
+          "confidence": 95,
+          "bbox": {
+            "x0": 585,
+            "y0": 197,
+            "x1": 697,
+            "y1": 219
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "Training",
+          "confidence": 86,
+          "bbox": {
+            "x0": 179,
+            "y0": 314,
+            "x1": 277,
+            "y1": 337
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "record:",
+          "confidence": 93,
+          "bbox": {
+            "x0": 287,
+            "y0": 315,
+            "x1": 369,
+            "y1": 333
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "FH-5821",
+          "confidence": 89,
+          "bbox": {
+            "x0": 380,
+            "y0": 314,
+            "x1": 477,
+            "y1": 333
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "Participant:",
+          "confidence": 91,
+          "bbox": {
+            "x0": 180,
+            "y0": 433,
+            "x1": 314,
+            "y1": 456
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Rowan",
+          "confidence": 96,
+          "bbox": {
+            "x0": 324,
+            "y0": 432,
+            "x1": 401,
+            "y1": 452
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Example",
+          "confidence": 96,
+          "bbox": {
+            "x0": 411,
+            "y0": 433,
+            "x1": 509,
+            "y1": 456
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Batch",
+          "confidence": 92,
+          "bbox": {
+            "x0": 180,
+            "y0": 546,
+            "x1": 246,
+            "y1": 565
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "vear:",
+          "confidence": 84,
+          "bbox": {
+            "x0": 254,
+            "y0": 550,
+            "x1": 311,
+            "y1": 569
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "2037",
+          "confidence": 96,
+          "bbox": {
+            "x0": 321,
+            "y0": 546,
+            "x1": 378,
+            "y1": 565
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "No",
+          "confidence": 93,
+          "bbox": {
+            "x0": 181,
+            "y0": 890,
+            "x1": 213,
+            "y1": 907
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "outstanding",
+          "confidence": 43,
+          "bbox": {
+            "x0": 222,
+            "y0": 890,
+            "x1": 358,
+            "y1": 913
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "conditions",
+          "confidence": 31,
+          "bbox": {
+            "x0": 368,
+            "y0": 890,
+            "x1": 487,
+            "y1": 907
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "are",
+          "confidence": 96,
+          "bbox": {
+            "x0": 495,
+            "y0": 895,
+            "x1": 532,
+            "y1": 907
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "recorded.",
+          "confidence": 94,
+          "bbox": {
+            "x0": 541,
+            "y0": 890,
+            "x1": 651,
+            "y1": 907
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "This",
+          "confidence": 93,
+          "bbox": {
+            "x0": 179,
+            "y0": 1050,
+            "x1": 227,
+            "y1": 1069
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "record",
+          "confidence": 96,
+          "bbox": {
+            "x0": 236,
+            "y0": 1050,
+            "x1": 313,
+            "y1": 1070
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "applies",
+          "confidence": 96,
+          "bbox": {
+            "x0": 321,
+            "y0": 1051,
+            "x1": 403,
+            "y1": 1074
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "only",
+          "confidence": 96,
+          "bbox": {
+            "x0": 411,
+            "y0": 1050,
+            "x1": 460,
+            "y1": 1073
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "to",
+          "confidence": 96,
+          "bbox": {
+            "x0": 468,
+            "y0": 1051,
+            "x1": 489,
+            "y1": 1069
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "the",
+          "confidence": 96,
+          "bbox": {
+            "x0": 497,
+            "y0": 1050,
+            "x1": 534,
+            "y1": 1069
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "named",
+          "confidence": 96,
+          "bbox": {
+            "x0": 543,
+            "y0": 1050,
+            "x1": 620,
+            "y1": 1069
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "training",
+          "confidence": 96,
+          "bbox": {
+            "x0": 629,
+            "y0": 1051,
+            "x1": 721,
+            "y1": 1073
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "course.",
+          "confidence": 87,
+          "bbox": {
+            "x0": 730,
+            "y0": 1055,
+            "x1": 812,
+            "y1": 1069
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "Questions:",
+          "confidence": 95,
+          "bbox": {
+            "x0": 180,
+            "y0": 1353,
+            "x1": 301,
+            "y1": 1373
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "contact",
+          "confidence": 96,
+          "bbox": {
+            "x0": 311,
+            "y0": 1354,
+            "x1": 394,
+            "y1": 1371
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "the",
+          "confidence": 95,
+          "bbox": {
+            "x0": 405,
+            "y0": 1352,
+            "x1": 441,
+            "y1": 1371
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "fictional",
+          "confidence": 95,
+          "bbox": {
+            "x0": 451,
+            "y0": 1352,
+            "x1": 542,
+            "y1": 1371
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "records",
+          "confidence": 95,
+          "bbox": {
+            "x0": 552,
+            "y0": 1353,
+            "x1": 640,
+            "y1": 1371
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "desk.",
+          "confidence": 95,
+          "bbox": {
+            "x0": 648,
+            "y0": 1352,
+            "x1": 707,
+            "y1": 1371
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "Demonstration",
+          "confidence": 91,
+          "bbox": {
+            "x0": 180,
+            "y0": 1470,
+            "x1": 330,
+            "y1": 1487
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "only.",
+          "confidence": 90,
+          "bbox": {
+            "x0": 337,
+            "y0": 1469,
+            "x1": 383,
+            "y1": 1491
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "Not",
+          "confidence": 96,
+          "bbox": {
+            "x0": 391,
+            "y0": 1470,
+            "x1": 428,
+            "y1": 1487
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "valid",
+          "confidence": 96,
+          "bbox": {
+            "x0": 435,
+            "y0": 1470,
+            "x1": 483,
+            "y1": 1487
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "for",
+          "confidence": 81,
+          "bbox": {
+            "x0": 491,
+            "y0": 1470,
+            "x1": 520,
+            "y1": 1487
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "official",
+          "confidence": 82,
+          "bbox": {
+            "x0": 526,
+            "y0": 1470,
+            "x1": 595,
+            "y1": 1487
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "use.",
+          "confidence": 95,
+          "bbox": {
+            "x0": 602,
+            "y0": 1475,
+            "x1": 640,
+            "y1": 1487
+          },
+          "lineId": "1:7:0:0"
+        }
+      ],
+      "recovered": [
+        {
+          "bbox": {
+            "x0": 171,
+            "y0": 685,
+            "x1": 508,
+            "y1": 740
+          },
+          "words": [
+            {
+              "text": "Orientation",
+              "confidence": 94,
+              "bbox": {
+                "x0": 171,
+                "y0": 685,
+                "x1": 347,
+                "y1": 726
+              },
+              "lineId": "faint:0:0:0:0"
+            },
+            {
+              "text": "Complete",
+              "confidence": 95,
+              "bbox": {
+                "x0": 356,
+                "y0": 693,
+                "x1": 498,
+                "y1": 732
+              },
+              "lineId": "faint:0:0:0:0"
+            }
+          ],
+          "cropPixelSha256": "e50bc24be1001ca1d26d155574ed187eecb7a9786b27170402b64d1e204ad6be"
+        }
+      ],
+      "baselineRecordSha256": "ddc124ee197e0acab7d101dfb2965751749f1d3786028ee51bc48c15c73b64b9",
+      "discoveryRecordSha256": "113130ad84fad0e8f9b47cf9b2d4f6d092c9417b2414f8a4ea378a2e729b13eb",
+      "imageSha256": "220214510ce842167415fd9fb1bdb5021b3091defa5564462a9c65bacbc0289a"
+    },
+    {
+      "id": "core--policy--standard--w006--a008--clean",
+      "expected": "CRESCENT ARCHIVE READING ROOM\nDocument reference: CA-7134\nVisitors must not enter the storage room.\nWritten permission is required before copying.\nReturn every folder to its marked shelf.\nAccess expires in 2037.\nThe reading room closes at 17:30.\nAsk the fictional archive desk for assistance.\nDemonstration only. This is a fictional policy.",
+      "dimensions": {
+        "width": 1344,
+        "height": 1704
+      },
+      "words": [
+        {
+          "text": "CRESCENT",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 164,
+            "x1": 306,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "ARCHIVE",
+          "confidence": 96,
+          "bbox": {
+            "x0": 315,
+            "y0": 164,
+            "x1": 444,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "READING",
+          "confidence": 96,
+          "bbox": {
+            "x0": 457,
+            "y0": 164,
+            "x1": 589,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "ROOM",
+          "confidence": 96,
+          "bbox": {
+            "x0": 603,
+            "y0": 164,
+            "x1": 690,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "Document",
+          "confidence": 96,
+          "bbox": {
+            "x0": 150,
+            "y0": 289,
+            "x1": 274,
+            "y1": 307
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "reference:",
+          "confidence": 93,
+          "bbox": {
+            "x0": 284,
+            "y0": 288,
+            "x1": 405,
+            "y1": 307
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "CA-7134",
+          "confidence": 91,
+          "bbox": {
+            "x0": 416,
+            "y0": 289,
+            "x1": 518,
+            "y1": 307
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "Visitors",
+          "confidence": 96,
+          "bbox": {
+            "x0": 148,
+            "y0": 439,
+            "x1": 237,
+            "y1": 458
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "must",
+          "confidence": 96,
+          "bbox": {
+            "x0": 247,
+            "y0": 440,
+            "x1": 307,
+            "y1": 458
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "not",
+          "confidence": 96,
+          "bbox": {
+            "x0": 317,
+            "y0": 440,
+            "x1": 355,
+            "y1": 458
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "enter",
+          "confidence": 96,
+          "bbox": {
+            "x0": 364,
+            "y0": 440,
+            "x1": 428,
+            "y1": 458
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "the",
+          "confidence": 96,
+          "bbox": {
+            "x0": 436,
+            "y0": 439,
+            "x1": 475,
+            "y1": 458
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "storage",
+          "confidence": 96,
+          "bbox": {
+            "x0": 485,
+            "y0": 440,
+            "x1": 575,
+            "y1": 463
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "room.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 587,
+            "y0": 444,
+            "x1": 653,
+            "y1": 458
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Written",
+          "confidence": 94,
+          "bbox": {
+            "x0": 148,
+            "y0": 590,
+            "x1": 236,
+            "y1": 609
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "permission",
+          "confidence": 96,
+          "bbox": {
+            "x0": 247,
+            "y0": 590,
+            "x1": 377,
+            "y1": 614
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "is",
+          "confidence": 96,
+          "bbox": {
+            "x0": 389,
+            "y0": 590,
+            "x1": 405,
+            "y1": 609
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "required",
+          "confidence": 96,
+          "bbox": {
+            "x0": 416,
+            "y0": 590,
+            "x1": 515,
+            "y1": 614
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "before",
+          "confidence": 95,
+          "bbox": {
+            "x0": 526,
+            "y0": 590,
+            "x1": 602,
+            "y1": 609
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "copying.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 612,
+            "y0": 590,
+            "x1": 712,
+            "y1": 614
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "Return",
+          "confidence": 96,
+          "bbox": {
+            "x0": 150,
+            "y0": 742,
+            "x1": 227,
+            "y1": 760
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "every",
+          "confidence": 96,
+          "bbox": {
+            "x0": 238,
+            "y0": 746,
+            "x1": 305,
+            "y1": 765
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "folder",
+          "confidence": 96,
+          "bbox": {
+            "x0": 314,
+            "y0": 741,
+            "x1": 385,
+            "y1": 760
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "to",
+          "confidence": 96,
+          "bbox": {
+            "x0": 393,
+            "y0": 742,
+            "x1": 416,
+            "y1": 760
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "its",
+          "confidence": 96,
+          "bbox": {
+            "x0": 427,
+            "y0": 741,
+            "x1": 453,
+            "y1": 760
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "marked",
+          "confidence": 96,
+          "bbox": {
+            "x0": 464,
+            "y0": 741,
+            "x1": 553,
+            "y1": 760
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "shelf.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 563,
+            "y0": 741,
+            "x1": 625,
+            "y1": 760
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "Access",
+          "confidence": 95,
+          "bbox": {
+            "x0": 148,
+            "y0": 893,
+            "x1": 230,
+            "y1": 911
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "expires",
+          "confidence": 95,
+          "bbox": {
+            "x0": 240,
+            "y0": 892,
+            "x1": 327,
+            "y1": 916
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "in",
+          "confidence": 95,
+          "bbox": {
+            "x0": 338,
+            "y0": 892,
+            "x1": 356,
+            "y1": 911
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "2037.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 368,
+            "y0": 893,
+            "x1": 434,
+            "y1": 911
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "The",
+          "confidence": 96,
+          "bbox": {
+            "x0": 147,
+            "y0": 1043,
+            "x1": 192,
+            "y1": 1062
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "reading",
+          "confidence": 96,
+          "bbox": {
+            "x0": 203,
+            "y0": 1043,
+            "x1": 292,
+            "y1": 1067
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "room",
+          "confidence": 96,
+          "bbox": {
+            "x0": 304,
+            "y0": 1048,
+            "x1": 363,
+            "y1": 1062
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "closes",
+          "confidence": 96,
+          "bbox": {
+            "x0": 374,
+            "y0": 1043,
+            "x1": 447,
+            "y1": 1062
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "at",
+          "confidence": 95,
+          "bbox": {
+            "x0": 458,
+            "y0": 1044,
+            "x1": 481,
+            "y1": 1062
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "17:30.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 491,
+            "y0": 1044,
+            "x1": 565,
+            "y1": 1062
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "Ask",
+          "confidence": 96,
+          "bbox": {
+            "x0": 148,
+            "y0": 1361,
+            "x1": 191,
+            "y1": 1380
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "the",
+          "confidence": 96,
+          "bbox": {
+            "x0": 200,
+            "y0": 1361,
+            "x1": 238,
+            "y1": 1380
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "fictional",
+          "confidence": 96,
+          "bbox": {
+            "x0": 247,
+            "y0": 1361,
+            "x1": 342,
+            "y1": 1380
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "archive",
+          "confidence": 96,
+          "bbox": {
+            "x0": 354,
+            "y0": 1361,
+            "x1": 441,
+            "y1": 1380
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "desk",
+          "confidence": 96,
+          "bbox": {
+            "x0": 451,
+            "y0": 1361,
+            "x1": 507,
+            "y1": 1380
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "for",
+          "confidence": 96,
+          "bbox": {
+            "x0": 516,
+            "y0": 1361,
+            "x1": 549,
+            "y1": 1380
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "assistance.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 558,
+            "y0": 1361,
+            "x1": 691,
+            "y1": 1380
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "Demonstration",
+          "confidence": 95,
+          "bbox": {
+            "x0": 150,
+            "y0": 1519,
+            "x1": 306,
+            "y1": 1535
+          },
+          "lineId": "1:8:0:0"
+        },
+        {
+          "text": "only.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 315,
+            "y0": 1519,
+            "x1": 361,
+            "y1": 1539
+          },
+          "lineId": "1:8:0:0"
+        },
+        {
+          "text": "This",
+          "confidence": 95,
+          "bbox": {
+            "x0": 370,
+            "y0": 1519,
+            "x1": 413,
+            "y1": 1535
+          },
+          "lineId": "1:8:0:0"
+        },
+        {
+          "text": "is",
+          "confidence": 95,
+          "bbox": {
+            "x0": 422,
+            "y0": 1519,
+            "x1": 437,
+            "y1": 1535
+          },
+          "lineId": "1:8:0:0"
+        },
+        {
+          "text": "a",
+          "confidence": 96,
+          "bbox": {
+            "x0": 446,
+            "y0": 1523,
+            "x1": 456,
+            "y1": 1535
+          },
+          "lineId": "1:8:0:0"
+        },
+        {
+          "text": "fictional",
+          "confidence": 96,
+          "bbox": {
+            "x0": 465,
+            "y0": 1519,
+            "x1": 548,
+            "y1": 1535
+          },
+          "lineId": "1:8:0:0"
+        },
+        {
+          "text": "policy.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 558,
+            "y0": 1519,
+            "x1": 621,
+            "y1": 1539
+          },
+          "lineId": "1:8:0:0"
+        }
+      ],
+      "recovered": [
+        {
+          "bbox": {
+            "x0": 138,
+            "y0": 1183,
+            "x1": 313,
+            "y1": 1229
+          },
+          "words": [
+            {
+              "text": "aved",
+              "confidence": 88,
+              "bbox": {
+                "x0": 210,
+                "y0": 1199,
+                "x1": 223,
+                "y1": 1204
+              },
+              "lineId": "faint:0:0:0:0"
+            },
+            {
+              "text": "for",
+              "confidence": 96,
+              "bbox": {
+                "x0": 299,
+                "y0": 1199,
+                "x1": 306,
+                "y1": 1213
+              },
+              "lineId": "faint:0:0:0:0"
+            }
+          ],
+          "cropPixelSha256": "9461c8d7bb95b0614aced323111e70d37dc14a2b34605ba16a1be2088f9df19f"
+        }
+      ],
+      "baselineRecordSha256": "610191cf5beab0d8558139820e2e05387da672b2d281158980fe04c4a89ed33d",
+      "discoveryRecordSha256": "f1f9ed8c904ae4292e46c2985c7cd9f92fbd586a8307c21978d09ebf3fc901d2",
+      "imageSha256": "bf3741e5ad901248536bab4b930eaff2bbba4a9d9d364c03269cba5abbb35ce8"
+    }
+  ]
+}

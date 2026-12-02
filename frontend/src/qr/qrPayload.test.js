@@ -5,6 +5,7 @@ import ECCode from "qrcode/lib/core/error-correction-code.js";
 import { createQRedQrData, qredPayloadCapacity } from "../qredQr.js";
 import { decodeTransport, encodeChunk, qrPayloadBytes, sealString } from "../sealFormat.js";
 import { createQRedSeals } from "../qredSealer.js";
+import { encodePageEvidence } from "../pageEvidence.js";
 import { bytePayloadFromCodewords, extractQrBytePayload, qredPayloadFromScanResult } from "./qrPayload.js";
 
 describe("standard QR byte payloads", () => {
@@ -54,6 +55,31 @@ describe("standard QR byte payloads", () => {
     expect(extractQrBytePayload(legacy, 1)).toBeNull();
     expect(qredPayloadFromScanResult({ data: "QRED.ORG", correctedData: legacy })).toBeNull();
     expect(qredPayloadFromScanResult({ data: "QRED.ORG", binaryData: legacy })).toBeNull();
+  });
+
+  it("rejects malformed plaintext UTF-8 before accepting an optical candidate", async () => {
+    const { seals } = await createQRedSeals({ content: "Fictional letter", encodingStrategy: "plaintext",
+      privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey: "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q" });
+    const bytes = qrPayloadBytes(seals[0]);
+    expect(qredPayloadFromScanResult({ binaryData: bytes })).toBe(seals[0]);
+    bytes[bytes.length - 1] = 255;
+    expect(qredPayloadFromScanResult({ binaryData: bytes })).toBeNull();
+    expect(qredPayloadFromScanResult({ data: sealString(bytes) })).toBeNull();
+  });
+
+  it("parses plaintext page evidence by its declared format and rejects damaged lengths", async () => {
+    const pageEvidence = encodePageEvidence({ text: "Fictional letter", width: 612, height: 792,
+      visual: { codebook: 1, columns: 2, rows: 2, indices: new Uint8Array([255, 128, 254, 192]) } });
+    const { seals } = await createQRedSeals({ content: "Fictional letter", pageEvidence,
+      pageContext: { pageNumber: 1, pageCount: 1 }, encodingStrategy: "plaintext",
+      privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey: "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q" });
+    const bytes = qrPayloadBytes(seals[0]), body = bytes.length - decodeTransport(bytes).data.length;
+    // The visual bytes deliberately cannot be decoded as standalone UTF-8.
+    expect(qredPayloadFromScanResult({ binaryData: bytes })).toBe(seals[0]);
+    for (const corrupt of [bytes.slice(0, -1), Uint8Array.from([...bytes, 0])])
+      expect(qredPayloadFromScanResult({ binaryData: corrupt })).toBeNull();
+    bytes[body + 6] = 127;
+    expect(qredPayloadFromScanResult({ data: sealString(bytes) })).toBeNull();
   });
 
   it("rejects truncated headers and lengths instead of reading beyond corrected data", () => {

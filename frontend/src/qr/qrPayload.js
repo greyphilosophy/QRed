@@ -1,10 +1,15 @@
 import { Inflate } from "pako/lib/inflate.js";
-import { decodeTransport, MAX_SEAL_TEXT_BYTES, qrPayloadBytes, qrPayloadText } from "../sealFormat.js";
+import { decodeTransport, MAX_SEAL_TEXT_BYTES, qrPayloadBytes, qrPayloadText, strictUtf8 } from "../sealFormat.js";
+import { decodePageEvidence } from "../pageEvidence.js";
 
 export const QRED_ENTRY_TEXT = "QRED.ORG";
 
 export function isQRedEntryLink(text) {
   return typeof text === "string" && /^(?:https?:\/\/)?qred\.org\/?$/i.test(text);
+}
+
+export function isQRedSealText(text) {
+  return typeof text === "string" && /^(?:[^#]*#)?QRED[345]:/.test(text);
 }
 
 // Read the single ordinary byte segment emitted by QRed after Reed-Solomon
@@ -34,6 +39,14 @@ function validateScannedPayload(bytes) {
   const record = decodeTransport(bytes);
   if (record.multipart) return;
   const data = record.data;
+  // A readable transport header does not establish a readable plaintext body.
+  // Parse only the declared format; arbitrary visual-reference bytes are not
+  // UTF-8 text. This is structure validation, never signature authentication.
+  if (record.encoding === "plaintext") {
+    if (data.length > MAX_SEAL_TEXT_BYTES) throw new Error("Seal text exceeds the text limit");
+    if (record.page_evidence) decodePageEvidence(data);
+    else strictUtf8.decode(data);
+  }
   // Reject damaged compressed candidates before they can stop optical recovery.
   // Framing alone is insufficient: an over-corrected QR can retain its header
   // but contain invalid DEFLATE data or a wrong checksum. This bounded check
@@ -71,7 +84,7 @@ export function qredPayloadFromScanResult(result) {
     } catch { /* A navigation code or ordinary QR message is not a seal. */ }
   }
   // A seal URL encoded as an ordinary QR message is also safe to accept.
-  if (typeof result.data !== "string" || !/^(?:[^#]*#)?QRED[345]:/.test(result.data)) return null;
+  if (!isQRedSealText(result.data)) return null;
   try {
     validateScannedPayload(qrPayloadBytes(result.data));
     return result.data;

@@ -83,6 +83,55 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it("opens the optional issuer key from home before the first camera scan and authenticates that scan", async () => {
+  const { seals } = await createQRedSeals({ content: "First scan with an issuer key", privateKey, publicKey });
+  render(<App />);
+  const details = document.getElementById("issuer-key-options");
+  expect(details.open).toBe(false);
+  expect(verificationView.props.verification.seals).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Optional: issuer public key", exact: true }));
+  expect(document.querySelector('[data-qred-view="check"]').hidden).toBe(false);
+  expect(details.open).toBe(true);
+  expect(document.activeElement).toBe(details.querySelector("summary"));
+  expect(scanner.props).toBeNull();
+  selectKey(publicKey + "\n");
+  await screen.findByText(/Public key opened/);
+  expect(verificationView.props.verification.seals).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Camera", exact: true }));
+  expect(scanner.props.publicKey).toBe(publicKey.replace(/=$/, ""));
+  await scanSeals(seals);
+  expect(await screen.findByRole("heading", { name: "Seal authenticated", hidden: true })).toBeTruthy();
+});
+
+it("passes a key opened before any seal to the first selected-photo worker", async () => {
+  vi.stubGlobal("Image", class {
+    naturalWidth = 20; naturalHeight = 30;
+    decode() { return Promise.resolve(); }
+  });
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:first-key-photo"; }
+    static revokeObjectURL() {}
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(20 * 30 * 4), width: 20, height: 30 }),
+  });
+  vi.mocked(scanPhotoInWorker).mockResolvedValue({ status: "feedback", message: "No readable seal found." });
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Optional: issuer public key", exact: true }));
+  selectKey(publicKey);
+  await screen.findByText(/Public key opened/);
+  expect(verificationView.props.verification.seals).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "File", exact: true }));
+  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
+    target: { files: [new File(["synthetic"], "first-page.png", { type: "image/png" })] },
+  });
+  await waitFor(() => expect(scanPhotoInWorker).toHaveBeenCalledOnce());
+  expect(vi.mocked(scanPhotoInWorker).mock.calls[0][1]).toMatchObject({
+    publicKey: publicKey.replace(/=$/, ""), returnPayload: true, signal: expect.any(AbortSignal),
+  });
+  await screen.findByText(text => text.startsWith("No readable seal found."));
+});
+
 it("does not accept late camera or file callbacks from a cleared session", async () => {
   const { seals } = await createQRedSeals({ content: "Ended check", privateKey, publicKey });
   const { result } = renderHook(useSealVerification);
@@ -119,7 +168,7 @@ it("connects homepage scans to real signature verification and waits for every c
   expect(scanner.props.returnPayload).toBe(true);
   expect(scanner.props.collectSeals).toBe(true);
   expect(screen.queryByLabelText("Issuer public key")).toBeNull();
-  expect(screen.queryByLabelText("Open issuer public key file")).toBeNull();
+  expect(screen.getByLabelText("Open issuer public key file").closest("details").open).toBe(false);
   await scanSeals([seals[0]]);
   expect(await screen.findByRole("heading", { name: "INCOMPLETE", hidden: true })).toBeTruthy();
   expect(verificationView.props.verification.progress).toMatchObject({ collected: 1, total: seals.length, finished: false });
@@ -148,7 +197,7 @@ it("displays the signed timestamp of scanned seals and clears previous results",
   expect(container.querySelector("time").textContent).toBe(timestamp);
   fireEvent.click(screen.getByRole("button", { name: "Finish & clear" }));
   await waitFor(() => expect(screen.queryByRole("heading", { name: "Seal authenticated", hidden: true })).toBeNull());
-  expect(screen.queryByLabelText("Open issuer public key file")).toBeNull();
+  expect(screen.getByLabelText("Open issuer public key file").closest("details").open).toBe(false);
   expect(screen.queryByRole("button", { name: "Return to document check", exact: true })).toBeNull();
 });
 
@@ -258,13 +307,13 @@ it.each(Object.keys(AUTH_PROVIDERS))("verifies %s seals offline without asking f
   renderCameraApp();
   await scanSeals([seals.at(-1)]);
   expect(await screen.findByRole("heading", { name: "INCOMPLETE", hidden: true })).toBeTruthy();
-  expect(screen.queryByLabelText("Open issuer public key file")).toBeNull();
+  expect(screen.getByLabelText("Open issuer public key file").closest("details").open).toBe(false);
   await scanSeals(seals.slice(0, -1));
   expect(await screen.findByRole("heading", { name: "Seal authenticated", hidden: true })).toBeTruthy();
   expect(screen.getByText("Account authenticated through " + authProvider(provider).label + ": alice@gmail.com", { exact: false })).toBeTruthy();
   expect(Boolean(screen.queryByText(/QRed did not separately verify control of that mailbox/))).toBe(provider !== "google");
   expect(screen.queryByLabelText("Issuer public key")).toBeNull();
-  expect(screen.queryByLabelText("Open issuer public key file")).toBeNull();
+  expect(screen.getByLabelText("Open issuer public key file").closest("details").open).toBe(false);
 });
 
 it("retains scan frames by their signed page IDs and clears them with the collection", async () => {
