@@ -1,0 +1,161 @@
+{
+  "revision": "c89b1d1a014361860f7e54097f8cf0c03f8bda7e",
+  "source": {
+    "file": "../tests/fixtures/watermark-ecc/QRed_Stronger_ECC_Test.pdf",
+    "sha256": "85e41566e724ce12aa365b5cd315fb5319a16bb713e7467c1b1714780e07f274",
+    "extractedWordCount": 199,
+    "normalizedTextSha256": "d97cdd6c09a509b024b2ea8d09ab20f9ac9bf7afff849d5b1afc83fb67b39f65",
+    "wordsMatchSignedContent": true,
+    "referenceRasterSha256": "f70a84449008a151c7db28709033f068e2f6fc9adf8ae49987182385c21d7df4",
+    "visualMatchesSignedEvidence": true,
+    "inputUnchanged": true
+  },
+  "payload": {
+    "sha256": "704362cb99c40902f882f0f2d06cf36f06d5d06bfc998f8c3ff9074b417c70ce",
+    "byteCount": 2008,
+    "encoding": "zlib",
+    "transportVersion": "3",
+    "timestamp": "2026-11-21T03:57:09.095Z",
+    "sealCount": 1,
+    "signatureValid": true,
+    "pageEvidenceSha256": "63023aa9b8765525f93da5f967710a1975b98030e108589b8222ac0c1925d3d0"
+  },
+  "geometry": {
+    "pageWidthPt": 612,
+    "pageHeightPt": 792,
+    "box": {
+      "x": 54,
+      "y": 54,
+      "width": 504,
+      "height": 684
+    },
+    "rasterDpi": 144
+  },
+  "automatic": {
+    "version": 33,
+    "modules": 149,
+    "errorCorrectionLevel": "L",
+    "mask": 6,
+    "gray": 0.9,
+    "moduleWidthPt": 3.38255033557047,
+    "moduleHeightPt": 4.590604026845638,
+    "preflight": [
+      {
+        "gray": 0.9,
+        "failedPages": [
+          0
+        ],
+        "fullPage": [
+          {
+            "softened": false,
+            "exactPayload": false,
+            "recoveredPayloadSha256": [],
+            "inputUnchanged": true
+          },
+          {
+            "softened": true,
+            "exactPayload": false,
+            "recoveredPayloadSha256": [],
+            "inputUnchanged": true
+          }
+        ]
+      },
+      {
+        "gray": 0.87,
+        "failedPages": [
+          0
+        ],
+        "fullPage": [
+          {
+            "softened": false,
+            "exactPayload": false,
+            "recoveredPayloadSha256": [],
+            "inputUnchanged": true
+          },
+          {
+            "softened": true,
+            "exactPayload": false,
+            "recoveredPayloadSha256": [],
+            "inputUnchanged": true
+          }
+        ]
+      }
+    ]
+  },
+  "stronger": {
+    "version": 38,
+    "modules": 169,
+    "errorCorrectionLevel": "M",
+    "mask": 3,
+    "gray": 0.9,
+    "moduleWidthPt": 2.9822485207100593,
+    "moduleHeightPt": 4.047337278106509,
+    "preflight": {
+      "failedPages": []
+    }
+  },
+  "note": "Controlled experiment using a fixed valid signed record freshly created from this exact source page, including its text, layout and visual evidence. A fresh UI seal can differ in identity, signature, OCR evidence, compression and resulting QR geometry. No automatic ECC retry is added. Synthetic print/photo simulation is not physical printer/phone acceptance.",
+  "photoResults": [
+    {
+      "softened": false,
+      "status": "found",
+      "elapsedMs": 337,
+      "width": 1344,
+      "height": 1704,
+      "inputSha256": "2faa72900c8f5723799326ab4654b47231ab0138779c08ac3435c80082fcd60c",
+      "recoveredPayloadSha256": [
+        "704362cb99c40902f882f0f2d06cf36f06d5d06bfc998f8c3ff9074b417c70ce"
+      ],
+      "exactPayload": true,
+      "signatureValid": true,
+      "wrongKeyRejected": true,
+      "inputUnchanged": true,
+      "stages": [
+        {
+          "stage": "scan-evidence",
+          "elapsedMs": 28
+        },
+        {
+          "stage": "page-aligned-preview",
+          "elapsedMs": 200
+        }
+      ]
+    },
+    {
+      "softened": true,
+      "status": "found",
+      "elapsedMs": 327,
+      "width": 1344,
+      "height": 1704,
+      "inputSha256": "8c5550264bf5a11ec2b87b3f6effce50332cbba86225b9c98a6ea8fa674a2be9",
+      "recoveredPayloadSha256": [
+        "704362cb99c40902f882f0f2d06cf36f06d5d06bfc998f8c3ff9074b417c70ce"
+      ],
+      "exactPayload": true,
+      "signatureValid": true,
+      "wrongKeyRejected": true,
+      "inputUnchanged": true,
+      "stages": [
+        {
+          "stage": "scan-evidence",
+          "elapsedMs": 29
+        },
+        {
+          "stage": "page-aligned-preview",
+          "elapsedMs": 176
+        }
+      ]
+    }
+  ],
+  "completed": true,
+  "baselinePolicy": {
+    "watermarkLayout": [
+      null
+    ],
+    "sheetCount": 1,
+    "sheetPages": [
+      1
+    ],
+    "footerPages": []
+  }
+}
