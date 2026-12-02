@@ -8,7 +8,7 @@ import { verifyQRedSeals } from "../qredVerifier.js";
 
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q=";
 
-it("recovers the original dense footer after the cheap whole-page ordinary preview misses it", async () => {
+it("recovers a dense original footer before wider work even when the cheap whole-page preview misses it", async () => {
   const image = PNG.sync.read(readFileSync("../tests/fixtures/compact-qr/invoice-full-300dpi.png"));
   image.data = new Uint8ClampedArray(image.data);
   const original = image.data.slice();
@@ -22,8 +22,7 @@ it("recovers the original dense footer after the cheap whole-page ordinary previ
   // Browser upload tests exercise the production worker watchdog separately.
   const result = decodePhoto(image, { returnPayload: true, maxDurationMs: 30_000,
     onStage: ({ stage }) => stages.push(stage) });
-  expect(stages).toContain("ordinary-qr");
-  expect(stages).toContain("footer");
+  expect(stages).toEqual(["footer"]);
   const payloads = result.texts ?? (result.text ? [result.text] : []);
   expect(payloads.length).toBeGreaterThan(0);
   await expect(verifyQRedSeals(payloads, publicKey)).resolves.toMatchObject({

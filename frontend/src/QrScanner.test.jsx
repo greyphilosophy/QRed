@@ -23,8 +23,18 @@ vi.mock("./qr/photoScanClient.js", () => ({
 vi.mock("jsqr", () => ({ default: vi.fn() }));
 vi.mock("./qr/pageAlignedScan.js", async importOriginal => {
   const actual = await importOriginal();
-  return { ...actual, scanPageAlignedImage: vi.fn(() => []) };
+  const scanPageAlignedImage = vi.fn(() => []), scanPageAlignedPreview = vi.fn(() => []);
+  return { ...actual, scanPageAlignedImage, scanPageAlignedPreview,
+    createPageAlignedScanner: vi.fn(image => ({
+      inspect: () => ({ status: "interrupted", candidateCount: 0 }),
+      scan: options => (options.deep ? scanPageAlignedImage : scanPageAlignedPreview)(image, options),
+    })),
+  };
 });
+vi.mock("./qr/photoScanPreparation.js", () => ({ createPhotoScanPreparation: vi.fn(source => ({ source,
+  paper: () => ({ status: "interrupted", reason: "deadline" }),
+  curved: () => ({ status: "interrupted", reason: "deadline" }),
+})) }));
 
 describe("QrScanner camera controls", () => {
   it("requests the rear camera at an efficient resolution for mobile scanning", () => {

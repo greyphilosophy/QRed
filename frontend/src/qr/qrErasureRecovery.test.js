@@ -99,6 +99,31 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
     expect(Array.from(corrected ?? [])).toEqual(Array.from(data.bytes));
   });
 
+  it("honors cancellation during unranked mixed bit-error and erasure recovery", () => {
+    const qr = fixture(), data = createQRedQrData(qr.seal, { errorCorrectionLevel: "L" });
+    const masks = Uint8Array.from(data.codewords, (_, i) => 1 << ((i * 5 + Math.floor(i / 7)) % 8));
+    const damaged = Uint8Array.from(data.codewords, (byte, i) => byte ^ masks[i]);
+    damaged[0] ^= masks[0] === 128 ? 1 : masks[0] << 1;
+    const original = damaged.slice();
+    // Allow correction to begin, then cancel before its initial outlier
+    // search can finish. This callback used to reach only ranked retries.
+    let checks = 0;
+    const corrected = recoverBitErasedDataCodewords(damaged, data.version, 1, masks,
+      { allowSingleBitError: true, shouldContinue: () => ++checks <= 3 });
+    expect(corrected).toBeNull();
+    expect(checks).toBeGreaterThan(3);
+    expect(damaged).toEqual(original);
+  });
+
+  it("does not start byte fallbacks after bit recovery has been cancelled", () => {
+    const qr = fixture();
+    let checks = 0;
+    expect(readErasedQrMatrix(qr.bits, qr.unknown, qr.symbol.version, null, {
+      allowSingleBitError: true, shouldContinue: () => ++checks === 1,
+    })).toBeNull();
+    expect(checks).toBeGreaterThan(1);
+  });
+
   it("combines bit-erasure and ordinary byte correction across different parity blocks", () => {
     // Version 7/L has two equal blocks. Even/odd interleaved bytes identify
     // the blocks throughout both data and parity, independently of recovery.

@@ -9,8 +9,17 @@ vi.mock("./scanQrImage.js", async importOriginal => ({
 }));
 vi.mock("./rectifiedSealScan.js", () => ({ createRectifiedSealScanner: vi.fn(), prepareCurvedPageScan: vi.fn(() => ({ preferred: false, scan: () => null })) }));
 vi.mock("./footerSealScan.js", () => ({ scanFooterSeals: vi.fn(() => []), footerQrRegions: vi.fn(() => []) }));
-vi.mock("./watermarkRegionScan.js", () => ({ scanWatermarkRegions: vi.fn(() => []) }));
-vi.mock("./pageAlignedScan.js", () => ({ scanPageAlignedImage: vi.fn(() => []) }));
+vi.mock("./watermarkRegionScan.js", () => ({ paleWatermarkRegions: vi.fn(() => []), scanWatermarkRegions: vi.fn(() => []) }));
+vi.mock("./pageAlignedScan.js", () => ({
+  scanPageAlignedImage: vi.fn(() => []), scanPageAlignedPreview: vi.fn(() => []),
+  createPageAlignedScanner: vi.fn(() => ({
+    inspect: () => ({ status: "interrupted", candidateCount: 0 }), scan: () => [],
+  })),
+}));
+vi.mock("./photoScanPreparation.js", () => ({ createPhotoScanPreparation: vi.fn(source => ({ source,
+  paper: () => ({ status: "interrupted", reason: "deadline" }),
+  curved: () => ({ status: "interrupted", reason: "deadline" }),
+})) }));
 afterEach(() => vi.restoreAllMocks());
 
 it("lets later recovery run after real jsQR cancels inside a 12 MP photo's ordinary preflight", async () => {
@@ -21,6 +30,7 @@ it("lets later recovery run after real jsQR cancels inside a 12 MP photo's ordin
     timestamp: "2026-11-05T12:00:00Z",
   });
   const scan = vi.fn().mockReturnValueOnce(null).mockReturnValueOnce({ seal: seals[0] });
+  scan.assessment = () => ({ status: "untried", reason: "not-started" });
   createRectifiedSealScanner.mockReturnValue(scan);
   // A deterministic scheduling clock, explicitly not a device-speed model.
   // The real jsQR hook must consult it while working; a between-call check
@@ -35,7 +45,7 @@ it("lets later recovery run after real jsQR cancels inside a 12 MP photo's ordin
     onStage: stage => stages.push(stage.stage) });
   expect(now).toBeGreaterThanOrEqual(2000);
   expect(now).toBeLessThan(2100);
-  expect(stages).toEqual(["rectified-fast", "watermark-preview", "ordinary-qr", "footer", "watermark-regions", "curved-page", "rectified-wide"]);
+  expect(stages).toEqual(["scan-evidence", "page-aligned-preview", "scan-evidence", "rectified-fast", "watermark-preview", "ordinary-qr", "footer", "watermark-regions", "curved-page", "rectified-wide"]);
   expect(scan).toHaveBeenCalledTimes(2);
   expect(result).toEqual({ status: "found", text: seals[0] });
   vi.restoreAllMocks();

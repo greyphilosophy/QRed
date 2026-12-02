@@ -1,11 +1,28 @@
 import { expect, it } from "vitest";
-import { scanStageDiagnostic, scanStageFeedback } from "./photoScanDiagnostics.js";
+import { scanDecisionDiagnostic, scanStageDiagnostic, scanStageFeedback } from "./photoScanDiagnostics.js";
 import { photoScanTimeoutAction } from "./photoScanBudget.js";
 
 it("keeps only an allowlisted stage and finite rounded duration", () => {
   const raw = { stage: "ordinary-qr", elapsedMs: 4123.6, text: "private text", pixels: [1, 2], deviceId: "private camera" };
   expect(scanStageDiagnostic(raw)).toEqual({ stage: "ordinary-qr", elapsedMs: 4124 });
   expect(scanStageFeedback(raw)).toBe(" Last reported step: reading conventional QR codes (4.1 s into decoding).");
+});
+
+it("keeps routing decisions separate from progress and strips all document evidence", () => {
+  const raw = { stage: "page-aligned-preview", elapsedMs: 14.6, decision: "promising", reason: "page-patterns",
+    text: "private seal", pixels: [1, 2, 3], mapping: { x: 12, y: 34 }, preparation: { source: "private image" } };
+  expect(scanDecisionDiagnostic(raw)).toEqual({ stage: "page-aligned-preview", elapsedMs: 15,
+    decision: "promising", reason: "page-patterns" });
+  expect(scanStageDiagnostic(raw)).toEqual({ stage: "page-aligned-preview", elapsedMs: 15 });
+  expect(scanStageFeedback(raw)).not.toContain("private");
+});
+
+it.each([
+  { stage: "private stage" }, { decision: "private decision" }, { reason: "private reason" },
+  { decision: "constructor" }, { reason: "constructor" }, { elapsedMs: NaN }, { elapsedMs: -1 },
+])("rejects non-allowlisted routing diagnostics: %j", changed => {
+  expect(scanDecisionDiagnostic({ stage: "watermark-regions", elapsedMs: 20,
+    decision: "interrupted", reason: "deadline", ...changed })).toBeNull();
 });
 
 it.each([null, {}, { stage: "private text", elapsedMs: 1 }, { stage: "constructor", elapsedMs: 1 },
@@ -35,7 +52,7 @@ it("identifies the loaded scanner from its public asset hash without logging URL
   expect(photoScanTimeoutAction(null, null, "/src/photoScan.worker.js").message).not.toContain("Scanner build");
 });
 
-it.each(["curved-page", "watermark-regions", "qr-full-detail", "qr-rescaled", "qr-filtered", "qr-modules"])(
+it.each(["scan-evidence", "page-aligned-preview", "curved-page", "watermark-regions", "qr-full-detail", "qr-rescaled", "qr-filtered", "qr-modules"])(
   "keeps the %s checkpoint for progress and timeout feedback", stage => {
     const input = { stage, elapsedMs: 1200 };
     expect(scanStageDiagnostic(input)).toEqual(input);

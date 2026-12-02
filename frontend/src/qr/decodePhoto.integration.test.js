@@ -26,13 +26,14 @@ it("carries a real curved-page recovery through photo dispatch and session authe
   const action = decodePhoto(image, { returnPayload: true,
     onStage: ({ stage }) => stages.push(stage) });
   expect(action).toEqual({ status: "found", text: seals[0] });
-  // Finer dark-region detection may try the bounded footer preflight first.
-  // Recovery must still proceed directly from straight to curved geometry,
-  // without slipping into the slower watermark/general-QR fallbacks.
-  expect([
-    ["rectified-fast", "curved-page"],
-    ["footer", "rectified-fast", "curved-page"],
-  ]).toContainEqual(stages);
+  // Evidence may promote the curved outline before straight alignment. Keep
+  // this real optical regression on that early geometry path; ordinary and
+  // broader watermark fallbacks must not be necessary for this fixture.
+  expect(stages).toContain("scan-evidence");
+  expect(stages.at(-1)).toBe("curved-page");
+  expect(stages.slice(0, -1).every(stage => [
+    "scan-evidence", "footer", "page-aligned-preview", "rectified-fast",
+  ].includes(stage))).toBe(true);
   expect(hash()).toBe(before);
   const session = createVerificationSession();
   expect(session.add(action.text)).toBe(true);

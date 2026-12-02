@@ -84,20 +84,29 @@ function readPatch(image, box, shouldContinue) {
     Object.entries(code.location).map(([key, p]) => [key, { x: box.x + p.x * scale, y: box.y + p.y * scale }])) } };
 }
 
-export function scanWatermarkRegions(image, { pageMapping = null, shouldContinue = () => true, onSeal } = {}) {
+export function scanWatermarkRegions(image, { pageMapping = null, shouldContinue = () => true, onSeal,
+  regions, preparation } = {}) {
+  if (preparation && preparation.source !== image) {
+    throw new Error("Photo scan preparation belongs to another image.");
+  }
   const results = [], seen = new Set();
   const keep = result => {
     if (!result || seen.has(result.seal)) return;
     seen.add(result.seal); results.push(result); onSeal?.(result.seal);
   };
-  for (const box of paleWatermarkRegions(image, { shouldContinue })) {
+  for (const box of regions ?? paleWatermarkRegions(image, { shouldContinue })) {
     if (!shouldContinue()) return results;
     keep(readPatch(image, box, shouldContinue));
   }
   if (!shouldContinue()) return results;
   if (!pageMapping) {
-    const quad = locatePaper(image);
-    pageMapping = quad && pageHomography(quad);
+    if (preparation) {
+      const paper = preparation.paper(shouldContinue);
+      pageMapping = paper.status === "ready" ? paper.mapping : null;
+    } else {
+      const quad = locatePaper(image);
+      pageMapping = quad && pageHomography(quad);
+    }
   }
   if (!pageMapping) return results;
   // Each quadrant has its own measured finders, version, alignment marks and
@@ -109,7 +118,7 @@ export function scanWatermarkRegions(image, { pageMapping = null, shouldContinue
         (u, v) => pageMapping(.5 + (u - .5) * scale, .5 + (v - .5) * scale);
       for (const region of pageWatermarkRegions(4, undefined, profile)) {
         if (!shouldContinue()) return results;
-        keep(createRectifiedSealScanner(image, { pageMapping: mapping, regions: [region] })({
+        keep(createRectifiedSealScanner(image, { pageMapping: mapping, regions: [region], preparation })({
           searchRadius: 12, shouldContinue,
         }));
       }
