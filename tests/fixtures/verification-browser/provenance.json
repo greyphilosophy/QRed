@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "scope": "Fictional Fable Harbor/Rowan Example cases. PNGs and saved independent OCR JSON are byte-for-byte copies. Manifests select only hash/size/key/seal fields needed by the browser smoke.",
+  "inputs": [
+    {
+      "fixture": "core--letter--standard--w010--a013--clean",
+      "sourceManifest": "gray-experiments/corpus/manifest.json",
+      "sourceManifestSha256": "87dce406b6c2f0ad5e267e53318371490787551ef2a3b7b0cb1aded1f21c42f8",
+      "sourcePng": "gray-experiments/corpus/images/core--letter--standard--w010--a013--clean.png",
+      "pngSha256": "743510b2ff4fa634a98e1248ea7fea2788cbe6a1572035464966a43f97b0736c",
+      "pixelSha256": "0c5b0d899bb488d8b443e0bc26c6b2b32d39882ac481f9539683469db3ba5c2c"
+    },
+    {
+      "fixture": "density--letter--visual--w010--a000--print-jpeg",
+      "sourceManifest": "gray-experiments/density-corpus/manifest.json",
+      "sourceManifestSha256": "c43d4581b503b3bdbdad0c6ebcbc386c9222003fe83e1db4f1d9a45c51194043",
+      "sourcePng": "gray-experiments/density-corpus/images/density--letter--visual--w010--a000--print-jpeg.png",
+      "pngSha256": "0c162ebfe9071b3cdb7b269abe851fe1cba85a435dd6b15aad5dd9ffca776043",
+      "pixelSha256": "45540b575b0916f52cc66ff0046c6294bb3210652f4bd2fef4118254b053b199"
+    }
+  ],
+  "savedOcr": {
+    "source": "gray-experiments/ocr/raw/core--letter--standard--w010--a013--clean__primary-fix-pipeline.json",
+    "sha256": "24a237bb233a90883c9df6fb915fb0772bcc6108d0e37f9c3c68624b850b19a9",
+    "recognition": "Existing English LSTM on original pixels; no signed wording hints. The browser smoke reuses the observations and does not run OCR."
+  },
+  "files": [
+    {
+      "path": "corpus/images/core--letter--standard--w010--a013--clean.png",
+      "bytes": 168890,
+      "sha256": "743510b2ff4fa634a98e1248ea7fea2788cbe6a1572035464966a43f97b0736c"
+    },
+    {
+      "path": "corpus/manifest.json",
+      "bytes": 1371,
+      "sha256": "08f6c34874ccf75dda291b4abb53f06fb19d7a05255860f2a8689d74c43d7eb7"
+    },
+    {
+      "path": "density-corpus/images/density--letter--visual--w010--a000--print-jpeg.png",
+      "bytes": 741678,
+      "sha256": "0c162ebfe9071b3cdb7b269abe851fe1cba85a435dd6b15aad5dd9ffca776043"
+    },
+    {
+      "path": "density-corpus/manifest.json",
+      "bytes": 3728,
+      "sha256": "0433770605e02a30b07801db0fa25faa9830ccf618106e1db1bc22f73b7009a4"
+    },
+    {
+      "path": "ocr/raw/core--letter--standard--w010--a013--clean__primary-fix-pipeline.json",
+      "bytes": 35153,
+      "sha256": "24a237bb233a90883c9df6fb915fb0772bcc6108d0e37f9c3c68624b850b19a9"
+    }
+  ]
+}

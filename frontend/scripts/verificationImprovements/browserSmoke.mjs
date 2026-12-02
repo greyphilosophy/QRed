@@ -9,20 +9,26 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const args = {};
 for (let index = 2; index < process.argv.length; index += 2) {
-  assert.ok(["--url", "--app-url", "--fixtures", "--output-dir", "--playwright", "--chromium", "--skip-qr"].includes(process.argv[index]));
+  assert.ok(["--url", "--app-url", "--fixtures", "--output-dir", "--playwright", "--chromium", "--skip-qr", "--preflight-only"].includes(process.argv[index]));
   assert.ok(process.argv[index + 1]); args[process.argv[index].slice(2)] = process.argv[index + 1];
 }
 assert.ok(args.url, "Use --url http://127.0.0.1:4175 for the separately served build-smoke directory");
 const base = new URL(args.url);
 assert.ok(base.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname), "Only a local preview is allowed");
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const fixtures = resolve(args.fixtures || join(frontend, "../../gray-experiments"));
+const fixtures = resolve(args.fixtures || join(frontend, "../tests/fixtures/verification-browser"));
 const outputDir = resolve(args["output-dir"] || join(frontend, "../../improvements-validation/browser"));
-const playwrightPath = args.playwright || join(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES ||
-  "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules", "playwright/index.mjs");
-const { chromium } = await import(pathToFileURL(playwrightPath).href);
 const hash = value => createHash("sha256").update(value).digest("hex");
 const readJson = async path => { const bytes = await readFile(path); return { bytes, value: JSON.parse(bytes) }; };
+let provenance;
+try { provenance = await readJson(join(fixtures, "provenance.json")); }
+catch (error) { if (error.code !== "ENOENT") throw error; }
+for (const input of provenance?.value.files || []) {
+  assert.ok(!input.path.startsWith("/") && !input.path.split(/[\\/]/u).includes(".."), "Invalid fixture path");
+  const bytes = await readFile(join(fixtures, input.path));
+  assert.equal(bytes.length, input.bytes, `Fixture size changed: ${input.path}`);
+  assert.equal(hash(bytes), input.sha256, `Fixture hash changed: ${input.path}`);
+}
 const manifest = await readJson(join(fixtures, "corpus/manifest.json"));
 const inkCase = manifest.value.cases.find(item => item.id === "core--letter--standard--w010--a013--clean");
 assert.ok(inkCase);
@@ -38,10 +44,20 @@ let qr;
 if (args["skip-qr"] !== "true") {
   const manifest = await readJson(join(fixtures, "density-corpus/manifest.json"));
   const fixture = manifest.value.cases.find(item => item.id === "density--letter--visual--w010--a000--print-jpeg");
+  assert.ok(fixture, "Dense QR smoke fixture is missing");
   const png = await readFile(join(fixtures, "density-corpus", fixture.pngPath));
   assert.equal(hash(png), fixture.imageSha256, "Original dense QR fixture PNG changed");
   qr = { fixture, png, seal: manifest.value.seals[fixture.sealId], manifestSha256: hash(manifest.bytes) };
 }
+if (args["preflight-only"] === "true") {
+  console.log(JSON.stringify({ preflight: "passed", browserExecuted: false, fixtures,
+    checkedBundleFiles: provenance?.value.files.length || 0,
+    inkFixture: inkCase.id, qrFixture: qr?.fixture.id, sourceFingerprint: buildManifest.value.sourceFingerprint }, null, 2));
+  process.exit(0);
+}
+const playwrightPath = args.playwright || (process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES
+  ? join(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES, "playwright/index.mjs") : undefined);
+const { chromium } = playwrightPath ? await import(pathToFileURL(resolve(playwrightPath)).href) : await import("playwright");
 await mkdir(outputDir, { recursive: true });
 const report = {
   version: 1, startedAt: new Date().toISOString(), complete: false,
@@ -54,6 +70,7 @@ const report = {
   buildManifestSha256: hash(buildManifest.bytes), viewport: { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
   fixture: { id: inkCase.id, pngSha256: inkCase.imageSha256, pixelSha256: inkCase.pixelSha256,
     manifestSha256: hash(manifest.bytes), baselineSha256: hash(baseline.bytes), savedWordCount: baseline.value.reading.words.length },
+  ...(provenance ? { fixtureBundle: { provenanceSha256: hash(provenance.bytes), checkedFiles: provenance.value.files.length } } : {}),
   consoleErrors: [], pageErrors: [], externalRequests: [], requests: [], layoutChecks: [], screenshots: [],
 };
 let browser, context, page;
@@ -88,13 +105,14 @@ function scoreQr(actual) {
   assert.ok(actual.decoded.some(item => item.exactExpectedPayload && item.status === "VALID" && item.signatureValid), "Dense QR did not recover the exact authenticated payload");
   return actual;
 }
-async function checkProductionKeyEntry() {
+async function checkProductionKeyEntry(viewport, reportKey) {
   if (!args["app-url"]) return;
   const url = new URL(args["app-url"]);
   assert.ok(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname), "Production UI check must also be local");
-  const result = report.productionUi = { url: url.href, consoleErrors: [], pageErrors: [], externalRequests: [], requests: [], layoutChecks: [], complete: false,
+  const result = report[reportKey] = { url: url.href, viewport, consoleErrors: [], pageErrors: [], externalRequests: [], requests: [], layoutChecks: [], complete: false,
     scope: "Actual default production home, optional key disclosure, and local public-key import; no camera capture or OCR." };
-  const appContext = await browser.newContext({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 },
+  const screenshotPrefix = `production-${viewport.width}x${viewport.height}`;
+  const appContext = await browser.newContext({ viewport, screen: viewport,
     deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: "allow" });
   await appContext.route(/^https?:\/\//, async route => {
     if (new URL(route.request().url()).origin === url.origin) await route.continue();
@@ -108,7 +126,7 @@ async function checkProductionKeyEntry() {
     await appPage.goto(url.href, { waitUntil: "networkidle" });
     await appPage.getByRole("heading", { name: "Check document", exact: true }).waitFor();
     assert.equal(await appPage.locator("#issuer-key-options").evaluate(details => details.open), false);
-    await layout("production home", appPage, result.layoutChecks); await screenshot("production-home.png", true, appPage);
+    await layout("production home", appPage, result.layoutChecks); await screenshot(`${screenshotPrefix}-home.png`, true, appPage);
     await appPage.getByRole("button", { name: "Optional: issuer public key", exact: true }).tap();
     assert.equal(await appPage.locator("#issuer-key-options").evaluate(details => details.open), true);
     await layout("production optional key disclosure", appPage, result.layoutChecks);
@@ -118,7 +136,7 @@ async function checkProductionKeyEntry() {
     });
     await appPage.getByText("Public key opened. New and collected seals are checked with this key.", { exact: true }).waitFor();
     await layout("production key imported before capture", appPage, result.layoutChecks);
-    await screenshot("production-key-import.png", true, appPage);
+    await screenshot(`${screenshotPrefix}-key-import.png`, true, appPage);
     await appPage.locator("#issuer-key-options > summary").tap();
     assert.equal(await appPage.locator("#issuer-key-options").evaluate(details => details.open), false);
     await appPage.getByRole("button", { name: "QRed home", exact: true }).tap();
@@ -128,12 +146,12 @@ async function checkProductionKeyEntry() {
     assert.equal(result.requests.filter(request => /\/ocr\/|traineddata|\.wasm$/.test(request.path)).length, 0);
     result.complete = true;
   } catch (error) {
-    try { await screenshot("production-failure.png", true, appPage); } catch { /* Preserve original failure. */ }
+    try { await screenshot(`${screenshotPrefix}-failure.png`, true, appPage); } catch { /* Preserve original failure. */ }
     throw error;
   } finally { await appContext.close(); }
 }
 try {
-  browser = await chromium.launch({ executablePath: args.chromium || "/usr/bin/chromium", headless: true,
+  browser = await chromium.launch({ ...(args.chromium ? { executablePath: resolve(args.chromium) } : {}), headless: true,
     args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   context = await browser.newContext({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 },
     deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: "allow" });
@@ -254,7 +272,8 @@ try {
   assert.equal(report.consoleErrors.length, 0); assert.equal(report.pageErrors.length, 0);
   assert.equal(report.requests.filter(request => /\/ocr\/|traineddata|\.wasm$/.test(request.path)).length, 0,
     "Smoke unexpectedly fetched an OCR model or WASM");
-  await checkProductionKeyEntry();
+  await checkProductionKeyEntry({ width: 390, height: 844 }, "productionUi");
+  await checkProductionKeyEntry({ width: 320, height: 568 }, "compactProductionUi");
   report.complete = true;
 } catch (error) {
   report.error = { name: error.name, message: error.message, stack: error.stack };

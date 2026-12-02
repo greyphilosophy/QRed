@@ -6,7 +6,7 @@ actual worker clients, workers, signature verifier, comparison code, and review
 component. Worker observation records inputs, ownership transfers, and
 termination; it does not replace worker behavior.
 
-## Recorded execution status
+## Initial local execution status
 
 **The browser gate is environment-blocked, before application execution.** The
 managed Chromium launcher points to a missing executable, and the official
@@ -15,14 +15,34 @@ attempt could not reach the local preview; inspecting its error tab was then
 blocked by browser URL policy. No alternate browser-control or network
 workaround was attempted.
 
-The separate smoke bundle built successfully. The checks described below are
+The separate smoke bundle built successfully. The checks described below were
 reproducible intended checks, not browser-worker, offline, mobile-viewport, or
-physical-phone results from this execution. The finalized `report.json` has
+physical-phone results from that execution. Its finalized `report.json` has
 `status: "blocked"`, `complete: false`, the build/source fingerprints, and the
 attempt history. `launch-unavailable.json`, `environment-check.json`, and
 `smoke-build.json` retain the launch and build evidence. No screenshots were
 produced. Unit/integration tests, fresh OCR experiments, and normal build/lint
-results are reported separately.
+results are reported separately. This historical local limitation is distinct
+from the later GitHub CI job described next; use that job's artifact and status
+to determine whether its browser execution passed.
+
+## Self-contained CI gate
+
+The `Verification workers, offline and mobile UI` job in `.github/workflows/ci.yml`
+installs Playwright 1.62.1 and its Chromium headless shell in the runner's temporary
+test environment. It builds the normal application with ink discovery disabled,
+builds this separate opt-in validation entry, starts both localhost previews,
+and runs the driver without skipping dense QR recovery. A failure fails the job.
+The `verification-browser-smoke` artifact contains `report.json`, source/build
+hashes, preview logs and synthetic screenshots, including failures.
+
+All inputs needed by this gate are committed in
+`tests/fixtures/verification-browser/`. The two original fictional PNGs and the
+saved independent OCR record are byte-for-byte copies from the frozen experiment.
+Small manifests retain only the IDs, dimensions, hashes, public keys and seals
+needed here. `provenance.json` identifies the source manifests and verifies every
+packaged input's bytes before any browser work. No separate archive or font is
+required. This smoke still performs no new OCR.
 
 ## Reproduction
 
@@ -39,19 +59,25 @@ In another terminal, run the browser driver:
 node scripts/verificationImprovements/browserSmoke.mjs \
   --url http://127.0.0.1:4175 \
   --app-url http://127.0.0.1:4176 \
-  --fixtures /absolute/path/to/gray-experiments \
   --output-dir /absolute/path/to/improvements-validation/browser
 ```
 
 The driver starts Chromium, but does not start a server. Only localhost HTTP
 previews are accepted, and external browser requests are blocked and reported.
-It defaults to `/usr/bin/chromium` and the installed primary-runtime Playwright
-module; `--chromium` and `--playwright` accept explicit local paths.
+It defaults to Playwright's installed Chromium headless shell/browser. Playwright
+is loaded from the active runtime when `CODEX_PRIMARY_RUNTIME_NODE_MODULES` is
+available, otherwise from a normal local `playwright` installation. `--chromium`
+and `--playwright` accept explicit local paths. CI supplies its pinned Playwright
+path and uses that package's installed browser, without depending on a system
+Chromium launcher.
 The optional `--app-url` is a separately served normal production build. It
 checks the actual mobile home page, optional issuer-key disclosure, and local
-public-key import before any capture. Omit it when that preview is unavailable.
+public-key import before any capture, at both 390 × 844 and 320 × 568. Omit it
+when that preview is unavailable; CI always supplies it.
 
-Required inputs are the frozen experiment's `corpus/manifest.json`, its original
+The default fixture root is the committed `tests/fixtures/verification-browser`.
+`--fixtures /absolute/path/to/gray-experiments` also accepts the original complete
+experiment. Required inputs are `corpus/manifest.json`, its original
 `core--letter--standard--w010--a013--clean` PNG, and the corresponding
 `ocr/raw/*__primary-fix-pipeline.json` independently recognized reading. The
 default QR check additionally uses `density-corpus/manifest.json` and
@@ -59,6 +85,16 @@ default QR check additionally uses `density-corpus/manifest.json` and
 check. The driver validates PNG and browser-decoded pixel hashes against the
 manifest, and rejects a smoke bundle whose source files have changed since it
 was built.
+
+For an input/build-only check on a computer without a browser, run:
+
+```sh
+node scripts/verificationImprovements/browserSmoke.mjs \
+  --url http://127.0.0.1:4175 --preflight-only true
+```
+
+This validates fixture and built-source hashes, prints `browserExecuted: false`,
+and exits before importing Playwright. It does not count as a browser pass.
 
 ## What is exercised
 

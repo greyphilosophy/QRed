@@ -47,7 +47,7 @@ DEMO_PUBLIC_KEY = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q="
 DEMO_PRIVATE_KEY = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes="
 
 def _open_verification_key(page: Page, key: str):
-    """Local seals reveal a file import after scanning; there is no key text field."""
+    """Use the issuer-key file importer, which local seals open after scanning."""
     page.get_by_label("Open issuer public key file", exact=True).set_input_files({
         "name": "issuer-public-key.txt", "mimeType": "text/plain", "buffer": key.encode(),
     })
@@ -653,7 +653,9 @@ class TestRenderedQrImageUploads:
     ])
     def test_verifies_previously_unreadable_rendered_image(self, page: Page, image_name):
         page.goto(os.environ.get("QRED_BASE_URL", "http://localhost:3000"))
-        expect(page.get_by_label("Open issuer public key file", exact=True)).to_have_count(0)
+        expect(page.get_by_label("Open issuer public key file", exact=True)).to_be_hidden()
+        expect(page.locator("#issuer-key-options")).to_have_js_property("open", False)
+        expect(page.get_by_role("button", name="Optional: issuer public key", exact=True)).to_be_visible()
         show_file_inputs(page)
         page.get_by_label("Choose QR image", exact=True).set_input_files(str(self.FIXTURES / image_name))
         _open_verification_key(page, self.PUBLIC_KEY)
