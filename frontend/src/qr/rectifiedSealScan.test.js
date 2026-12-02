@@ -5,6 +5,7 @@ import { createQRedQrData } from "../qredQr.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
 import { shadowedPrint } from "./testSupport/shadowedPrint.js";
 import { scanRectifiedSeal, createRectifiedSealScanner, prepareCurvedPageScan } from "./rectifiedSealScan.js";
+import { createPhotoScanPreparation } from "./photoScanPreparation.js";
 import * as moduleSamples from "./rectifiedModuleSamples.js";
 import * as pageGeometry from "./pageAlignedScan.js";
 import * as watermarkFilter from "./watermarkFilter.js";
@@ -232,10 +233,13 @@ it("reuses measured preparation across narrow and wide attempts on one frozen ph
   const normalize = vi.spyOn(watermarkFilter, "normalizeWatermarkLuminance");
   try {
     const scan = createRectifiedSealScanner(image);
+    expect(scan.assessment()).toEqual({ status: "untried", reason: "not-started" });
     // Construction and an already-expired call do no pixel work.
     expect(scan({ shouldContinue: () => false })).toBeNull();
+    expect(scan.assessment()).toEqual({ status: "interrupted", reason: "deadline" });
     expect(locate).not.toHaveBeenCalled();
     expect(scan({ searchRadius: 12 })?.seal).toBe(seals[0]);
+    expect(scan.assessment()).toEqual({ status: "recovered", reason: "recovered" });
     const preparedCount = normalize.mock.calls.length;
     expect(preparedCount).toBeGreaterThan(0);
     expect(scan({ searchRadius: 39 })?.seal).toBe(seals[0]);
@@ -286,7 +290,33 @@ it("does not repeatedly locate absent paper in the same request", () => {
   try {
     const scan = createRectifiedSealScanner(image);
     expect(scan({ searchRadius: 12 })).toBeNull();
+    expect(scan.assessment()).toEqual({ status: "unavailable", reason: "no-page" });
     expect(scan({ searchRadius: 39 })).toBeNull();
     expect(locate).toHaveBeenCalledTimes(1);
   } finally { locate.mockRestore(); }
 });
+
+it("shares photographed paper geometry with the aligned inspector and honors an explicit mapping", async () => {
+  const { image, seal } = await overprintedWatermark(0);
+  const preparation = createPhotoScanPreparation(image), locate = vi.spyOn(pageGeometry, "locatePaper");
+  try {
+    const aligned = pageGeometry.createPageAlignedScanner(image, { preparation });
+    expect(aligned.inspect().status).toBe("ready");
+    const observed = preparation.paper(), onMapping = vi.fn();
+    const scan = createRectifiedSealScanner(image, { preparation, onMapping });
+    const result = scan({ searchRadius: 12 });
+    expect(result?.seal).toBe(seal);
+    expect(onMapping).toHaveBeenCalledWith(observed.mapping);
+    expect(locate).toHaveBeenCalledOnce();
+    expect(scan.assessment()).toEqual({ status: "recovered", reason: "recovered" });
+    await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({ status: "VALID" });
+
+    // A supplied map must remain usable even when straight-paper preparation
+    // is unavailable; curved readers and region scans depend on this.
+    const unavailable = { source: image, paper: vi.fn(() => { throw new Error("Straight map requested"); }) };
+    const mapped = createRectifiedSealScanner(image, { preparation: unavailable, pageMapping: observed.mapping });
+    expect(mapped({ searchRadius: 12 })?.seal).toBe(seal);
+    expect(unavailable.paper).not.toHaveBeenCalled();
+    expect(() => createRectifiedSealScanner({ ...image }, { preparation })).toThrow("another image");
+  } finally { locate.mockRestore(); }
+}, 20000);

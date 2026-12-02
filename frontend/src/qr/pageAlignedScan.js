@@ -648,104 +648,174 @@ function refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal
   return recovered.length || singleFirst ? recovered : refineSingles(image, singles, shouldContinue);
 }
 
+// Preparation belongs to one frozen image. Complete paper measurements and
+// public-pattern scores survive an early allowance; unfinished rankings do
+// not become a cached claim that a layout is absent.
+export function createPageAlignedScanner(source, { preparation } = {}) {
+  if (preparation && preparation.source !== source) {
+    throw new Error("Photo scan preparation belongs to another image.");
+  }
+  let image, paperResult, contexts;
+  let singlesPrepared = false, quadrantsPrepared = false;
+  const interrupted = () => ({ status: "interrupted", reason: "deadline" });
+
+  function paper(shouldContinue) {
+    if (!shouldContinue()) return interrupted();
+    if (paperResult) return paperResult;
+    if (!source || !Number.isInteger(source.width) || !Number.isInteger(source.height)
+      || source.width < 160 || source.height < 160 || source.width * source.height > MAX_PHOTO_PIXELS
+      || source.data?.length !== source.width * source.height * 4) {
+      return (paperResult = { status: "unavailable", reason: "invalid-image" });
+    }
+    if (preparation) {
+      const observed = preparation.paper(shouldContinue);
+      if (observed.status === "interrupted") return observed;
+      image = observed.image;
+      return (paperResult = observed);
+    }
+    if (!image) {
+      // Native ImageData dimensions are prototype getters. Keep the original
+      // pixels and PDF crop metadata when materializing this working view.
+      image = { ...source, data: source.data, width: source.width, height: source.height };
+      if (!image.bounds) {
+        const paperColor = estimatePaperColor(image);
+        if (paperColor[0] !== 1 || paperColor[2] !== 1) image = { ...image, paperColor };
+      }
+    }
+    if (!shouldContinue()) return interrupted();
+    const quad = locatePaper(image);
+    return (paperResult = { status: quad ? "ready" : "unavailable", reason: quad ? "paper-found" : "no-page",
+      image, quad });
+  }
+
+  function layouts(shouldContinue, fullPageOnly) {
+    const observed = paper(shouldContinue);
+    if (observed.status !== "ready") return observed;
+    if (fullPageOnly ? singlesPrepared : quadrantsPrepared) return observed;
+    if (!contexts) {
+      contexts = [];
+      // Keep every established physical format, margin, orientation and print
+      // scale. Rotate coordinates before reconstructing public QR patterns.
+      for (const orientation of image.bounds ? [0] : [0, 2, 1, 3]) {
+        const orientedQuad = observed.quad.map((_, index) => observed.quad[(index + orientation) % 4]);
+        const mapping = pageHomography(orientedQuad);
+        if (!mapping) continue;
+        const profiles = [...photoPageSizes(image, orientedQuad).flatMap(size =>
+          [DEFAULT_WATERMARK_MARGIN_POINTS, MIN_WATERMARK_MARGIN_POINTS]
+            .map(marginPoints => ({ size, marginPoints, legacy: false }))),
+          { size: LETTER_PAGE_SIZE, legacy: true }];
+        for (const scale of image.bounds ? [1] : [1, .97]) {
+          const candidateMapping = scale === 1 ? mapping :
+            (u, v) => mapping(.5 + (u - .5) * scale, .5 + (v - .5) * scale);
+          contexts.push({ mapping: candidateMapping, fullMapping: mapping,
+            entries: profiles.map(profile => ({ profile,
+              singleRegion: pageWatermarkRegions(1, profile.size, profile)[0] })) });
+        }
+      }
+    }
+    // One score calculation is cancellable. Only its completed list may be
+    // reused; an interrupted chooseVersions result can be a truncated list.
+    const score = (sampledImage, mapping, region) => {
+      let cancelled = false;
+      const continuing = () => { cancelled ||= !shouldContinue(); return !cancelled; };
+      const versions = chooseVersions(sampledImage, mapping, region, continuing);
+      return cancelled ? null : versions;
+    };
+    for (const context of contexts) {
+      if (!shouldContinue()) return interrupted();
+      context.image ??= { ...image, paperAt: paperBrightnessMap(image, context.mapping) };
+      for (const entry of context.entries) {
+        if (!shouldContinue()) return interrupted();
+        if (!entry.singleVersions) {
+          const versions = score(context.image, context.mapping, entry.singleRegion);
+          if (!versions) return interrupted();
+          entry.singleVersions = versions;
+        }
+        if (fullPageOnly) continue;
+        entry.regions ??= pageWatermarkRegions(4, entry.profile.size, entry.profile);
+        entry.versions ??= [];
+        for (let index = 0; index < entry.regions.length; index++) {
+          if (entry.versions[index]) continue;
+          const versions = score(context.image, context.mapping, entry.regions[index]);
+          if (!versions) return interrupted();
+          entry.versions[index] = versions;
+        }
+      }
+    }
+    singlesPrepared = true;
+    if (!fullPageOnly) quadrantsPrepared = true;
+    return observed;
+  }
+
+  const inspect = ({ shouldContinue = () => true } = {}) => {
+    const observed = layouts(shouldContinue, true);
+    if (observed.status !== "ready") return { status: observed.status, reason: observed.reason,
+      candidateCount: 0, bestScore: 0, bestVersion: null };
+    let candidateCount = 0, bestScore = 0, bestVersion = null;
+    for (const context of contexts) for (const entry of context.entries) {
+      candidateCount += entry.singleVersions.length;
+      const best = entry.singleVersions[0];
+      if (best?.score > bestScore) { bestScore = best.score; bestVersion = best.version; }
+    }
+    // Zero full-page candidates is uncertainty, not evidence against a
+    // compact watermark, a four-piece page or later local refinement.
+    return { status: "ready", candidateCount, bestScore, bestVersion };
+  };
+
+  const scan = ({ deep = false, shouldContinue = () => true, onSeal,
+    fullPageOnly = false, maxAttempts = 64 } = {}) => {
+    if (layouts(shouldContinue, fullPageOnly).status !== "ready") return [];
+    const hypotheses = contexts.flatMap(context => context.entries.map(entry => {
+      const versions = fullPageOnly ? [] : entry.versions;
+      return { ...entry, image: context.image, mapping: context.mapping, fullMapping: context.fullMapping,
+        regions: fullPageOnly ? [] : entry.regions, versions,
+        score: versions.length ? Math.max(...versions.map(refinementScore)) : 0 };
+    }));
+    // Rank public evidence before matrix sampling. The attempt allowance is
+    // still shared by every format and orientation in this scan call.
+    hypotheses.sort((a, b) => Math.max(b.singleVersions[0]?.score ?? 0, b.score) -
+      Math.max(a.singleVersions[0]?.score ?? 0, a.score));
+    const budget = { remaining: maxAttempts, shouldContinue }, singles = [], quadrants = [];
+    let bestCodes = [];
+    for (const { image: sampledImage, mapping, fullMapping, profile, singleRegion, singleVersions,
+      regions, versions, score } of hypotheses) {
+      if (!shouldContinue()) return bestCodes;
+      const single = decodeRegion(sampledImage, mapping, singleRegion, singleVersions, budget);
+      if (single) { onSeal?.(single.seal); return [single]; }
+      const codes = [];
+      for (let i = 0; i < regions.length; i++) {
+        const found = decodeRegion(sampledImage, mapping, regions[i], versions[i], budget);
+        if (found && !codes.some(other => other.seal === found.seal)) {
+          codes.push(found); onSeal?.(found.seal);
+        }
+      }
+      if (codes.length > bestCodes.length) bestCodes = codes;
+      if (codes.length === 4) return codes;
+      if (deep && !image.bounds && !profile.legacy) {
+        singles.push({ mapping, fullMapping, region: singleRegion, versions: singleVersions });
+        if (!fullPageOnly) quadrants.push({ mapping, regions, versions, codes, score });
+      }
+    }
+    return deep && !image.bounds ? refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal) : bestCodes;
+  };
+
+  return Object.freeze({ inspect, scan });
+}
+
 /** Synchronous photograph-only watermark recovery. The page and QR grids are
  * established from visible paper edges, not from metadata or a signing layout.
  * "pageAligned: false" is handled by callers as the legacy fallback path.
  */
-export function scanPageAlignedImage(image, { deep = false, shouldContinue = () => true, onSeal,
-  fullPageOnly = false, maxAttempts = 64 } = {}) {
-  if (!shouldContinue()) return [];
-  if (!image || !Number.isInteger(image.width) || !Number.isInteger(image.height) ||
-      image.width < 160 || image.height < 160 ||
-      image.width * image.height > MAX_PHOTO_PIXELS ||
-      image.data?.length !== image.width * image.height * 4) return [];
-  // Native ImageData keeps width/height in prototype getters. Materialize
-  // them before spreading calibration fields, without copying the pixels.
-  image = { ...image, data: image.data, width: image.width, height: image.height };
-  if (!image.bounds) {
-    const paperColor = estimatePaperColor(image);
-    if (paperColor[0] !== 1 || paperColor[2] !== 1) image = { ...image, paperColor };
-  }
-  const quad = locatePaper(image);
-  if (!quad) return [];
-  // Printing can shrink the PDF's content slightly within the fixed paper
-  // boundary. Try one bounded centered scale hypothesis only after regular
-  // geometry fails. This handles uniform 97% shrink; off-axis and local
-  // distortion still require independent QR finder/timing calibration.
-  const scaleAttempts = image.bounds ? [1] : [1, 0.97];
-  // Keep 54pt and legacy 3%-inset documents verifiable alongside 36pt layouts.
-  // All profiles are ranked by visible evidence; any result still needs
-  // the complete signed payload.
-  // Rotate the paper coordinate mapping, never the full-resolution pixels.
-  // QR function patterns must be reconstructed in the symbol's orientation;
-  // rotating an already reconstructed matrix would overwrite data modules.
-  const orientations = image.bounds ? [0] : [0, 2, 1, 3];
-  const hypotheses = [];
-  for (const orientation of orientations) {
-    const orientedQuad = quad.map((_, index) => quad[(index + orientation) % 4]);
-    const mapping = pageHomography(orientedQuad);
-    if (!mapping) continue;
-    const profiles = [...photoPageSizes(image, orientedQuad).flatMap(size =>
-      [DEFAULT_WATERMARK_MARGIN_POINTS, MIN_WATERMARK_MARGIN_POINTS]
-        .map(marginPoints => ({ size, marginPoints, legacy: false }))),
-      { size: LETTER_PAGE_SIZE, legacy: true }];
-    for (const scale of scaleAttempts) {
-      if (!shouldContinue()) return [];
-      const candidateMapping = scale === 1 ? mapping :
-        (u, v) => mapping(0.5 + (u - 0.5) * scale, 0.5 + (v - 0.5) * scale);
-      const sampledImage = { ...image, paperAt: paperBrightnessMap(image, candidateMapping) };
-      for (const profile of profiles) {
-        if (!shouldContinue()) return [];
-        const singleRegion = pageWatermarkRegions(1, profile.size, profile)[0];
-        const singleVersions = chooseVersions(sampledImage, candidateMapping, singleRegion, shouldContinue);
-        const regions = fullPageOnly ? [] : pageWatermarkRegions(4, profile.size, profile);
-        const versions = regions.map(region => chooseVersions(sampledImage, candidateMapping, region, shouldContinue));
-        // One exposed quadrant is enough to seed the others. Averaging in
-        // obscured quadrants can rank an incorrect orientation above it.
-        const score = versions.length ? Math.max(...versions.map(refinementScore)) : 0;
-        hypotheses.push({ image: sampledImage, mapping: candidateMapping, fullMapping: mapping, profile,
-          singleRegion, singleVersions, regions, versions, score });
-      }
-    }
-  }
-  // Rank public finder/timing evidence before sampling full matrices. Keep
-  // one page-wide limit so adding orientations cannot quadruple decode work.
-  hypotheses.sort((a, b) => Math.max(b.singleVersions[0]?.score ?? 0, b.score) -
-    Math.max(a.singleVersions[0]?.score ?? 0, a.score));
-  const budget = { remaining: maxAttempts, shouldContinue }, singles = [], quadrants = [];
-  let bestCodes = [];
-  for (const { image: sampledImage, mapping, fullMapping, profile, singleRegion, singleVersions,
-    regions, versions, score } of hypotheses) {
-    if (!shouldContinue()) return bestCodes;
-    const single = decodeRegion(sampledImage, mapping, singleRegion, singleVersions, budget);
-    if (single) {
-      onSeal?.(single.seal);
-      return [single];
-    }
-    const codes = [];
-    for (let i = 0; i < regions.length; i++) {
-      const found = decodeRegion(sampledImage, mapping, regions[i], versions[i], budget);
-      if (found && !codes.some(other => other.seal === found.seal)) {
-        codes.push(found);
-        onSeal?.(found.seal);
-      }
-    }
-    if (codes.length > bestCodes.length) bestCodes = codes;
-    if (codes.length === 4) return codes;
-    if (deep && !image.bounds && !profile.legacy) {
-      singles.push({ mapping, fullMapping, region: singleRegion, versions: singleVersions });
-      if (!fullPageOnly) quadrants.push({ mapping, regions, versions, codes, score });
-    }
-  }
-  return deep && !image.bounds ? refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal) : bestCodes;
+export function scanPageAlignedImage(image, options = {}) {
+  return createPageAlignedScanner(image, { preparation: options.preparation }).scan(options);
 }
 
 // A full-page watermark has predictable paper-relative placement. Try that
 // measured grid before expensive local alignment, with one small decode
 // allowance shared by all page formats, rotations and print-scale hypotheses.
 // Misses retain the ordinary four-quadrant and deep-refinement fallback.
-export function scanPageAlignedPreview(image, { shouldContinue = () => true, onSeal } = {}) {
+export function scanPageAlignedPreview(image, { shouldContinue = () => true, onSeal, preparation } = {}) {
   return scanPageAlignedImage(image, {
-    deep: false, fullPageOnly: true, maxAttempts: 2, shouldContinue, onSeal,
+    deep: false, fullPageOnly: true, maxAttempts: 2, shouldContinue, onSeal, preparation,
   });
 }

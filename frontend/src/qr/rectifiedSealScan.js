@@ -126,9 +126,14 @@ function recoverExposed(image, moduleMap, version, shouldContinue, inner = false
 // retry must not rebuild the same page warp, normalized pixels and finder
 // observations after the earlier narrow search has already paid for them.
 // This closure is never retained across photographs or camera frames.
-export function createRectifiedSealScanner(source, { pageMapping = null, onMapping, regions } = {}) {
+export function createRectifiedSealScanner(source, { pageMapping = null, onMapping, regions, preparation } = {}) {
+  if (preparation && preparation.source !== source) {
+    throw new Error("Photo scan preparation belongs to another image.");
+  }
   let image = null, mapping = pageMapping;
   let originalGray = null, sharpenedGray = null;
+  let lastAssessment = { status: "untried", reason: "not-started" };
+  let hadCandidate = false, hadSampling = false;
   const prepared = new Map();
   const candidates = regions ?? [{ marginPoints: 54 }, { marginPoints: 36 }, { legacy: true }]
     .map(profile => pageWatermarkRegions(1, undefined, profile)[0]);
@@ -158,14 +163,23 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
     return candidate;
   }
 
-  return function scan({ shouldContinue = () => true, searchRadius = 39 } = {}) {
-    if (source.width < 160 || source.height < 160 || !shouldContinue()) return null;
+  function run({ shouldContinue, searchRadius = 39 }) {
+    if (!shouldContinue() || source.width < 160 || source.height < 160) return null;
     if (!image) {
-      image = { data: source.data, width: source.width, height: source.height,
-        paperColor: estimatePaperColor(source) };
-      if (!mapping) {
-        const quad = locatePaper(image);
-        mapping = quad && pageHomography(quad);
+      if (preparation && !mapping) {
+        const observed = preparation.paper(shouldContinue);
+        if (observed.status === "interrupted") return null;
+        image = observed.image;
+        mapping = observed.mapping;
+      } else {
+        // An explicit curved/quadrant mapping already supplies geometry and
+        // must not require a successful straight-paper observation.
+        image = { data: source.data, width: source.width, height: source.height,
+          paperColor: estimatePaperColor(source) };
+        if (!mapping) {
+          const quad = locatePaper(image);
+          mapping = quad && pageHomography(quad);
+        }
       }
       onMapping?.(mapping);
     }
@@ -174,6 +188,7 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
       if (!shouldContinue()) break;
       const candidate = prepare(region);
       if (!candidate) continue;
+      hadCandidate = true;
       const { working, gray, version, gridMap, thresholds } = candidate;
       for (const foregroundRobust of [true, false]) {
         if (!shouldContinue()) break;
@@ -184,11 +199,13 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
         // finder pitches and independently remeasured public patterns agree.
         if (foregroundRobust && grid?.bendAnchors && grid.quality >= .5 &&
             (candidate.needsAlignmentEvidence || grid.quality < .66)) {
+          hadSampling = true;
           const bent = bentModuleGrid(grid.bendAnchors, working.toPhoto, 17 + 4 * version, shouldContinue);
           const recovered = recoverShadowedGrid(image, bent, version, shouldContinue);
           if (recovered) return recovered;
         }
         if (candidate.needsAlignmentEvidence || !grid || grid.quality < 0.66) continue;
+        hadSampling = true;
         // Prefer the observed finders when extrapolation moved by half a module.
         // Keep the alignment-only map as the alternate in case the finders were noisy.
         const maps = grid.finderModuleMap ? [grid.finderModuleMap, grid.moduleMap] : [grid.moduleMap];
@@ -262,7 +279,24 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
       }
     }
     return null;
-  };
+  }
+
+  function scan({ shouldContinue = () => true, ...options } = {}) {
+    let cancelled = false;
+    const continuing = () => { cancelled ||= !shouldContinue(); return !cancelled; };
+    hadCandidate = false; hadSampling = false;
+    const result = run({ ...options, shouldContinue: continuing });
+    lastAssessment = result ? { status: "recovered", reason: "recovered" }
+      : cancelled ? { status: "interrupted", reason: "deadline" }
+      : !mapping ? { status: "unavailable", reason: "no-page" }
+      : !hadCandidate ? { status: "unavailable", reason: "no-grid" }
+      : { status: "miss", reason: hadSampling ? "sampling-miss" : "alignment-miss" };
+    return result;
+  }
+  // Expose only the latest preparation/outcome category, never source pixels
+  // or recovered data. A narrow miss stays eligible for a wider later pass.
+  scan.assessment = () => ({ ...lastAssessment });
+  return scan;
 }
 
 // One-off callers keep the original API and do not share request state.
@@ -270,9 +304,14 @@ export function scanRectifiedSeal(image, options) {
   return createRectifiedSealScanner(image)(options);
 }
 
-export function prepareCurvedPageScan(image, straightMapping, shouldContinue) {
+export function prepareCurvedPageScan(image, straightMapping, shouldContinue, { preparation } = {}) {
+  if (preparation && preparation.source !== image) {
+    throw new Error("Photo scan preparation belongs to another image.");
+  }
   if (image.width < 160 || image.height < 160 || !shouldContinue()) return null;
-  const curved = curvedPaperMapping(image, shouldContinue);
+  const observed = preparation?.curved(shouldContinue);
+  const curved = preparation ? observed.status === "ready" && observed.mapping
+    : curvedPaperMapping(image, shouldContinue);
   if (!curved) return null;
   // When the outlines disagree by a visible fraction of the frame, checking
   // the measured paper first can avoid spending the budget looking for ordinary QRs.
@@ -281,5 +320,5 @@ export function prepareCurvedPageScan(image, straightMapping, shouldContinue) {
     const a = straightMapping(u, v), b = curved(u, v);
     return Math.hypot((a.x - b.x) / image.width, (a.y - b.y) / image.height) > .025;
   });
-  return { preferred, scan: createRectifiedSealScanner(image, { pageMapping: curved }) };
+  return { preferred, scan: createRectifiedSealScanner(image, { pageMapping: curved, preparation }) };
 }
