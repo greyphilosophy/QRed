@@ -187,14 +187,64 @@ it("opens an issuer key locally and rechecks collected seals, preserving the key
 
   selectKey(publicKey);
   expect(await screen.findByRole("heading", { name: "Seal authenticated", hidden: true })).toBeTruthy();
-  selectKey(privateKey, "qred-ed25519-private-key.txt");
-  await screen.findByText(/Choose a public key file instead/);
+  selectKey("not a key", "qred-ed25519-private-key.txt");
+  await screen.findByText(/Key import failed/);
   expect(screen.getByRole("heading", { name: "Seal authenticated", hidden: true })).toBeTruthy();
   selectKey("Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI=");
   expect(await screen.findByRole("heading", { name: "INVALID", hidden: true })).toBeTruthy();
   selectKey(publicKey);
   expect(await screen.findByRole("heading", { name: "Seal authenticated", hidden: true })).toBeTruthy();
   expect(fetch.mock.calls.length).toBe(requestsBefore);
+});
+
+it("verifies with a recognized private file locally and retains only its public key", async () => {
+  const { seals } = await createQRedSeals({ content: "Private file selected by mistake", privateKey, publicKey });
+  renderCameraApp();
+  await scanSeals(seals);
+  expect(await screen.findByRole("heading", { name: "UNVERIFIED", hidden: true })).toBeTruthy();
+  const requestsBefore = fetch.mock.calls.length;
+  const persist = vi.spyOn(Storage.prototype, "setItem");
+
+  selectKey(privateKey, "qred-ed25519-private-key (1).txt");
+  await screen.findByText("Private key recognized. Using its public key to check collected seals.");
+  expect(await screen.findByRole("heading", { name: "Seal authenticated", hidden: true })).toBeTruthy();
+  expect(verificationView.props.verification.publicKey).toBe(publicKey.replace(/=$/, ""));
+  expect(document.body.textContent).not.toContain(privateKey.replace(/=$/, ""));
+  expect(persist).not.toHaveBeenCalled();
+  expect(fetch.mock.calls.length).toBe(requestsBefore);
+
+  selectKey("Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI=", "qred-ed25519-private-key.txt");
+  expect(await screen.findByRole("heading", { name: "INVALID", hidden: true })).toBeTruthy();
+});
+
+it("never retries a public file as a private seed to authenticate a forged seal", async () => {
+  // An attacker can use the issuer's publicly known bytes as a different seed.
+  const { seals } = await createQRedSeals({ content: "Forged issuer document", privateKey: publicKey });
+  renderCameraApp();
+  await scanSeals(seals);
+  selectKey(publicKey, "qred-ed25519-public-key.txt");
+  expect(await screen.findByRole("heading", { name: "INVALID", hidden: true })).toBeTruthy();
+  expect(verificationView.props.verification.publicKey).toBe(publicKey.replace(/=$/, ""));
+  expect(screen.queryByText(/Private key recognized/)).toBeNull();
+});
+
+it("ignores a private key import that completes after the document check is cleared", async () => {
+  const { seals } = await createQRedSeals({ content: "Cleared private key import", privateKey, publicKey });
+  renderCameraApp();
+  await scanSeals(seals);
+  let finishReading;
+  const reading = new Promise(resolve => { finishReading = resolve; });
+  fireEvent.change(screen.getByLabelText("Open issuer public key file"), {
+    target: { files: [{ name: "qred-ed25519-private-key.txt", size: privateKey.length, text: () => reading }] },
+  });
+  await screen.findByText("Reading key on this device...");
+  fireEvent.click(screen.getByRole("button", { name: "Finish & clear" }));
+  await act(async () => { finishReading(privateKey); await reading; });
+  await scanSeals(seals);
+  expect(await screen.findByRole("heading", { name: "UNVERIFIED", hidden: true })).toBeTruthy();
+  expect(verificationView.props.verification.publicKey).toBe("");
+  expect(screen.queryByText(/Private key recognized/)).toBeNull();
+  expect(screen.getByLabelText("Open issuer public key file").disabled).toBe(false);
 });
 
 it.each(Object.keys(AUTH_PROVIDERS))("verifies %s seals offline without asking for an issuer key, including multipart scans", async provider => {

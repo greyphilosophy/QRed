@@ -412,7 +412,7 @@
     import { mountPhotoTextVerification } from "./src/verifier/mountPhotoTextVerification.jsx";
     import { createScanPhotoCollection } from "./src/verifier/scanPhotos.js";
     import { mountPdfSealInput } from "./src/verifier/mountPdfSealInput.jsx";
-    import { readSigningKeyFile } from "./src/signingKeys.js";
+    import { readVerificationKeyFile } from "./src/signingKeys.js";
     import { authProvider } from "./src/authProviders.js";
     import { createVerificationSession } from "./src/verifier/verificationSession.js";
 
@@ -442,6 +442,7 @@
       publicKey: "",
       startGeneration: 0,
       photoPickerGeneration: 0,
+      keyReadGeneration: 0,
     };
 
     var photoScanProgress = mountPhotoScanProgress(document.getElementById("photoScanProgress"), document.getElementById("cameraCaptureNotice"));
@@ -568,6 +569,8 @@
 
     btnNewScan.onclick = function() {
       state.startGeneration++;
+      state.keyReadGeneration++;
+      publicKeyFileInput.disabled = false;
       photoComparison.clear();
       stopScanning();
       btnScan.disabled = false;
@@ -599,16 +602,25 @@
       var file = event.target.files && event.target.files[0];
       event.target.value = "";
       if (!file) return;
+      var generation = ++state.keyReadGeneration;
+      var session = collection.getSnapshot().session;
+      function isCurrent() {
+        return generation === state.keyReadGeneration && session === collection.getSnapshot().session;
+      }
       publicKeyFileInput.disabled = true;
-      publicKeyFileStatus.textContent = "Reading public key on this device...";
+      publicKeyFileStatus.textContent = "Reading key on this device...";
       try {
-        state.publicKey = await readSigningKeyFile(file, "public");
-        publicKeyFileStatus.textContent = "Public key opened. Collected seals are checked with this key.";
+        var key = await readVerificationKeyFile(file);
+        if (!isCurrent()) return;
+        state.publicKey = key.publicKey;
+        publicKeyFileStatus.textContent = key.derivedFromPrivateKey
+          ? "Private key recognized. Using its public key to check collected seals."
+          : "Public key opened. Collected seals are checked with this key.";
         await collection.verify(state.publicKey, verifyWithDefaultKey);
       } catch (error) {
-        publicKeyFileStatus.textContent = "Key import failed: " + error.message;
+        if (isCurrent()) publicKeyFileStatus.textContent = "Key import failed: " + error.message;
       } finally {
-        publicKeyFileInput.disabled = false;
+        if (isCurrent()) publicKeyFileInput.disabled = false;
       }
     };
 

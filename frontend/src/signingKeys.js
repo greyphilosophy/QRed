@@ -15,6 +15,10 @@ export function decodeSigningKey(value, kind) {
   return bytes;
 }
 
+function exportedSigningKeyKind(file) {
+  return /^qred-ed25519-(private|public)-key(?: ?\(\d+\))?\.txt$/i.exec(file?.name)?.[1].toLowerCase();
+}
+
 export async function readSigningKeyFile(file, kind) {
   if (!file) throw new Error("Choose a key text file saved by QRed.");
   // Saved keys are 44 bytes including the newline. Bound accidental selections
@@ -22,7 +26,7 @@ export async function readSigningKeyFile(file, kind) {
   if (file.size > 4096) throw new Error("Key files must be small text files (4 KB or less) containing one raw Ed25519 key.");
   // Raw private/public keys have the same encoding. Recognize our export names
   // (including browser duplicate suffixes) to catch the common wrong-file mix-up.
-  const exportedKind = /^qred-ed25519-(private|public)-key(?: ?\(\d+\))?\.txt$/i.exec(file.name)?.[1].toLowerCase();
+  const exportedKind = exportedSigningKeyKind(file);
   if (exportedKind && exportedKind !== kind) {
     throw new Error(`This is a QRed ${exportedKind} key file. Choose a ${kind} key file instead.`);
   }
@@ -33,6 +37,18 @@ export async function readSigningKeyFile(file, kind) {
     throw new Error("Could not read the key file. Choose it again from your device.");
   }
   return encodeBase64Url(decodeSigningKey(text, kind));
+}
+
+export async function readVerificationKeyFile(file) {
+  // A raw public key and private seed have the same encoding. Only a named
+  // private export may be interpreted as a seed: trying both interpretations
+  // would let an attacker sign with the issuer's publicly known key bytes.
+  const derivedFromPrivateKey = exportedSigningKeyKind(file) === "private";
+  const key = await readSigningKeyFile(file, derivedFromPrivateKey ? "private" : "public");
+  return {
+    publicKey: derivedFromPrivateKey ? await deriveSigningPublicKey(key) : key,
+    derivedFromPrivateKey,
+  };
 }
 
 export async function generateSigningKeyPair() {
