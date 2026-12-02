@@ -23,7 +23,7 @@ import "./qr/cameraLight.css";
  * 2. Scanning — camera feed + worker decoding; collection mode waits for all pages
  * 3. Result — shows collection progress and can resume scanning
  */
-export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSealDetected, returnPayload = false, resultPanel,
+export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSealDetected, publicKey = "", returnPayload = false, resultPanel,
   collectSeals = false, collectionProgress, beforeScan, onScanningChange, onChoosePhoto, completionNotice = "", controlsRef,
   autoStart = false, compact = false, onClose, onReview }) {
   const [mode, setMode] = useState("idle"); // "idle" | "scanning" | "result"
@@ -197,7 +197,7 @@ export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSeal
         onClose: closeScanner,
         captureRequest,
         onReadingPhoto: setReadingPhoto,
-        returnPayload,
+        returnPayload, publicKey,
         autoCapture: collectSeals && scanTarget === "page",
         sealOnly: collectSeals && scanTarget === "seal",
         scanTarget: collectSeals ? scanTarget : null,
@@ -284,7 +284,9 @@ export function decodeCanvasFrame(video, canvas, options = {}) {
   return qrFrameAction(image, code, options);
 }
 
-function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadingPhoto, returnPayload, autoCapture, sealOnly = false, scanTarget, onScanTargetChange }) {
+function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadingPhoto, returnPayload, publicKey, autoCapture, sealOnly = false, scanTarget, onScanTargetChange }) {
+  const publicKeyRef = useRef(publicKey);
+  publicKeyRef.current = publicKey;
   const progress = usePhotoScanProgress();
   const progressSnapshot = useSyncExternalStore(progress.subscribe, progress.getSnapshot, progress.getSnapshot);
   const videoRef = useRef(null);
@@ -326,7 +328,7 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
     const stopGuide = sealOnly ? () => {} : observePageScanGuide(videoRef.current, guideAreaRef.current, guideRef.current);
     preparePhotoScanner();
     const liveScan = createLiveScanWorker({
-      returnPayload,
+      returnPayload, getPublicKey: () => publicKeyRef.current,
       requirePageQuality: autoCapture, sealOnly,
       onQuality: quality => {
         lastQuality = { state: quality.state };
@@ -441,7 +443,7 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
         let action;
         if (image) {
           attemptProgress.photoReady();
-          action = await scanPhotoInWorker(image, { returnPayload, sealOnly, signal: controller.signal, onStage: attemptProgress.stage });
+          action = await scanPhotoInWorker(image, { returnPayload, publicKey: publicKeyRef.current, sealOnly, signal: controller.signal, onStage: attemptProgress.stage });
           if (!current()) return;
         } else {
           action = cameraPhotoFailure(captureDiagnostic);

@@ -1,6 +1,6 @@
 import jsQR from "jsqr";
 import { maskQrCode } from "./maskQrCode.js";
-import { qredPayloadFromScanResult, isQRedEntryLink } from "./qrPayload.js";
+import { qredPayloadFromScanResult, isQRedEntryLink, isQRedSealText } from "./qrPayload.js";
 import { filterWatermark, normalizeWatermarkLuminance } from "./watermarkFilter.js";
 import { scanModuleAwareQr } from "./moduleAwareScan.js";
 import { scanPageAlignedImage } from "./pageAlignedScan.js";
@@ -123,7 +123,8 @@ function locatedEntry(code) {
 }
 
 function usableResult(code) {
-  return Boolean(qredPayloadFromScanResult(code)) || (Boolean(code?.data) && !isQRedEntryLink(code.data));
+  return Boolean(qredPayloadFromScanResult(code)) ||
+    (Boolean(code?.data) && !isQRedEntryLink(code.data) && !isQRedSealText(code.data));
 }
 
 // Prepare a resolution only once. The module-aware retry consumes the exact
@@ -226,7 +227,7 @@ export function scanQrImage(data, width, height, { tryRescaling = true, tryWater
     const code = decodePrepared(prepared, width, height, false, shouldContinue);
     attempts++;
     if (usableResult(code)) return code;
-    if (code?.data) entryLink ??= code;
+    if (isQRedEntryLink(code?.data)) entryLink ??= code;
     if (!entryToSkip && locatedEntry(code)) {
       if (!shouldContinue()) break;
       entryToSkip = code;
@@ -243,7 +244,7 @@ export function scanQrImage(data, width, height, { tryRescaling = true, tryWater
     onStage?.("qr-modules");
     const code = decodePrepared(preparedWatermark, width, height, true, shouldContinue);
     if (usableResult(code)) return code;
-    if (code?.data) entryLink ??= code;
+    if (isQRedEntryLink(code?.data)) entryLink ??= code;
   }
   return entryLink;
 }

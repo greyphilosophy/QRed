@@ -1,0 +1,1655 @@
+{
+  "metric": {
+    "caseId": "core--letter--standard--w010--a013--clean",
+    "documentId": "letter--standard",
+    "variant": "faint-addition",
+    "degradation": "clean",
+    "altered": true,
+    "arm": "primary-fix-pipeline",
+    "comparisonStatus": "matches",
+    "semanticDifferenceGroups": 0,
+    "hardDifferenceGroups": 0,
+    "reviewDifferenceGroups": 0,
+    "falseSemanticDifferenceGroups": 0,
+    "falseHardDifferenceGroups": 0,
+    "falseReviewDifferenceGroups": 0,
+    "reviewUnits": 0,
+    "rawReviewUnits": 0,
+    "currentUiReviewUnits": 0,
+    "currentUiPageRequiresReview": false,
+    "rawFindingCounts": {
+      "differenceGroups": 0,
+      "hardDifferenceGroups": 0,
+      "reviewDifferenceGroups": 0,
+      "typographyGroups": 0,
+      "spacingGroups": 0,
+      "retryReviewGroups": 0,
+      "uncoveredUncertainWords": 0,
+      "markingReviewGroups": 0
+    },
+    "wholePageReviewFlags": 0,
+    "pageRequiresReview": false,
+    "editResults": [
+      {
+        "id": "added-line",
+        "kind": "addition",
+        "expected": "",
+        "observed": "Additional charge: 720.00",
+        "bbox": {
+          "x0": 142.72,
+          "y0": 1241.64,
+          "x1": 467.5729052734375,
+          "y1": 1275.64
+        },
+        "outcome": "missed",
+        "detected": false,
+        "spatiallyLocalized": false,
+        "signals": []
+      }
+    ],
+    "alterationSites": 1,
+    "missedSites": 1,
+    "silentlyAcceptedAlteredPage": true,
+    "allAlterationsDetected": false,
+    "findings": [],
+    "ocr": {
+      "text": "FABLE HARBOR TRAINING OFFICE\nTraining record: FH-5821\nParticipant: Rowan Example\nBatch year: 2037\nOrientation Complete\nNo outstanding conditions are recorded.\nThis record applies only to the named training course.\nQuestions: contact the fictional records desk.\nDemonstration only. Not valid for official use.",
+      "rows": 9,
+      "invalidBoxWords": 0,
+      "characterEdits": 26,
+      "referenceCharacters": 334,
+      "recognizedCharacters": 308,
+      "wordEdits": 3,
+      "referenceWords": 45,
+      "recognizedWords": 42,
+      "cer": 0.07784431137724551,
+      "wer": 0.06666666666666667,
+      "normalization": "NFC; collapse whitespace; preserve case, punctuation and digits"
+    },
+    "group": "core",
+    "condition": "standard",
+    "watermarkBlack": 0.1,
+    "additionBlack": 0.13,
+    "qrExpectedPresent": true,
+    "sealId": "letter--standard",
+    "prepareMs": 276.7076909999887,
+    "pipelineMs": 837.2562480000197,
+    "recognitionMs": 815.5446529999899,
+    "recognitionCalls": 1,
+    "emptyCropFallbacks": 0,
+    "textRetryCalls": 0,
+    "textRetryPixels": 0,
+    "textRetryElapsedMs": 0,
+    "possibleRetryDeadlinePressure": false
+  },
+  "reading": {
+    "words": [
+      {
+        "text": "FABLE",
+        "confidence": 96,
+        "bbox": {
+          "x0": 150,
+          "y0": 164,
+          "x1": 236,
+          "y1": 186
+        },
+        "lineId": "1:0:0:0"
+      },
+      {
+        "text": "HARBOR",
+        "confidence": 96,
+        "bbox": {
+          "x0": 250,
+          "y0": 164,
+          "x1": 373,
+          "y1": 186
+        },
+        "lineId": "1:0:0:0"
+      },
+      {
+        "text": "TRAINING",
+        "confidence": 96,
+        "bbox": {
+          "x0": 383,
+          "y0": 164,
+          "x1": 523,
+          "y1": 186
+        },
+        "lineId": "1:0:0:0"
+      },
+      {
+        "text": "OFFICE",
+        "confidence": 96,
+        "bbox": {
+          "x0": 536,
+          "y0": 164,
+          "x1": 639,
+          "y1": 186
+        },
+        "lineId": "1:0:0:0"
+      },
+      {
+        "text": "Training",
+        "confidence": 95,
+        "bbox": {
+          "x0": 147,
+          "y0": 288,
+          "x1": 242,
+          "y1": 312
+        },
+        "lineId": "1:1:0:0"
+      },
+      {
+        "text": "record:",
+        "confidence": 93,
+        "bbox": {
+          "x0": 254,
+          "y0": 288,
+          "x1": 336,
+          "y1": 307
+        },
+        "lineId": "1:1:0:0"
+      },
+      {
+        "text": "FH-5821",
+        "confidence": 91,
+        "bbox": {
+          "x0": 348,
+          "y0": 289,
+          "x1": 448,
+          "y1": 307
+        },
+        "lineId": "1:1:0:0"
+      },
+      {
+        "text": "Participant:",
+        "confidence": 96,
+        "bbox": {
+          "x0": 150,
+          "y0": 414,
+          "x1": 284,
+          "y1": 438
+        },
+        "lineId": "1:2:0:0"
+      },
+      {
+        "text": "Rowan",
+        "confidence": 96,
+        "bbox": {
+          "x0": 297,
+          "y0": 415,
+          "x1": 374,
+          "y1": 433
+        },
+        "lineId": "1:2:0:0"
+      },
+      {
+        "text": "Example",
+        "confidence": 96,
+        "bbox": {
+          "x0": 386,
+          "y0": 414,
+          "x1": 489,
+          "y1": 438
+        },
+        "lineId": "1:2:0:0"
+      },
+      {
+        "text": "Batch",
+        "confidence": 96,
+        "bbox": {
+          "x0": 150,
+          "y0": 535,
+          "x1": 216,
+          "y1": 554
+        },
+        "lineId": "1:3:0:0"
+      },
+      {
+        "text": "year:",
+        "confidence": 96,
+        "bbox": {
+          "x0": 227,
+          "y0": 540,
+          "x1": 286,
+          "y1": 559
+        },
+        "lineId": "1:3:0:0"
+      },
+      {
+        "text": "2037",
+        "confidence": 96,
+        "bbox": {
+          "x0": 298,
+          "y0": 536,
+          "x1": 356,
+          "y1": 554
+        },
+        "lineId": "1:3:0:0"
+      },
+      {
+        "text": "Orientation",
+        "confidence": 96,
+        "bbox": {
+          "x0": 149,
+          "y0": 702,
+          "x1": 319,
+          "y1": 725
+        },
+        "lineId": "1:4:0:0"
+      },
+      {
+        "text": "Complete",
+        "confidence": 95,
+        "bbox": {
+          "x0": 332,
+          "y0": 702,
+          "x1": 476,
+          "y1": 731
+        },
+        "lineId": "1:4:0:0"
+      },
+      {
+        "text": "No",
+        "confidence": 96,
+        "bbox": {
+          "x0": 150,
+          "y0": 901,
+          "x1": 180,
+          "y1": 919
+        },
+        "lineId": "1:5:0:0"
+      },
+      {
+        "text": "outstanding",
+        "confidence": 96,
+        "bbox": {
+          "x0": 190,
+          "y0": 900,
+          "x1": 333,
+          "y1": 924
+        },
+        "lineId": "1:5:0:0"
+      },
+      {
+        "text": "conditions",
+        "confidence": 96,
+        "bbox": {
+          "x0": 344,
+          "y0": 900,
+          "x1": 468,
+          "y1": 919
+        },
+        "lineId": "1:5:0:0"
+      },
+      {
+        "text": "are",
+        "confidence": 96,
+        "bbox": {
+          "x0": 478,
+          "y0": 905,
+          "x1": 515,
+          "y1": 919
+        },
+        "lineId": "1:5:0:0"
+      },
+      {
+        "text": "recorded.",
+        "confidence": 96,
+        "bbox": {
+          "x0": 526,
+          "y0": 900,
+          "x1": 638,
+          "y1": 919
+        },
+        "lineId": "1:5:0:0"
+      },
+      {
+        "text": "This",
+        "confidence": 95,
+        "bbox": {
+          "x0": 147,
+          "y0": 1071,
+          "x1": 197,
+          "y1": 1090
+        },
+        "lineId": "1:6:0:0"
+      },
+      {
+        "text": "record",
+        "confidence": 96,
+        "bbox": {
+          "x0": 207,
+          "y0": 1071,
+          "x1": 282,
+          "y1": 1090
+        },
+        "lineId": "1:6:0:0"
+      },
+      {
+        "text": "applies",
+        "confidence": 96,
+        "bbox": {
+          "x0": 293,
+          "y0": 1071,
+          "x1": 378,
+          "y1": 1095
+        },
+        "lineId": "1:6:0:0"
+      },
+      {
+        "text": "only",
+        "confidence": 96,
+        "bbox": {
+          "x0": 388,
+          "y0": 1071,
+          "x1": 438,
+          "y1": 1095
+        },
+        "lineId": "1:6:0:0"
+      },
+      {
+        "text": "to",
+        "confidence": 96,
+        "bbox": {
+          "x0": 447,
+          "y0": 1072,
+          "x1": 470,
+          "y1": 1090
+        },
+        "lineId": "1:6:0:0"
+      },
+      {
+        "text": "the",
+        "confidence": 96,
+        "bbox": {
+          "x0": 479,
+          "y0": 1071,
+          "x1": 518,
+          "y1": 1090
+        },
+        "lineId": "1:6:0:0"
+      },
+      {
+        "text": "named",
+        "confidence": 96,
+        "bbox": {
+          "x0": 528,
+          "y0": 1071,
+          "x1": 610,
+          "y1": 1090
+        },
+        "lineId": "1:6:0:0"
+      },
+      {
+        "text": "training",
+        "confidence": 96,
+        "bbox": {
+          "x0": 620,
+          "y0": 1071,
+          "x1": 712,
+          "y1": 1095
+        },
+        "lineId": "1:6:0:0"
+      },
+      {
+        "text": "course.",
+        "confidence": 96,
+        "bbox": {
+          "x0": 723,
+          "y0": 1076,
+          "x1": 809,
+          "y1": 1090
+        },
+        "lineId": "1:6:0:0"
+      },
+      {
+        "text": "Questions:",
+        "confidence": 95,
+        "bbox": {
+          "x0": 149,
+          "y0": 1392,
+          "x1": 276,
+          "y1": 1414
+        },
+        "lineId": "1:7:0:0"
+      },
+      {
+        "text": "contact",
+        "confidence": 96,
+        "bbox": {
+          "x0": 287,
+          "y0": 1393,
+          "x1": 377,
+          "y1": 1411
+        },
+        "lineId": "1:7:0:0"
+      },
+      {
+        "text": "the",
+        "confidence": 96,
+        "bbox": {
+          "x0": 386,
+          "y0": 1392,
+          "x1": 424,
+          "y1": 1411
+        },
+        "lineId": "1:7:0:0"
+      },
+      {
+        "text": "fictional",
+        "confidence": 96,
+        "bbox": {
+          "x0": 434,
+          "y0": 1392,
+          "x1": 529,
+          "y1": 1411
+        },
+        "lineId": "1:7:0:0"
+      },
+      {
+        "text": "records",
+        "confidence": 96,
+        "bbox": {
+          "x0": 541,
+          "y0": 1392,
+          "x1": 628,
+          "y1": 1411
+        },
+        "lineId": "1:7:0:0"
+      },
+      {
+        "text": "desk.",
+        "confidence": 96,
+        "bbox": {
+          "x0": 638,
+          "y0": 1392,
+          "x1": 700,
+          "y1": 1411
+        },
+        "lineId": "1:7:0:0"
+      },
+      {
+        "text": "Demonstration",
+        "confidence": 95,
+        "bbox": {
+          "x0": 150,
+          "y0": 1519,
+          "x1": 306,
+          "y1": 1535
+        },
+        "lineId": "1:8:0:0"
+      },
+      {
+        "text": "only.",
+        "confidence": 95,
+        "bbox": {
+          "x0": 315,
+          "y0": 1519,
+          "x1": 361,
+          "y1": 1539
+        },
+        "lineId": "1:8:0:0"
+      },
+      {
+        "text": "Not",
+        "confidence": 96,
+        "bbox": {
+          "x0": 372,
+          "y0": 1519,
+          "x1": 407,
+          "y1": 1535
+        },
+        "lineId": "1:8:0:0"
+      },
+      {
+        "text": "valid",
+        "confidence": 96,
+        "bbox": {
+          "x0": 415,
+          "y0": 1519,
+          "x1": 464,
+          "y1": 1535
+        },
+        "lineId": "1:8:0:0"
+      },
+      {
+        "text": "for",
+        "confidence": 96,
+        "bbox": {
+          "x0": 473,
+          "y0": 1519,
+          "x1": 502,
+          "y1": 1535
+        },
+        "lineId": "1:8:0:0"
+      },
+      {
+        "text": "official",
+        "confidence": 96,
+        "bbox": {
+          "x0": 509,
+          "y0": 1519,
+          "x1": 577,
+          "y1": 1535
+        },
+        "lineId": "1:8:0:0"
+      },
+      {
+        "text": "use.",
+        "confidence": 96,
+        "bbox": {
+          "x0": 588,
+          "y0": 1523,
+          "x1": 629,
+          "y1": 1535
+        },
+        "lineId": "1:8:0:0"
+      }
+    ],
+    "codes": [],
+    "corners": null,
+    "contrastAssisted": false,
+    "retryReviews": []
+  },
+  "comparison": {
+    "words": [
+      {
+        "text": "FABLE",
+        "sourceIndex": 0,
+        "bbox": {
+          "x0": 150,
+          "y0": 164,
+          "x1": 236,
+          "y1": 186
+        },
+        "confidence": 96,
+        "lineId": "1:0:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "HARBOR",
+        "sourceIndex": 1,
+        "bbox": {
+          "x0": 250,
+          "y0": 164,
+          "x1": 373,
+          "y1": 186
+        },
+        "confidence": 96,
+        "lineId": "1:0:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "TRAINING",
+        "sourceIndex": 2,
+        "bbox": {
+          "x0": 383,
+          "y0": 164,
+          "x1": 523,
+          "y1": 186
+        },
+        "confidence": 96,
+        "lineId": "1:0:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "OFFICE",
+        "sourceIndex": 3,
+        "bbox": {
+          "x0": 536,
+          "y0": 164,
+          "x1": 639,
+          "y1": 186
+        },
+        "confidence": 96,
+        "lineId": "1:0:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "Training",
+        "sourceIndex": 4,
+        "bbox": {
+          "x0": 147,
+          "y0": 288,
+          "x1": 242,
+          "y1": 312
+        },
+        "confidence": 95,
+        "lineId": "1:1:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "record:",
+        "sourceIndex": 5,
+        "bbox": {
+          "x0": 254,
+          "y0": 288,
+          "x1": 336,
+          "y1": 307
+        },
+        "confidence": 93,
+        "lineId": "1:1:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "FH-5821",
+        "sourceIndex": 6,
+        "bbox": {
+          "x0": 348,
+          "y0": 289,
+          "x1": 448,
+          "y1": 307
+        },
+        "confidence": 91,
+        "lineId": "1:1:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "Participant:",
+        "sourceIndex": 7,
+        "bbox": {
+          "x0": 150,
+          "y0": 414,
+          "x1": 284,
+          "y1": 438
+        },
+        "confidence": 96,
+        "lineId": "1:2:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "Rowan",
+        "sourceIndex": 8,
+        "bbox": {
+          "x0": 297,
+          "y0": 415,
+          "x1": 374,
+          "y1": 433
+        },
+        "confidence": 96,
+        "lineId": "1:2:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "Example",
+        "sourceIndex": 9,
+        "bbox": {
+          "x0": 386,
+          "y0": 414,
+          "x1": 489,
+          "y1": 438
+        },
+        "confidence": 96,
+        "lineId": "1:2:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "Batch",
+        "sourceIndex": 10,
+        "bbox": {
+          "x0": 150,
+          "y0": 535,
+          "x1": 216,
+          "y1": 554
+        },
+        "confidence": 96,
+        "lineId": "1:3:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "year:",
+        "sourceIndex": 11,
+        "bbox": {
+          "x0": 227,
+          "y0": 540,
+          "x1": 286,
+          "y1": 559
+        },
+        "confidence": 96,
+        "lineId": "1:3:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "2037",
+        "sourceIndex": 12,
+        "bbox": {
+          "x0": 298,
+          "y0": 536,
+          "x1": 356,
+          "y1": 554
+        },
+        "confidence": 96,
+        "lineId": "1:3:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "Orientation",
+        "sourceIndex": 13,
+        "bbox": {
+          "x0": 149,
+          "y0": 702,
+          "x1": 319,
+          "y1": 725
+        },
+        "confidence": 96,
+        "lineId": "1:4:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "Complete",
+        "sourceIndex": 14,
+        "bbox": {
+          "x0": 332,
+          "y0": 702,
+          "x1": 476,
+          "y1": 731
+        },
+        "confidence": 95,
+        "lineId": "1:4:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "No",
+        "sourceIndex": 15,
+        "bbox": {
+          "x0": 150,
+          "y0": 901,
+          "x1": 180,
+          "y1": 919
+        },
+        "confidence": 96,
+        "lineId": "1:5:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "outstanding",
+        "sourceIndex": 16,
+        "bbox": {
+          "x0": 190,
+          "y0": 900,
+          "x1": 333,
+          "y1": 924
+        },
+        "confidence": 96,
+        "lineId": "1:5:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "conditions",
+        "sourceIndex": 17,
+        "bbox": {
+          "x0": 344,
+          "y0": 900,
+          "x1": 468,
+          "y1": 919
+        },
+        "confidence": 96,
+        "lineId": "1:5:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "are",
+        "sourceIndex": 18,
+        "bbox": {
+          "x0": 478,
+          "y0": 905,
+          "x1": 515,
+          "y1": 919
+        },
+        "confidence": 96,
+        "lineId": "1:5:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "recorded.",
+        "sourceIndex": 19,
+        "bbox": {
+          "x0": 526,
+          "y0": 900,
+          "x1": 638,
+          "y1": 919
+        },
+        "confidence": 96,
+        "lineId": "1:5:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "This",
+        "sourceIndex": 20,
+        "bbox": {
+          "x0": 147,
+          "y0": 1071,
+          "x1": 197,
+          "y1": 1090
+        },
+        "confidence": 95,
+        "lineId": "1:6:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "record",
+        "sourceIndex": 21,
+        "bbox": {
+          "x0": 207,
+          "y0": 1071,
+          "x1": 282,
+          "y1": 1090
+        },
+        "confidence": 96,
+        "lineId": "1:6:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "applies",
+        "sourceIndex": 22,
+        "bbox": {
+          "x0": 293,
+          "y0": 1071,
+          "x1": 378,
+          "y1": 1095
+        },
+        "confidence": 96,
+        "lineId": "1:6:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "only",
+        "sourceIndex": 23,
+        "bbox": {
+          "x0": 388,
+          "y0": 1071,
+          "x1": 438,
+          "y1": 1095
+        },
+        "confidence": 96,
+        "lineId": "1:6:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "to",
+        "sourceIndex": 24,
+        "bbox": {
+          "x0": 447,
+          "y0": 1072,
+          "x1": 470,
+          "y1": 1090
+        },
+        "confidence": 96,
+        "lineId": "1:6:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "the",
+        "sourceIndex": 25,
+        "bbox": {
+          "x0": 479,
+          "y0": 1071,
+          "x1": 518,
+          "y1": 1090
+        },
+        "confidence": 96,
+        "lineId": "1:6:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "named",
+        "sourceIndex": 26,
+        "bbox": {
+          "x0": 528,
+          "y0": 1071,
+          "x1": 610,
+          "y1": 1090
+        },
+        "confidence": 96,
+        "lineId": "1:6:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "training",
+        "sourceIndex": 27,
+        "bbox": {
+          "x0": 620,
+          "y0": 1071,
+          "x1": 712,
+          "y1": 1095
+        },
+        "confidence": 96,
+        "lineId": "1:6:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "course.",
+        "sourceIndex": 28,
+        "bbox": {
+          "x0": 723,
+          "y0": 1076,
+          "x1": 809,
+          "y1": 1090
+        },
+        "confidence": 96,
+        "lineId": "1:6:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "Questions:",
+        "sourceIndex": 29,
+        "bbox": {
+          "x0": 149,
+          "y0": 1392,
+          "x1": 276,
+          "y1": 1414
+        },
+        "confidence": 95,
+        "lineId": "1:7:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "contact",
+        "sourceIndex": 30,
+        "bbox": {
+          "x0": 287,
+          "y0": 1393,
+          "x1": 377,
+          "y1": 1411
+        },
+        "confidence": 96,
+        "lineId": "1:7:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "the",
+        "sourceIndex": 31,
+        "bbox": {
+          "x0": 386,
+          "y0": 1392,
+          "x1": 424,
+          "y1": 1411
+        },
+        "confidence": 96,
+        "lineId": "1:7:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "fictional",
+        "sourceIndex": 32,
+        "bbox": {
+          "x0": 434,
+          "y0": 1392,
+          "x1": 529,
+          "y1": 1411
+        },
+        "confidence": 96,
+        "lineId": "1:7:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "records",
+        "sourceIndex": 33,
+        "bbox": {
+          "x0": 541,
+          "y0": 1392,
+          "x1": 628,
+          "y1": 1411
+        },
+        "confidence": 96,
+        "lineId": "1:7:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "desk.",
+        "sourceIndex": 34,
+        "bbox": {
+          "x0": 638,
+          "y0": 1392,
+          "x1": 700,
+          "y1": 1411
+        },
+        "confidence": 96,
+        "lineId": "1:7:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "Demonstration",
+        "sourceIndex": 35,
+        "bbox": {
+          "x0": 150,
+          "y0": 1519,
+          "x1": 306,
+          "y1": 1535
+        },
+        "confidence": 95,
+        "lineId": "1:8:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "only.",
+        "sourceIndex": 36,
+        "bbox": {
+          "x0": 315,
+          "y0": 1519,
+          "x1": 361,
+          "y1": 1539
+        },
+        "confidence": 95,
+        "lineId": "1:8:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "Not",
+        "sourceIndex": 37,
+        "bbox": {
+          "x0": 372,
+          "y0": 1519,
+          "x1": 407,
+          "y1": 1535
+        },
+        "confidence": 96,
+        "lineId": "1:8:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "valid",
+        "sourceIndex": 38,
+        "bbox": {
+          "x0": 415,
+          "y0": 1519,
+          "x1": 464,
+          "y1": 1535
+        },
+        "confidence": 96,
+        "lineId": "1:8:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "for",
+        "sourceIndex": 39,
+        "bbox": {
+          "x0": 473,
+          "y0": 1519,
+          "x1": 502,
+          "y1": 1535
+        },
+        "confidence": 96,
+        "lineId": "1:8:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "official",
+        "sourceIndex": 40,
+        "bbox": {
+          "x0": 509,
+          "y0": 1519,
+          "x1": 577,
+          "y1": 1535
+        },
+        "confidence": 96,
+        "lineId": "1:8:0:0",
+        "status": "matched",
+        "agrees": true
+      },
+      {
+        "text": "use.",
+        "sourceIndex": 41,
+        "bbox": {
+          "x0": 588,
+          "y0": 1523,
+          "x1": 629,
+          "y1": 1535
+        },
+        "confidence": 96,
+        "lineId": "1:8:0:0",
+        "status": "matched",
+        "agrees": true
+      }
+    ],
+    "differences": [],
+    "matchedCount": 42,
+    "differentCount": 0,
+    "uncertainCount": 0,
+    "status": "matches",
+    "contrastAssisted": false,
+    "markings": [],
+    "retryReviews": [],
+    "originalComparison": null
+  },
+  "calls": [
+    {
+      "index": 1,
+      "startMs": 285.61928799998714,
+      "endMs": 1101.163940999977,
+      "width": 1344,
+      "height": 1704,
+      "pixels": 2290176,
+      "parameters": {
+        "tessedit_pageseg_mode": "3",
+        "thresholding_method": "2",
+        "thresholding_kfactor": "0.2"
+      },
+      "inputPixelSha256": "0c5b0d899bb488d8b443e0bc26c6b2b32d39882ac481f9539683469db3ba5c2c",
+      "inputPngSha256": "743510b2ff4fa634a98e1248ea7fea2788cbe6a1572035464966a43f97b0736c",
+      "recognitionMs": 815.5446529999899,
+      "text": "FABLE HARBOR TRAINING OFFICE\n\nTraining record: FH-5821\n\nParticipant: Rowan Example\n\nBatch year: 2037\n\nOrientation Complete\n\nNo outstanding conditions are recorded.\n\nThis record applies only to the named training course.\n\nQuestions: contact the fictional records desk.\n\nDemonstration only. Not valid for official use.\n\n",
+      "confidence": 95,
+      "words": [
+        {
+          "text": "FABLE",
+          "confidence": 96,
+          "bbox": {
+            "x0": 150,
+            "y0": 164,
+            "x1": 236,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "HARBOR",
+          "confidence": 96,
+          "bbox": {
+            "x0": 250,
+            "y0": 164,
+            "x1": 373,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "TRAINING",
+          "confidence": 96,
+          "bbox": {
+            "x0": 383,
+            "y0": 164,
+            "x1": 523,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "OFFICE",
+          "confidence": 96,
+          "bbox": {
+            "x0": 536,
+            "y0": 164,
+            "x1": 639,
+            "y1": 186
+          },
+          "lineId": "1:0:0:0"
+        },
+        {
+          "text": "Training",
+          "confidence": 95,
+          "bbox": {
+            "x0": 147,
+            "y0": 288,
+            "x1": 242,
+            "y1": 312
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "record:",
+          "confidence": 93,
+          "bbox": {
+            "x0": 254,
+            "y0": 288,
+            "x1": 336,
+            "y1": 307
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "FH-5821",
+          "confidence": 91,
+          "bbox": {
+            "x0": 348,
+            "y0": 289,
+            "x1": 448,
+            "y1": 307
+          },
+          "lineId": "1:1:0:0"
+        },
+        {
+          "text": "Participant:",
+          "confidence": 96,
+          "bbox": {
+            "x0": 150,
+            "y0": 414,
+            "x1": 284,
+            "y1": 438
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Rowan",
+          "confidence": 96,
+          "bbox": {
+            "x0": 297,
+            "y0": 415,
+            "x1": 374,
+            "y1": 433
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Example",
+          "confidence": 96,
+          "bbox": {
+            "x0": 386,
+            "y0": 414,
+            "x1": 489,
+            "y1": 438
+          },
+          "lineId": "1:2:0:0"
+        },
+        {
+          "text": "Batch",
+          "confidence": 96,
+          "bbox": {
+            "x0": 150,
+            "y0": 535,
+            "x1": 216,
+            "y1": 554
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "year:",
+          "confidence": 96,
+          "bbox": {
+            "x0": 227,
+            "y0": 540,
+            "x1": 286,
+            "y1": 559
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "2037",
+          "confidence": 96,
+          "bbox": {
+            "x0": 298,
+            "y0": 536,
+            "x1": 356,
+            "y1": 554
+          },
+          "lineId": "1:3:0:0"
+        },
+        {
+          "text": "Orientation",
+          "confidence": 96,
+          "bbox": {
+            "x0": 149,
+            "y0": 702,
+            "x1": 319,
+            "y1": 725
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "Complete",
+          "confidence": 95,
+          "bbox": {
+            "x0": 332,
+            "y0": 702,
+            "x1": 476,
+            "y1": 731
+          },
+          "lineId": "1:4:0:0"
+        },
+        {
+          "text": "No",
+          "confidence": 96,
+          "bbox": {
+            "x0": 150,
+            "y0": 901,
+            "x1": 180,
+            "y1": 919
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "outstanding",
+          "confidence": 96,
+          "bbox": {
+            "x0": 190,
+            "y0": 900,
+            "x1": 333,
+            "y1": 924
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "conditions",
+          "confidence": 96,
+          "bbox": {
+            "x0": 344,
+            "y0": 900,
+            "x1": 468,
+            "y1": 919
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "are",
+          "confidence": 96,
+          "bbox": {
+            "x0": 478,
+            "y0": 905,
+            "x1": 515,
+            "y1": 919
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "recorded.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 526,
+            "y0": 900,
+            "x1": 638,
+            "y1": 919
+          },
+          "lineId": "1:5:0:0"
+        },
+        {
+          "text": "This",
+          "confidence": 95,
+          "bbox": {
+            "x0": 147,
+            "y0": 1071,
+            "x1": 197,
+            "y1": 1090
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "record",
+          "confidence": 96,
+          "bbox": {
+            "x0": 207,
+            "y0": 1071,
+            "x1": 282,
+            "y1": 1090
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "applies",
+          "confidence": 96,
+          "bbox": {
+            "x0": 293,
+            "y0": 1071,
+            "x1": 378,
+            "y1": 1095
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "only",
+          "confidence": 96,
+          "bbox": {
+            "x0": 388,
+            "y0": 1071,
+            "x1": 438,
+            "y1": 1095
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "to",
+          "confidence": 96,
+          "bbox": {
+            "x0": 447,
+            "y0": 1072,
+            "x1": 470,
+            "y1": 1090
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "the",
+          "confidence": 96,
+          "bbox": {
+            "x0": 479,
+            "y0": 1071,
+            "x1": 518,
+            "y1": 1090
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "named",
+          "confidence": 96,
+          "bbox": {
+            "x0": 528,
+            "y0": 1071,
+            "x1": 610,
+            "y1": 1090
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "training",
+          "confidence": 96,
+          "bbox": {
+            "x0": 620,
+            "y0": 1071,
+            "x1": 712,
+            "y1": 1095
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "course.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 723,
+            "y0": 1076,
+            "x1": 809,
+            "y1": 1090
+          },
+          "lineId": "1:6:0:0"
+        },
+        {
+          "text": "Questions:",
+          "confidence": 95,
+          "bbox": {
+            "x0": 149,
+            "y0": 1392,
+            "x1": 276,
+            "y1": 1414
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "contact",
+          "confidence": 96,
+          "bbox": {
+            "x0": 287,
+            "y0": 1393,
+            "x1": 377,
+            "y1": 1411
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "the",
+          "confidence": 96,
+          "bbox": {
+            "x0": 386,
+            "y0": 1392,
+            "x1": 424,
+            "y1": 1411
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "fictional",
+          "confidence": 96,
+          "bbox": {
+            "x0": 434,
+            "y0": 1392,
+            "x1": 529,
+            "y1": 1411
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "records",
+          "confidence": 96,
+          "bbox": {
+            "x0": 541,
+            "y0": 1392,
+            "x1": 628,
+            "y1": 1411
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "desk.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 638,
+            "y0": 1392,
+            "x1": 700,
+            "y1": 1411
+          },
+          "lineId": "1:7:0:0"
+        },
+        {
+          "text": "Demonstration",
+          "confidence": 95,
+          "bbox": {
+            "x0": 150,
+            "y0": 1519,
+            "x1": 306,
+            "y1": 1535
+          },
+          "lineId": "1:8:0:0"
+        },
+        {
+          "text": "only.",
+          "confidence": 95,
+          "bbox": {
+            "x0": 315,
+            "y0": 1519,
+            "x1": 361,
+            "y1": 1539
+          },
+          "lineId": "1:8:0:0"
+        },
+        {
+          "text": "Not",
+          "confidence": 96,
+          "bbox": {
+            "x0": 372,
+            "y0": 1519,
+            "x1": 407,
+            "y1": 1535
+          },
+          "lineId": "1:8:0:0"
+        },
+        {
+          "text": "valid",
+          "confidence": 96,
+          "bbox": {
+            "x0": 415,
+            "y0": 1519,
+            "x1": 464,
+            "y1": 1535
+          },
+          "lineId": "1:8:0:0"
+        },
+        {
+          "text": "for",
+          "confidence": 96,
+          "bbox": {
+            "x0": 473,
+            "y0": 1519,
+            "x1": 502,
+            "y1": 1535
+          },
+          "lineId": "1:8:0:0"
+        },
+        {
+          "text": "official",
+          "confidence": 96,
+          "bbox": {
+            "x0": 509,
+            "y0": 1519,
+            "x1": 577,
+            "y1": 1535
+          },
+          "lineId": "1:8:0:0"
+        },
+        {
+          "text": "use.",
+          "confidence": 96,
+          "bbox": {
+            "x0": 588,
+            "y0": 1523,
+            "x1": 629,
+            "y1": 1535
+          },
+          "lineId": "1:8:0:0"
+        }
+      ]
+    }
+  ],
+  "initialization": [
+    {
+      "createWorkerMs": 275.3359130000172
+    }
+  ],
+  "parameterEvents": [
+    {
+      "atMs": 276.0448959999776,
+      "next": {
+        "tessedit_pageseg_mode": "3",
+        "thresholding_method": "2",
+        "thresholding_kfactor": "0.2"
+      }
+    }
+  ]
+}

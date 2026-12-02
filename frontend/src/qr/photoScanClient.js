@@ -28,7 +28,7 @@ function runPhotoWorker(image, { signal, onStage, ...request }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(new DOMException("Scan cancelled", "AbortError")); return; }
     const worker = new Worker(workerUrl, { type: "module" });
-    let finished = false, timeout, partial = null, stage = null;
+    let finished = false, timeout, partial = null, fallback = null, stage = null;
     const finish = (error, action) => {
       if (finished) return;
       finished = true;
@@ -51,6 +51,7 @@ function runPhotoWorker(image, { signal, onStage, ...request }) {
         return;
       }
       if (data.progress) { partial = data.progress; return; }
+      if (data.rejectedCandidate) { fallback = data.rejectedCandidate; return; }
       finish(data.error ? new Error(data.error) : null, data.action);
     };
     worker.onerror = event => {
@@ -62,7 +63,7 @@ function runPhotoWorker(image, { signal, onStage, ...request }) {
     // Promise.race cannot interrupt jsQR while it is still using the CPU.
     // OCR pixel preparation is a separate operation with its own caller.
     if (!request.prepareReading) timeout = setTimeout(() =>
-      finish(null, photoScanTimeoutAction(partial, stage, workerUrl)), PHOTO_SCAN_BUDGET_MS);
+      finish(null, photoScanTimeoutAction(partial || fallback, stage, workerUrl)), PHOTO_SCAN_BUDGET_MS);
     try {
       // Transfer ownership instead of cloning a 12–48 MP pixel buffer.
       worker.postMessage({ image: { data: image.data, width: image.width, height: image.height }, ...request },
@@ -71,8 +72,8 @@ function runPhotoWorker(image, { signal, onStage, ...request }) {
   });
 }
 
-export function scanPhotoInWorker(image, { signal, onStage, returnPayload = false, sealOnly = false } = {}) {
-  return runPhotoWorker(image, { signal, onStage, returnPayload, ...(sealOnly ? { sealOnly } : {}) });
+export function scanPhotoInWorker(image, { signal, onStage, publicKey, returnPayload = false, sealOnly = false } = {}) {
+  return runPhotoWorker(image, { signal, onStage, returnPayload, ...(publicKey ? { publicKey } : {}), ...(sealOnly ? { sealOnly } : {}) });
 }
 
 export function preparePhotoReadingInWorker(image, { signal } = {}) {
@@ -81,10 +82,10 @@ export function preparePhotoReadingInWorker(image, { signal } = {}) {
 
 // No frame queue: callers keep the submitted canvas unchanged until onResult
 // runs, and check busy before drawing the next camera frame into that canvas.
-export function createLiveScanWorker({ onResult, onError, returnPayload = false, requirePageQuality = false, sealOnly = false, onQuality, onCaptured, onStage }) {
+export function createLiveScanWorker({ onResult, onError, publicKey, getPublicKey, returnPayload = false, requirePageQuality = false, sealOnly = false, onQuality, onCaptured, onStage }) {
   let worker = null, busy = false, stopped = false, paused = false;
-  let timeout, partial = null, stage = null;
-  const clearDeadline = () => { clearTimeout(timeout); timeout = undefined; partial = null; stage = null; };
+  let timeout, partial = null, fallback = null, stage = null;
+  const clearDeadline = () => { clearTimeout(timeout); timeout = undefined; partial = null; fallback = null; stage = null; };
   function reset() {
     clearDeadline();
     paused = false;
@@ -123,6 +124,7 @@ export function createLiveScanWorker({ onResult, onError, returnPayload = false,
               return;
             }
             if (data.progress) { partial = data.progress; return; }
+            if (data.rejectedCandidate) { fallback = data.rejectedCandidate; return; }
             if (data.captured) {
               // This is an intermediate acknowledgement, not a decoder result.
               // A native still handoff finishes this request; its caller freezes
@@ -130,7 +132,7 @@ export function createLiveScanWorker({ onResult, onError, returnPayload = false,
               if (data.captureOnly) busy = false;
               else if (timeout === undefined) timeout = setTimeout(() => {
                 if (worker !== current || stopped || !busy) return;
-                const action = photoScanTimeoutAction(partial, stage, workerUrl);
+                const action = photoScanTimeoutAction(partial || fallback, stage, workerUrl);
                 reset();
                 // Termination also discards the page-movement gate. Do not
                 // recapture unchanged paper forever; Capture now/reset resumes.
@@ -156,7 +158,8 @@ export function createLiveScanWorker({ onResult, onError, returnPayload = false,
         busy = true;
         const qualityOptions = requirePageQuality ? { requirePageQuality, frameTime: performance.now(),
           ...(captureOnly ? { captureOnly: true } : {}) } : {};
-        worker.postMessage({ image: { data: image.data, width: image.width, height: image.height }, returnPayload, live: true, ...(sealOnly ? { sealOnly } : {}), ...qualityOptions },
+        const scanKey = getPublicKey ? getPublicKey() : publicKey;
+        worker.postMessage({ image: { data: image.data, width: image.width, height: image.height }, returnPayload, live: true, ...(scanKey ? { publicKey: scanKey } : {}), ...(sealOnly ? { sealOnly } : {}), ...qualityOptions },
           [image.data.buffer]);
         return true;
       } catch (error) {

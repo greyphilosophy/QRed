@@ -94,6 +94,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
   const imageScan = useRef(null);
   const pdfControls = useRef(null);
   const fileDetails = useRef(null);
+  const issuerKeyDetails = useRef(null);
   const photoProgressRegion = useRef(null);
   const photoProgress = usePhotoScanProgress();
   useEffect(() => {
@@ -105,6 +106,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
   useEffect(() => {
     keyRead.current += 1;
     setOpeningKey(false); setKeyFileStatus("");
+    if (issuerKeyDetails.current) issuerKeyDetails.current.open = false;
     return () => { keyRead.current += 1; };
   }, [verification.session]);
   useEffect(() => {
@@ -113,8 +115,11 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     setReadingImage(false);
     return () => { imageRead.current += 1; imageScan.current?.abort(); };
   }, [verification.session, photoProgress]);
-  const { seals, setPublicKey, results, notice, setNotice, busy, addSeal } = verification;
+  const { seals, publicKey, setPublicKey, results, notice, setNotice, busy, addSeal } = verification;
   const hasLocalSeals = seals.some(seal => decodeSeal(seal)?.version === "3") || results.some(result => result.version === "3");
+  useEffect(() => {
+    if (hasLocalSeals && issuerKeyDetails.current) issuerKeyDetails.current.open = true;
+  }, [hasLocalSeals]);
 
   function startFileActivity() {
     verification.markActivity();
@@ -147,7 +152,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       setPublicKey(key.publicKey);
       setKeyFileStatus(key.derivedFromPrivateKey
         ? "Private key recognized. Using its public key to check collected seals."
-        : "Public key opened. Collected seals are checked with this key.");
+        : "Public key opened. New and collected seals are checked with this key.");
     } catch (error) {
       if (request === keyRead.current) setKeyFileStatus(`Key import failed: ${error.message}`);
     } finally {
@@ -186,7 +191,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       // chunks. Recover them all without asking the user to upload the same
       // image four times. Keep the page photo once for later comparison.
       const action = cameraCaptureFeedback(
-        await scanPhotoInWorker(pixels, { returnPayload: true, signal: controller.signal, onStage: progress.stage }), captureDiagnostic);
+        await scanPhotoInWorker(pixels, { returnPayload: true, publicKey, signal: controller.signal, onStage: progress.stage }), captureDiagnostic);
       if (request !== imageRead.current) return;
       if (action.status === "found-multiple") action.texts.forEach((seal, index) => addSeal(seal, index === 0 ? canvas : null));
       else if (action.status === "found") addSeal(action.text, canvas);
@@ -221,18 +226,21 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       {pdfState.busy && <button type="button" onClick={() => pdfControls.current?.stop()}>Stop reading PDF</button>}
     </div>}
     {notice && notice !== "Check cleared. Camera off." && <p role="status">{notice}</p>}
-    <PhotoTextVerification active={active} results={results} seals={seals} session={verification.session} checks={verification.textChecks}
+    <PhotoTextVerification active={active} publicKey={publicKey} results={results} seals={seals} session={verification.session} checks={verification.textChecks}
       scanPhotos={verification.scanImages?.photos} captureNotice={verification.scanImages?.notice}
       collectionProgress={verification.progress}
       onScanMore={onScanMore} onChooseMore={onChooseMore} addingPage={readingImage}
       scanning={verification.scanning} verifying={busy} onReplacePhoto={verification.replacePhoto} onFinish={onFinish || verification.clear} />
-    {hasLocalSeals && <div>
-      <p>This collection includes a seal made with a private key file. Use the issuer’s public key file to verify it.</p>
+    <details id="issuer-key-options" className="verification-details" ref={issuerKeyDetails}>
+      <summary>Optional: issuer public key</summary>
+      <p>{hasLocalSeals
+        ? "This collection includes a seal made with a private key file. Use the issuer’s public key file to verify it."
+        : "If the issuer supplied a public key, open it before scanning or choosing a page."}</p>
       <label htmlFor="issuer-public-key-file">Open issuer public key file</label>
       <input id="issuer-public-key-file" type="file" accept=".txt,text/plain" onChange={openPublicKeyFile} disabled={openingKey} />
       <p role="status">{keyFileStatus}</p>
       <p className="verification-note">Obtain the key from the issuer through a trusted channel. The default demo key is public test data and proves no issuer identity.</p>
-    </div>}
+    </details>
     <details className="verification-details" ref={fileDetails}><summary>Open an existing PDF or image</summary>
     <p className="verification-note">PDFs, QR images, and camera frames are processed in this browser and are not sent to a server.</p>
     <details>

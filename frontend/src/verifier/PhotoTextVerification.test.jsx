@@ -36,6 +36,30 @@ function readAllCards(container) {
   return cards;
 }
 
+it("presents unread ink as an original-photo inspection and keeps incomplete coverage visible", async () => {
+  const signed = { ...page, page_count: 1 };
+  const box = { x0: 15, y0: 55, x1: 160, y1: 75 };
+  ocr.read.mockResolvedValue({ words: [word("Friday")], inkInspection: {
+    regions: [{ bbox: box }], complete: false, reason: "pixels",
+  } });
+  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
+  await screen.findByText("Unread text or marks");
+  const card = currentCard(view.container);
+  expect(card.textContent).not.toContain("Possible extra text");
+  expect(card.textContent).not.toContain("Photo reading:");
+  expect(card.querySelector("image").getAttribute("href")).toBe("blob:page-photo");
+  expect(card.querySelector("rect").getAttribute("x")).toBe("15");
+  fireEvent.click(within(card).getByRole("button", { name: "No discrepancy seen", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Next reading", exact: true }));
+  expect(currentCard(view.container).textContent).toContain("Inspect remaining areas");
+  expect(currentCard(view.container).textContent).toContain("did not cover every area");
+  fireEvent.click(within(currentCard(view.container)).getByRole("button", { name: "Can't tell", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
+  expect(screen.getByText("Review finished with unclear readings")).toBeTruthy();
+  expect(screen.getByText(/1 authenticated page/)).toBeTruthy();
+  expect(screen.queryByText("Recognized text matches the signed text")).toBeNull();
+});
+
 it.each(["2017", "2012"])("drops a resolved page number from the review and summary alongside year %s", async year => {
   const signed = { ...page, page_count: 1, content: "1 of 2\nYear 2017" };
   const at = (text, x0, x1, y0, confidence = 98) => ({ text, confidence, bbox: { x0, x1, y0, y1: y0 + 10 } });

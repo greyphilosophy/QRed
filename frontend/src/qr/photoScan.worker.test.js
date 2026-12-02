@@ -3,7 +3,8 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest";
 const scan = vi.hoisted(() => ({ quality: vi.fn(), frame: vi.fn(), action: vi.fn(), photo: vi.fn() }));
 vi.mock("./pageCaptureQuality.js", () => ({ createPageCaptureGate: () => ({ update: scan.quality }) }));
 vi.mock("./scanQrImage.js", () => ({ createQrFrameScanner: () => scan.frame }));
-vi.mock("./decodePhoto.js", () => ({ qrFrameAction: scan.action, decodePhoto: scan.photo }));
+vi.mock("./decodePhoto.js", () => ({ qrFrameAction: scan.action }));
+vi.mock("./decodePhotoRecovery.js", () => ({ decodePhotoWithRecovery: scan.photo }));
 vi.mock("../verifier/photoReadingPixels.js", () => ({ preparePhotoReadingPixels: vi.fn() }));
 const scope = { postMessage: vi.fn() };
 vi.stubGlobal("self", scope);
@@ -17,44 +18,44 @@ beforeEach(() => {
 const image = { data: new Uint8ClampedArray(24), width: 2, height: 3 };
 const capture = () => scope.onmessage({ data: { image, live: true, requirePageQuality: true, returnPayload: true } });
 
-it("announces capture before any seal work and recovers from that same image", () => {
+it("announces capture before any seal work and recovers from that same image", async () => {
   scan.photo.mockImplementation(() => {
     expect(scope.postMessage).toHaveBeenCalledWith({ captured: true, quality: { ready: true, state: "ready" } });
     return { status: "found", text: "recovered seal" };
   });
-  capture();
+  await capture();
   expect(scan.frame).not.toHaveBeenCalled();
-  expect(scan.photo).toHaveBeenCalledWith(image, { returnPayload: true, onProgress: expect.any(Function), onStage: expect.any(Function) });
+  expect(scan.photo).toHaveBeenCalledWith(image, { returnPayload: true, publicKey: undefined, onProgress: expect.any(Function), onRejectedCandidate: expect.any(Function), onStage: expect.any(Function) });
   expect(scope.postMessage).toHaveBeenLastCalledWith({ action: { status: "found", text: "recovered seal" }, quality: { ready: true, state: "ready" } });
 });
 
-it("retains multipart recovery after an early capture acknowledgement", () => {
+it("retains multipart recovery after an early capture acknowledgement", async () => {
   scan.action.mockReturnValue({ status: "found", text: "first chunk" });
   scan.photo.mockReturnValue({ status: "found-multiple", texts: ["first chunk", "second chunk"] });
-  capture();
-  expect(scan.photo).toHaveBeenCalledWith(image, { returnPayload: true, onProgress: expect.any(Function), onStage: expect.any(Function) });
+  await capture();
+  expect(scan.photo).toHaveBeenCalledWith(image, { returnPayload: true, publicKey: undefined, onProgress: expect.any(Function), onRejectedCandidate: expect.any(Function), onStage: expect.any(Function) });
   expect(scope.postMessage.mock.calls.at(-1)[0].action.texts).toHaveLength(2);
 });
 
-it("ends an unsuccessful captured-photo read with retake guidance", () => {
+it("ends an unsuccessful captured-photo read with retake guidance", async () => {
   scan.photo.mockReturnValue({ status: "continue" });
-  capture();
+  await capture();
   expect(scope.postMessage.mock.calls.at(-1)[0].action).toMatchObject({
     status: "feedback", message: expect.stringContaining("could not be read"),
   });
 });
 
-it("does not announce capture or run recovery for an unsteady frame", () => {
+it("does not announce capture or run recovery for an unsteady frame", async () => {
   scan.quality.mockReturnValueOnce({ ready: false, state: "hold" });
-  capture();
+  await capture();
   expect(scope.postMessage).toHaveBeenCalledTimes(1);
   expect(scope.postMessage.mock.calls[0][0].captured).toBeUndefined();
   expect(scan.frame).not.toHaveBeenCalled();
   expect(scan.photo).not.toHaveBeenCalled();
 });
 
-it("hands off a native capture without spending time decoding the preview", () => {
-  scope.onmessage({ data: { image, live: true, requirePageQuality: true, captureOnly: true } });
+it("hands off a native capture without spending time decoding the preview", async () => {
+  await scope.onmessage({ data: { image, live: true, requirePageQuality: true, captureOnly: true } });
   expect(scope.postMessage).toHaveBeenCalledTimes(1);
   expect(scan.quality).toHaveBeenCalledWith(image, undefined, { captureOnly: true });
   expect(scope.postMessage).toHaveBeenCalledWith({ captured: true, captureOnly: true, quality: { ready: true, state: "ready" } });
@@ -62,31 +63,31 @@ it("hands off a native capture without spending time decoding the preview", () =
   expect(scan.frame).not.toHaveBeenCalled();
 });
 
-it("posts partial chunks separately before the final photo result", () => {
+it("posts partial chunks separately before the final photo result", async () => {
   const progress = { status: "found-multiple", texts: ["partial"] };
   scan.photo.mockImplementation((_image, { onProgress }) => {
     onProgress(progress);
     return { status: "found-multiple", texts: ["partial", "final"] };
   });
-  capture();
+  await capture();
   expect(scope.postMessage.mock.calls.map(([message]) => Object.keys(message)[0])).toEqual(["captured", "progress", "action"]);
   expect(scope.postMessage).toHaveBeenCalledWith({ progress });
 });
 
-it("posts only sanitized stage metadata before a synchronous decoder attempt", () => {
+it("posts only sanitized stage metadata before a synchronous decoder attempt", async () => {
   scan.photo.mockImplementation((_image, { onStage }) => {
     onStage({ stage: "rectified-fast", elapsedMs: 12.7, text: "private text", pixels: image.data });
     onStage({ stage: "private text", elapsedMs: 100 });
     expect(scope.postMessage).toHaveBeenLastCalledWith({ scanStage: { stage: "rectified-fast", elapsedMs: 13 } });
     return { status: "feedback", message: "No seal." };
   });
-  capture();
+  await capture();
   expect(scope.postMessage.mock.calls.map(([message]) => Object.keys(message)[0])).toEqual(["captured", "scanStage", "action"]);
 });
 
-it("decodes an individual-seal preview without the whole-page capture gate", () => {
+it("decodes an individual-seal preview without the whole-page capture gate", async () => {
   scan.action.mockReturnValue({ status: "found", text: "individual seal" });
-  scope.onmessage({ data: { image, live: true, returnPayload: true, sealOnly: true } });
+  await scope.onmessage({ data: { image, live: true, returnPayload: true, sealOnly: true } });
   expect(scan.quality).not.toHaveBeenCalled();
   expect(scan.photo).not.toHaveBeenCalled();
   expect(scan.frame).toHaveBeenCalled();

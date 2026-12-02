@@ -532,7 +532,7 @@ function decodeRegion(image, mapping, region, versions, budget) {
       { inversionAttempts: "dontInvert", shouldContinue: budget.shouldContinue });
     if (ordinary?.version === version) {
       const seal = qredPayloadFromScanResult(ordinary);
-      if (seal) return { seal, code: { ...ordinary,
+      if (seal && budget.acceptPayload(seal)) return { seal, code: { ...ordinary,
         location: scannedGeometry(mapping, region, size), pageAligned: true } };
     }
     // Only the exact same QR parity blocks and corrected byte payload can
@@ -557,7 +557,7 @@ function decodeRegion(image, mapping, region, versions, budget) {
     const code = { data: "", version, binaryData: bytePayloadFromCodewords(recovered.dataCodewords, version),
       location: scannedGeometry(mapping, region, size), pageAligned: true, erasureAware: true };
     const seal = qredPayloadFromScanResult(code);
-    if (seal) return { seal, code };
+    if (seal && budget.acceptPayload(seal)) return { seal, code };
   }
   return null;
 }
@@ -578,7 +578,7 @@ function refinementScore(versions) {
   return versions.find(item => item.version >= 7)?.score ?? 0;
 }
 
-export function refineSingles(image, singles, shouldContinue = () => true) {
+export function refineSingles(image, singles, shouldContinue = () => true, acceptPayload = () => true) {
   let budget = 16;
   // Nearby orientation/format scores are not reliable enough to let one
   // hypothesis spend every retry on neighboring versions. Give the four
@@ -596,7 +596,7 @@ export function refineSingles(image, singles, shouldContinue = () => true) {
       for (const candidate of mapping === fullMapping ? [mapping] : [mapping, fullMapping]) {
         if (budget-- <= 0 || !shouldContinue()) return [];
         const recovered = recoverRefinedQrRegion(image, candidate, region, version);
-        if (recovered) return [recovered];
+        if (recovered && acceptPayload(recovered.seal)) return [recovered];
       }
       if (budget <= 0) break;
     }
@@ -604,7 +604,7 @@ export function refineSingles(image, singles, shouldContinue = () => true) {
   return [];
 }
 
-export function refineQuadrants(image, quadrants, bestCodes, shouldContinue, onSeal) {
+export function refineQuadrants(image, quadrants, bestCodes, shouldContinue, onSeal, acceptPayload = () => true) {
   let budget = 36;
   let best = bestCodes;
   for (const { mapping, regions, versions, codes } of quadrants) {
@@ -617,7 +617,7 @@ export function refineQuadrants(image, quadrants, bestCodes, shouldContinue, onS
       for (const version of candidates.slice(0, seededVersion ? 9 : 15)) {
         if (budget-- <= 0 || !shouldContinue()) return found.length > best.length ? found : best;
         const recovered = recoverRefinedQrRegion(image, mapping, regions[index], version);
-        if (!recovered) continue;
+        if (!recovered || !acceptPayload(recovered.seal)) continue;
         seededVersion = version;
         if (!found.some(other => other.seal === recovered.seal)) {
           found.push(recovered);
@@ -633,7 +633,7 @@ export function refineQuadrants(image, quadrants, bestCodes, shouldContinue, onS
   return best;
 }
 
-function refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal) {
+function refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal, acceptPayload) {
   // Each layout's budget is shared by ALL orientations, formats and scales.
   // A four-quadrant miss can never consume the single-code allowance.
   singles.sort((a, b) => refinementScore(b.versions) - refinementScore(a.versions));
@@ -641,17 +641,17 @@ function refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal
   const singleFirst = !bestCodes.length &&
     refinementScore(singles[0]?.versions ?? []) > (quadrants[0]?.score ?? 0);
   if (singleFirst) {
-    const recovered = refineSingles(image, singles, shouldContinue);
+    const recovered = refineSingles(image, singles, shouldContinue, acceptPayload);
     if (recovered.length) return recovered;
   }
-  const recovered = refineQuadrants(image, quadrants, bestCodes, shouldContinue, onSeal);
-  return recovered.length || singleFirst ? recovered : refineSingles(image, singles, shouldContinue);
+  const recovered = refineQuadrants(image, quadrants, bestCodes, shouldContinue, onSeal, acceptPayload);
+  return recovered.length || singleFirst ? recovered : refineSingles(image, singles, shouldContinue, acceptPayload);
 }
 
 // Preparation belongs to one frozen image. Complete paper measurements and
 // public-pattern scores survive an early allowance; unfinished rankings do
 // not become a cached claim that a layout is absent.
-export function createPageAlignedScanner(source, { preparation } = {}) {
+export function createPageAlignedScanner(source, { preparation, acceptPayload = () => true } = {}) {
   if (preparation && preparation.source !== source) {
     throw new Error("Photo scan preparation belongs to another image.");
   }
@@ -775,7 +775,7 @@ export function createPageAlignedScanner(source, { preparation } = {}) {
     // still shared by every format and orientation in this scan call.
     hypotheses.sort((a, b) => Math.max(b.singleVersions[0]?.score ?? 0, b.score) -
       Math.max(a.singleVersions[0]?.score ?? 0, a.score));
-    const budget = { remaining: maxAttempts, shouldContinue }, singles = [], quadrants = [];
+    const budget = { remaining: maxAttempts, shouldContinue, acceptPayload }, singles = [], quadrants = [];
     let bestCodes = [];
     for (const { image: sampledImage, mapping, fullMapping, profile, singleRegion, singleVersions,
       regions, versions, score } of hypotheses) {
@@ -796,7 +796,7 @@ export function createPageAlignedScanner(source, { preparation } = {}) {
         if (!fullPageOnly) quadrants.push({ mapping, regions, versions, codes, score });
       }
     }
-    return deep && !image.bounds ? refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal) : bestCodes;
+    return deep && !image.bounds ? refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal, acceptPayload) : bestCodes;
   };
 
   return Object.freeze({ inspect, scan });
@@ -807,7 +807,7 @@ export function createPageAlignedScanner(source, { preparation } = {}) {
  * "pageAligned: false" is handled by callers as the legacy fallback path.
  */
 export function scanPageAlignedImage(image, options = {}) {
-  return createPageAlignedScanner(image, { preparation: options.preparation }).scan(options);
+  return createPageAlignedScanner(image, { preparation: options.preparation, acceptPayload: options.acceptPayload }).scan(options);
 }
 
 // A full-page watermark has predictable paper-relative placement. Try that

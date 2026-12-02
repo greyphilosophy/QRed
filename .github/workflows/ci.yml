@@ -33,6 +33,67 @@ jobs:
         working-directory: frontend
         run: npm run build:pages
 
+  verification-browser-smoke:
+    name: Verification workers, offline and mobile UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Install the pinned test browser outside application dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qred-browser-smoke" --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          node "$RUNNER_TEMP/qred-browser-smoke/node_modules/playwright/cli.js" install --with-deps chromium --only-shell
+      - name: Build the default application and separate opt-in smoke entry
+        working-directory: frontend
+        env:
+          VITE_ENABLE_INK_DISCOVERY: "false"
+        run: |
+          npm run build:pages
+          node scripts/verificationImprovements/buildBrowserSmoke.mjs
+          node scripts/verificationImprovements/browserSmoke.mjs --url http://127.0.0.1:4175 --preflight-only true
+      - name: Exercise original-pixel workers, offline reuse and mobile key entry
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ../test-artifacts/verification-browser
+          node node_modules/vite/bin/vite.js preview --outDir build-smoke --host 127.0.0.1 --port 4175 --strictPort > ../test-artifacts/verification-browser/smoke-preview.log 2>&1 &
+          smoke_pid=$!
+          node node_modules/vite/bin/vite.js preview --outDir build --host 127.0.0.1 --port 4176 --strictPort > ../test-artifacts/verification-browser/app-preview.log 2>&1 &
+          app_pid=$!
+          trap 'kill "$smoke_pid" "$app_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4175/scripts/verificationImprovements/browserSmoke.html >/dev/null && curl -fsS http://127.0.0.1:4176/ >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4175/scripts/verificationImprovements/browserSmoke.html >/dev/null
+          curl -fsS http://127.0.0.1:4176/ >/dev/null
+          node scripts/verificationImprovements/browserSmoke.mjs \
+            --url http://127.0.0.1:4175 \
+            --app-url http://127.0.0.1:4176 \
+            --playwright "$RUNNER_TEMP/qred-browser-smoke/node_modules/playwright/index.mjs" \
+            --output-dir ../test-artifacts/verification-browser
+      - name: Retain browser validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-browser-smoke
+          path: |
+            test-artifacts/verification-browser/
+            frontend/build-smoke/smoke-build.json
+          if-no-files-found: warn
+          retention-days: 14
+
   # Synthetic page-corner/rectangular recovery gate. Physical print acceptance
   # remains separate in docs/WATERMARK_READABILITY_REQUIREMENTS.md.
   # Keep this as a separate hard gate; do not skip or use expected-failure tests.

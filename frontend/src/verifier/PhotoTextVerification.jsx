@@ -31,7 +31,7 @@ export function PhotoTextVerification({ session = 0, ...props }) {
 }
 
 function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captureNotice = "", scanning = false, verifying = false, active = true,
-  checks: providedChecks, onReplacePhoto, onFinish, onScanMore, onChooseMore, addingPage = false, collectionProgress, session }) {
+  checks: providedChecks, onReplacePhoto, onFinish, onScanMore, onChooseMore, addingPage = false, collectionProgress, session, publicKey = "" }) {
   const [checks] = useState(() => providedChecks || createPageTextChecks());
   const snapshot = useSyncExternalStore(checks.subscribe, checks.getSnapshot);
   const [selected, setSelected] = useState(""), [retake, setRetake] = useState(null);
@@ -247,7 +247,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
       <summary>Compare the signed visual reference</summary>
       <PageEvidenceVerification results={results} scanPhotos={scanPhotos} session={session} onRetake={onReplacePhoto ? setRetake : undefined} />
     </details>}
-    {active && retake && <PageCameraCapture pageLabel={pageName(retake)} separateOriginal={Boolean(retake.seal_sheet)} onClose={() => setRetake(null)}
+    {active && retake && <PageCameraCapture pageLabel={pageName(retake)} separateOriginal={Boolean(retake.seal_sheet)} publicKey={publicKey} onClose={() => setRetake(null)}
       seals={seals.filter(seal => decodeSeal(seal)?.document_id === retake.document_id)}
       onCapture={file => { onReplacePhoto?.(retake.document_id, file); selectedByUser.current = true; setSelected(retake.document_id); }} />}
     <details><summary>Prepare for offline checking</summary>

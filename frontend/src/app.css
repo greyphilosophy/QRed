@@ -123,3 +123,13 @@
   .qred-seal-group h2 { margin-bottom: 8px; font-size: 1.2rem; }
   .qred-app .verification-card { padding: 12px; }
 }
+/* Keep all entry points visible on short phones, including optional key entry.
+   Reduce surrounding space while retaining at least 44px touch targets. */
+@media (max-width: 360px) and (max-height: 600px) {
+  .qred-check-group { padding: 10px 14px 8px; }
+  .qred-check-note { margin-bottom: 8px; }
+  .qred-app .qred-method { min-height: 64px; gap: 4px; padding-block: 6px; }
+  .qred-method svg { width: 24px; height: 24px; }
+  .qred-app .qred-resume { margin-top: 4px; }
+  .qred-app .qred-example-entry { margin-top: 8px; }
+}

@@ -1,0 +1,150 @@
+/* @vitest-environment jsdom */
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { discoverUnobservedInk, prepareInkDiscovery } from "./inkDiscoveryClient.js";
+
+let worker;
+beforeEach(() => {
+  worker = { postMessage: vi.fn(), terminate: vi.fn() };
+  vi.stubGlobal("Worker", vi.fn(function () { return worker; }));
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+function source(width = 300, height = 160) {
+  const getImageData = vi.fn((x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(255) }));
+  return { width, height, getContext: vi.fn(() => ({ getImageData })), getImageData };
+}
+const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
+function acceptTile(regions = [], options = {}) {
+  const { tile } = worker.postMessage.mock.calls.at(-1)[0];
+  const b = tile.core;
+  worker.onmessage({ data: { type: "tile", result: { index: tile.index, complete: true, regions,
+    processedPixels: tile.pixels, scannedPixels: (b.x1 - b.x0) * (b.y1 - b.y0), ...options } } });
+}
+
+it("transfers one bounded original tile at a time and never sends OCR or signed wording", async () => {
+  const page = source(1344, 1704);
+  const pending = discoverUnobservedInk(page, [{ text: "private observed text", signedText: "not allowed",
+    confidence: 90, bbox: { x0: 10, y0: 10, x1: 100, y1: 29 } }]);
+  expect(worker.postMessage.mock.calls).toHaveLength(1);
+  expect(JSON.stringify(worker.postMessage.mock.calls[0][0])).not.toContain("text");
+  expect(page.getImageData).not.toHaveBeenCalled();
+  worker.onmessage({ data: { type: "ready" } }); await flush();
+  expect(page.getImageData).toHaveBeenCalledTimes(1);
+  const [first, transfer] = worker.postMessage.mock.calls[1];
+  expect(transfer).toEqual([first.image.data.buffer]);
+  expect(first.image.width * first.image.height).toBeLessThanOrEqual(1_572_864);
+  expect(first.image.height).toBeLessThan(page.height);
+  expect(worker.postMessage.mock.calls).toHaveLength(2);
+  acceptTile(); await flush();
+  expect(page.getImageData).toHaveBeenCalledTimes(2);
+  acceptTile();
+  const result = await pending;
+  expect(result.complete).toBe(true);
+  expect(result.coverage).toMatchObject({ tiles: 2, scannedPixels: 1344 * 1704, processedPixels: 2472960 });
+  expect(worker.terminate).toHaveBeenCalledTimes(1);
+  expect(worker.onmessage).toBeNull();
+});
+
+it("stops on abort, rejects AbortError, and ignores a queued result", async () => {
+  const controller = new AbortController();
+  const pending = discoverUnobservedInk(source(), [], { signal: controller.signal });
+  worker.onmessage({ data: { type: "ready" } }); await flush();
+  const receive = worker.onmessage;
+  controller.abort();
+  receive({ data: { type: "tile", result: {} } });
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  expect(worker.terminate).toHaveBeenCalledTimes(1);
+});
+
+it("does not start for an already aborted signal or exhausted allowance", async () => {
+  const controller = new AbortController(); controller.abort();
+  await expect(discoverUnobservedInk(source(), [], { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
+  await expect(discoverUnobservedInk(source(), [], { timeBudgetMs: 0 })).resolves.toMatchObject({ complete: false, reason: "deadline" });
+  await expect(discoverUnobservedInk(source(), [], { maxPixels: 0 })).resolves.toMatchObject({ complete: false, reason: "pixel-limit" });
+  expect(Worker).not.toHaveBeenCalled();
+});
+
+it("keeps completed candidates and accounts for the in-flight tile when the external watchdog expires", async () => {
+  vi.useFakeTimers();
+  const pending = discoverUnobservedInk(source(1344, 1704), [], { timeBudgetMs: 50 });
+  worker.onmessage({ data: { type: "ready" } }); await flush();
+  const region = { bbox: { x0: 10, y0: 200, x1: 150, y1: 230 }, ink: 150, glyphs: 8 };
+  acceptTile([region]); await flush();
+  const receive = worker.onmessage;
+  vi.advanceTimersByTime(50);
+  const result = await pending;
+  expect(result).toMatchObject({ complete: false, reason: "deadline", regions: [region] });
+  expect(result.coverage.processedPixels).toBeGreaterThan(result.coverage.scannedPixels);
+  expect(result.coverage.scannedPixels).toBeLessThan(1344 * 1704);
+  expect(worker.terminate).toHaveBeenCalledTimes(1);
+  receive({ data: { type: "ready" } });
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each(["worker", "message", "result", "constructor", "transfer", "read"])("reports %s failure as incomplete inspection, not as a clear page", async kind => {
+  const page = source();
+  if (kind === "constructor") Worker.mockImplementation(() => { throw new Error("no worker"); });
+  if (kind === "read") page.getImageData.mockImplementation(() => { throw new Error("tainted"); });
+  if (kind === "transfer") worker.postMessage.mockImplementation(() => { throw new Error("offline asset"); });
+  const pending = discoverUnobservedInk(page, []);
+  if (kind === "worker") worker.onerror({ preventDefault: vi.fn() });
+  if (kind === "message") worker.onmessageerror();
+  if (kind === "result") worker.onmessage({ data: { type: "tile", result: { index: 99 } } });
+  if (kind === "read") { worker.onmessage({ data: { type: "ready" } }); await flush(); }
+  await expect(pending).resolves.toMatchObject({ complete: false, reason: kind === "read" ? "read-error" : "worker-error" });
+  if (kind !== "constructor") expect(worker.terminate).toHaveBeenCalledTimes(1);
+});
+
+it("supports asynchronous native-source tile adapters and disposes a read arriving after cancellation", async () => {
+  let provide;
+  const page = { width: 300, height: 160, readTile: vi.fn(() => new Promise(resolve => { provide = resolve; })) };
+  const controller = new AbortController(), pending = discoverUnobservedInk(page, [], { signal: controller.signal });
+  worker.onmessage({ data: { type: "ready" } });
+  expect(page.readTile).toHaveBeenCalledWith(0, 0, 300, 160);
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  const data = new Uint8ClampedArray(300 * 160 * 4).fill(123);
+  provide({ width: 300, height: 160, data }); await flush();
+  expect(data.every(value => value === 0)).toBe(true);
+  expect(worker.postMessage).toHaveBeenCalledTimes(1);
+});
+
+it("propagates an adapter's AbortError rather than treating cancellation as a successful partial reading", async () => {
+  const page = { width: 300, height: 160, readTile: () => { throw new DOMException("cancelled", "AbortError"); } };
+  const pending = discoverUnobservedInk(page, []);
+  worker.onmessage({ data: { type: "ready" } });
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+});
+
+it.each([false, true])("never clears an invalid adapter view into retained pixels, including a late read (cancelled=%s)", async cancelled => {
+  let provide;
+  const controller = new AbortController();
+  const sourcePixels = new Uint8ClampedArray(300 * 160 * 4 + 8).fill(73);
+  const page = { width: 300, height: 160, readTile: () => new Promise(resolve => { provide = resolve; }) };
+  const pending = discoverUnobservedInk(page, [], { signal: controller.signal });
+  worker.onmessage({ data: { type: "ready" } });
+  if (cancelled) { controller.abort(); await expect(pending).rejects.toMatchObject({ name: "AbortError" }); }
+  provide({ width: 300, height: 160, data: sourcePixels.subarray(4, sourcePixels.length - 4) });
+  await flush();
+  if (!cancelled) await expect(pending).resolves.toMatchObject({ complete: false, reason: "read-error" });
+  expect(sourcePixels.every(value => value === 73)).toBe(true);
+  expect(worker.postMessage).toHaveBeenCalledTimes(1);
+});
+
+it("reports absent worker support explicitly and never reads the canvas", async () => {
+  vi.stubGlobal("Worker", undefined);
+  const page = source();
+  await expect(discoverUnobservedInk(page, [])).resolves.toMatchObject({ complete: false, reason: "unsupported" });
+  expect(page.getContext).not.toHaveBeenCalled();
+});
+
+it("does not warm code without a controlling service worker, and never blocks primary OCR on a fetch failure", async () => {
+  const fetch = vi.fn().mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("navigator", { serviceWorker: {} });
+  await expect(prepareInkDiscovery()).resolves.toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+  vi.stubGlobal("navigator", { serviceWorker: { controller: {} } });
+  await expect(prepareInkDiscovery()).resolves.toBe(false);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

@@ -128,6 +128,13 @@ export function createReviewItems(comparison) {
   addComparison(comparison, "current");
   if (comparison.originalComparison) addComparison(comparison.originalComparison, "original");
   for (const [index, reading] of (comparison.retryReviews || []).entries()) {
+    if (reading.readingOrder) {
+      add(`reread-${index}`, { observed: reading.observed, boxes: reading.boxes }, comparison, {
+        reason: "Reading location needs review", inspection: true,
+        notes: ["Text was read in this area, but its place in the page's reading order is unclear. Compare the original photo with the sealed text."],
+      });
+      continue;
+    }
     add(`reread-${index}`, { expected: reading.signedDate, observed: reading.original, boxes: reading.boxes }, comparison, {
       reason: reading.dateField ? "Conflicting date readings" : "Conflicting readings", inspection: !reading.signedDate,
       readings: [{ label: "First reading", text: reading.original },
@@ -139,6 +146,16 @@ export function createReviewItems(comparison) {
     add(`marking-${index}`, marking, comparison, { reason: "QRed marking", inspection: true,
       notes: ["This reading is beside a QRed code. It is not authenticated document text; inspect the original marking."],
     });
+  }
+  for (const [index, region] of (comparison.inkInspection?.regions || []).entries()) {
+    add(`ink-${index}`, { boxes: [region.bbox] }, comparison, {
+      reason: "Unread text or marks", inspection: true,
+      notes: ["The photo contains marks here that were not included in the text reading. Inspect the original area and compare it with the sealed page."],
+    });
+  }
+  if (comparison.inkInspection?.complete === false) {
+    items.push({ id: "ink-incomplete", reason: "Inspect remaining areas", inspection: true,
+      difference: { boxes: [] }, notes: ["The extra check for unread marks did not cover every area or return every candidate. Inspect the rest of the original page, including pale writing and handwritten additions."] });
   }
   if (comparison.contrastAssisted) {
     items.push({ id: "page-contrast", reason: "Pale text and marks", inspection: true,

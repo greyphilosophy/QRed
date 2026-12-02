@@ -9,14 +9,28 @@ import { spacePhotoLine } from "./photoLineSpacing.js";
 import { planDateTableRetry, contrastCropCanvas, prepareDateColumn, applyDateColumn } from "./photoDateTable.js";
 import { selectProseReading } from "./photoProseRetry.js";
 import { dateReadingCanvas } from "./photoDateField.js";
+import { discoverUnobservedInk, prepareInkDiscovery } from "./inkDiscoveryClient.js";
 
-export function createPhotoOcrReader(workerFactory = createWorker, prepareImage = preparePhotoReading) {
+const MAX_EMPTY_CROP_RETRIES = 2;
+// Opt in only while real capture/device validation is pending. Discovery adds
+// inspection regions, never words or an automatic alteration verdict.
+const INK_DISCOVERY_ENABLED = import.meta.env?.VITE_ENABLE_INK_DISCOVERY === "true";
+
+export function createPhotoOcrReader(workerFactory = createWorker, prepareImage = preparePhotoReading,
+  { inspectInk = INK_DISCOVERY_ENABLED, discoverInk = discoverUnobservedInk } = {}) {
   let worker = null, pending = null, generation = 0;
   let preprocessing = null;
   let progress = () => {};
+  let inkPreparationStarted = false;
 
   async function prepare(onProgress = () => {}) {
     progress = onProgress;
+    if (inspectInk && !inkPreparationStarted) {
+      inkPreparationStarted = true;
+      // Best-effort caching of public code; the optional worker must never
+      // prevent the primary reader from preparing or working offline.
+      void Promise.resolve().then(prepareInkDiscovery).catch(() => {});
+    }
     if (worker) return worker;
     if (!pending) {
       const epoch = generation;
@@ -58,7 +72,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
       };
       const controller = new AbortController();
       preprocessing = controller;
-      let prepared;
+      let prepared, source = null;
       try {
         // OCR and bounded image preparation use separate workers. Neither QR
         // searching nor contrast processing may block input and cancellation.
@@ -169,7 +183,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
           } finally { if (worker === current) await current.setParameters({ tessedit_pageseg_mode: "3" }); }
           words = words.flatMap((word, index) => replacements.get(index) || (removed.has(index) ? [] : [word]));
         }
-        let retryReviews = [], resolvedCrops = [];
+        let retryReviews = [], resolvedCrops = [], retryDeadline, retryPixels = 0;
         if (reference.text?.trim() && (!contrastAssisted || originalReading)) {
           const reading = { words, codes: prepared.codes, corners: prepared.corners };
           const compareWords = nextWords => comparePageReading(reference.text, { ...reading, words: nextWords },
@@ -179,14 +193,15 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
           let candidates = planTextRetries(words, comparison, lines, canvas);
           const table = planDateTableRetry(words, lines, canvas);
           if (table || candidates.length) {
-            const replacements = [], deadline = performance.now() + TEXT_RETRY_MS;
-            let source = null, pixels = 0;
+            const replacements = [], deadline = retryDeadline = performance.now() + TEXT_RETRY_MS;
+            let pixels = 0, retries = 0, emptyRetries = 0;
+            const recognizeRetry = image => { retries++; return recognize(image); };
             // A local threshold can recover a numeric column beside a watermark.
             // Keep unresolved disagreements, including faint words it misses.
             await current.setParameters({ tessedit_pageseg_mode: "7", thresholding_kfactor: "0.34" });
             try {
               if (table) {
-                if (reference.file) source = await openPhotoSource(reference.file);
+                if (reference.file) source = await openPhotoSource(reference.file, { signal: controller.signal, deadline });
                 controller.signal.throwIfAborted();
                 const crop = performance.now() < deadline && prepareDateColumn(source?.image || canvas, table,
                   (source?.width || canvas.width) / canvas.width, (source?.height || canvas.height) / canvas.height,
@@ -194,7 +209,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                 if (crop) try {
                   pixels += crop.canvas.width * crop.canvas.height;
                   await current.setParameters({ tessedit_pageseg_mode: "6" });
-                  const read = await recognize(crop.canvas);
+                  const read = await recognizeRetry(crop.canvas);
                   const result = applyDateColumn(words, table, read.filter(w => w.bbox).map(w => ({ ...w, bbox: crop.project(w.bbox) })));
                   words = result.words; retryReviews.push(...result.retryReviews);
                   candidates = planTextRetries(words, compareWords(words), lines, canvas).slice(0, MAX_TEXT_RETRIES - 1);
@@ -204,7 +219,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                 }
               }
               for (const candidate of candidates) {
-                if (performance.now() >= deadline) break;
+                if (performance.now() >= deadline || retries >= MAX_TEXT_RETRIES) break;
                 controller.signal.throwIfAborted();
                 const box = candidate.bbox, width = box.x1 - box.x0, height = box.y1 - box.y0;
                 if (candidate.dateField) {
@@ -212,7 +227,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                   if (!detail) continue;
                   pixels += detail.width * detail.height;
                   try {
-                    const read = await recognize(detail);
+                    const read = await recognizeRetry(detail);
                     // Only a single complete date may replace the isolated
                     // word. Its position is the original word's page location.
                     if (read.length === 1 && read[0].bbox) {
@@ -224,7 +239,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                 }
                 // Only line crops need the retained file at native resolution.
                 if (reference.file && !source) {
-                  source = await openPhotoSource(reference.file);
+                  source = await openPhotoSource(reference.file, { signal: controller.signal, deadline });
                   controller.signal.throwIfAborted();
                   if (performance.now() >= deadline) break;
                 }
@@ -236,7 +251,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                   if (crop) try {
                     pixels += crop.canvas.width * crop.canvas.height;
                     if (candidate.prose) await current.setParameters({ tessedit_pageseg_mode: "6" });
-                    const read = await recognize(crop.canvas);
+                    const read = await recognizeRetry(crop.canvas);
                     const mapped = read.filter(w => w.bbox).map(w => ({ ...w, bbox: crop.project(w.bbox) }));
                     const evidence = candidate.prose ? selectProseReading(words, candidate, mapped) : mapped;
                     if (evidence?.length && (candidate.prose || evidence.length === 1)) replacements.push({ candidate, words: evidence });
@@ -266,7 +281,27 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                     detail.width = spaced.width; detail.height = spaced.height;
                     context.putImageData(new ImageData(spaced.data, spaced.width, spaced.height), 0, 0);
                   }
-                  const read = await recognize(detail);
+                  let read = await recognizeRetry(detail);
+                  // Stronger thresholding can leave an inverse-text line empty.
+                  // Reread the identical original-pixel crop with the page's
+                  // gentler setting, never with expected wording or glyph hints.
+                  // This is only empty-segmentation recovery; nonempty readings
+                  // still use the existing confidence and conflict checks.
+                  const cropPixels = detail.width * detail.height;
+                  if (!read.length && !spaced && emptyRetries < MAX_EMPTY_CROP_RETRIES &&
+                      retries < MAX_TEXT_RETRIES && pixels + cropPixels <= TEXT_RETRY_PIXELS &&
+                      performance.now() < deadline) {
+                    controller.signal.throwIfAborted();
+                    await current.setParameters({ thresholding_kfactor: "0.2" });
+                    try {
+                      if (performance.now() < deadline) {
+                        pixels += cropPixels; emptyRetries++;
+                        read = await recognizeRetry(detail);
+                      }
+                    } finally {
+                      if (worker === current) await current.setParameters({ thresholding_kfactor: "0.34" });
+                    }
+                  }
                   const sourceX = x => spaced ? spaced.sourceX[Math.max(0, Math.min(spaced.width, Math.round(x)))] : x;
                   const sourceY = y => spaced ? Math.max(0, Math.min(originalHeight, y - spaced.pad)) : y;
                   const mapped = read.filter(word => word.bbox).map(word => ({ ...word, bbox: {
@@ -283,17 +318,66 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                 } finally { detail.width = detail.height = 0; }
               }
             } finally {
-              source?.release();
+              retryPixels = pixels;
               if (worker === current) await current.setParameters({ tessedit_pageseg_mode: "3", thresholding_kfactor: "0.2" });
             }
             const result = applyTextRetries(words, replacements, compareWords);
             words = result.words; resolvedCrops = result.resolvedCrops; retryReviews.push(...result.retryReviews);
           }
         }
+        // Parameter restoration also yields. Cancellation can arrive after the
+        // last recognition, including when the retry deadline has just expired.
+        controller.signal.throwIfAborted();
+        let inkInspection;
+        if (inspectInk) {
+          const deadline = retryDeadline ?? performance.now() + TEXT_RETRY_MS;
+          const maxPixels = Math.max(0, TEXT_RETRY_PIXELS - retryPixels);
+          try {
+            // Read retained native pixels in bounded tiles when a source file
+            // is available. Never inspect the contrast-assisted canvas, resize
+            // a tile, or pass signed wording/layout into region discovery.
+            if (reference.file && !source && maxPixels > 0 && performance.now() < deadline) {
+              source = await openPhotoSource(reference.file, { signal: controller.signal, deadline });
+              controller.signal.throwIfAborted();
+            }
+            const sx = (source?.width || canvas.width) / canvas.width;
+            const sy = (source?.height || canvas.height) / canvas.height;
+            const input = source ? {
+              width: source.width, height: source.height,
+              readTile(x, y, width, height) {
+                const tile = document.createElement("canvas");
+                tile.width = width; tile.height = height;
+                try {
+                  const context = tile.getContext("2d", { willReadFrequently: true });
+                  context.drawImage(source.image, x, y, width, height, 0, 0, width, height);
+                  return context.getImageData(0, 0, width, height);
+                } finally { tile.width = tile.height = 0; }
+              },
+            } : canvas;
+            const observed = words.map(word => ({ confidence: word.confidence,
+              ...(word.bbox ? { bbox: { x0: word.bbox.x0 * sx, y0: word.bbox.y0 * sy,
+                x1: word.bbox.x1 * sx, y1: word.bbox.y1 * sy } } : {}) }));
+            onProgress({ status: "processing" });
+            const result = await discoverInk(input, observed, { signal: controller.signal,
+              timeBudgetMs: Math.max(0, deadline - performance.now()), maxPixels });
+            controller.signal.throwIfAborted();
+            inkInspection = { ...result, regions: result.regions.map(region => ({ ...region,
+              bbox: { x0: region.bbox.x0 / sx, y0: region.bbox.y0 / sy,
+                x1: region.bbox.x1 / sx, y1: region.bbox.y1 / sy } })) };
+          } catch (error) {
+            controller.signal.throwIfAborted();
+            if (error?.name === "AbortError") throw error;
+            // Optional discovery cannot erase a completed OCR result or imply
+            // that unexamined regions were clear when its worker is unavailable.
+            inkInspection = { regions: [], complete: false, reason: "unavailable" };
+          }
+        }
         return { words, codes: prepared.codes, corners: prepared.corners, contrastAssisted, retryReviews, originalReading,
+          ...(inkInspection ? { inkInspection } : {}),
           ...(originalReading && resolvedCrops.length ? { resolvedCrops } : {}) };
       } finally {
         controller.abort();
+        source?.release();
         if (preprocessing === controller) preprocessing = null;
         if (prepared?.canvas) prepared.canvas.width = prepared.canvas.height = 0;
       }
@@ -309,21 +393,41 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
   };
 }
 
-async function openPhotoSource(file) {
+async function openPhotoSource(file, { signal, deadline = Infinity } = {}) {
+  signal?.throwIfAborted();
+  if (performance.now() >= deadline) return null;
   if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) {
     throw new Error("Choose a JPEG, PNG, or WebP page photo.");
   }
   if (file.size > 30 * 1024 * 1024) throw new Error("Choose a photo smaller than 30 MB.");
   const url = URL.createObjectURL(file);
+  let image, timer, abort, released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    if (image) image.src = "";
+    URL.revokeObjectURL(url);
+  };
   try {
-    const image = new Image();
+    image = new Image();
     image.src = url;
-    await image.decode();
+    const stopped = new Promise((resolve, reject) => {
+      abort = () => { reject(new DOMException("Reading cancelled", "AbortError")); release(); };
+      signal?.addEventListener("abort", abort, { once: true });
+      if (Number.isFinite(deadline)) timer = setTimeout(() => { resolve(false); release(); }, Math.max(0, deadline - performance.now()));
+      if (signal?.aborted) abort();
+    });
+    // Image.decode can stall independently of the processing worker. A late
+    // decoded image cannot extend a retry budget or delay cancellation.
+    const decoded = await Promise.race([image.decode().then(() => true), stopped]);
+    signal?.throwIfAborted();
+    if (!decoded || performance.now() >= deadline) { release(); return null; }
     const pixels = image.naturalWidth * image.naturalHeight;
     if (!pixels || pixels > 60_000_000) throw new Error("Choose a photo with at most 60 megapixels.");
     return { image, width: image.naturalWidth, height: image.naturalHeight,
-      release() { image.src = ""; URL.revokeObjectURL(url); } };
-  } catch (error) { URL.revokeObjectURL(url); throw error; }
+      release };
+  } catch (error) { release(); throw error; }
+  finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
 }
 
 export async function openPagePhoto(file) {

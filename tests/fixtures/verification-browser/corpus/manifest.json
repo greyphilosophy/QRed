@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "scope": "Two-case CI subset of fictional frozen original-pixel experiments; no image or observed-text edits.",
+  "cases": [
+    {
+      "id": "core--letter--standard--w010--a013--clean",
+      "sealId": "letter--standard",
+      "width": 1344,
+      "height": 1704,
+      "imageSha256": "743510b2ff4fa634a98e1248ea7fea2788cbe6a1572035464966a43f97b0736c",
+      "pixelSha256": "0c5b0d899bb488d8b443e0bc26c6b2b32d39882ac481f9539683469db3ba5c2c",
+      "pngPath": "images/core--letter--standard--w010--a013--clean.png"
+    }
+  ],
+  "seals": {
+    "letter--standard": {
+      "seals": [
+        "https://qred.org/#QRED3:UVJTMxoAAAGiNA0MANpSIWI5arLQqdTnWXB-l51hr39FjpeXtDG1-yKFRD_aOO-UblXOlz95kyBN01bOZB4UqXybU4P6ce2S0ra1FBynFZrGLXUsA3icNY4xS8NAGIZRo2BQaAMuTp_oqKHWiiWLtDVpCyXVUIeMx90lOUzvwt3F2s2pDi7-B_-CQ3-BCO5uDi4u_gm5WqeP9-Xh-d6VLetto_ayGrTaAx96rag9jGAUtfphP-zCMAj6Hd8eScQ44ylIioUkHgS9o9Nm_di-RFIzzArEtQeRmCAO_h0aFzm120jjDKYUSQ_qtZMzeygZ5RppJjh0hGE0tUMBotRKI06MHwtOmCEUIEmX7yhx7VHG1DICKoqcUQWC51PQAnRGgaMxJaD_d2JRSkVd-6qkaqHzjFojrBd0wrBpUb5UKiBU3bj2BR0LrrT8G2n8LoRCwy3KGYFESBBJwjBDOZSKuptOXHlKK1ajOj-4P_-2Zk7cfO2-mzsgh3vWzNlPC1-tXzvxQ5buWLPq_Hn3cWL6j0_dsxpO_FPS7bWvXxyXhMw"
+      ],
+      "publicKey": "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q",
+      "payloadSha256": "9495976ebed0131fd6f71c851b77dd33d33d29b839ddbe89acbcab4dd9c91050"
+    }
+  }
+}

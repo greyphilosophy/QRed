@@ -1,4 +1,5 @@
-import { decodePhoto, qrFrameAction } from "./decodePhoto.js";
+import { qrFrameAction } from "./decodePhoto.js";
+import { decodePhotoWithRecovery } from "./decodePhotoRecovery.js";
 import { createQrFrameScanner } from "./scanQrImage.js";
 import { createPageCaptureGate } from "./pageCaptureQuality.js";
 import { preparePhotoReadingPixels } from "../verifier/photoReadingPixels.js";
@@ -8,7 +9,7 @@ import { scanStageDiagnostic } from "./photoScanDiagnostics.js";
 // finish all recovery on that photo; ordinary live scanning stays bounded.
 let scanQrFrame;
 const captureGate = createPageCaptureGate();
-self.onmessage = ({ data: { image, returnPayload, live = false, requirePageQuality = false, captureOnly = false, sealOnly = false, frameTime, prepareReading = false } }) => {
+self.onmessage = async ({ data: { image, returnPayload, publicKey, live = false, requirePageQuality = false, captureOnly = false, sealOnly = false, frameTime, prepareReading = false } }) => {
   try {
     if (prepareReading) {
       const action = preparePhotoReadingPixels(image);
@@ -29,8 +30,9 @@ self.onmessage = ({ data: { image, returnPayload, live = false, requirePageQuali
     // Captured pages enter the bounded photo pipeline once. Repeating a live
     // preview first adds latency and can spend the whole attempt on a miss.
     let action = quality && !quality.ready ? { status: "continue" } : quality?.ready || !live
-      ? decodePhoto(image, { returnPayload, ...(sealOnly ? { sealOnly } : {}),
+      ? await decodePhotoWithRecovery(image, { returnPayload, publicKey, ...(sealOnly ? { sealOnly } : {}),
         onProgress: action => self.postMessage({ progress: action }),
+        onRejectedCandidate: action => self.postMessage({ rejectedCandidate: action }),
         onStage: value => {
           const scanStage = scanStageDiagnostic(value);
           if (scanStage) self.postMessage({ scanStage });

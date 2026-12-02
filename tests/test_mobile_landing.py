@@ -31,9 +31,11 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     scan = page.get_by_role("button", name="Camera", exact=True)
     files = page.get_by_role("button", name="File", exact=True)
     stamp = page.get_by_role("button", name="Seal PDF")
+    issuer_key = page.get_by_role("button", name="Optional: issuer public key", exact=True)
     example = page.get_by_role("button", name="What if a date changes? Try an example", exact=True)
     expect(scan).to_be_visible()
     expect(stamp).to_be_visible()
+    expect(issuer_key).to_be_visible()
     expect(stamp.locator("img")).to_have_attribute("src", logo.get_attribute("src"))
     expect(example).to_be_visible()
 
@@ -46,7 +48,7 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     stamp_box = stamp.bounding_box()
     project_links = page.get_by_role("navigation", name="Project information").get_by_role("link")
     expect(project_links).to_have_text(["Privacy", "Security", "GitHub", "Contact"])
-    for button_box in (scan_box, files.bounding_box(), stamp_box, example.bounding_box(),
+    for button_box in (scan_box, files.bounding_box(), stamp_box, issuer_key.bounding_box(), example.bounding_box(),
                        *(link.bounding_box() for link in project_links.all())):
         assert button_box is not None
         assert button_box["y"] >= 0, (width, height, button_box)
