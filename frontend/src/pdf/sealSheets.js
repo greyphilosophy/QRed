@@ -4,6 +4,7 @@ import { createEntryQrSymbol } from "./navigationQr.js";
 import { visiblePageGeometry } from "./pageScaling.js";
 import { drawQrSymbol } from "./qrDrawing.js";
 import { planSealSheetLayout, SEALS_PER_SHEET, SEAL_SHEET_MARGIN, SEAL_SHEET_INSTRUCTIONS_HEIGHT } from "./sealSheetLayout.js";
+import { sealingCheckpoint } from "./sealingProgress.js";
 
 export const usesSealSheets = strategy => strategy === "seal-sheets" || strategy === "watermark-sheets";
 export const usesWatermarks = strategy => ["automatic", "watermark", "watermark-sheets"].includes(strategy);
@@ -37,7 +38,8 @@ function drawInstructions(page, width, height, font, bold) {
 
 // Up to six pieces of the document bundle per sheet. The original page order
 // is recovered from signed records, not from labels beside individual codes.
-export async function appendSealSheets(bytes, entries, originalCount) {
+export async function appendSealSheets(bytes, entries, originalCount, progress = {}) {
+  progress.signal?.throwIfAborted();
   if (!entries.length) return { bytes, sheetCount: 0 };
   const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
   if (pdf.getPageCount() !== originalCount) throw new Error("The original PDF page count changed.");
@@ -50,6 +52,9 @@ export async function appendSealSheets(bytes, entries, originalCount) {
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const sheetCount = Math.ceil(entries.length / SEALS_PER_SHEET);
   for (let sheet = 0; sheet < sheetCount; sheet++) {
+    // These are appended sheets, not original document pages. Do not label
+    // their counters as source-page progress in the signing interface.
+    await sealingCheckpoint(progress, "placing");
     const page = pdf.addPage([width, height]);
     page.drawText("Check this document", { x: margin, y: height - 54, size: 19, font: bold });
     const sheetLabel = `Seal sheet ${sheet + 1} of ${sheetCount}`;
@@ -64,5 +69,8 @@ export async function appendSealSheets(bytes, entries, originalCount) {
       drawQrSymbol(page, symbol, boxes[slot], 0, false, true);
     });
   }
-  return { bytes: await pdf.save({ updateFieldAppearances: false }), sheetCount };
+  await sealingCheckpoint(progress, "saving");
+  const output = await pdf.save({ updateFieldAppearances: false });
+  progress.signal?.throwIfAborted();
+  return { bytes: output, sheetCount };
 }

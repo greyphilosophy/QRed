@@ -12,11 +12,15 @@ import { scanPdfPage } from "../verifier/scanPdf.js";
 // Force failures that exercise each retry sequence; every successful
 // candidate still passes the real decoding and signed-payload preflight.
 const preflight = vi.hoisted(() => ({ forceSquare: true, failFirstEntry: true,
-  failAligned: false, failEntryText: false, layouts: [] }));
+  failAligned: false, failEntryText: false, layouts: [], navigation: [] }));
 vi.mock("./watermark.js", async importOriginal => {
   const real = await importOriginal();
   return {
     ...real,
+    findEntryForWatermark: async (file, boxes, options = {}) => {
+      preflight.navigation.push(Boolean(options.textOnly));
+      return real.findEntryForWatermark(file, boxes, options);
+    },
     planPdfWatermarks: async (file, seals, pages, options = {}) => {
       const layouts = await real.planPdfWatermarks(file, seals, pages, options);
       // Keep the original entry-removal regression on the square-layout
@@ -72,6 +76,7 @@ beforeEach(() => {
   preflight.failAligned = false;
   preflight.failEntryText = false;
   preflight.layouts.length = 0;
+  preflight.navigation.length = 0;
   vi.setSystemTime(new Date("2026-10-22T06:00:00Z"));
 });
 afterEach(() => vi.useRealTimers());
@@ -91,9 +96,14 @@ async function makeInvoice(narrowMargins = false) {
 
 it("restores a decodable navigation QR after recovering a readable signed watermark", async () => {
   const source = await makeInvoice();
+  const progress = [];
   const result = await sealPdfInBrowser({
     file: source, privateKey, publicKey, pageScalingStrategy: "automatic",
+    onProgress: event => progress.push(event),
   });
+  expect(progress.filter(event => event.stage === "checking").length).toBeGreaterThanOrEqual(2);
+  expect(progress.filter(event => event.stage === "checking").every(event => event.pageNumber === 1 && event.pageCount === 1)).toBe(true);
+  expect(progress.at(-1)).toEqual({ stage: "saving" });
   expect(preflight.layouts[0]).toBe("entry");
   expect(preflight.layouts).toContain("no-entry");
   expect(preflight.layouts.at(-1)).toBe("entry");
@@ -116,6 +126,19 @@ it("restores a decodable navigation QR after recovering a readable signed waterm
   });
   await expect(verifyQRedSeals(result.pageSealStrings[0], publicKey))
     .resolves.toMatchObject({ status: "VALID", page_number: 1, page_count: 1 });
+}, 60000);
+
+it("stops cancellation during navigation preflight instead of attempting another overlay", async () => {
+  const controller = new AbortController();
+  await expect(sealPdfInBrowser({
+    file: await makeInvoice(), privateKey, publicKey, pageScalingStrategy: "automatic", signal: controller.signal,
+    onProgress(event) {
+      if (event.stage === "checking" && preflight.layouts.length === 3) setTimeout(() => controller.abort(), 0);
+    },
+  })).rejects.toMatchObject({ name: "AbortError" });
+  expect(preflight.layouts).toEqual(["entry", "no-entry", "entry"]);
+  // A swallowed abort would proceed to the smaller text-only overlay.
+  expect(preflight.navigation).toEqual([false]);
 }, 60000);
 
 it.each([false, true])("verifies a smaller square after both rectangle strengths fail (narrow margins: %s)", async narrowMargins => {

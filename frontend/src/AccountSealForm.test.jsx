@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PdfSealForm } from "./PdfSealForm.jsx";
 import { sealPdfInBrowser, prepareAccountPdfSeal } from "./pdfClientSeal.js";
 import { beginAccountSignIn, finishAccountSignIn, checkAccountSignInStatus, attestPagesWithAccount } from "./accountSealing.js";
@@ -29,6 +29,16 @@ const pages = [{ content: "private page text", metadata: { pdf: true, page_numbe
 const upload = () => fireEvent.change(screen.getByLabelText("Open PDF"), {
   target: { files: [new File(["pdf"], "source.pdf", { type: "application/pdf" })] },
 });
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => ({
@@ -301,4 +311,159 @@ it("lets a user-started account seal finish while the retained view is inactive"
   await screen.findByText(/Sealed source.pdf in this browser/);
   expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
   expect(prepareAccountPdfSeal).toHaveBeenCalledTimes(1);
+});
+
+it("reports local PDF preparation before sign-in without locking the document choices", async () => {
+  const preparation = deferred();
+  const onBusyChange = vi.fn();
+  prepareAccountPdfSeal.mockImplementationOnce(() => preparation.promise);
+  render(<PdfSealForm onBusyChange={onBusyChange} />);
+  upload();
+  await waitFor(() => expect(prepareAccountPdfSeal).toHaveBeenCalledOnce());
+  const options = prepareAccountPdfSeal.mock.calls[0][0];
+
+  const progress = screen.getByRole("status", { name: "PDF sealing progress" });
+  expect(progress.textContent).toMatch(/Preparing PDF/);
+  const indicator = screen.getByRole("progressbar", { name: "PDF sealing progress" });
+  expect(indicator.hasAttribute("value")).toBe(false);
+  expect(indicator.hasAttribute("aria-valuenow")).toBe(false);
+  expect(screen.getByLabelText("Open PDF").disabled).toBe(false);
+  expect(screen.getByRole("button", { name: "Change layout" }).disabled).toBe(false);
+  expect(screen.getByRole("button", { name: "Private key (offline)" }).disabled).toBe(false);
+  expect(onBusyChange.mock.calls.some(([busy]) => busy)).toBe(false);
+
+  act(() => options.onProgress({ stage: "reading", pageNumber: 2, pageCount: 5 }));
+  expect(progress.textContent).toMatch(/Reading page 2 of 5/);
+  await act(async () => preparation.resolve({ pages, finish: vi.fn() }));
+  await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button });
+  expect(screen.queryByRole("status", { name: "PDF sealing progress" })).toBeNull();
+  expect(onBusyChange.mock.calls.some(([busy]) => busy)).toBe(false);
+});
+
+it("ignores abandoned account preparation when the user chooses an offline key", async () => {
+  const preparation = deferred();
+  prepareAccountPdfSeal.mockImplementationOnce(() => preparation.promise);
+  render(<PdfSealForm />);
+  upload();
+  await waitFor(() => expect(prepareAccountPdfSeal).toHaveBeenCalledOnce());
+  const options = prepareAccountPdfSeal.mock.calls[0][0];
+
+  fireEvent.click(screen.getByRole("button", { name: "Private key (offline)" }));
+  expect(options.signal.aborted).toBe(true);
+  act(() => options.onProgress({ stage: "reading", pageNumber: 2, pageCount: 5 }));
+  await act(async () => preparation.resolve({ pages, finish: vi.fn() }));
+
+  expect(screen.getByLabelText("Private Key")).toBeTruthy();
+  expect(screen.queryByRole("status", { name: "PDF sealing progress" })).toBeNull();
+  expect(screen.queryByRole("progressbar", { name: "PDF sealing progress" })).toBeNull();
+  expect(beginAccountSignIn).not.toHaveBeenCalled();
+  expect(attestPagesWithAccount).not.toHaveBeenCalled();
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+});
+
+it("distinguishes waiting for sign-in from local sealing and stays busy until the download", async () => {
+  const receipts = deferred();
+  const completion = deferred();
+  const finish = vi.fn(() => completion.promise);
+  const onBusyChange = vi.fn();
+  prepareAccountPdfSeal.mockResolvedValueOnce({ pages, finish });
+  attestPagesWithAccount.mockImplementationOnce(() => receipts.promise);
+  render(<PdfSealForm onBusyChange={onBusyChange} />);
+  upload();
+  fireEvent.click(await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button }));
+  await waitFor(() => expect(attestPagesWithAccount).toHaveBeenCalledOnce());
+  const authentication = attestPagesWithAccount.mock.calls[0][2];
+
+  expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
+    .toMatch(/Waiting for Google sign-in/);
+  expect(screen.getByRole("button", { name: "Check sign-in status" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Cancel sealing" }).disabled).toBe(false);
+  expect(onBusyChange).toHaveBeenLastCalledWith(true);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+
+  await act(async () => receipts.resolve([{}]));
+  await waitFor(() => expect(finish).toHaveBeenCalledOnce());
+  expect(finish).toHaveBeenCalledWith([{}], expect.objectContaining({
+    signal: authentication.signal, onProgress: expect.any(Function),
+  }));
+  expect(screen.queryByRole("button", { name: "Check sign-in status" })).toBeNull();
+  expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
+    .toMatch(/Sealing PDF/);
+  act(() => finish.mock.calls[0][1].onProgress({ stage: "checking", pageNumber: 2, pageCount: 5 }));
+  expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
+    .toMatch(/Checking seals on page 2 of 5/);
+  expect(onBusyChange).toHaveBeenLastCalledWith(true);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+
+  await act(async () => completion.resolve({ blob: new Blob(["sealed"]), sealResult: {} }));
+  await screen.findByText(/Sealed source.pdf in this browser/);
+  const prepareAgain = await screen.findByRole("button", { name: "Prepare sign-in again" });
+  expect(screen.queryByRole("status", { name: "PDF sealing progress" })).toBeNull();
+  expect(prepareAccountPdfSeal).toHaveBeenCalledOnce();
+  expect(onBusyChange).toHaveBeenLastCalledWith(false);
+  expect(URL.createObjectURL).toHaveBeenCalledOnce();
+
+  fireEvent.click(prepareAgain);
+  await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button });
+  expect(prepareAccountPdfSeal).toHaveBeenCalledTimes(2);
+});
+
+it("clears account sealing progress after a local finishing error and permits retry", async () => {
+  const completion = deferred();
+  const finish = vi.fn(() => completion.promise);
+  const onBusyChange = vi.fn();
+  prepareAccountPdfSeal.mockResolvedValueOnce({ pages, finish });
+  render(<PdfSealForm onBusyChange={onBusyChange} />);
+  upload();
+  fireEvent.click(await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button }));
+  await waitFor(() => expect(finish).toHaveBeenCalledOnce());
+  expect(onBusyChange).toHaveBeenLastCalledWith(true);
+
+  await act(async () => completion.reject(new Error("Could not write the PDF")));
+  await screen.findByText(/PDF sealing failed: Could not write the PDF/);
+  const prepareAgain = await screen.findByRole("button", { name: "Prepare sign-in again" });
+  expect(screen.queryByRole("status", { name: "PDF sealing progress" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancel sealing" })).toBeNull();
+  expect(screen.getByLabelText("Open PDF").disabled).toBe(false);
+  expect(prepareAccountPdfSeal).toHaveBeenCalledOnce();
+  expect(onBusyChange).toHaveBeenLastCalledWith(false);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+
+  fireEvent.click(prepareAgain);
+  await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button });
+  expect(prepareAccountPdfSeal).toHaveBeenCalledTimes(2);
+});
+
+it("cancels local account finishing without downloading or automatically preparing another attempt", async () => {
+  const completion = deferred();
+  const finish = vi.fn(() => completion.promise);
+  const onBusyChange = vi.fn();
+  prepareAccountPdfSeal.mockResolvedValueOnce({ pages, finish });
+  render(<PdfSealForm onBusyChange={onBusyChange} />);
+  upload();
+  fireEvent.click(await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button }));
+  await waitFor(() => expect(finish).toHaveBeenCalledOnce());
+  const options = finish.mock.calls[0][1];
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel sealing" }));
+  expect(options.signal.aborted).toBe(true);
+  expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
+    .toMatch(/Cancelling sealing/);
+  expect(screen.getByRole("button", { name: /Cancel sealing|Cancelling/ }).disabled).toBe(true);
+  expect(onBusyChange).toHaveBeenLastCalledWith(true);
+  act(() => options.onProgress({ stage: "checking", pageNumber: 2, pageCount: 5 }));
+  expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
+    .not.toMatch(/Checking seals/);
+
+  await act(async () => completion.resolve({ blob: new Blob(["late result"]), sealResult: {} }));
+  await screen.findByText(/sealing cancelled/i);
+  const prepareAgain = await screen.findByRole("button", { name: "Prepare sign-in again" });
+  expect(screen.queryByRole("status", { name: "PDF sealing progress" })).toBeNull();
+  expect(prepareAccountPdfSeal).toHaveBeenCalledOnce();
+  expect(onBusyChange).toHaveBeenLastCalledWith(false);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+
+  fireEvent.click(prepareAgain);
+  await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button });
+  expect(prepareAccountPdfSeal).toHaveBeenCalledTimes(2);
 });

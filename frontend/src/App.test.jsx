@@ -62,6 +62,24 @@ function keyFile(contents, name) {
   return file;
 }
 
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
+function preparePrivateSeal() {
+  openStampTool();
+  fireEvent.change(screen.getByLabelText("Private Key"), { target: { value: privateKey } });
+  const pdf = new File(["%PDF-1.4"], "progress.pdf", { type: "application/pdf" });
+  fireEvent.change(screen.getByLabelText("Open PDF"), { target: { files: [pdf] } });
+  return pdf;
+}
+
 describe("App PDF signing keys", () => {
   it("does not request or send an issuer name when stamping", async () => {
     render(<App />);
@@ -455,5 +473,116 @@ describe("App PDF signing keys", () => {
     chooseOfflineSealing();
     await waitFor(() => expect(screen.getByLabelText("Private Key").value).toBe(""));
     expect(window.__qredPublicKeys).toBe("");
+  });
+
+  it("shows immediate private sealing progress and protects the active job until it downloads", async () => {
+    const completion = deferred();
+    sealPdfInBrowser.mockImplementationOnce(() => completion.promise);
+    const pdf = preparePrivateSeal();
+    // App's verifier loads its public trust key on mount; offline signing
+    // must not add network requests to that already-started page work.
+    const requestsBeforeSealing = fetch.mock.calls.length;
+    const seal = screen.getByRole("button", { name: "Seal and save PDF" });
+    fireEvent.click(seal);
+
+    expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
+      .toMatch(/Sealing PDF/);
+    expect(screen.getByLabelText("Open PDF").disabled).toBe(true);
+    expect(screen.getByLabelText("Private Key").disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Change layout" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Remove PDF" }).disabled).toBe(true);
+    const clear = screen.getByRole("button", { name: "Finish & clear" });
+    expect(clear.disabled).toBe(true);
+    fireEvent.click(clear);
+    expect(screen.getByRole("heading", { name: "Seal PDF", exact: true })).toBeTruthy();
+    fireEvent.click(seal);
+    await waitFor(() => expect(sealPdfInBrowser).toHaveBeenCalledOnce());
+    const options = sealPdfInBrowser.mock.calls[0][0];
+    expect(options.file).toBe(pdf);
+    expect(options.signal.aborted).toBe(false);
+    expect(screen.getByRole("button", { name: "Cancel sealing" }).disabled).toBe(false);
+    const indicator = screen.getByRole("progressbar", { name: "PDF sealing progress" });
+    expect(indicator.hasAttribute("value")).toBe(false);
+    expect(indicator.hasAttribute("aria-valuenow")).toBe(false);
+
+    for (const [stage, text] of [
+      ["reading", /Reading page 2 of 5/],
+      ["signing", /Creating document seals/],
+      ["placing", /Adding seals to page 2 of 5/],
+      ["checking", /Checking seals on page 2 of 5/],
+      ["saving", /Preparing sealed PDF/],
+    ]) {
+      act(() => options.onProgress({ stage, pageNumber: 2, pageCount: 5 }));
+      expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent).toMatch(text);
+    }
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(requestsBeforeSealing);
+
+    fireEvent.click(screen.getByRole("button", { name: "About QRed", exact: true }));
+    expect(screen.getByRole("heading", { name: "What is QRed?" })).toBeTruthy();
+    expect(options.signal.aborted).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Back", exact: true }));
+    const progressPanel = (await screen.findByRole("status", { name: "PDF sealing progress" })).closest("section");
+    await waitFor(() => expect(document.activeElement).toBe(progressPanel));
+    expect(screen.getByRole("button", { name: "Finish & clear" }).disabled).toBe(true);
+
+    await act(async () => completion.resolve({ blob: new Blob(["sealed"]), sealResult: {} }));
+    await screen.findByText(/Sealed progress.pdf in this browser/);
+    expect(screen.queryByRole("status", { name: "PDF sealing progress" })).toBeNull();
+    expect(screen.queryByRole("progressbar", { name: "PDF sealing progress" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Finish & clear" }).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Seal and save PDF" }).disabled).toBe(false);
+    expect(URL.createObjectURL).toHaveBeenCalledOnce();
+  });
+
+  it("keeps cancelled private sealing busy until it stops and never downloads its late result", async () => {
+    const completion = deferred();
+    sealPdfInBrowser.mockImplementationOnce(() => completion.promise);
+    preparePrivateSeal();
+    fireEvent.click(screen.getByRole("button", { name: "Seal and save PDF" }));
+    await waitFor(() => expect(sealPdfInBrowser).toHaveBeenCalledOnce());
+    const options = sealPdfInBrowser.mock.calls[0][0];
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel sealing" }));
+    expect(options.signal.aborted).toBe(true);
+    expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
+      .toMatch(/Cancelling sealing/);
+    expect(screen.getByRole("button", { name: /Cancel sealing|Cancelling/ }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Finish & clear" }).disabled).toBe(true);
+    act(() => options.onProgress({ stage: "checking", pageNumber: 2, pageCount: 5 }));
+    expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
+      .not.toMatch(/Checking seals/);
+
+    await act(async () => completion.resolve({ blob: new Blob(["late result"]), sealResult: {} }));
+    const result = await screen.findByText(/sealing cancelled/i);
+    expect(result.textContent).not.toMatch(/Account sealing/);
+    expect(screen.queryByRole("status", { name: "PDF sealing progress" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Cancel sealing|Cancelling/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Finish & clear" }).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Seal and save PDF" }).disabled).toBe(false);
+    expect(screen.getByLabelText("Private Key").value).toBe(privateKey);
+    expect(screen.getByLabelText("Open PDF").files[0].name).toBe("progress.pdf");
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+
+    act(() => options.onProgress({ stage: "saving" }));
+    expect(screen.queryByRole("status", { name: "PDF sealing progress" })).toBeNull();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("clears private sealing progress on failure and leaves the same document ready to retry", async () => {
+    const completion = deferred();
+    sealPdfInBrowser.mockImplementationOnce(() => completion.promise);
+    preparePrivateSeal();
+    fireEvent.click(screen.getByRole("button", { name: "Seal and save PDF" }));
+    await waitFor(() => expect(sealPdfInBrowser).toHaveBeenCalledOnce());
+
+    await act(async () => completion.reject(new Error("Could not read the PDF")));
+    await screen.findByText(/PDF sealing failed: Could not read the PDF/);
+    expect(screen.queryByRole("status", { name: "PDF sealing progress" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel sealing" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Seal and save PDF" }).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Finish & clear" }).disabled).toBe(false);
+    expect(screen.getByLabelText("Open PDF").files[0].name).toBe("progress.pdf");
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
 });

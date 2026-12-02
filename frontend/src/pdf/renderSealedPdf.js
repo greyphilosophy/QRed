@@ -7,10 +7,11 @@ import { planFooterLayout } from "./qrLayout.js";
 import { createEntryQrSymbol } from "./navigationQr.js";
 import { drawQrSymbol } from "./qrDrawing.js";
 import { appendSealSheets, usesSealSheets, usesWatermarks } from "./sealSheets.js";
+import { sealingCheckpoint } from "./sealingProgress.js";
 
 // Recheck each smaller placement on a fresh original. Never leave failed QR
 // ink behind. An appended bundle backs up the entire signed document.
-async function partialWatermark(file, records, index, recovered) {
+async function partialWatermark(file, records, index, recovered, progress) {
   const { planPdfWatermarks, stampWatermarks, checkWatermarks } = await import("./watermark.js");
   const seals = records[index].seals;
   async function tryParts(parts, knownLayout) {
@@ -21,13 +22,14 @@ async function partialWatermark(file, records, index, recovered) {
       layouts = new Array(records.length).fill(null);
       layouts[index] = { ...knownLayout, boxes: parts.map(part => knownLayout.boxes[part]) };
     } else {
-      layouts = await planPdfWatermarks(file, trial, [index], { omitEntry: true });
+      layouts = await planPdfWatermarks(file, trial, [index], { omitEntry: true, ...progress });
     }
     if (!layouts[index]) return null;
     const pdf = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
-    await stampWatermarks(pdf, layouts, trial);
+    await stampWatermarks(pdf, layouts, trial, progress);
+    await sealingCheckpoint(progress, "saving");
     const bytes = await pdf.save({ updateFieldAppearances: false });
-    const failed = await checkWatermarks(bytes, layouts, trial);
+    const failed = await checkWatermarks(bytes, layouts, trial, progress);
     return failed.length ? null : { parts, layout: layouts[index], record: trial[index] };
   }
   for (let count = seals.length - 1; count > 0; count--) {
@@ -41,12 +43,14 @@ async function partialWatermark(file, records, index, recovered) {
   return null;
 }
 
-async function finishWithSheets(bytes, records, onPageParts, watermarkLayout) {
+async function finishWithSheets(bytes, records, onPageParts, watermarkLayout, progress) {
+  await sealingCheckpoint(progress, "placing");
   const needsSheet = records.some(({ seals }, index) => onPageParts[index].length < seals.length);
   const bundle = needsSheet ? await createDocumentBundle(records) : null;
   const sheetSeals = bundle?.seals ?? [];
   const entries = sheetSeals.map((seal, part) => ({ part, total: sheetSeals.length, seal }));
-  const { bytes: output, sheetCount } = await appendSealSheets(bytes, entries, records.length);
+  const { bytes: output, sheetCount } = await appendSealSheets(bytes, entries, records.length, progress);
+  progress.signal?.throwIfAborted();
   return { blob: new Blob([output], { type: "application/pdf" }), watermarkLayout, sheetSeals,
     pageSealStrings: records.map(record => record.seals),
     bundle, sheetCount, sheetPages: needsSheet ? records.map((_, index) => index + 1) : [], footerPages: [], footerReasons: {} };
@@ -60,10 +64,12 @@ export async function qrPngBytes(value) {
 }
 
 // Placement only: no keys, signing callbacks, or mutable evidence plans.
-export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pageScalingStrategy = DEFAULT_PAGE_LAYOUT }) {
+export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pageScalingStrategy = DEFAULT_PAGE_LAYOUT, signal, onProgress }) {
+  const progress = { signal, onProgress };
+  await sealingCheckpoint(progress, "placing");
   const sheets = usesSealSheets(pageScalingStrategy);
   if (pageScalingStrategy === "seal-sheets") {
-    return finishWithSheets(await file.arrayBuffer(), pageSealResults, pageSealResults.map(() => []), null);
+    return finishWithSheets(await file.arrayBuffer(), pageSealResults, pageSealResults.map(() => []), null, progress);
   }
   const tryWatermarks = usesWatermarks(pageScalingStrategy);
   const watermarkRecords = sheets ? pageSealResults.map(({ seals }) => ({ seals: seals.slice(0, MAX_PDF_SEALS) })) : pageSealResults;
@@ -83,7 +89,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     const watermarkPages = pagesWithText.map((_, index) => index).filter(index => !fallbackPages.includes(index + 1));
     if (watermarkPages.length) {
       const { planPdfWatermarks } = await import("./watermark.js");
-      plannedWatermarkLayout = await planPdfWatermarks(file, watermarkRecords, watermarkPages);
+      plannedWatermarkLayout = await planPdfWatermarks(file, watermarkRecords, watermarkPages, progress);
       for (const index of watermarkPages) if (!plannedWatermarkLayout[index]) {
         fallbackPages.push(index + 1);
         fallbackReasons[index + 1] = "No safe watermark position was found.";
@@ -91,6 +97,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     }
   }
   async function renderAttempt() {
+    signal?.throwIfAborted();
     const pdf = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
     const font = sheets ? null : await pdf.embedFont(StandardFonts.Helvetica);
     const pages = pdf.getPages();
@@ -100,10 +107,11 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     const watermarkLayout = plannedWatermarkLayout?.map((layout, index) => fallbackPages.includes(index + 1) ? null : layout) ?? null;
     if (watermarkLayout?.some(Boolean)) {
       const { stampWatermarks } = await import("./watermark.js");
-      await stampWatermarks(pdf, watermarkLayout, watermarkRecords);
+      await stampWatermarks(pdf, watermarkLayout, watermarkRecords, progress);
     }
     for (let pageIndex = pageSealResults.length - 1; pageIndex >= 0; pageIndex -= 1) {
       if (sheets || watermarkLayout?.[pageIndex]) continue;
+      await sealingCheckpoint(progress, "placing", pageIndex + 1, pageSealResults.length);
       let page = pdf.getPage(pageIndex);
       const qrValues = pageSealResults[pageIndex].seals;
       const qrImages = await Promise.all(qrValues.map(async (value) => pdf.embedPng(await qrPngBytes(value))));
@@ -136,18 +144,21 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       });
     }
 
+    await sealingCheckpoint(progress, "saving");
     const sealedBytes = await pdf.save({ updateFieldAppearances: false });
     let failed = [];
     const failureReasons = {};
     if (watermarkLayout?.some(Boolean)) {
       const { checkWatermarks } = await import("./watermark.js");
       failed = await checkWatermarks(sealedBytes, watermarkLayout, watermarkRecords, {
+        ...progress,
         onFailure: (index, reason) => { failureReasons[index + 1] = reason; },
         onPartial: sheets ? (index, parts, layout) => {
           if (parts.length > (recovered.get(index)?.parts.length || 0)) recovered.set(index, { parts, layout });
         } : null,
       });
     }
+    signal?.throwIfAborted();
     return { sealedBytes, watermarkLayout, failed, failureReasons };
   }
   // Keep the full-page footprint when modestly stronger ink is enough. A
@@ -169,7 +180,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     if (dropEntry) {
       triedWithoutEntry = true;
       const { planPdfWatermarks } = await import("./watermark.js");
-      entryless = await planPdfWatermarks(file, watermarkRecords, [0], { omitEntry: true });
+      entryless = await planPdfWatermarks(file, watermarkRecords, [0], { omitEntry: true, ...progress });
     }
     const strengthenFullPage = new Set(rendered.failed.filter(index =>
       !entryless?.[index] && plannedWatermarkLayout[index]?.pageAligned && !triedStronger.has(index)));
@@ -180,6 +191,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     if (needAlternative.length) {
       const { planPdfWatermarks } = await import("./watermark.js");
       alternatives = await planPdfWatermarks(file, watermarkRecords, needAlternative, {
+        ...progress,
         excludedLayouts: plannedWatermarkLayout,
         omitEntry: needAlternative.includes(0) && !plannedWatermarkLayout[0]?.entry,
       });
@@ -214,13 +226,14 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     const { findEntryForWatermark } = await import("./watermark.js");
     const prior = plannedWatermarkLayout[0];
     for (const textOnly of [false, true]) {
-      const entry = await findEntryForWatermark(file, prior.boxes, { pageAligned: prior.pageAligned, textOnly });
+      const entry = await findEntryForWatermark(file, prior.boxes, { pageAligned: prior.pageAligned, textOnly, ...progress });
       if (!entry) continue;
       plannedWatermarkLayout[0] = { ...prior, [textOnly ? "entryText" : "entry"]: entry };
       try {
         const withEntry = await renderAttempt();
         if (!withEntry.failed.length) { rendered = withEntry; break; }
       } catch {
+        signal?.throwIfAborted();
         // A failed QR can still leave a smaller readable text instruction.
       }
       plannedWatermarkLayout[0] = prior;
@@ -241,7 +254,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     for (const number of [...fallbackPages]) {
       const index = number - 1;
       if (!pagesWithText[index] || pageSealResults[index].seals.length < 2) continue;
-      const partial = await partialWatermark(file, watermarkRecords, index, recovered.get(index));
+      const partial = await partialWatermark(file, watermarkRecords, index, recovered.get(index), progress);
       if (!partial) continue;
       onPageParts[index] = partial.parts;
       watermarkRecords[index] = partial.record;
@@ -253,7 +266,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       rendered = await renderAttempt();
       if (rendered.failed.length) throw new Error("The final partial watermarks could not be verified.");
     }
-    return finishWithSheets(rendered.sealedBytes, pageSealResults, onPageParts, rendered.watermarkLayout);
+    return finishWithSheets(rendered.sealedBytes, pageSealResults, onPageParts, rendered.watermarkLayout, progress);
   }
   const { sealedBytes, watermarkLayout } = rendered;
   fallbackPages.sort((a, b) => a - b);

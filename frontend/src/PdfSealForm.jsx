@@ -1,5 +1,5 @@
 /* eslint-disable no-unused-vars */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sealPdfInBrowser, prepareAccountPdfSeal } from "./pdfClientSeal.js";
 import { DEFAULT_PAGE_LAYOUT } from "./pdf/pageScaling.js";
 import { decodeSigningKey, deriveSigningPublicKey, generateSigningKeyPair, readSigningKeyFile, validateSigningKeyPair } from "./signingKeys.js";
@@ -10,6 +10,7 @@ import { QRedMark } from "./AppIcon.jsx";
 import { ProviderMark } from "./ProviderMark.jsx";
 import { ACCOUNT_SESSION_SECONDS } from "./accountAuthLimits.js";
 import { SealLayoutPicker } from "./SealLayoutPicker.jsx";
+import { PdfSealProgress } from "./PdfSealProgress.jsx";
 import "./pdfSealForm.css";
 
 const BOOTSTRAP_URL = "https://qred.org/";
@@ -42,7 +43,7 @@ function saveText(text, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
+export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active = true }) {
   const [file, setFile] = useState(null);
   const [privateKey, setPrivateKey] = useState("");
   const [publicKey, setPublicKey] = useState("");
@@ -53,11 +54,15 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
   const [pageScalingStrategy, setPageScalingStrategy] = useState(DEFAULT_PAGE_LAYOUT);
   const [showPrivateKey, setShowPrivateKey] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(null);
+  const [preparationProgress, setPreparationProgress] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
   const [method, setMethod] = useState(null);
   const [preparedProviders, setPreparedProviders] = useState(null);
   const [preparingProviders, setPreparingProviders] = useState(false);
   const [prepareError, setPrepareError] = useState("");
   const [prepareRetry, setPrepareRetry] = useState(0);
+  const [preparationPaused, setPreparationPaused] = useState(false);
   const [authenticating, setAuthenticating] = useState(false);
   const [checkingAccount, setCheckingAccount] = useState(false);
   const [signingIdentity, setSigningIdentity] = useState(null);
@@ -73,9 +78,10 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
   // before enabling one-tap provider links. No copies of the PDF are stored:
   // the prepared plans and original File remain only in this tab's memory.
   useEffect(() => {
-    if (!active || activeRequest.current || !file || method === "private-key" || !accountSealingAvailable) {
+    if (!active || activeRequest.current || preparationPaused || !file || method === "private-key" || !accountSealingAvailable) {
       setPreparedProviders(null);
       setPreparingProviders(false);
+      setPreparationProgress(null);
       return;
     }
     let current = true;
@@ -87,6 +93,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
     preparedRef.current = null;
     setPreparedProviders(null);
     setPreparingProviders(true);
+    setPreparationProgress({ stage: "account-setup" });
     setPrepareError("");
     setSigningIdentity(null);
     const work = async () => {
@@ -100,8 +107,12 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
       if (!enabled.length) throw new Error("No account sign-in providers are enabled");
       const prepared = await prepareAccountPdfSeal({
         file, bootstrapUrl: BOOTSTRAP_URL, encodingStrategy: "automatic", pageScalingStrategy, signal: controller.signal,
+        onProgress: update => {
+          if (current && !controller.signal.aborted && !activeRequest.current) setPreparationProgress(update);
+        },
       });
       if (controller.signal.aborted) return;
+      setPreparationProgress({ stage: "authorizing" });
       const results = await Promise.allSettled(enabled.map(async providerId => {
         const session = await beginAccountSignIn(providerId, prepared.pages, {
           signal: controller.signal,
@@ -120,6 +131,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
       preparedRef.current = value;
       setPreparedProviders(value);
       setPreparingProviders(false);
+      setPreparationProgress(null);
       // Refresh the short-lived, document-bound URLs before the user clicks.
       // This does not re-open or copy the PDF; it only renews the session.
       const remaining = Math.min(...Object.values(sessions).map(session =>
@@ -132,6 +144,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
       if (current && !controller.signal.aborted) {
         setPreparedProviders(null);
         setPreparingProviders(false);
+        setPreparationProgress(null);
         setPrepareError("Could not prepare sign-in: " + error.message);
       }
     });
@@ -148,11 +161,17 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
         void finishAccountSignIn(session.provider, session);
       }
     };
-  }, [active, file, pageScalingStrategy, method === "private-key", prepareRetry]);
+  }, [active, file, pageScalingStrategy, method === "private-key", prepareRetry, preparationPaused]);
 
   useEffect(() => () => {
     activeRequest.current?.controller.abort();
+    activeRequest.current = null;
   }, []);
+
+  useLayoutEffect(() => {
+    onBusyChange?.(loading);
+    return () => onBusyChange?.(false);
+  }, [loading, onBusyChange]);
 
   useEffect(() => {
     let current = true;
@@ -244,26 +263,29 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
   }
 
   function cancelSealing() {
-    activeRequest.current?.controller.abort();
+    const request = activeRequest.current;
+    if (!request || request.controller.signal.aborted) return;
+    request.controller.abort();
+    setCancelling(true);
     setAuthenticating(false);
-    setMessage("Account sealing cancelled.");
-    setPrepareRetry(value => value + 1);
+    setCheckingAccount(false);
+    setMessage("");
   }
 
   async function checkSignInStatus() {
     const request = activeRequest.current;
-    if (!request?.session || request.controller.signal.aborted) return;
+    if (!request?.session || request.phase !== "authenticating" || request.controller.signal.aborted) return;
     setCheckingAccount(true);
     try {
       const result = await checkAccountSignInStatus(request.provider, request.session,
         { signal: request.controller.signal });
-      if (activeRequest.current !== request) return;
+      if (activeRequest.current !== request || request.phase !== "authenticating" || request.controller.signal.aborted) return;
       if (result.status === "ready") setMessage("Account sign-in verified. Finishing PDF sealing locally…");
       else if (result.status === "failed") setMessage("Account sign-in failed: " +
         (result.error || "The provider could not complete sign-in."));
       else setMessage("Sign-in is not complete yet. Return here after using the provider's login window.");
     } catch (error) {
-      if (activeRequest.current === request && !request.controller.signal.aborted) {
+      if (activeRequest.current === request && request.phase === "authenticating" && !request.controller.signal.aborted) {
         setMessage("Could not check sign-in status: " + error.message);
       }
     } finally {
@@ -286,7 +308,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
     }
     // Browser handles the native, noopener provider link *synchronously*
     // within this gesture, without opening a QRed preparation page.
-    const request = { controller: new AbortController(), provider: id, session };
+    const request = { controller: new AbortController(), provider: id, session, phase: "authenticating" };
     activeRequest.current = request;
     // Do not re-render or replace the <a> until the browser has performed its
     // trusted native navigation. Chrome may otherwise cancel the link.
@@ -295,17 +317,34 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
       setMethod(id);
       setAuthenticating(true);
       setLoading(true);
+      setCancelling(false);
+      setProgress(null);
       setMessage("Complete " + authProvider(id).label + " sign-in. Your PDF remains open in QRed.");
     void (async () => {
       try {
         const receipts = await attestPagesWithAccount(id, prepared.prepared.pages, {
           popup: null, preparedSession: session, signal: request.controller.signal,
-          onIdentity: setSigningIdentity, onStatus: setMessage,
+          onIdentity: identity => {
+            if (activeRequest.current === request && !request.controller.signal.aborted) setSigningIdentity(identity);
+          },
+          onStatus: status => {
+            if (activeRequest.current === request && request.phase === "authenticating" && !request.controller.signal.aborted) setMessage(status);
+          },
         });
-        if (request.controller.signal.aborted) return;
-        const result = await prepared.prepared.finish(receipts);
+        if (activeRequest.current !== request || request.controller.signal.aborted) return;
+        request.phase = "sealing";
+        setAuthenticating(false);
+        setCheckingAccount(false);
+        setMessage("");
+        setProgress({ stage: "signing" });
+        const result = await prepared.prepared.finish(receipts, {
+          signal: request.controller.signal,
+          onProgress: update => {
+            if (activeRequest.current === request && !request.controller.signal.aborted) setProgress(update);
+          },
+        });
         const { blob, sealResult, flattenedFieldCount } = result;
-        if (request.controller.signal.aborted) return;
+        if (activeRequest.current !== request || request.controller.signal.aborted) return;
         const url = URL.createObjectURL(blob);
         const outputName = file.name.replace(/\.pdf$/i, "") + ".qred-sealed.pdf";
         try {
@@ -324,14 +363,21 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
           ...(flattenedFieldCount ? ["Flattened " + flattenedFieldCount + " form field(s). Check the values in your sealed copy."] : []),
         ].join("\n"));
       } catch (error) {
-        setMessage(request.controller.signal.aborted ? "Account sealing cancelled." :
+        if (activeRequest.current === request) setMessage(request.controller.signal.aborted ? "Sealing cancelled." :
           "PDF sealing failed: " + error.message);
       } finally {
-        if (activeRequest.current === request) activeRequest.current = null;
-        setLoading(false);
-        setAuthenticating(false);
-        setCheckingAccount(false);
-        setPrepareRetry(value => value + 1);
+        if (activeRequest.current === request) {
+          if (request.controller.signal.aborted) setMessage("Sealing cancelled.");
+          activeRequest.current = null;
+          setLoading(false);
+          setAuthenticating(false);
+          setCheckingAccount(false);
+          setCancelling(false);
+          setProgress(null);
+          // Settling an attempt must leave a stable result, especially after
+          // cancellation. A new sign-in explicitly restarts local PDF work.
+          setPreparationPaused(true);
+        }
       }
     })();
     }, 0);
@@ -352,28 +398,32 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
     const controller = new AbortController();
     const request = { controller };
     activeRequest.current = request;
-    let saved = false;
     setLoading(true);
+    setProgress({ stage: "preparing" });
+    setCancelling(false);
+    setMessage("");
     setSigningIdentity(null);
     setAuthenticating(false);
     try {
       // Private-key/offline sealing never requires an account network request.
       const matchingPublicKey = selectedMethod === "private-key" ? await deriveSigningPublicKey(privateKey) : null;
       if (matchingPublicKey) await validateSigningKeyPair({ privateKey, publicKey: matchingPublicKey });
-      setMessage(accountMode ? "Preparing your PDF locally before opening " + selectedProvider.label + "…" : "Sealing in this browser…");
+      if (activeRequest.current !== request || controller.signal.aborted) return;
       const result = await sealPdfInBrowser({
         file, privateKey, publicKey: matchingPublicKey, bootstrapUrl: BOOTSTRAP_URL,
         encodingStrategy: "automatic", pageScalingStrategy, signal: controller.signal,
+        onProgress: update => {
+          if (activeRequest.current === request && !controller.signal.aborted) setProgress(update);
+        },
       });
       const { blob, sealResult, flattenedFieldCount } = result;
-      if (controller.signal.aborted) return;
+      if (activeRequest.current !== request || controller.signal.aborted) return;
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
       const outputName = file.name.replace(/\.pdf$/i, "") + ".qred-sealed.pdf";
       link.download = outputName;
       link.click();
-      saved = true;
       URL.revokeObjectURL(url);
 
       const IS_TEST = typeof window !== "undefined" && window.__qredTestMode === true;
@@ -389,21 +439,35 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
         ...(flattenedFieldCount ? [`Flattened ${flattenedFieldCount} form field(s). Check the values in your sealed copy.`] : []),
       ].join("\n"));
     } catch (error) {
-      setMessage(controller.signal.aborted ? "Account sealing cancelled." : `PDF sealing failed: ${error.message}`);
+      if (activeRequest.current === request) setMessage(controller.signal.aborted ? "Sealing cancelled." : `PDF sealing failed: ${error.message}`);
     } finally {
-      if (activeRequest.current === request) activeRequest.current = null;
-      setAuthenticating(false);
-      setLoading(false);
+      if (activeRequest.current === request) {
+        if (controller.signal.aborted) setMessage("Sealing cancelled.");
+        activeRequest.current = null;
+        setAuthenticating(false);
+        setLoading(false);
+        setCancelling(false);
+        setProgress(null);
+      }
     }
   }
 
   return (
     <div className="pdf-seal-form">
       <h2 className="seal-form-heading"><QRedMark />Seal PDF</h2>
+      {(loading || preparingProviders) && <PdfSealProgress
+        progress={loading ? progress : preparationProgress} preparing={!loading}
+        active={active} authenticating={authenticating} providerLabel={provider?.label}
+        message={message} cancelling={cancelling} onCancel={cancelSealing}
+        onCheckSignIn={checkSignInStatus} checkingAccount={checkingAccount} />}
+      {message && !loading && <p id="stamp-result" role="status" className={`seal-status${message.includes("failed") ? " seal-status-error" : ""}`}>
+        {message}
+      </p>}
       <input ref={pdfInput} id="pdf-to-stamp" className="seal-file-input" aria-label="Open PDF"
         type="file" accept="application/pdf" disabled={loading}
         onChange={event => {
           setFile(event.target.files?.[0] || null);
+          setPreparationPaused(false);
           setMessage("");
         }} />
       {file ? <div className="seal-file-card">
@@ -417,6 +481,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
         <button type="button" className="seal-icon-action" aria-label="Remove PDF" disabled={loading}
           onClick={() => {
             setFile(null);
+            setPreparationPaused(false);
             setMessage("");
             if (pdfInput.current) pdfInput.current.value = "";
           }}><span aria-hidden="true">×</span></button>
@@ -431,7 +496,11 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
       </div>}
       <p className="seal-privacy-line">Your PDF stays on this device.</p>
 
-      <SealLayoutPicker value={pageScalingStrategy} onChange={setPageScalingStrategy} disabled={loading} />
+      <SealLayoutPicker value={pageScalingStrategy} onChange={value => {
+        setPageScalingStrategy(value);
+        setPreparationPaused(false);
+        setMessage("");
+      }} disabled={loading} />
 
       {onOpenAbout ? <button type="button" className="seal-inline-action seal-about-action" onClick={onOpenAbout}>
         How sealing works<span aria-hidden="true">›</span>
@@ -468,6 +537,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
                     // selected). The final OAuth URL must still be prepared
                     // before the user clicks its link in a second gesture.
                     setMethod(null);
+                    setPreparationPaused(false);
                     setSigningIdentity(null);
                     setMessage(file
                       ? `Preparing ${account.label} sign-in. Tap ${account.label} again when ready.`
@@ -480,7 +550,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
               })}
               <button type="button" className="seal-private-choice" aria-label="Private key (offline)"
                 aria-pressed={method === "private-key"}
-                onClick={() => { setMethod("private-key"); setMessage(""); setSigningIdentity(null); }}
+                onClick={() => { setMethod("private-key"); setPreparationPaused(false); setMessage(""); setSigningIdentity(null); }}
                 disabled={loading || loadingKeys}>
                 <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
                   <circle cx="8" cy="8" r="5" /><path d="m12 12 9 9m-5-5 3-3m-1 5 3-3" />
@@ -488,8 +558,11 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
                 Use a private key · offline
               </button>
             </div>
-            {file && method !== "private-key" && preparingProviders &&
-              <p className="seal-status" role="status">Preparing sign-in…</p>}
+            {file && method !== "private-key" && preparationPaused &&
+              <button type="button" className="seal-secondary-action" onClick={() => {
+                setPreparationPaused(false);
+                setMessage("");
+              }}>Prepare sign-in again</button>}
             {file && method !== "private-key" && prepareError &&
               <p className="seal-status" role="status">{prepareError} <button type="button" className="seal-inline-action" onClick={() =>
                 setPrepareRetry(value => value + 1)}>Retry preparation</button></p>}
@@ -547,16 +620,6 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, active = true }) {
         </details>
       </section>}
 
-      {loading && usesAccount && <div className="seal-progress-actions">
-        {authenticating && <button type="button" className="seal-secondary-action"
-          onClick={checkSignInStatus} disabled={checkingAccount}>
-          {checkingAccount ? "Checking sign-in..." : "Check sign-in status"}
-        </button>}
-        <button type="button" className="seal-secondary-action" onClick={cancelSealing}>Cancel sealing</button>
-      </div>}
-      {message && <p id="stamp-result" role="status" className={`seal-status${message.includes("failed") ? " seal-status-error" : ""}`}>
-        {message}
-      </p>}
     </div>
   );
 }

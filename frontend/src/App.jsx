@@ -14,6 +14,7 @@ const titles = { home: "Document Verifier", check: "Document check", camera: "Ca
 function App() {
   const { route, navigate, back, review } = useAppNavigation();
   const [visitedSeal, setVisitedSeal] = useState(route === "seal");
+  const [sealingBusy, setSealingBusy] = useState(false);
   const [mobile] = useState(isMobileDevice);
   const app = useRef(null);
   const cameraWasScanning = useRef(false);
@@ -24,11 +25,12 @@ function App() {
   useEffect(() => {
     document.title = `QRed — ${titles[route]}`;
     const view = app.current?.querySelector(`[data-qred-view="${route}"]`);
-    const heading = (route === "check" && view?.querySelector(".photo-finding-heading, .photo-result h3")) || view?.querySelector("h1, h2");
+    const heading = (route === "seal" && view?.querySelector(".seal-progress-panel[data-sealing-active]")) ||
+      (route === "check" && view?.querySelector(".photo-finding-heading, .photo-result h3")) || view?.querySelector("h1, h2");
     if (heading) {
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
-      if (route !== "check") app.current?.scrollIntoView?.({ block: "start" });
+      if (route !== "check") (heading.matches(".seal-progress-panel") ? heading : app.current)?.scrollIntoView?.({ block: "start" });
     }
   }, [route]);
   useEffect(() => {
@@ -142,8 +144,8 @@ function App() {
       </section>
 
       {(visitedSeal || route === "seal") && <section data-qred-view="seal" hidden={route !== "seal"} className="pdf-stamp-tool" id="pdf-stamp-tool">
-        <PdfSealForm active={route === "seal"} onUsePublicKey={verification.setPublicKey} onOpenAbout={() => navigate("about")} />
-        <div className="qred-seal-session-actions"><button type="button" className="qred-secondary-action" onClick={finishSealing}>Finish &amp; clear</button></div>
+        <PdfSealForm active={route === "seal"} onBusyChange={setSealingBusy} onUsePublicKey={verification.setPublicKey} onOpenAbout={() => navigate("about")} />
+        <div className="qred-seal-session-actions"><button type="button" className="qred-secondary-action" onClick={finishSealing} disabled={sealingBusy}>Finish &amp; clear</button></div>
       </section>}
 
       <section data-qred-view="about" hidden={route !== "about"}>
