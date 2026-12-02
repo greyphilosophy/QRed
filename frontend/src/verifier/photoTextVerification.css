@@ -137,6 +137,8 @@
 .review-decisions legend { font-size: .85rem; font-weight: 700; padding: 0 0 .35rem; }
 .review-decisions > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
 .photo-check .review-choice { min-height: 54px; padding: .45rem .25rem; border: 2px solid #a8b2be; background: #fff; color: #172033; font-size: .875rem; font-weight: 600; line-height: 1.3; }
+.photo-check .review-choice.matches { border-color: #166534; }
+.photo-check .review-choice.differs { border-color: #991b1b; }
 .photo-check .review-choice[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
 .photo-check .review-choice.matches[aria-pressed=true] { background: #dcfce7; border-color: #166534; color: #14532d; }
 .photo-check .review-choice.differs[aria-pressed=true] { background: #fee2e2; border-color: #991b1b; color: #7f1d1d; }
