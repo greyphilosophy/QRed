@@ -1,5 +1,6 @@
-"""Mobile landing screen: both primary QRed workflows must be visible on arrival."""
+"""Mobile entry points and progress remain visible during real QRed workflows."""
 
+from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 from browser_helpers import BASE_URL, choose_layout
@@ -213,6 +214,87 @@ def test_mobile_security_note_and_state_survive_about_and_browser_history(page):
     expect(page.locator(".seal-layout-summary strong")).to_have_text("Separate seal pages")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
+
+@pytest.mark.parametrize("width,height", [(320, 568), (393, 700)])
+def test_mobile_sealing_progress_remains_visible_until_download(page, tmp_path, width, height):
+    """Observe actual painted progress while the real watermark sealer runs."""
+    page.add_init_script("Object.defineProperty(navigator, 'userAgentData', {value: {mobile: true}, configurable: true})")
+    page.set_viewport_size({"width": width, "height": height})
+    page.goto(BASE_URL)
+    page.get_by_role("button", name="Seal PDF", exact=True).click()
+    page.get_by_role("button", name="Private key (offline)", exact=True).click()
+    page.get_by_label("Open PDF", exact=True).set_input_files(
+        str(Path(__file__).parent / "fixtures" / "live-qa-invoice.pdf"))
+    page.get_by_role("button", name="Generate key pair", exact=True).click()
+    expect(page.locator("#signing-key-status")).to_contain_text("Key pair generated.")
+
+    # The action is well below the viewport on a phone. Observe animation
+    # frames, without scrolling to the progress panel from the test or
+    # replacing any PDF/OCR/signing/placement work with a stub.
+    page.evaluate("""() => {
+      window.__sealProgressFrames = [];
+      let scheduled = false;
+      const observeFrame = () => {
+        scheduled = false;
+        const status = document.querySelector('[role="status"][aria-label="PDF sealing progress"]');
+        const panel = status?.closest('.seal-progress-panel');
+        if (!panel) return;
+        const box = panel.getBoundingClientRect();
+        const viewport = window.visualViewport;
+        const progress = panel.querySelector('progress');
+        const clear = document.querySelector('.qred-seal-session-actions button');
+        const record = {
+          text: status.textContent,
+          top: box.top, bottom: box.bottom, left: box.left, right: box.right,
+          viewportTop: viewport?.offsetTop ?? 0,
+          viewportBottom: (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight),
+          viewportWidth: viewport?.width ?? innerWidth,
+          indeterminate: Boolean(progress && !progress.hasAttribute('value')),
+          clearDisabled: clear?.disabled === true,
+          noOverflow: document.documentElement.scrollWidth <= innerWidth,
+        };
+        const previous = window.__sealProgressFrames.at(-1);
+        if (!previous || previous.text !== record.text || previous.top !== record.top) {
+          window.__sealProgressFrames.push(record);
+        }
+      };
+      window.__sealProgressObserver = new MutationObserver(() => {
+        if (!scheduled) {
+          scheduled = true;
+          requestAnimationFrame(observeFrame);
+        }
+      });
+      window.__sealProgressObserver.observe(document.querySelector('.pdf-seal-form'), {
+        subtree: true, childList: true, characterData: true, attributes: true,
+      });
+    }""")
+    with page.expect_download(timeout=90000) as downloaded:
+        page.get_by_role("button", name="Seal and save PDF", exact=True).click()
+    saved = tmp_path / downloaded.value.suggested_filename
+    downloaded.value.save_as(saved)
+    assert saved.read_bytes().startswith(b"%PDF-"), "The real sealer did not save a PDF"
+    expect(page.locator("#stamp-result")).to_contain_text("Download started:")
+    expect(page.get_by_role("status", name="PDF sealing progress", exact=True)).to_have_count(0)
+    expect(page.get_by_role("button", name="Finish & clear", exact=True)).to_be_enabled()
+
+    frames = page.evaluate("""() => {
+      window.__sealProgressObserver.disconnect();
+      return window.__sealProgressFrames;
+    }""")
+    assert frames, "No sealing progress reached an animation frame before download"
+    for expected in ("Reading page 1 of 1", "Checking seals on page 1 of 1"):
+        matching = [frame for frame in frames if expected in frame["text"]]
+        assert matching, (expected, frames)
+        assert any(frame["top"] >= frame["viewportTop"] and
+                   frame["bottom"] <= frame["viewportBottom"] and
+                   frame["left"] >= 0 and frame["right"] <= frame["viewportWidth"]
+                   for frame in matching), (width, height, expected, matching)
+    for frame in frames:
+        assert frame["indeterminate"], ("Progress must be indeterminate", frame)
+        assert frame["clearDisabled"], ("Finish & clear was enabled during sealing", frame)
+        assert frame["noOverflow"], ("The sealing view overflowed horizontally", frame)
+
+
 @pytest.mark.parametrize("provider,provider_url", [
     ("Google", "https://accounts.google.com/o/oauth2/v2/auth"),
     ("Microsoft", "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"),
@@ -284,12 +366,16 @@ def test_prepared_provider_link_opens_direct_popup_without_losing_pdf(page, prov
 
     check_status = page.get_by_role("button", name="Check sign-in status", exact=True)
     cancel = page.get_by_role("button", name="Cancel sealing", exact=True)
+    progress = page.get_by_role("status", name="PDF sealing progress", exact=True)
+    expect(progress).to_contain_text("Waiting for " + provider + " sign-in")
     expect(check_status).to_be_visible(timeout=30000)
     expect(cancel).to_be_visible()
-    check_status.scroll_into_view_if_needed()
     status_box, cancel_box = check_status.bounding_box(), cancel.bounding_box()
-    for button_box in (status_box, cancel_box):
+    viewport_height = page.evaluate("window.visualViewport?.height ?? window.innerHeight")
+    for button_box in (progress.bounding_box(), status_box, cancel_box):
         assert button_box is not None
+        assert button_box["y"] >= 0 and button_box["y"] + button_box["height"] <= viewport_height, button_box
+    for button_box in (status_box, cancel_box):
         assert button_box["width"] >= 44 and button_box["height"] >= 44, button_box
     horizontal_gap = max(cancel_box["x"] - status_box["x"] - status_box["width"],
                          status_box["x"] - cancel_box["x"] - cancel_box["width"])

@@ -1,5 +1,6 @@
 import { AnnotationMode, AnnotationType, getDocument, GlobalWorkerOptions, OPS, version } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import { sealingCheckpoint } from "./sealingProgress.js";
 
 // Vite emits a same-origin worker for production/offline use. In Node, PDF.js
 // uses its own fake-worker module so the same extractor can run in tests.
@@ -112,7 +113,7 @@ export async function extractPdfPageTexts(file) {
 
 // Read one page at a time so a long PDF does not retain all its full-size
 // rasters. The consumer keeps only its compact signed evidence.
-export async function readPdfPagesWithEvidence(file, consume, { signal } = {}) {
+export async function readPdfPagesWithEvidence(file, consume, { signal, onProgress } = {}) {
   const { canonicalizeText } = await import("../qredSealer.js");
   const { createSourceOcr, addSourceReadings } = await import("./sourceOcr.js");
   const reader = createSourceOcr();
@@ -122,7 +123,7 @@ export async function readPdfPagesWithEvidence(file, consume, { signal } = {}) {
       if (info.IsAcroFormPresent || info.IsXFAPresent) throw new Error(formError);
       const result = [];
       for (let number = 1; number <= pdf.numPages; number++) {
-        signal?.throwIfAborted();
+        await sealingCheckpoint({ signal, onProgress }, "reading", number, pdf.numPages);
         const page = await pdf.getPage(number);
         if ((await page.getAnnotations()).some(annotation => annotation.annotationType === AnnotationType.WIDGET)) throw new Error(formError);
         await assertReadableFonts(page, number);
@@ -177,6 +178,9 @@ export async function readPdfPagesWithEvidence(file, consume, { signal } = {}) {
             ocrUnavailable = true;
           }
         }
+        // Evidence compression/visual sampling can do substantial synchronous
+        // work after OCR finishes. Give pending input another task boundary.
+        await sealingCheckpoint({ signal });
         result.push(await consume({ ...readings, width, height, image, blank, ocrUnavailable, hasPdfText: Boolean(text),
           pageNumber: number, pageCount: pdf.numPages }));
         page.cleanup();

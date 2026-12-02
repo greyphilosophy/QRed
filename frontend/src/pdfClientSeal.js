@@ -7,6 +7,7 @@ import { planPageEvidence } from "./pdf/pageEvidencePlan.js";
 import { flattenPdfForSealing } from "./pdf/flattenPdf.js";
 import { renderSealedPdf } from "./pdf/renderSealedPdf.js";
 import { usesSealSheets, usesWatermarks } from "./pdf/sealSheets.js";
+import { sealingCheckpoint } from "./pdf/sealingProgress.js";
 export { qrPngBytes } from "./pdf/renderSealedPdf.js";
 
 export { QR_SIZE, LEGAL_PAGE_HEIGHT, LEGAL_FOOTER_HEIGHT };
@@ -45,12 +46,13 @@ async function documentMerkleRoot(pageTexts) {
   return level[0];
 }
 
-async function preparePageSealing({ file, privateKey, publicKey, bootstrapUrl, encodingStrategy, attested, pageScalingStrategy, signal }) {
+async function preparePageSealing({ file, privateKey, publicKey, bootstrapUrl, encodingStrategy, attested, pageScalingStrategy, signal, onProgress }) {
   const { readPdfPagesWithEvidence } = await import("./pdf/readPdfText.js");
   const maxPageSeals = usesSealSheets(pageScalingStrategy) ? MAX_CHUNKS : MAX_PDF_SEALS;
   const plans = await readPdfPagesWithEvidence(file, page => planPageEvidence(page, {
     attested, multiple: page.pageCount > 1, encodingStrategy, maxPageSeals,
-  }), { signal });
+  }), { signal, onProgress });
+  signal?.throwIfAborted();
   const merkleRoot = await documentMerkleRoot(plans.map(page => page.body));
   const timestamp = new Date().toISOString();
   const contexts = plans.map((_, index) => ({
@@ -64,7 +66,8 @@ async function preparePageSealing({ file, privateKey, publicKey, bootstrapUrl, e
   }));
   return {
     pages,
-    async complete(attestations = null) {
+    async complete(attestations = null, progress = { signal, onProgress }) {
+      await sealingCheckpoint(progress, "signing");
       if (attested && (!Array.isArray(attestations) || attestations.length !== plans.length)) {
         throw new Error("Missing page attestations");
       }
@@ -76,26 +79,28 @@ async function preparePageSealing({ file, privateKey, publicKey, bootstrapUrl, e
         maxPageSeals,
         attestation: attestations?.[index],
       })));
+      progress.signal?.throwIfAborted();
       return { results, plans };
     },
   };
 }
 
-async function createPageSealResults({ file, privateKey, publicKey, bootstrapUrl, encodingStrategy, attestPages, pageScalingStrategy, signal }) {
+async function createPageSealResults({ file, privateKey, publicKey, bootstrapUrl, encodingStrategy, attestPages, pageScalingStrategy, signal, onProgress }) {
   const prepared = await preparePageSealing({
-    file, privateKey, publicKey, bootstrapUrl, encodingStrategy, attested: Boolean(attestPages), pageScalingStrategy, signal,
+    file, privateKey, publicKey, bootstrapUrl, encodingStrategy, attested: Boolean(attestPages), pageScalingStrategy, signal, onProgress,
   });
   const attestations = attestPages ? await attestPages(prepared.pages) : null;
   return prepared.complete(attestations);
 }
 
-async function finishPdfSeal({ file, prepared, pageSealResults, plans, pageScalingStrategy }) {
+async function finishPdfSeal({ file, prepared, pageSealResults, plans, pageScalingStrategy, signal, onProgress }) {
   // For seal sheets, sign the validated snapshot of form appearances but keep
   // the original pages and their live fields in the delivered document.
   const originalPages = usesSealSheets(pageScalingStrategy);
   const placement = await renderSealedPdf({
-    file: originalPages ? file : prepared.file, pageSealResults, pagesWithText: plans.map(page => page.hasPdfText), pageScalingStrategy,
+    file: originalPages ? file : prepared.file, pageSealResults, pagesWithText: plans.map(page => page.hasPdfText), pageScalingStrategy, signal, onProgress,
   });
+  await sealingCheckpoint({ signal, onProgress }, "saving");
   const pageSealStrings = placement.pageSealStrings ?? pageSealResults.map(result => result.seals);
   const printedResults = pageSealResults.map((result, index) => ({ ...result, seals: pageSealStrings[index] }));
   const firstResult = printedResults[0] ?? null;
@@ -110,26 +115,31 @@ async function finishPdfSeal({ file, prepared, pageSealResults, plans, pageScali
 // No PDF, page text or keys are persisted or passed to any provider; these
 // values live only in this browsing context's memory.
 export async function prepareAccountPdfSeal({ file, bootstrapUrl = DEFAULT_BOOTSTRAP_URL,
-  encodingStrategy = "automatic", pageScalingStrategy = DEFAULT_PAGE_LAYOUT, signal }) {
+  encodingStrategy = "automatic", pageScalingStrategy = DEFAULT_PAGE_LAYOUT, signal, onProgress }) {
+  await sealingCheckpoint({ signal, onProgress }, "preparing");
   const prepared = await flattenPdfForSealing(file);
   const plan = await preparePageSealing({
-    file: prepared.file, bootstrapUrl, encodingStrategy, attested: true, pageScalingStrategy, signal,
+    file: prepared.file, bootstrapUrl, encodingStrategy, attested: true, pageScalingStrategy, signal, onProgress,
   });
   return {
     pages: plan.pages,
-    async finish(attestations) {
-      const { results, plans } = await plan.complete(attestations);
+    // Sign-in has its own active request. Its cancellation and progress
+    // replace those used while preparing the PDF before the provider opens.
+    async finish(attestations, { signal: finishSignal = signal, onProgress: finishProgress = onProgress } = {}) {
+      const progress = { signal: finishSignal, onProgress: finishProgress };
+      const { results, plans } = await plan.complete(attestations, progress);
       return finishPdfSeal({
-        file, prepared, pageSealResults: results, plans, pageScalingStrategy,
+        file, prepared, pageSealResults: results, plans, pageScalingStrategy, ...progress,
       });
     },
   };
 }
 
-export async function sealPdfInBrowser({ file, privateKey, publicKey, attestPages, bootstrapUrl = DEFAULT_BOOTSTRAP_URL, encodingStrategy = "automatic", pageScalingStrategy = DEFAULT_PAGE_LAYOUT, signal }) {
+export async function sealPdfInBrowser({ file, privateKey, publicKey, attestPages, bootstrapUrl = DEFAULT_BOOTSTRAP_URL, encodingStrategy = "automatic", pageScalingStrategy = DEFAULT_PAGE_LAYOUT, signal, onProgress }) {
+  await sealingCheckpoint({ signal, onProgress }, "preparing");
   const prepared = await flattenPdfForSealing(file);
-  const { results: pageSealResults, plans } = await createPageSealResults({ file: prepared.file, privateKey, publicKey, bootstrapUrl, encodingStrategy, attestPages, pageScalingStrategy, signal });
+  const { results: pageSealResults, plans } = await createPageSealResults({ file: prepared.file, privateKey, publicKey, bootstrapUrl, encodingStrategy, attestPages, pageScalingStrategy, signal, onProgress });
   return finishPdfSeal({
-    file, prepared, pageSealResults, plans, pageScalingStrategy,
+    file, prepared, pageSealResults, plans, pageScalingStrategy, signal, onProgress,
   });
 }
