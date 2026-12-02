@@ -14,7 +14,8 @@ import { renderPdfPage, withPdfDocument } from "../pdf/readPdfText.js";
 import { scanPdfPage } from "../verifier/scanPdf.js";
 import { decodePhoto } from "./decodePhoto.js";
 import { scanRectifiedSeal } from "./rectifiedSealScan.js";
-import { DEFAULT_WATERMARK_MARGIN_POINTS, pageWatermarkRegions, scanPageAlignedImage } from "./pageAlignedScan.js";
+import { DEFAULT_WATERMARK_MARGIN_POINTS, pageWatermarkRegions, scanPageAlignedImage,
+  scanPageAlignedPreview } from "./pageAlignedScan.js";
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes";
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
@@ -463,6 +464,34 @@ describe("watermark readability acceptance contract (requirements WM-01..08)", (
     await expect(verifyQRedSeals(found, publicKey))
       .resolves.toMatchObject({ status: "VALID", content });
   }, 60000);
+
+  it.each([
+    ["upright A4", { width: 595.28, height: 841.89 }, 720, 1050, 0],
+    ["quarter-turned A4", { width: 595.28, height: 841.89 }, 720, 1050, 1],
+    ["landscape Letter", { width: 792, height: 612 }, 1100, 850, 0],
+  ])("[WM-12] previews and checkpoints a full-page watermark on %s from photographed geometry",
+    async (_label, pageFormat, width, height, turns) => {
+      const content = "Full-page preview uses observed public patterns and photographed paper geometry. ".repeat(8).trimEnd();
+      const { seals } = await signed(content);
+      expect(seals).toHaveLength(1);
+      const original = printAndPhotograph(seals, { width, height, pageFormat });
+      const photo = turns ? rotatePhoto(original, turns) : original;
+      const checkpoints = [];
+      const recovered = scanPageAlignedPreview(photo, {
+        onSeal: seal => checkpoints.push(seal),
+        shouldContinue: () => checkpoints.length === 0,
+      });
+      expect(recovered.map(item => item.seal)).toEqual(seals);
+      expect(checkpoints).toEqual(seals);
+      expect(recovered[0].code).toMatchObject({ pageAligned: true });
+      await expect(verifyQRedSeals(checkpoints, publicKey))
+        .resolves.toMatchObject({ status: "VALID", content });
+    }, 30000);
+
+  it("[WM-05] does not invent a full-page preview seal on blank paper with foreground strokes", () => {
+    const photo = printAndPhotograph([], { ink: [216, 86, 72], finderBlocked: false });
+    expect(scanPageAlignedPreview(photo)).toEqual([]);
+  });
 
   it("[WM-01, WM-12] reads an upright QR grid printed on landscape Letter paper", async () => {
     const content = "Landscape paper keeps the QR grid in its printed orientation. ".repeat(10).trimEnd();

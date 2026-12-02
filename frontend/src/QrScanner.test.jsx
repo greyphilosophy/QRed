@@ -23,7 +23,7 @@ vi.mock("./qr/photoScanClient.js", () => ({
 vi.mock("jsqr", () => ({ default: vi.fn() }));
 vi.mock("./qr/pageAlignedScan.js", async importOriginal => {
   const actual = await importOriginal();
-  return { ...actual, scanPageAlignedImage: vi.fn(() => []) };
+  return { ...actual, scanPageAlignedImage: vi.fn(() => []), scanPageAlignedPreview: vi.fn(() => []) };
 });
 
 describe("QrScanner camera controls", () => {

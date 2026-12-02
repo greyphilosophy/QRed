@@ -6,13 +6,13 @@ import { verifyQRedSeals } from "../qredVerifier.js";
 import { decodePhoto } from "./decodePhoto.js";
 import { PHOTO_SCAN_BUDGET_MS } from "./photoScanBudget.js";
 import { scanQrImage, scanWatermarkPreview } from "./scanQrImage.js";
-import { scanPageAlignedImage } from "./pageAlignedScan.js";
+import { scanPageAlignedImage, scanPageAlignedPreview } from "./pageAlignedScan.js";
 import { footerQrRegions, scanFooterSeals } from "./footerSealScan.js";
 import { scanWatermarkRegions } from "./watermarkRegionScan.js";
 import { scanRectifiedSeal, createRectifiedSealScanner, prepareCurvedPageScan } from "./rectifiedSealScan.js";
 
 vi.mock("./scanQrImage.js", () => ({ scanQrImage: vi.fn(), scanWatermarkPreview: vi.fn() }));
-vi.mock("./pageAlignedScan.js", () => ({ scanPageAlignedImage: vi.fn() }));
+vi.mock("./pageAlignedScan.js", () => ({ scanPageAlignedImage: vi.fn(), scanPageAlignedPreview: vi.fn() }));
 vi.mock("./footerSealScan.js", () => ({ scanFooterSeals: vi.fn(), footerQrRegions: vi.fn(() => []) }));
 vi.mock("./watermarkRegionScan.js", () => ({ scanWatermarkRegions: vi.fn() }));
 vi.mock("./rectifiedSealScan.js", () => ({
@@ -43,10 +43,146 @@ beforeEach(() => {
   scanWatermarkRegions.mockReset().mockReturnValue([]);
   scanWatermarkPreview.mockReset().mockReturnValue(null);
   scanPageAlignedImage.mockReset().mockReturnValue([]);
+  scanPageAlignedPreview.mockReset().mockReturnValue([]);
   scanRectifiedSeal.mockReset().mockReturnValue(null);
   scanCurvedPageSeal.mockReset().mockReturnValue(null);
   prepareCurvedPageScan.mockReset().mockReturnValue({ preferred: false, scan: scanCurvedPageSeal });
   scanQrImage.mockReset().mockReturnValue(null);
+});
+
+it("returns a complete seal from its predictable page position before wider searches, with normal authentication", async () => {
+  scanPageAlignedPreview.mockReturnValue([{ seal: single }]);
+  const stages = [];
+  const action = decodePhoto(image, { returnPayload: true, onStage: ({ stage }) => stages.push(stage) });
+  expect(action).toEqual({ status: "found", text: single });
+  expect(stages).toEqual(["page-aligned-preview"]);
+  expect(scanPageAlignedPreview).toHaveBeenCalledWith(image, {
+    shouldContinue: expect.any(Function), onSeal: expect.any(Function),
+  });
+  expect(scanRectifiedSeal).not.toHaveBeenCalled();
+  expect(scanWatermarkPreview).not.toHaveBeenCalled();
+  expect(scanQrImage).not.toHaveBeenCalled();
+  expect(scanPageAlignedImage).not.toHaveBeenCalled();
+  expect((await verifyQRedSeals([action.text], publicKey)).status).toBe("VALID");
+  expect((await verifyQRedSeals([action.text], "Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI")).status).toBe("INVALID");
+});
+
+it.each([[60_000, 1500], [8000, 400]])(
+  "bounds a predictable-position miss and leaves footer and wider recovery time (%i ms overall)",
+  (maxDurationMs, previewEnd) => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    scanPageAlignedPreview.mockImplementation((_image, { shouldContinue }) => {
+      expect(shouldContinue()).toBe(true);
+      now = previewEnd - 1;
+      expect(shouldContinue()).toBe(true);
+      now = previewEnd;
+      expect(shouldContinue()).toBe(false);
+      return [];
+    });
+    scanFooterSeals.mockImplementation((_image, { shouldContinue }) => {
+      expect(shouldContinue()).toBe(true);
+      return [];
+    });
+    scanRectifiedSeal.mockReturnValueOnce(null).mockImplementationOnce((_image, { shouldContinue }) => {
+      expect(shouldContinue()).toBe(true);
+      return { seal: single };
+    });
+    expect(decodePhoto(image, { returnPayload: true, maxDurationMs })).toEqual({ status: "found", text: single });
+    expect(scanFooterSeals).toHaveBeenCalledOnce();
+    expect(scanRectifiedSeal).toHaveBeenCalledTimes(2);
+  });
+
+it("does not extend the overall deadline when the predictable-position pass starts late", () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  footerQrRegions.mockImplementation(() => { now = 7900; return []; });
+  scanPageAlignedPreview.mockImplementation((_image, { shouldContinue, onSeal }) => {
+    expect(shouldContinue()).toBe(true);
+    onSeal(multiple[0]);
+    now = 7999;
+    expect(shouldContinue()).toBe(true);
+    now = 8000;
+    expect(shouldContinue()).toBe(false);
+    return [{ seal: multiple[0] }];
+  });
+  const onProgress = vi.fn(), stages = [];
+  expect(decodePhoto(image, { returnPayload: true, maxDurationMs: 8000, onProgress,
+    onStage: ({ stage }) => stages.push(stage) })).toEqual({ status: "found-multiple", texts: [multiple[0]] });
+  expect(onProgress).toHaveBeenCalledOnce();
+  expect(onProgress).toHaveBeenCalledWith({ status: "found-multiple", texts: [multiple[0]] });
+  expect(stages).toEqual(["page-aligned-preview"]);
+  expect(scanRectifiedSeal).not.toHaveBeenCalled();
+  expect(scanQrImage).not.toHaveBeenCalled();
+});
+
+it("continues collection after a duplicate or incomplete predictable-position result", () => {
+  const onProgress = vi.fn();
+  scanPageAlignedPreview.mockImplementation((_image, { onSeal }) => {
+    onSeal(multiple[0]);
+    onSeal(multiple[0]);
+    return [{ seal: multiple[0] }, { seal: multiple[0] }];
+  });
+  scanWatermarkRegions.mockImplementation((_image, { onSeal }) => {
+    expect(onProgress).toHaveBeenCalledOnce();
+    expect(onProgress).toHaveBeenCalledWith({ status: "found-multiple", texts: [multiple[0]] });
+    for (const seal of multiple) onSeal(seal);
+    return multiple.map(seal => ({ seal }));
+  });
+  expect(decodePhoto(image, { returnPayload: true, onProgress }))
+    .toEqual({ status: "found-multiple", texts: multiple });
+  expect(scanRectifiedSeal).toHaveBeenCalledOnce();
+  expect(scanWatermarkRegions).toHaveBeenCalledOnce();
+  expect(onProgress).toHaveBeenCalledTimes(4);
+  expect(onProgress.mock.calls[0][0].texts).toEqual([multiple[0]]);
+});
+
+it("returns a complete original collection from the predictable-position pass", () => {
+  scanPageAlignedPreview.mockReturnValue(multiple.map(seal => ({ seal })));
+  expect(decodePhoto(image, { returnPayload: true })).toEqual({ status: "found-multiple", texts: multiple });
+  expect(scanRectifiedSeal).not.toHaveBeenCalled();
+  expect(scanWatermarkRegions).not.toHaveBeenCalled();
+});
+
+it.each(["rectified-fast", "curved-page", "watermark-preview", "ordinary-qr", "rectified-wide"])(
+  "retains the preview chunk and finishes its collection after %s finds an unrelated complete seal", stage => {
+    scanPageAlignedPreview.mockReturnValue([{ seal: multiple[0] }]);
+    if (stage === "rectified-fast") scanRectifiedSeal.mockReturnValueOnce({ seal: single });
+    if (stage === "curved-page") {
+      prepareCurvedPageScan.mockReturnValue({ preferred: true, scan: scanCurvedPageSeal });
+      scanCurvedPageSeal.mockReturnValue({ seal: single });
+    }
+    if (stage === "watermark-preview") scanWatermarkPreview.mockReturnValue(code(single));
+    if (stage === "ordinary-qr") scanQrImage.mockReturnValueOnce(code(single));
+    if (stage === "rectified-wide") scanRectifiedSeal.mockReturnValueOnce(null).mockReturnValueOnce({ seal: single });
+    scanPageAlignedImage.mockReturnValue(multiple.slice(1).map(seal => ({ seal })));
+    const onProgress = vi.fn();
+    const result = decodePhoto(image, { returnPayload: true, onProgress });
+    expect(result.status).toBe("found-multiple");
+    expect(result.texts.sort()).toEqual([...multiple, single].sort());
+    expect(onProgress).toHaveBeenCalledWith({ status: "found-multiple", texts: [multiple[0], single] });
+    expect(scanPageAlignedImage).toHaveBeenCalledOnce();
+  });
+
+it("continues collecting preview sheet seals after finding an unrelated complete original", () => {
+  const first = sealSheetString(multiple[0]), second = sealSheetString(multiple[1]);
+  scanPageAlignedPreview.mockReturnValue([{ seal: first }]);
+  scanRectifiedSeal.mockReturnValueOnce({ seal: single });
+  scanFooterSeals.mockReturnValue([code(second)]);
+  expect(decodePhoto(image, { returnPayload: true }))
+    .toEqual({ status: "found-multiple", texts: [first, single, second] });
+  expect(scanRectifiedSeal).toHaveBeenCalledOnce();
+  expect(scanFooterSeals).toHaveBeenCalledOnce();
+});
+
+it("keeps close-up seal mode on its direct ordinary-QR route", () => {
+  scanQrImage.mockReturnValue(code(single));
+  const stages = [];
+  expect(decodePhoto(image, { returnPayload: true, sealOnly: true,
+    onStage: ({ stage }) => stages.push(stage) })).toEqual({ status: "found", text: single });
+  expect(stages).toEqual(["ordinary-qr"]);
+  expect(scanPageAlignedPreview).not.toHaveBeenCalled();
+  expect(scanRectifiedSeal).not.toHaveBeenCalled();
 });
 
 it("returns a curved-page seal before entering the wider and general searches", async () => {
@@ -205,17 +341,18 @@ it("never shares rectified preparation between separate photo requests", () => {
   expect(createRectifiedSealScanner).toHaveBeenCalledTimes(2);
 });
 
-it.each(["local", "preview", "wide", "footer"])("stops at the shared deadline and retains a chunk from %s", stage => {
+it.each(["page-preview", "local", "preview", "wide", "footer"])("stops at the shared deadline and retains a chunk from %s", stage => {
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   const expired = value => { now = PHOTO_SCAN_BUDGET_MS + 1; return value; };
+  if (stage === "page-preview") scanPageAlignedPreview.mockImplementation(() => expired([{ seal: multiple[1] }]));
   if (stage === "local") scanRectifiedSeal.mockImplementation(() => expired({ seal: multiple[1] }));
   if (stage === "preview") scanWatermarkPreview.mockImplementation(() => expired(code(multiple[1])));
   if (stage === "footer") scanFooterSeals.mockImplementation(() => expired([code(multiple[1])]));
   if (stage === "wide") scanRectifiedSeal.mockReturnValueOnce(null)
     .mockImplementationOnce(() => expired({ seal: multiple[1] }));
   expect(decodePhoto(image, { returnPayload: true })).toEqual({ status: "found-multiple", texts: [multiple[1]] });
-  expect(scanRectifiedSeal).toHaveBeenCalledTimes(stage === "wide" ? 2 : 1);
+  expect(scanRectifiedSeal).toHaveBeenCalledTimes(stage === "page-preview" ? 0 : stage === "wide" ? 2 : 1);
   expect(scanQrImage).toHaveBeenCalledTimes(["wide", "footer"].includes(stage) ? 1 : 0);
   expect(scanPageAlignedImage).not.toHaveBeenCalled();
 });
@@ -277,9 +414,9 @@ it("does not report navigation or unrelated QR text as seal progress", () => {
   expect(onProgress).not.toHaveBeenCalled();
 });
 
-it.each(["footer", "alignment"])("checkpoints a chunk before the next %s attempt can block", stage => {
+it.each(["page-preview", "footer", "alignment"])("checkpoints a chunk before the next %s attempt can block", stage => {
   const onProgress = vi.fn();
-  const scanner = stage === "footer" ? scanFooterSeals : scanPageAlignedImage;
+  const scanner = stage === "page-preview" ? scanPageAlignedPreview : stage === "footer" ? scanFooterSeals : scanPageAlignedImage;
   scanner.mockImplementation((_image, { onSeal }) => {
     onSeal(multiple[0]);
     expect(onProgress).toHaveBeenCalledWith({ status: "found-multiple", texts: [multiple[0]] });
@@ -295,6 +432,7 @@ it("reports only fixed stage names and relative elapsed times before actual atte
   vi.spyOn(performance, "now").mockImplementation(() => now);
   const stages = [];
   const onStage = stage => stages.push(stage);
+  scanPageAlignedPreview.mockImplementation(() => { now += 10; return []; });
   scanRectifiedSeal.mockImplementation(() => { now += 100; return null; });
   scanWatermarkPreview.mockImplementation(() => { now += 20; return null; });
   scanQrImage.mockImplementation(() => { now += 30; return null; });
@@ -302,15 +440,16 @@ it("reports only fixed stage names and relative elapsed times before actual atte
   scanPageAlignedImage.mockImplementation(() => { now += 50; return []; });
   decodePhoto(image, { returnPayload: true, onStage });
   expect(stages).toEqual([
-    { stage: "rectified-fast", elapsedMs: 0 },
-    { stage: "watermark-preview", elapsedMs: 100 },
-    { stage: "ordinary-qr", elapsedMs: 120 },
-    { stage: "footer", elapsedMs: 150 },
-    { stage: "watermark-regions", elapsedMs: 190 },
-    { stage: "curved-page", elapsedMs: 190 },
-    { stage: "rectified-wide", elapsedMs: 190 },
-    { stage: "page-aligned", elapsedMs: 290 },
-    { stage: "general-qr", elapsedMs: 340 },
+    { stage: "page-aligned-preview", elapsedMs: 0 },
+    { stage: "rectified-fast", elapsedMs: 10 },
+    { stage: "watermark-preview", elapsedMs: 110 },
+    { stage: "ordinary-qr", elapsedMs: 130 },
+    { stage: "footer", elapsedMs: 160 },
+    { stage: "watermark-regions", elapsedMs: 200 },
+    { stage: "curved-page", elapsedMs: 200 },
+    { stage: "rectified-wide", elapsedMs: 200 },
+    { stage: "page-aligned", elapsedMs: 300 },
+    { stage: "general-qr", elapsedMs: 350 },
   ]);
 });
 
@@ -324,7 +463,9 @@ it("retains the last stage checkpoint when an attempt blocks and reports no skip
     return null;
   });
   decodePhoto(image, { returnPayload: true, onStage });
-  expect(onStage).toHaveBeenCalledTimes(1);
+  expect(onStage.mock.calls.map(([stage]) => stage)).toEqual([
+    { stage: "page-aligned-preview", elapsedMs: 0 }, { stage: "rectified-fast", elapsedMs: 0 },
+  ]);
   expect(scanWatermarkPreview).not.toHaveBeenCalled();
 });
 
@@ -332,6 +473,7 @@ it("reports the direct QR stage for non-payload callers without exposing recover
   const onStage = vi.fn();
   scanQrImage.mockReturnValue(code(single));
   decodePhoto(image, { onStage });
+  expect(scanPageAlignedPreview).not.toHaveBeenCalled();
   expect(onStage).toHaveBeenCalledTimes(1);
   expect(onStage).toHaveBeenCalledWith({ stage: "general-qr", elapsedMs: expect.any(Number) });
   expect(Object.keys(onStage.mock.calls[0][0]).sort()).toEqual(["elapsedMs", "stage"]);
@@ -435,6 +577,7 @@ it("reads a confirmed dark seal sheet before starting watermark alignment", asyn
   footerQrRegions.mockReturnValue([{ x: 0, y: 0, width: 100, height: 100 }]);
   scanFooterSeals.mockImplementation((_image, { onSeal }) => { onSeal(sheet); return [code(sheet)]; });
   expect(decodePhoto(image, { returnPayload: true })).toEqual({ status: "found-multiple", texts: [sheet] });
+  expect(scanPageAlignedPreview).not.toHaveBeenCalled();
   expect(scanRectifiedSeal).not.toHaveBeenCalled();
   expect(scanWatermarkPreview).not.toHaveBeenCalled();
   expect(await verifyQRedSeals([sheet], publicKey)).toMatchObject({ status: "VALID", seal_sheet: true });

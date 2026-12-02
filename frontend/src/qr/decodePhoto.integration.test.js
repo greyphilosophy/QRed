@@ -27,11 +27,12 @@ it("carries a real curved-page recovery through photo dispatch and session authe
     onStage: ({ stage }) => stages.push(stage) });
   expect(action).toEqual({ status: "found", text: seals[0] });
   // Finer dark-region detection may try the bounded footer preflight first.
-  // Recovery must still proceed directly from straight to curved geometry,
-  // without slipping into the slower watermark/general-QR fallbacks.
+  // After the bounded page-position check, recovery must still proceed
+  // directly from straight to curved geometry, without slipping into the
+  // slower watermark/general-QR fallbacks.
   expect([
-    ["rectified-fast", "curved-page"],
-    ["footer", "rectified-fast", "curved-page"],
+    ["page-aligned-preview", "rectified-fast", "curved-page"],
+    ["footer", "page-aligned-preview", "rectified-fast", "curved-page"],
   ]).toContainEqual(stages);
   expect(hash()).toBe(before);
   const session = createVerificationSession();

@@ -1,6 +1,6 @@
 import { PHOTO_SCAN_BUDGET_MS } from "./photoScanBudget.js";
 import { scanQrImage, scanWatermarkPreview } from "./scanQrImage.js";
-import { scanPageAlignedImage } from "./pageAlignedScan.js";
+import { scanPageAlignedImage, scanPageAlignedPreview } from "./pageAlignedScan.js";
 import { footerQrRegions, scanFooterSeals } from "./footerSealScan.js";
 import { createRectifiedSealScanner, prepareCurvedPageScan } from "./rectifiedSealScan.js";
 import { scanWatermarkRegions } from "./watermarkRegionScan.js";
@@ -53,6 +53,10 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
     const decoded = decodeSeal(seal);
     return decoded?.total_chunks === 1 && !decoded.seal_sheet;
   };
+  // A later complete seal must not discard chunks from another collected
+  // record, including a sheet whose other pages still need to be read.
+  const canReturnSingle = seal => singleOriginal(seal) &&
+    (partials.size === 0 || (partials.size === 1 && partials.has(seal)));
   const keepPartial = seal => {
     if (!decodeSeal(seal) || partials.has(seal)) return;
     partials.add(seal);
@@ -86,7 +90,7 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
   if (returnPayload) {
     // A sheet of dark QR symbols needs no watermark alignment. Locate dense
     // regions cheaply, then give this preflight a small part of the budget.
-    // Pale pages retain their established recovery order and fallback time.
+    // Reserve the remaining budget for pale watermarks and other layouts.
     const sheetDeadline = started + Math.min(3000, maxDurationMs / 8);
     const sheetContinue = () => performance.now() < sheetDeadline;
     const regions = footerQrRegions(image, { shouldContinue: sheetContinue, maxAreaFraction: .8 });
@@ -99,14 +103,32 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
         return { status: "found-multiple", texts: [...partials] };
       }
     }
+    // A full-page watermark has predictable physical margins. Try those
+    // grids directly from measured paper edges before searching for QR
+    // corners. Keep this probe small; a miss must leave the established
+    // alignment, compact-region and deep page-layout fallbacks available.
+    const layoutDeadline = Math.min(deadline, performance.now() + Math.min(1500, maxDurationMs / 20));
+    const predicted = shouldContinue() ? attempt("page-aligned-preview", () => scanPageAlignedPreview(image, {
+      shouldContinue: () => performance.now() < layoutDeadline, onSeal: keepPartial,
+    })) : [];
+    for (const result of predicted) keepPartial(result.seal);
+    if (predicted.length && haveAllChunks()) {
+      const texts = [...partials];
+      // A seal sheet may contain several independent pages. Its remaining
+      // conventional symbols still need the normal collection pass.
+      if (texts.every(text => !decodeSeal(text).seal_sheet)) {
+        return texts.length === 1 && singleOriginal(texts[0]) ? { status: "found", text: texts[0] }
+          : { status: "found-multiple", texts };
+      }
+    }
     // Try the measured whole-page grid before general-purpose QR location.
     // Reserve half the cooperative budget for other layouts if this misses.
     const scanRectified = createRectifiedSealScanner(image, { onMapping: measured => { straightMapping = measured; } });
     const fastDeadline = started + maxDurationMs / 2;
-    const fast = attempt("rectified-fast", () => scanRectified({
+    const fast = shouldContinue() ? attempt("rectified-fast", () => scanRectified({
       searchRadius: 12, shouldContinue: () => performance.now() < fastDeadline,
-    }));
-    if (singleOriginal(fast?.seal)) return { status: "found", text: fast.seal };
+    })) : null;
+    if (canReturnSingle(fast?.seal)) return { status: "found", text: fast.seal };
     keepPartial(fast?.seal);
     const curved = shouldContinue() ? prepareCurvedPageScan(image, straightMapping, shouldContinue) : null;
     const tryCurved = fraction => {
@@ -114,7 +136,7 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
       const result = attempt("curved-page", () => curved.scan({
         searchRadius: 12, shouldContinue: () => performance.now() < end,
       }));
-      if (singleOriginal(result?.seal)) return { status: "found", text: result.seal };
+      if (canReturnSingle(result?.seal)) return { status: "found", text: result.seal };
       keepPartial(result?.seal);
       return null;
     };
@@ -128,7 +150,7 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
     // Navigation/ordinary QRs must not hide a watermark, and one chunk must
     // not stop recovery of a four-code page. Trust is checked by the normal
     // verification session after either decoding path returns its payload.
-    if (singleOriginal(payload)) return { status: "found", text: payload };
+    if (canReturnSingle(payload)) return { status: "found", text: payload };
     keepPartial(payload);
     // This is a quick ordinary-code preflight, not a full-photo exhaustive
     // search. An indivisible 12 MP jsQR miss can otherwise consume the entire
@@ -139,7 +161,7 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
       { tryRescaling: false, tryWatermark: false, maxAttempts: 2, maxScanPixels: 1_500_000, fastResize: true,
         shouldContinue: () => performance.now() < ordinaryDeadline })) : null;
     const ordinaryPayload = ordinary && qredPayloadFromPhotoScanResult(data, width, height, ordinary);
-    if (singleOriginal(ordinaryPayload)) return { status: "found", text: ordinaryPayload };
+    if (canReturnSingle(ordinaryPayload)) return { status: "found", text: ordinaryPayload };
     keepPartial(ordinaryPayload);
     // Isolate adjacent dark footer symbols before the expensive watermark
     // fallback. Whole-frame finder triples can span two different symbols.
@@ -176,7 +198,7 @@ export function decodePhoto(image, { returnPayload = false, maxDurationMs = PHOT
     }
     // Retain the original wider alignment search for larger print distortions.
     const rectified = shouldContinue() ? attempt("rectified-wide", () => scanRectified({ shouldContinue })) : null;
-    if (singleOriginal(rectified?.seal)) return { status: "found", text: rectified.seal };
+    if (canReturnSingle(rectified?.seal)) return { status: "found", text: rectified.seal };
     keepPartial(rectified?.seal);
     const aligned = shouldContinue() ? attempt("page-aligned", () => scanPageAlignedImage(image,
       { deep: true, shouldContinue, onSeal: keepPartial })) : [];

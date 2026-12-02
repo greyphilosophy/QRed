@@ -269,6 +269,7 @@ function solveBitErasures(block, erasedBits, parityBytes) {
 // the remaining syndrome. Ranked photo retries can test pairs and triples
 // when enough independent parity checks remain to reject ambiguous solutions.
 function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = null, shouldContinue = () => true) {
+  if (!shouldContinue()) return null;
   const count = erasedBits.length, equations = parityBytes * 8;
   // Keep spare parity constraints for locating the unexpected error. The
   // ordinary erasure-only solver handles consistent systems separately.
@@ -297,6 +298,7 @@ function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = n
     }
   }
   for (let col = 0; col < total; col++) {
+    if ((col & 31) === 0 && !shouldContinue()) return null;
     const { position, mask } = variables[col];
     for (let k = 0; k < parityBytes; k++) {
       const contribution = multiply(mask, power(k * (block.length - 1 - position)));
@@ -306,6 +308,7 @@ function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = n
     }
   }
   for (let col = 0; col < count; col++) {
+    if ((col & 15) === 0 && !shouldContinue()) return null;
     let pivot = col;
     while (pivot < equations && !bitAt(rows[pivot], col)) pivot++;
     if (pivot === equations) return null;
@@ -321,6 +324,7 @@ function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = n
   const consistent = cols => residual.every(row =>
     cols.reduce((value, col) => value ^ Number(bitAt(row, col)), Number(bitAt(row, total))) === 0);
   for (let col = count; col < total; col++) {
+    if ((col & 31) === 0 && !shouldContinue()) return null;
     if (!consistent([col])) continue;
     if (outliers) return null;
     outliers = [col];
@@ -333,6 +337,7 @@ function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = n
     const signature = col => signatureRows.reduce((v, row, b) => v | (Number(bitAt(row, col)) << b), 0);
     const target = signature(total), signatures = new Int32Array(total), bySignature = new Map();
     for (let col = count; col < total; col++) {
+      if ((col & 31) === 0 && !shouldContinue()) return null;
       const key = signatures[col] = signature(col);
       const previous = bySignature.get(key);
       if (previous) previous.push(col);
@@ -387,12 +392,13 @@ function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = n
 // The input is one bit mask per interleaved QR codeword, with bit 7 the
 // leftmost bit. No source document or expected payload enters this process.
 export function recoverBitErasedDataCodewords(codewords, version, ecLevelBits, interleavedBitMasks,
-  { allowSingleBitError = false } = {}) {
+  { allowSingleBitError = false, shouldContinue = () => true } = {}) {
   const info = blockLayout(version, ecLevelBits);
   if (!info || codewords.length < info.total || interleavedBitMasks.length < info.total) return null;
   const { blocks, indexes } = separateBlocks(codewords, info);
   const corrected = [];
   for (let i = 0; i < blocks.length; i++) {
+    if (!shouldContinue()) return null;
     const missing = [];
     for (let position = 0; position < indexes[i].length; position++) {
       const mask = interleavedBitMasks[indexes[i][position]];
@@ -405,8 +411,9 @@ export function recoverBitErasedDataCodewords(codewords, version, ecLevelBits, i
     // Do not discard already-correct blocks because another block contains
     // a small unmarked error. Extra work is limited to the deep-photo retry.
     if (!fixed && allowSingleBitError) {
+      if (!shouldContinue()) return null;
       fixed = solveErasures(blocks[i], new Set(), info.parityPerBlock) ||
-        solveBitErasuresWithOutliers(blocks[i], missing, info.parityPerBlock);
+        solveBitErasuresWithOutliers(blocks[i], missing, info.parityPerBlock, null, shouldContinue);
     }
     if (!fixed) return null;
     corrected.push(fixed);
@@ -483,6 +490,8 @@ function recoverRankedBits(codewords, version, ecLevel, unknown, reliability, sh
 }
 
 export function readErasedQrMatrix(bits, unknown, version, confidence = null, options = {}) {
+  const shouldContinue = options.shouldContinue ?? (() => true);
+  if (!shouldContinue()) return null;
   const size = 17 + 4 * version;
   if (bits.length !== size * size || unknown.length !== bits.length) return null;
   const matrix = Array.from({ length: size }, (_, row) =>
@@ -490,18 +499,18 @@ export function readErasedQrMatrix(bits, unknown, version, confidence = null, op
   const { codewords, ecLevelBits } = codewordsFromMatrix(matrix, version);
   if (options.bitReliability) {
     const dataCodewords = recoverRankedBits(codewords, version, ecLevelBits, unknown, options.bitReliability,
-      options.shouldContinue ?? (() => true), options.rankedOutliers);
+      shouldContinue, options.rankedOutliers);
     return dataCodewords && { dataCodewords };
   }
   const erased = codewordErasureIndexes(unknown, version);
   const bitMasks = moduleBitErasureMasks(unknown, version, codewords.length);
   let data = recoverBitErasedDataCodewords(codewords, version, ecLevelBits, bitMasks, options);
-  if (!data) data = recoverErasedDataCodewords(codewords, version, ecLevelBits, erased);
+  if (!data && shouldContinue()) data = recoverErasedDataCodewords(codewords, version, ecLevelBits, erased);
   // The foreground-resistant grid retry must yield to another measured grid
   // if its evidence fails. Guessing a full parity budget of byte erasures can
   // manufacture a different valid RS codeword and prematurely stop that
   // search, even though the eventual document signature correctly rejects it.
-  if (!data && erased.size && options.allowRankedErasures !== false) {
+  if (!data && erased.size && options.allowRankedErasures !== false && shouldContinue()) {
     const risk = new Uint16Array(codewords.length);
     const quality = confidence?.length === unknown.length ? confidence : unknown;
     visitDataBits(version, (bit, index) => { if ((bit >>> 3) < risk.length) risk[bit >>> 3] += quality[index]; });

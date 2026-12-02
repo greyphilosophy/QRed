@@ -418,9 +418,10 @@ function versionPatternMatches(image, mapping, region, version) {
   return Math.min(...errors) <= 3;
 }
 
-export function chooseVersions(image, mapping, region) {
+export function chooseVersions(image, mapping, region, shouldContinue = () => true) {
   const candidates = [];
   for (let version = 1; version <= 40; version++) {
+    if (!shouldContinue()) break;
     const score = scoreVersion(image, mapping, region, version);
     // Slight camera roll can move coarse finder/timing samples across ink
     // edges and favor a neighboring size. Let either public BCH version
@@ -454,7 +455,7 @@ function restoreStructure(matrix, size) {
   }
 }
 
-function sampledMatrix(image, mapping, region, version) {
+function sampledMatrix(image, mapping, region, version, shouldContinue) {
   const size = 17 + 4 * version;
   const bits = new Uint8Array(size * size), unknown = new Uint8Array(bits.length);
   const confidence = new Uint8Array(bits.length);
@@ -462,26 +463,29 @@ function sampledMatrix(image, mapping, region, version) {
   const threshold = contrast?.threshold ?? 237;
   const band = contrast ? Math.max(1.5, Math.min(6, contrast.gap * 0.12)) : 3;
   const offsets = [0.20, 0.5, 0.80];
-  for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
-    let pale = 0, paper = 0;
-    for (const oy of offsets) for (const ox of offsets) {
-      const gray = observe(image, mapping, region, size, row, col, ox, oy);
-      if (gray === null) continue;
-      if (gray <= threshold - band) pale++;
-      else if (gray >= threshold + band) paper++;
-    }
-    const index = row * size + col;
-    bits[index] = pale > paper ? 1 : 0;
-    // If text covers the entire module, guessing white turns an erasure
-    // (known location) into a more expensive unknown-position byte error.
-    // Flag for the RS erasure decoder instead.
-    // Even one foreground-covered observation means the corresponding
-    // module has missing bit evidence. Mark it for GF(2) parity recovery
-    // (which spends only one bit of redundancy, not an entire codeword).
-    // The fallback byte-erasure path ranks how much evidence is missing.
-    if (pale + paper < 9 || Math.abs(pale - paper) < 2) {
-      unknown[index] = 1;
-      confidence[index] = Math.max(1, 9 - (pale + paper));
+  for (let row = 0; row < size; row++) {
+    if (!shouldContinue()) return null;
+    for (let col = 0; col < size; col++) {
+      let pale = 0, paper = 0;
+      for (const oy of offsets) for (const ox of offsets) {
+        const gray = observe(image, mapping, region, size, row, col, ox, oy);
+        if (gray === null) continue;
+        if (gray <= threshold - band) pale++;
+        else if (gray >= threshold + band) paper++;
+      }
+      const index = row * size + col;
+      bits[index] = pale > paper ? 1 : 0;
+      // If text covers the entire module, guessing white turns an erasure
+      // (known location) into a more expensive unknown-position byte error.
+      // Flag for the RS erasure decoder instead.
+      // Even one foreground-covered observation means the corresponding
+      // module has missing bit evidence. Mark it for GF(2) parity recovery
+      // (which spends only one bit of redundancy, not an entire codeword).
+      // The fallback byte-erasure path ranks how much evidence is missing.
+      if (pale + paper < 9 || Math.abs(pale - paper) < 2) {
+        unknown[index] = 1;
+        confidence[index] = Math.max(1, 9 - (pale + paper));
+      }
     }
   }
   restoreStructure(bits, size);
@@ -520,9 +524,12 @@ function decodeRegion(image, mapping, region, versions, budget) {
   for (const { version } of versions) {
     if (budget.remaining <= 0 || !budget.shouldContinue()) break;
     budget.remaining--;
-    const { bits, size, unknown, confidence } = sampledMatrix(image, mapping, region, version);
+    const sampled = sampledMatrix(image, mapping, region, version, budget.shouldContinue);
+    if (!sampled) break;
+    const { bits, size, unknown, confidence } = sampled;
     const raster = rasterForDecoder({ bits, size });
-    const ordinary = jsQR(raster.data, raster.width, raster.width, { inversionAttempts: "dontInvert" });
+    const ordinary = jsQR(raster.data, raster.width, raster.width,
+      { inversionAttempts: "dontInvert", shouldContinue: budget.shouldContinue });
     if (ordinary?.version === version) {
       const seal = qredPayloadFromScanResult(ordinary);
       if (seal) return { seal, code: { ...ordinary,
@@ -531,19 +538,21 @@ function decodeRegion(image, mapping, region, versions, budget) {
     // Only the exact same QR parity blocks and corrected byte payload can
     // pass this recovery. Erasures come from photographed opaque foreground,
     // never from a saved PDF's text, layout or claimed content.
+    if (!budget.shouldContinue()) break;
     if (!unknown.some(Boolean)) continue;
     // Match the photo reader's mixed error/erasure correction before the
     // legacy ranked-byte fallback can return a different QR codeword. Broad
     // graphics can consume most parity while leaving a few blurred glyph
     // edges misread; rank missing bits only after measured recovery fails.
     const recovered = readErasedQrMatrix(bits, unknown, version, confidence,
-      { allowSingleBitError: true, allowRankedErasures: false }) ||
+      { allowSingleBitError: true, allowRankedErasures: false, shouldContinue: budget.shouldContinue }) ||
       (image.paperAt?.coveredTiles && budget.shouldContinue() &&
         readErasedQrMatrix(bits, unknown, version, confidence, {
           bitReliability: Float32Array.from(confidence, missing => 9 - missing),
           rankedOutliers: true, shouldContinue: budget.shouldContinue,
         })) ||
-      readErasedQrMatrix(bits, unknown, version, confidence);
+      (budget.shouldContinue() && readErasedQrMatrix(bits, unknown, version, confidence,
+        { shouldContinue: budget.shouldContinue }));
     if (!recovered) continue;
     const code = { data: "", version, binaryData: bytePayloadFromCodewords(recovered.dataCodewords, version),
       location: scannedGeometry(mapping, region, size), pageAligned: true, erasureAware: true };
@@ -643,7 +652,8 @@ function refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal
  * established from visible paper edges, not from metadata or a signing layout.
  * "pageAligned: false" is handled by callers as the legacy fallback path.
  */
-export function scanPageAlignedImage(image, { deep = false, shouldContinue = () => true, onSeal } = {}) {
+export function scanPageAlignedImage(image, { deep = false, shouldContinue = () => true, onSeal,
+  fullPageOnly = false, maxAttempts = 64 } = {}) {
   if (!shouldContinue()) return [];
   if (!image || !Number.isInteger(image.width) || !Number.isInteger(image.height) ||
       image.width < 160 || image.height < 160 ||
@@ -680,18 +690,19 @@ export function scanPageAlignedImage(image, { deep = false, shouldContinue = () 
         .map(marginPoints => ({ size, marginPoints, legacy: false }))),
       { size: LETTER_PAGE_SIZE, legacy: true }];
     for (const scale of scaleAttempts) {
+      if (!shouldContinue()) return [];
       const candidateMapping = scale === 1 ? mapping :
         (u, v) => mapping(0.5 + (u - 0.5) * scale, 0.5 + (v - 0.5) * scale);
       const sampledImage = { ...image, paperAt: paperBrightnessMap(image, candidateMapping) };
       for (const profile of profiles) {
         if (!shouldContinue()) return [];
         const singleRegion = pageWatermarkRegions(1, profile.size, profile)[0];
-        const singleVersions = chooseVersions(sampledImage, candidateMapping, singleRegion);
-        const regions = pageWatermarkRegions(4, profile.size, profile);
-        const versions = regions.map(region => chooseVersions(sampledImage, candidateMapping, region));
+        const singleVersions = chooseVersions(sampledImage, candidateMapping, singleRegion, shouldContinue);
+        const regions = fullPageOnly ? [] : pageWatermarkRegions(4, profile.size, profile);
+        const versions = regions.map(region => chooseVersions(sampledImage, candidateMapping, region, shouldContinue));
         // One exposed quadrant is enough to seed the others. Averaging in
         // obscured quadrants can rank an incorrect orientation above it.
-        const score = Math.max(...versions.map(refinementScore));
+        const score = versions.length ? Math.max(...versions.map(refinementScore)) : 0;
         hypotheses.push({ image: sampledImage, mapping: candidateMapping, fullMapping: mapping, profile,
           singleRegion, singleVersions, regions, versions, score });
       }
@@ -701,13 +712,16 @@ export function scanPageAlignedImage(image, { deep = false, shouldContinue = () 
   // one page-wide limit so adding orientations cannot quadruple decode work.
   hypotheses.sort((a, b) => Math.max(b.singleVersions[0]?.score ?? 0, b.score) -
     Math.max(a.singleVersions[0]?.score ?? 0, a.score));
-  const budget = { remaining: 64, shouldContinue }, singles = [], quadrants = [];
+  const budget = { remaining: maxAttempts, shouldContinue }, singles = [], quadrants = [];
   let bestCodes = [];
   for (const { image: sampledImage, mapping, fullMapping, profile, singleRegion, singleVersions,
     regions, versions, score } of hypotheses) {
     if (!shouldContinue()) return bestCodes;
     const single = decodeRegion(sampledImage, mapping, singleRegion, singleVersions, budget);
-    if (single) return [single];
+    if (single) {
+      onSeal?.(single.seal);
+      return [single];
+    }
     const codes = [];
     for (let i = 0; i < regions.length; i++) {
       const found = decodeRegion(sampledImage, mapping, regions[i], versions[i], budget);
@@ -720,8 +734,18 @@ export function scanPageAlignedImage(image, { deep = false, shouldContinue = () 
     if (codes.length === 4) return codes;
     if (deep && !image.bounds && !profile.legacy) {
       singles.push({ mapping, fullMapping, region: singleRegion, versions: singleVersions });
-      quadrants.push({ mapping, regions, versions, codes, score });
+      if (!fullPageOnly) quadrants.push({ mapping, regions, versions, codes, score });
     }
   }
   return deep && !image.bounds ? refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal) : bestCodes;
+}
+
+// A full-page watermark has predictable paper-relative placement. Try that
+// measured grid before expensive local alignment, with one small decode
+// allowance shared by all page formats, rotations and print-scale hypotheses.
+// Misses retain the ordinary four-quadrant and deep-refinement fallback.
+export function scanPageAlignedPreview(image, { shouldContinue = () => true, onSeal } = {}) {
+  return scanPageAlignedImage(image, {
+    deep: false, fullPageOnly: true, maxAttempts: 2, shouldContinue, onSeal,
+  });
 }

@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { Buffer } from "node:buffer";
+import process from "node:process";
 import { afterAll, describe, expect, it } from "vitest";
 import { PDFDocument, rgb } from "pdf-lib";
 import { stampWatermarks } from "../pdf/watermark.js";
@@ -34,6 +35,8 @@ afterAll(() => {
   if (!process.env.QRED_BAR_REPORT) return;
   writeFileSync(process.env.QRED_BAR_REPORT, JSON.stringify({
     revision: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
+    trackedChanges: Boolean(execFileSync("git", ["status", "--porcelain", "--untracked-files=no"],
+      { encoding: "utf8" }).trim()),
     fixture: "Fictional black-banner notice; fixed signed watermark",
     widthPt: 528, centerFromTopPt: 353, rasterDpi: 144,
     note: "Synthetic single-run decoder timings; not a physical printer/phone benchmark. No OCR comparison is performed.",
@@ -62,6 +65,12 @@ describe("black-bar height through the still-photo decoder", () => {
     console.log("BLACK_BAR_RESULT", JSON.stringify(record));
     expect(seals, JSON.stringify(record)).toEqual(bannerReference.seals);
     expect(verified).toMatchObject({ status: "VALID", signature_valid: true });
+    // The enlarged bars must avoid the expensive late recovery route. The
+    // softened original still needs measured alignment after this probe.
+    // Keep elapsed times observational instead of asserting a host speed.
+    if (fixture.heightPt >= 44) {
+      expect(stages.at(-1)?.stage, JSON.stringify(record)).toBe("page-aligned-preview");
+    }
     expect(Buffer.from(input.data).equals(Buffer.from(original))).toBe(true);
   }, 75000);
 });
