@@ -1,6 +1,6 @@
 // Second-stage QR recovery for pale symbols crossed by black or colored text.
-// Use jsQR's existing finder/alignment geometry and Reed-Solomon decoder;
-// only the per-module pixel decision differs from the ordinary decoder.
+// Use jsQR's finder/alignment geometry for module votes, then pass uncertain
+// modules to the shared erasure decoder if ordinary QR correction fails.
 import jsQR from "jsqr";
 import { readErasedQrMatrix } from "./qrErasureRecovery.js";
 import { bytePayloadFromCodewords, qredPayloadFromScanResult } from "./qrPayload.js";
@@ -41,23 +41,41 @@ function moduleVote(matrix, mapping, original, normalized, width, height, paperC
   if (onCandidate && unknown.some(Boolean)) {
     const bits = Uint8Array.from(unknown, (_, i) =>
       Number(matrix.get(i % matrix.width, Math.floor(i / matrix.width))));
-    onCandidate({ bits, unknown, version: (matrix.width - 17) / 4 });
+    // Keep the transform paired with this copy of the sampled matrix. jsQR
+    // may transpose its working matrix while trying a mirrored decode later.
+    onCandidate({ bits, unknown, version: (matrix.width - 17) / 4, mapping });
   }
   return matrix;
 }
 
- // Only recover ordinary QRed byte payloads; generic QR decoding stays with jsQR.
+function candidateLocation(mapping, size) {
+  // These are the same coordinates/anchors used by jsQR's extractor. They
+  // stay in the QR's orientation, even when it is rotated in the photograph.
+  // scanQrImage maps this complete location back after any pixel resizing.
+  return {
+    topRightCorner: mapping(size, 0), topLeftCorner: mapping(0, 0),
+    bottomRightCorner: mapping(size, size), bottomLeftCorner: mapping(0, size),
+    topRightFinderPattern: mapping(size - 3.5, 3.5),
+    topLeftFinderPattern: mapping(3.5, 3.5),
+    bottomLeftFinderPattern: mapping(3.5, size - 3.5),
+    bottomRightAlignmentPattern: mapping(size - 6.5, size - 6.5),
+  };
+}
+
+// Only recover ordinary QRed byte payloads; generic QR decoding stays with jsQR.
 export function recoverModuleAwareCandidate(candidate, shouldContinue = () => true) {
   if (!shouldContinue()) return null;
-  const { bits, unknown, version } = candidate;
+  const { bits, unknown, version, mapping } = candidate;
   if (!Number.isInteger(version) || version < 1 || version > 40) return null;
   const recovered = readErasedQrMatrix(bits, unknown, version, null,
-    { allowRankedErasures: false });
+    { allowRankedErasures: false, shouldContinue });
   if (!recovered || !shouldContinue()) return null;
   const bytes = bytePayloadFromCodewords(recovered.dataCodewords, version);
   if (!bytes) return null;
   const result = { data: "", binaryData: Array.from(bytes), version,
-    moduleAware: true, erasureRecovered: true };
+    moduleAware: true, erasureRecovered: true,
+    ...(typeof mapping === "function" ? { location: candidateLocation(mapping, 17 + 4 * version) } : {}),
+  };
   return qredPayloadFromScanResult(result) ? result : null;
 }
 

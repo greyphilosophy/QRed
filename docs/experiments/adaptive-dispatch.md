@@ -24,9 +24,11 @@ large improvement for broad black bars.
 ## Revisions and measurement
 
 - Baseline: `656236e4da852402471a506765ba69e1ee437dda`.
-- Candidate: the final reviewed implementation in a working tree based on that
-  same revision. The generated report records `trackedChanges: true`; the
-  baseline report records `false`.
+- Candidate: the adaptive implementation subsequently committed as
+  `b870af347b6623053030f26b7b244bba09a03e62`. It was measured in a working tree
+  based on the baseline revision, so its generated report records
+  `trackedChanges: true`; the baseline report records `false`. The timings
+  below describe that commit, before later review fixes in this draft.
 - The identical [benchmark](../../frontend/src/qr/adaptiveDispatch.experiment.test.js)
   ran on both revisions. All eight input pixel SHA-256 hashes matched across
   the final reports.
@@ -106,6 +108,32 @@ It describes observed prerequisites, scheduling, and decode outcomes; it is
 not a calibrated probability of success. Small timing differences, including
 the two bar rows and the blank-page increase, need repeated measurements to
 separate implementation effects from runtime variation.
+
+## Follow-up merge review
+
+Review after the timed candidate found two integration gaps in the original
+module-aware erasure fallback. Its recovered payload omitted the QR location,
+which downstream masking and multi-code page collection require. It also
+checked cancellation around recovery without forwarding that callback into
+the shared erasure solver. The follow-up retains the candidate's measured
+mapping for all eight jsQR location fields and forwards the callback.
+
+The focused `moduleAwareErasure.integration.test.js` regression uses a signed
+version-20 pale QR crossed by an opaque band and explicitly requires the
+erasure-recovered path. Upright and rotated/resized cases compare all returned
+coordinates with an independently decoded high-contrast reference, verify
+the exact signed payload and wrong-key rejection, and check masking and
+unchanged source pixels. A mixed conventional/pale two-code page exercises
+actual multipart collection and sealing preflight. A separate helper check
+expires the deadline during the real erasure solver. These checks supplement
+the timing experiment; they do not change the historical timings above.
+
+The identical tests run against `656236e` fail the cancellation assertion,
+both optical-location assertions, and multipart caller integration. That
+multipart fixture recovered both pieces before the fix but returned
+`limited: true` and failed sealing preflight; the fixed result is
+`limited: false` with successful preflight. This demonstrates a location and
+completion-contract defect, not measured chunk loss in that fixture.
 
 ## Reproduce
 

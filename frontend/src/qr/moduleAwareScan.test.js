@@ -115,6 +115,11 @@ describe("module-aware erasure fallback", () => {
     expect(result?.erasureRecovered).toBe(true);
     expect(qredPayloadFromScanResult(result)).toBe(payload);
     expect(recoverModuleAwareCandidate(candidate, () => false)).toBeNull();
+    // Expiry inside the real solver must stop its later parity blocks, not
+    // wait until an entire candidate has finished before checking again.
+    let checks = 0;
+    expect(recoverModuleAwareCandidate(candidate, () => ++checks <= 3)).toBeNull();
+    expect(checks).toBeGreaterThan(3);
   });
 
   it("does not return generic QR payloads from the erasure fallback", () => {
