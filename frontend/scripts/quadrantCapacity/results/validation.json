@@ -1,0 +1,13 @@
+{
+  "kind": "bounded quadrant allocation optical prototype",
+  "baseCommit": "ff697ad1df429bb519d63a1490f91e1ce4766fac",
+  "nodeVersion": "v24.22.3",
+  "command": "QRED_QUADRANT_PHOTO=1 npm test -- scripts/quadrantCapacity --maxWorkers=1 --minWorkers=1",
+  "workingDirectory": "frontend",
+  "testFilesPassed": 3,
+  "testsPassed": 10,
+  "durationSeconds": 33.28,
+  "productionFilesChanged": false,
+  "scope": "Synthetic optical benchmark and transport integrity; not newly signed PDF source-evidence acceptance or physical print validation.",
+  "timingCaveat": "Single-run measurements; unequal allocation is slower in the full photo reader for both image conditions."
+}

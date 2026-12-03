@@ -1,0 +1,278 @@
+{
+  "kind": "synthetic optical benchmark, not source-evidence acceptance",
+  "decoder": "decodePhotoWithRecovery",
+  "defaultBudgetMs": 60000,
+  "proof": {
+    "exactEnvelope": true,
+    "envelopeBytes": 2584,
+    "transportVersion": "3",
+    "payloadBytes": [
+      658,
+      696,
+      695,
+      695
+    ]
+  },
+  "records": [
+    {
+      "allocation": "equal",
+      "softened": false,
+      "elapsedMs": 5483,
+      "status": "found-multiple",
+      "timedOut": false,
+      "count": 4,
+      "parts": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "exact": true,
+      "signatureValid": true,
+      "verificationStatus": "VALID",
+      "inputUnchanged": true,
+      "imageDigest": "f8eff0e5d7a21bd02069c4874fc0aae774ba960bb245d55c56ff4426a79fc8bc",
+      "stages": [
+        {
+          "stage": "scan-evidence",
+          "elapsedMs": 41
+        },
+        {
+          "stage": "scan-evidence",
+          "elapsedMs": 198
+        },
+        {
+          "stage": "rectified-fast",
+          "elapsedMs": 382
+        },
+        {
+          "stage": "watermark-preview",
+          "elapsedMs": 665
+        },
+        {
+          "stage": "ordinary-qr",
+          "elapsedMs": 1285
+        },
+        {
+          "stage": "footer",
+          "elapsedMs": 1606
+        },
+        {
+          "stage": "watermark-regions",
+          "elapsedMs": 1637
+        },
+        {
+          "stage": "curved-page",
+          "elapsedMs": 4619
+        },
+        {
+          "stage": "page-aligned-preview",
+          "elapsedMs": 4882
+        },
+        {
+          "stage": "rectified-wide",
+          "elapsedMs": 4904
+        },
+        {
+          "stage": "page-aligned",
+          "elapsedMs": 4904
+        }
+      ]
+    },
+    {
+      "allocation": "equal",
+      "softened": true,
+      "elapsedMs": 4873,
+      "status": "found-multiple",
+      "timedOut": false,
+      "count": 4,
+      "parts": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "exact": true,
+      "signatureValid": true,
+      "verificationStatus": "VALID",
+      "inputUnchanged": true,
+      "imageDigest": "77e7826426839cb6c835320c83657280ad0a71f94a94a288dee9dc63f77f40a3",
+      "stages": [
+        {
+          "stage": "scan-evidence",
+          "elapsedMs": 19
+        },
+        {
+          "stage": "scan-evidence",
+          "elapsedMs": 167
+        },
+        {
+          "stage": "rectified-fast",
+          "elapsedMs": 316
+        },
+        {
+          "stage": "watermark-preview",
+          "elapsedMs": 603
+        },
+        {
+          "stage": "ordinary-qr",
+          "elapsedMs": 1159
+        },
+        {
+          "stage": "footer",
+          "elapsedMs": 1407
+        },
+        {
+          "stage": "watermark-regions",
+          "elapsedMs": 1412
+        },
+        {
+          "stage": "curved-page",
+          "elapsedMs": 4049
+        },
+        {
+          "stage": "page-aligned-preview",
+          "elapsedMs": 4317
+        },
+        {
+          "stage": "rectified-wide",
+          "elapsedMs": 4328
+        },
+        {
+          "stage": "page-aligned",
+          "elapsedMs": 4328
+        }
+      ]
+    },
+    {
+      "allocation": "unequal",
+      "softened": false,
+      "elapsedMs": 8597,
+      "status": "found-multiple",
+      "timedOut": false,
+      "count": 4,
+      "parts": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "exact": true,
+      "signatureValid": true,
+      "verificationStatus": "VALID",
+      "inputUnchanged": true,
+      "imageDigest": "ad5dd0cd837bb60fd793636fb028f3d0964877a83e5cf3b297be9e159c211b21",
+      "stages": [
+        {
+          "stage": "scan-evidence",
+          "elapsedMs": 16
+        },
+        {
+          "stage": "scan-evidence",
+          "elapsedMs": 155
+        },
+        {
+          "stage": "rectified-fast",
+          "elapsedMs": 312
+        },
+        {
+          "stage": "watermark-preview",
+          "elapsedMs": 563
+        },
+        {
+          "stage": "ordinary-qr",
+          "elapsedMs": 1110
+        },
+        {
+          "stage": "footer",
+          "elapsedMs": 1349
+        },
+        {
+          "stage": "watermark-regions",
+          "elapsedMs": 1355
+        },
+        {
+          "stage": "curved-page",
+          "elapsedMs": 7805
+        },
+        {
+          "stage": "page-aligned-preview",
+          "elapsedMs": 8060
+        },
+        {
+          "stage": "rectified-wide",
+          "elapsedMs": 8132
+        },
+        {
+          "stage": "page-aligned",
+          "elapsedMs": 8132
+        }
+      ]
+    },
+    {
+      "allocation": "unequal",
+      "softened": true,
+      "elapsedMs": 9285,
+      "status": "found-multiple",
+      "timedOut": false,
+      "count": 4,
+      "parts": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "exact": true,
+      "signatureValid": true,
+      "verificationStatus": "VALID",
+      "inputUnchanged": true,
+      "imageDigest": "514f720f077a89c5e5e5f136116bfb7f73d6b4ed0f2a985cf54a1fb4885704ed",
+      "stages": [
+        {
+          "stage": "scan-evidence",
+          "elapsedMs": 16
+        },
+        {
+          "stage": "scan-evidence",
+          "elapsedMs": 191
+        },
+        {
+          "stage": "rectified-fast",
+          "elapsedMs": 337
+        },
+        {
+          "stage": "watermark-preview",
+          "elapsedMs": 597
+        },
+        {
+          "stage": "ordinary-qr",
+          "elapsedMs": 1137
+        },
+        {
+          "stage": "footer",
+          "elapsedMs": 1382
+        },
+        {
+          "stage": "watermark-regions",
+          "elapsedMs": 1399
+        },
+        {
+          "stage": "curved-page",
+          "elapsedMs": 8431
+        },
+        {
+          "stage": "page-aligned-preview",
+          "elapsedMs": 8703
+        },
+        {
+          "stage": "rectified-wide",
+          "elapsedMs": 8769
+        },
+        {
+          "stage": "page-aligned",
+          "elapsedMs": 8769
+        }
+      ]
+    }
+  ]
+}

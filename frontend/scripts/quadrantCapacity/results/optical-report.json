@@ -1,0 +1,190 @@
+{
+  "kind": "synthetic optical benchmark, not source-evidence acceptance",
+  "raster": {
+    "width": 1224,
+    "height": 1584,
+    "dpi": 144,
+    "gray": 0.9019607843137255
+  },
+  "envelopeBytes": 2584,
+  "envelopeSha256": "4c8915b530dfc4328d9f28d4608773657ac22aedcde35487a285d9cdfbf89dd1",
+  "records": [
+    {
+      "foreground": null,
+      "baseline": {
+        "partLengths": [
+          646,
+          646,
+          646,
+          646
+        ],
+        "versions": [
+          29,
+          29,
+          29,
+          29
+        ],
+        "clean": {
+          "count": 4,
+          "parts": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "exact": true,
+          "inputUnchanged": true,
+          "imageDigest": "2dd1fccb5b4890599a9da5673aed50d022472b79bcdb662727231a05a5577b26",
+          "elapsedMs": 304
+        },
+        "softened": {
+          "count": 4,
+          "parts": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "exact": true,
+          "inputUnchanged": true,
+          "imageDigest": "d321f7468b463cf53a1c07134c19def13faa7e4a544c350e82a3da4beb696466",
+          "elapsedMs": 299
+        }
+      },
+      "trials": []
+    },
+    {
+      "foreground": {
+        "pitchY": 16,
+        "stroke": 9,
+        "offset": 4,
+        "pattern": "stripe"
+      },
+      "baseline": {
+        "partLengths": [
+          646,
+          646,
+          646,
+          646
+        ],
+        "versions": [
+          29,
+          29,
+          29,
+          29
+        ],
+        "clean": {
+          "count": 3,
+          "parts": [
+            1,
+            2,
+            3
+          ],
+          "exact": false,
+          "inputUnchanged": true,
+          "imageDigest": "e64f2f18bca913829b5825a5b1dd3d5c729af65f1dc811706413dbffb8a33689",
+          "elapsedMs": 572
+        },
+        "softened": {
+          "count": 3,
+          "parts": [
+            1,
+            2,
+            3
+          ],
+          "exact": false,
+          "inputUnchanged": true,
+          "imageDigest": "cd2180197179c4c62b8161a649eb3a78a1bb69c9fe8276b45e774093cd1d07cc",
+          "elapsedMs": 641
+        }
+      },
+      "trials": [
+        {
+          "partLengths": [
+            618,
+            656,
+            655,
+            655
+          ],
+          "payloadBytes": [
+            658,
+            696,
+            695,
+            695
+          ],
+          "versions": [
+            28,
+            29,
+            29,
+            29
+          ],
+          "moduleSizes": [
+            1.9534883720930232,
+            1.894736842105263,
+            1.894736842105263,
+            1.894736842105263
+          ],
+          "clean": {
+            "count": 4,
+            "parts": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "exact": true,
+            "inputUnchanged": true,
+            "imageDigest": "a95b8e6674a4d9cde23c8d44c44cafaffc8534487957bc9b84110e117479a6fa",
+            "elapsedMs": 261
+          },
+          "softened": {
+            "count": 4,
+            "parts": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "exact": true,
+            "inputUnchanged": true,
+            "imageDigest": "014d756694538ab617665d7067877fdae57e92cc0229447dfc189acb8efc248b",
+            "elapsedMs": 290
+          }
+        }
+      ]
+    }
+  ],
+  "success": {
+    "foreground": {
+      "pitchY": 16,
+      "stroke": 9,
+      "offset": 4,
+      "pattern": "stripe"
+    },
+    "partLengths": [
+      618,
+      656,
+      655,
+      655
+    ],
+    "versions": [
+      28,
+      29,
+      29,
+      29
+    ],
+    "verified": "VALID",
+    "recordId": "S-9pwnuOWyj0R8Ft2okhSZ1d_LAz8gnJEUTSy8UEP_ZrJBqLbGGwA8OMlE9E5fYoOQv0ll_yQXBr9XXHAHVF8nAA",
+    "proof": {
+      "exactEnvelope": true,
+      "envelopeBytes": 2584,
+      "transportVersion": "3",
+      "payloadBytes": [
+        658,
+        696,
+        695,
+        695
+      ]
+    }
+  }
+}
