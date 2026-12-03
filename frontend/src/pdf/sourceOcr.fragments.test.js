@@ -17,13 +17,15 @@ const clearLettering = () => [
 ];
 
 it.each([
-  ["weak pictogram", "?", 54],
-  ["confident pictogram", "7", 93],
-])("keeps clear graphic lettering separate from an isolated %s sharing its OCR line ID", (_kind, mark, confidence) => {
-  // The logo mark is four times taller than the lettering, on a different
-  // baseline, and separated by more than six letter heights. A shared engine
-  // line ID must not make its confidence or apparent digit belong to the name.
-  const words = [word(mark, confidence, [.05, .04, .09, .13]),
+  ["distant weak pictogram", "?", 54, [.05, .04, .09, .13]],
+  ["distant confident pictogram", "7", 93, [.05, .04, .09, .13]],
+  ["nearby tall weak pictogram", "?", 54, [.19, .04, .21, .16]],
+  ["nearby tall confident pictogram", "7", 93, [.19, .04, .21, .16]],
+])("keeps clear graphic lettering separate from an isolated %s sharing its OCR line ID", (_kind, mark, confidence, markBox) => {
+  // Invented tall marks on a different baseline, both distant and close to
+  // the name. Containing the lettering vertically must not make an isolated
+  // mark's confidence or apparent digit belong to the name.
+  const words = [word(mark, confidence, markBox),
     ...clearLettering(), nativeReading()];
   const before = structuredClone(words);
   const result = addSourceReadings(body, [bodyBox], words);
@@ -68,6 +70,98 @@ it("never repairs an uncertain phrase by silently dropping its inline negation",
   expect(result.text).toContain(body);
 });
 
+it.each([96, 54])("keeps a thin inline minus sign with its phrase at confidence %s", confidence => {
+  const result = addSourceReadings(body, [bodyBox], [
+    word("Total", 97, [.2, .1, .25, .12]),
+    word("-", confidence, [.26, .109, .27, .111]),
+    word("700", 96, [.28, .1, .32, .12]),
+    nativeReading(),
+  ]);
+  // A short punctuation box is not evidence of a separate graphic fragment.
+  // Splitting off a weak minus would incorrectly sign its value as positive.
+  const added = result.text.split("\n").filter(line => line !== body);
+  if (confidence >= 85) expect(added).toEqual(["Total - 700"]);
+  expect(added.every(line => !/Total|700/u.test(line) || line.includes("-"))).toBe(true);
+});
+
+it.each([
+  ["apostrophe", "'", [.285, .094, .29, .099]],
+  ["period", ".", [.285, .117, .29, .121]],
+  ["comma", ",", [.285, .121, .29, .126]],
+])("keeps a small inline %s attached at its own vertical position", (_kind, mark, markBox) => {
+  for (const confidence of [96, 54]) {
+    const result = addSourceReadings(body, [bodyBox], [
+      word("RIVER", 97, [.2, .1, .28, .12]),
+      word(mark, confidence, markBox),
+      word("WORKSHOP", 96, [.3, .1, .45, .12]),
+      nativeReading(),
+    ]);
+    const added = result.text.split("\n").filter(line => line !== body);
+    if (confidence >= 85) expect(added).toEqual([`RIVER ${mark} WORKSHOP`]);
+    expect(added.every(line => !/RIVER|WORKSHOP/u.test(line) || line.includes(mark))).toBe(true);
+  }
+});
+
+it("keeps mixed-size lettering together when it shares a baseline", () => {
+  const result = addSourceReadings(body, [bodyBox], [
+    word("Large", 97, [.1, .06, .2, .12]),
+    word("small", 96, [.21, .1, .3, .12]),
+    nativeReading(),
+  ]);
+  expect(result.text.split("\n")).toEqual(["Large small", body]);
+});
+
+it.each([
+  ["superscript digit", "10", "2", [.285, .094, .29, .099]],
+  ["subscript digit", "H", "2", [.285, .121, .29, .126]],
+  ["superscript index", "x", "n", [.285, .094, .29, .099]],
+])("does not omit a weak %s while signing the base expression", (_kind, base, script, scriptBox) => {
+  for (const confidence of [96, 54]) {
+    const result = addSourceReadings(body, [bodyBox], [
+      word("Formula", 97, [.1, .1, .23, .12]),
+      word(base, 97, [.24, .1, .28, .12]),
+      word(script, confidence, scriptBox),
+      word("units", 96, [.3, .1, .45, .12]),
+      nativeReading(),
+    ]);
+    const added = result.text.split("\n").filter(line => line !== body);
+    if (confidence >= 85) expect(added).toEqual([`Formula ${base} ${script} units`]);
+    expect(added.every(line => !/Formula|units/u.test(line) || line.split(" ").includes(script))).toBe(true);
+  }
+});
+
+it.each(["7", "-7"])("preserves the numeric value %s after separating a distant graphic field", value => {
+  const result = addSourceReadings(body, [bodyBox], [
+    word("Count", 97, [.1, .1, .2, .12]),
+    word(value, 96, [.6, .1, .63, .12]),
+    nativeReading(),
+  ]);
+  const rows = result.text.split("\n");
+  expect(rows).toEqual(["Count", value, body]);
+  expect(result.lines[rows.indexOf(value)].x).toBe(.6);
+});
+
+it("preserves a distant one-letter field value after separating its graphic label", () => {
+  const result = addSourceReadings(body, [bodyBox], [
+    word("Grade", 97, [.1, .1, .2, .12]),
+    word("A", 96, [.6, .1, .63, .12]),
+    nativeReading(),
+  ]);
+  expect(result.text.split("\n")).toEqual(["Grade", "A", body]);
+  expect(result.lines[1].x).toBe(.6);
+});
+
+it("does not promote unrelated glyph-only engine rows into source lettering", () => {
+  const result = addSourceReadings(body, [bodyBox], [
+    word("7", 97, [.1, .1, .12, .12], "digit"),
+    word("A", 96, [.1, .2, .12, .22], "letter"),
+    word("|", 98, [.1, .3, .12, .32], "mark"),
+    nativeReading(),
+  ]);
+  expect(result.text).toBe(body);
+  expect(result.lines).toEqual([bodyBox]);
+});
+
 it("does not sign native text a second time when an OCR box protrudes outside its native line", () => {
   const result = addSourceReadings(body, [bodyBox], [
     ...clearLettering(),
@@ -77,6 +171,17 @@ it("does not sign native text a second time when an OCR box protrudes outside it
   ]);
   expect(result.text.split("\n")).toEqual(["RIVER WORKSHOP", body]);
   expect(result.lines).toHaveLength(2);
+});
+
+it("keeps a native-text exclusion as a break between graphic fragments sharing one line ID", () => {
+  const native = { x: .3, y: .5, width: .3, height: .04 };
+  const result = addSourceReadings(body, [native], [
+    word("RIVER", 97, [.1, .505, .2, .525]),
+    word(body, 98, [.31, .505, .59, .525]),
+    word("WORKSHOP", 96, [.7, .505, .85, .525]),
+  ]);
+  expect(result.text.split("\n")).toEqual(["RIVER", body, "WORKSHOP"]);
+  expect(result.lines).toHaveLength(3);
 });
 
 it("keeps two separate occurrences of a graphic name at their own locations", () => {

@@ -22,12 +22,12 @@ describe("solid banners with reversed text", () => {
     expect(Buffer.from(image.data).equals(original)).toBe(true);
   }, 20000);
 
-  it.each([["normal", 1], ["tall", 0]])("keeps the %s watermark with readable verification instructions", async (kind, expectedSheets) => {
+  it.each(["normal", "tall"])("keeps the %s watermark with an instructed backup when navigation cannot fit", async kind => {
     const result = await renderSealedPdf({ file: bannerFile(kind), pageSealResults: [bannerReference],
       pagesWithText: [true], pageScalingStrategy: "watermark-sheets" });
     const layout = result.watermarkLayout[0];
     expect(layout).toMatchObject({ pageAligned: true });
-    expect(result.sheetCount).toBe(expectedSheets);
+    expect(result.sheetCount).toBe(1);
     expect(result.pageSealStrings).toEqual([bannerReference.seals]);
     const signed = await verifyQRedSeals(bannerReference.seals, bannerReference.publicKey);
     const image = await withPdfDocument(result.blob, pdf => renderPdfPage(pdf, 1));
@@ -39,23 +39,17 @@ describe("solid banners with reversed text", () => {
         .resolves.toMatchObject({ status: "VALID", signature_valid: true, content: signed.content });
     }
     const textByPage = await extractPdfPageTexts(result.blob);
-    expect(textByPage).toHaveLength(1 + expectedSheets);
-    if (expectedSheets) {
-      // Both navigation overlays impair the normal banner's watermark. Keep
-      // that exact readable mark and supply instructions on a complete sheet.
-      expect(layout.entry).toBeUndefined();
-      expect(layout.entryText).toBeUndefined();
-      expect(result.sheetPages).toEqual([1]);
-      await expect(verifySealCollection(result.sheetSeals, bannerReference.publicKey))
-        .resolves.toMatchObject([{ status: "VALID", signature_valid: true, content: signed.content }]);
-      expect(textByPage[1]).toContain("Open QRed.org");
-    } else {
-      // The tall banner accepts the smaller instruction and needs no sheet.
-      expect(layout.entry || layout.entryText).toBeTruthy();
-      expect(textByPage[0]).toContain("Verify at qred.org");
-      expect(result.sheetSeals).toEqual([]);
-      expect(result.sheetPages).toEqual([]);
-    }
+    expect(textByPage).toHaveLength(2);
+    // These page marks survive, but the small navigation QR does not. Sheet
+    // mode must supply complete authenticated instructions without leaving a
+    // bare caption that OCR cannot identify through a decoded navigation link.
+    expect(layout.entry).toBeUndefined();
+    expect(layout.entryText).toBeUndefined();
+    expect(textByPage[0]).not.toContain("Verify at qred.org");
+    expect(textByPage[1]).toContain("Open QRed.org");
+    expect(result.sheetPages).toEqual([1]);
+    await expect(verifySealCollection(result.sheetSeals, bannerReference.publicKey))
+      .resolves.toMatchObject([{ status: "VALID", signature_valid: true, content: signed.content }]);
   }, 20000);
 
   it.each(["normal", "tall"])("recovers a framed %s page through the actual still-photo entry point", async kind => {

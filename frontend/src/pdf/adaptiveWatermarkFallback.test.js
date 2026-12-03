@@ -11,11 +11,15 @@ import { scanPageAlignedImage } from "../qr/pageAlignedScan.js";
 // Optical success is covered by the real raster/photo acceptance fixtures.
 // Force only recovery outcomes here to exercise otherwise rare combinations
 // of adopted transport, later rejection, and appended document backups.
-const preflight = vi.hoisted(() => ({ mode: "accept", checks: [], accepted: 0 }));
+const preflight = vi.hoisted(() => ({ mode: "accept", checks: [], accepted: 0, navigation: [] }));
 vi.mock("./watermark.js", async importOriginal => {
   const real = await importOriginal();
   return { ...real,
-    findEntryForWatermark: (...args) => preflight.mode === "no-navigation" ? null : real.findEntryForWatermark(...args),
+    findEntryForWatermark: (file, boxes, options = {}) => {
+      preflight.navigation.push(Boolean(options.textOnly));
+      if (preflight.mode === "no-navigation" || (preflight.mode === "text-only-navigation" && !options.textOnly)) return null;
+      return real.findEntryForWatermark(file, boxes, options);
+    },
     checkWatermarks: async (_bytes, layouts, records) => {
       const failed = [];
       layouts.forEach((layout, index) => {
@@ -49,13 +53,13 @@ async function source(pageCount = 1, size = [612, 792]) {
 const raster = file => withPdfDocument(file, pdf => renderPdfPage(pdf, 1));
 
 beforeEach(() => {
-  preflight.mode = "accept"; preflight.checks = []; preflight.accepted = 0;
+  preflight.mode = "accept"; preflight.checks = []; preflight.accepted = 0; preflight.navigation = [];
   vi.mocked(tryStrongerWatermark).mockClear();
 });
 
 describe("adaptive transport fallback accounting", () => {
-  it("retains a complete adaptive watermark and adds an instructed sheet when navigation cannot fit", async () => {
-    preflight.mode = "no-navigation";
+  it.each(["no-navigation", "text-only-navigation"])("retains the complete watermark and instructed backup with %s", async mode => {
+    preflight.mode = mode;
     const content = "a".repeat(2547);
     const file = await source(), first = await record(content), original = structuredClone(first);
     const result = await renderSealedPdf({ file, pageSealResults: [first], pagesWithText: [true],
@@ -63,6 +67,7 @@ describe("adaptive transport fallback accounting", () => {
     expect(result.watermarkLayout[0]).toMatchObject({ pageAligned: true, errorCorrectionLevel: "H", gray: .90 });
     expect(result.watermarkLayout[0].entry).toBeUndefined();
     expect(result.watermarkLayout[0].entryText).toBeUndefined();
+    expect(preflight.navigation).toEqual([false]);
     expect(result.pageSealStrings[0]).toHaveLength(4);
     expect(result.sheetCount).toBe(1);
     expect(result.sheetPages).toEqual([1]);

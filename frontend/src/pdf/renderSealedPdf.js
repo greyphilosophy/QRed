@@ -48,8 +48,8 @@ async function finishWithSheets(bytes, records, onPageParts, watermarkLayout, pr
   await sealingCheckpoint(progress, "placing");
   const firstWatermark = watermarkLayout?.[0];
   // A complete on-page watermark still needs a visible route to verification.
-  // When both overlays fail, retain that watermark and put the instruction on
-  // a complete document seal sheet, as selected by this output mode.
+  // When the navigation QR cannot be retained, keep that watermark and put
+  // the instruction on a complete document seal sheet, as this mode allows.
   const missingNavigation = firstWatermark && !firstWatermark.entry && !firstWatermark.entryText;
   const needsSheet = records.some(({ seals }, index) => onPageParts[index].length < seals.length) || missingNavigation;
   const bundle = needsSheet ? await createDocumentBundle(records) : null;
@@ -282,11 +282,14 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
   // original page for a navigation code. It may overlap full-page watermark
   // modules, but never original ink or legacy square quiet zones. Accept it
   // only if the complete, unchanged signed payload AND entry QR pass
-  // preflight. If the QR cannot stay, try a smaller text-only instruction.
+  // preflight. Sheet mode supplies a complete instructed backup when that QR
+  // cannot stay. A bare caption has no decoded navigation link by which the
+  // verifier can distinguish it from document text. Footer modes retain their
+  // smaller text-only instruction before extending the original page.
   if (rendered.watermarkLayout?.[0] && !rendered.watermarkLayout[0].entry) {
     const { findEntryForWatermark } = await import("./watermark.js");
     const prior = plannedWatermarkLayout[0];
-    for (const textOnly of [false, true]) {
+    for (const textOnly of sheets ? [false] : [false, true]) {
       const entry = await findEntryForWatermark(file, prior.boxes, { pageAligned: prior.pageAligned, textOnly, ...progress });
       if (!entry) continue;
       plannedWatermarkLayout[0] = { ...prior, [textOnly ? "entryText" : "entry"]: entry };
@@ -295,7 +298,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
         if (!withEntry.failed.length) { rendered = withEntry; break; }
       } catch {
         signal?.throwIfAborted();
-        // A failed QR can still leave a smaller readable text instruction.
+        // Footer modes can still try a smaller readable text instruction.
       }
       plannedWatermarkLayout[0] = prior;
     }

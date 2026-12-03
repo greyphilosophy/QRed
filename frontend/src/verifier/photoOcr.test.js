@@ -308,7 +308,7 @@ it("recovers a missed navigation QR beside a misread caption, and retains additi
   const extra = token("Paid", 380, 428, 244);
   vi.stubGlobal("document", { createElement: () => createCanvas(1, 1) });
   try {
-    for (const variant of ["ordinary", "extra", "moved", "duplicate", "wrong link", "changed lettering", "misread URL", "printed gred.org", "tilted word"]) {
+    for (const variant of ["ordinary", "extra", "moved", "duplicate", "wrong link", "changed lettering", "misread URL", "printed gred.org", "tilted word", "weak reread", "weak URL recovered"]) {
       const symbol = variant === "wrong link" ? QRCode.create("EXAMPLE.ORG") : createEntryQrSymbol();
       ctx.fillStyle = "#c8c8c8"; ctx.fillRect(0, 0, 600, 600);
       ctx.fillStyle = "#393939";
@@ -321,8 +321,17 @@ it("recovers a missed navigation QR beside a misread caption, and retains additi
       const original = variant === "moved" ? moved : [...wholeCaption, ...(variant === "extra" ? [extra] : variant === "duplicate" ? moved : [])];
       engine.recognize.mockResolvedValueOnce(pack([body, ...original]));
       if (variant === "tilted word") engine.recognize.mockResolvedValueOnce(pack([{ ...enlarged[0], text: "Verily" }, ...enlarged.slice(1)]));
+      if (variant === "weak URL recovered") {
+        engine.recognize.mockResolvedValueOnce(pack([...enlarged.slice(0, 2), { ...enlarged[2], text: "gred.org", confidence: 64 }]));
+        engine.recognize.mockImplementationOnce(async detail => {
+          expect(detail.width).toBe((first.at(-1).bbox.x1 - first[0].bbox.x0 + 16) * 3);
+          return pack(enlarged.map(word => ({ ...word, confidence: 95,
+            bbox: Object.fromEntries(Object.entries(word.bbox).map(([key, value]) => [key, value * 1.5])) })));
+        });
+      }
       engine.recognize.mockResolvedValue(pack(
         variant === "printed gred.org" ? [...enlarged.slice(0, 2), { ...enlarged[2], text: "gred.org" }] :
+          variant === "weak reread" ? enlarged.map(word => ({ ...word, confidence: 40 })) :
           variant === "changed lettering" ? [enlarged[0], enlarged[1], { ...enlarged[2], text: "other.org" }] : enlarged));
       const prepare = async canvas => {
         // Whole-page detection misses the small code. Decode any targeted crop from its actual pixels.
@@ -334,7 +343,9 @@ it("recovers a missed navigation QR beside a misread caption, and retains additi
       try {
         const result = await reader.read(page, () => {}, { pageNumber: 1 });
         const items = createReviewItems(comparePageReading("Friday", result, page, undefined, { pageNumber: 1 }));
-        if (["ordinary", "misread URL", "tilted word"].includes(variant)) expect(items, variant).toEqual([]);
+        if (variant === "weak URL recovered") expect(engine.recognize).toHaveBeenCalledTimes(3);
+        if (["printed gred.org", "weak reread"].includes(variant)) expect(engine.recognize).toHaveBeenCalledTimes(2);
+        if (["ordinary", "misread URL", "tilted word", "weak URL recovered"].includes(variant)) expect(items, variant).toEqual([]);
         else if (variant === "printed gred.org") expect(items.map(i => i.difference.observed)).toContain("Verify at gred.org");
         else if (variant === "extra") expect(items.map(i => i.difference.observed), variant).toEqual(["Paid"]);
         else expect(items.some(i => /Verity/.test(i.difference.observed)), variant).toBe(true);

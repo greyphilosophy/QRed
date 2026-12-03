@@ -68,11 +68,31 @@ it("retains a useful signed-line retry when a broad residual group crosses its e
   expect(slogan.signedText).toBe("Learning today");
 });
 
+it("separates empty horizontal padding between a nearby tall mark and ordinary lettering", () => {
+  const words = [word("|", [100, 50, 110, 170]), word("W0RKSHOP", [120, 100, 240, 120])];
+  const comparison = comparePageReading("WORKSHOP", { words }, page);
+  const plans = planTextRetries(words, comparison, null, page);
+  const mark = completeCrop(plans, words, [0]);
+  const lettering = completeCrop(plans, words, [1]);
+  expect(mark, "Splitting a tall mark must not discard its observation").toBeDefined();
+  expect(lettering, "Empty crop padding must not suppress the lettering retry").toBeDefined();
+  expect(intersects(mark.bbox, lettering.bbox)).toBe(false);
+});
+
 it("keeps adjacent words from one real line together for a complete retry", () => {
   const words = [word("R1VER", [100, 100, 180, 120]),
     word("WORKSHOP", [190, 100, 330, 120], "engine-row", 97)];
   const plans = planTextRetries(words, comparePageReading("RIVER WORKSHOP", { words }, page), null, page);
   expect(completeCrop(plans, words, [0, 1])).toBeDefined();
+});
+
+it("keeps a thin inline sign inside its complete observed-row retry", () => {
+  const words = [word("TotaI", [100, 100, 180, 120]),
+    word("-", [190, 109, 202, 111], "engine-row", 96),
+    word("700", [212, 100, 250, 120], "engine-row", 97)];
+  const comparison = comparePageReading("Total - 700", { words }, page);
+  const plans = planTextRetries(words, comparison, null, page);
+  expect(completeCrop(plans, words, [0, 1, 2])).toBeDefined();
 });
 
 it("honors a complete signed field row even when its label and value are far apart", () => {

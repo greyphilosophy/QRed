@@ -64,8 +64,12 @@ OCR jobs do not consume each other's cooperative retry budgets.
 
 - A tall, isolated graphic mark sharing an OCR line ID must not discard clear
   neighboring lettering or become part of that lettering's signed geometry.
+- Both a distant mark and a close, tall mark on a different baseline must be
+  separated. Mixed-size text on the same baseline must remain together.
 - A genuine inline digit stays present; an uncertain inline negation is never
   silently removed to manufacture a clearer phrase.
+- Thin minus signs and small apostrophes, periods, and commas stay with their
+  phrase. Separating a distant field must preserve its single digit or letter.
 - Native PDF text is not signed twice, and repeated graphic names retain their
   separate locations.
 
@@ -82,6 +86,42 @@ OCR jobs do not consume each other's cooperative retry budgets.
 
 These cases use invented words and coordinates. They test behavior, rather than
 requiring a particular internal grouping algorithm.
+
+`frontend/src/qr/pageAlignedForeground.integration.test.js` keeps the exact
+Chromium raster that exposed the changed-year recovery failure. The public,
+fictional image is hash-pinned in `tests/fixtures/sealing-ocr-browser/` with its
+capture provenance. The ordinary page scanner must recover its exact signed
+payload and authenticate it without changing the input pixels. Expected payloads
+are used only in assertions, never as decoding inputs.
+
+The associated sampler controls cover gray and colored foreground, uneven
+illumination, and blur. Finder-pattern measurements distinguish pale watermark
+ink from darker foreground. Missing samples still go through ordinary QR error
+correction and signature verification; scanner budgets and verification rules
+are unchanged.
+
+`frontend/src/verifier/photoOcrArtifacts.test.js` checks the dark-banner reread.
+The reader measures an actual connected flat fill, reads its complete crop with
+a reversible color inversion, and preserves the retained page. A disappearing
+punctuation observation can be resolved only when the confident independent
+reading and original pixels account for it. Faint and colored additions,
+continuing strokes, signs, digits, and negations remain reviewable. Candidate
+merging also prevents overlapping replacements from dropping an outside word.
+Discovery and proof have separate bounded work allowances shared across a read.
+
+`frontend/src/verifier/photoNavigationInk.test.js` checks QR-shaped OCR noise.
+After a real optical decode identifies the compact navigation link, every
+original RGBA pixel of its symbol and quiet zone must exactly match the printed
+vector pattern. Only OCR boxes entirely within that proven symbol can be
+cleared. A one-level faint pixel, a colored pixel, or added wording in a light
+module or quiet zone prevents proof. Nearby text and missing signed content
+remain reviewable even when the navigation QR still decodes.
+
+In the default Watermarks mode, a failed navigation QR uses the existing
+complete seal-sheet fallback for instructions while retaining the readable
+page watermark. This avoids adding a bare caption that the verifier cannot
+identify through a decoded navigation link. The automatic/footer modes retain
+their existing smaller text-instruction fallback.
 
 ## Fixtures and provenance
 
@@ -108,6 +148,7 @@ From `frontend`, after `npm ci`:
 
 ```sh
 npm test -- src/pdf/sourceOcr.fragments.test.js src/verifier/photoOcrRetry.geometry.test.js
+npm test -- src/verifier/photoOcrArtifacts.test.js src/verifier/photoNavigationInk.test.js src/qr/pageAlignedForeground.integration.test.js
 QRED_TEST_ARTIFACT_DIR=../test-artifacts/sealing-ocr-node npm test -- src/verifier/sealingOcr.acceptance.test.js --minWorkers=1 --maxWorkers=1
 npm run build
 ```
@@ -132,8 +173,8 @@ those failures are distinguishable.
 All acceptance assertions are ordinary required tests. Known application
 defects must remain visible failures; do not skip them, mark them expected to
 fail, accept a current nonzero review count, or reduce the fixture until the
-failure disappears. A test-only PR introducing unmet requirements remains a
-draft until the corresponding behavior is fixed and verified.
+failure disappears. Changes introducing unmet requirements remain a draft until
+the corresponding behavior is fixed and verified.
 
 ## Scope of the result
 

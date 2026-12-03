@@ -179,7 +179,7 @@ function qualifyPhotoReadings(comparison, layout, visual, reread, originalWords)
 function reconcileOriginalReading(original, crops) {
   if (!crops.length) return original;
   const removed = new Set(), insertions = new Map(), extra = [];
-  for (const { candidate, before, after } of crops) {
+  for (const { candidate, before, after, nonText = [] } of crops) {
     const inside = indicesInsidePhotoCrop(original, candidate.bbox);
     if (!inside) continue;
     const footprint = enclosingBox([...before, ...after].map(word => word.bbox));
@@ -193,7 +193,9 @@ function reconcileOriginalReading(original, crops) {
     const alreadyRead = sameWords(after);
     if (alreadyRead && !after[0]?.precedingSeparatorBox && raw.every(word => word.confidence >= OCR_REVIEW_THRESHOLD)) continue;
     if (!alreadyRead && !(sameWords(before) && preferTextRetry(raw, after))) continue;
-    if (!accountsForFirstReading(raw, after)) continue;
+    const sameArtifact = word => nonText.some(artifact => artifact.text === word.text &&
+      ["x0", "y0", "x1", "y1"].every(key => artifact.bbox[key] === word.bbox[key]));
+    if (!accountsForFirstReading(raw.filter(word => !sameArtifact(word)), after)) continue;
     indices.forEach(index => removed.add(index));
     if (indices.length) insertions.set(indices[0], after);
     else extra.push({ candidate, after });
@@ -220,7 +222,13 @@ export function comparePageReading(expected, reading, dimensions, evidence, opti
       wordIndices: difference.wordIndices.map(index => indices[index]),
     }));
   }
-  const markings = groups.filter(indices => !(options.pageNumber === 1 && indices.length === 3 &&
+  const confirmedQrInk = word => codes.some(code => {
+    const proof = code.confirmedNavigationInk, box = word.bbox;
+    return options.pageNumber === 1 && code.kind === "navigation" && proof && box && box.x1 > box.x0 && box.y1 > box.y0
+      && box.x0 >= proof.x0 && box.y0 >= proof.y0 && box.x1 <= proof.x1 && box.y1 <= proof.y1;
+  });
+  const markings = groups.map(indices => indices.filter(index => !confirmedQrInk(words[index]))).filter(indices => indices.length)
+    .filter(indices => !(options.pageNumber === 1 && indices.length === 3 &&
     indices.every(i => words[i].confirmedNavigationCaption) &&
     indices.map(i => words[i].text).join(" ") === "Verify at qred.org")).map(indices => ({ observed: indices.map(index => words[index].text).join(" "),
     boxes: indices.map(index => words[index].bbox) }));

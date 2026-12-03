@@ -41,7 +41,9 @@ export function preparePhotoReadingPixels({ data, width, height }) {
       const navigation = isQRedEntryLink(text);
       if ((navigation || decodeSeal(text)) &&
           (box.x1 - box.x0) * (box.y1 - box.y0) < width * height * .2)
-        codes.push(navigation ? { ...box, kind: "navigation" } : box);
+        codes.push(navigation ? { ...box, kind: "navigation", symbol: {
+          data: code.data, version: code.version, location: code.location,
+        } } : box);
       // Mask only the search copy. OCR must still see ink underneath or beside
       // a copied stamp, including when somebody is using it to cover words.
       if (search === data) search = new Uint8ClampedArray(data);

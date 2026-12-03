@@ -1,0 +1,23 @@
+{
+  "description": "Fictional public QRed_Clear_Control.pdf freshly sealed in Chromium, then visible year changed from 2037 to 2032; exact verifier raster before optical scanning.",
+  "sourceCommit": "9d355517502ad36d4cf3cebfd6bb23350e44b686",
+  "workflowRun": 47167846506,
+  "artifactId": 15757755261,
+  "rasterSha256": "eef6cce638597d6cc05e6fe0cf0b3ebb12757468f8fbc5e92694515fd1680d9d",
+  "pixelSha256": "4bd043ef3baf4dfcaa6524569086be27026400cc539dd75f5ca8de32b2f76783",
+  "sealedPdfSha256": "4f74276c9f4c78f5181aea8fc0fb7237b2b70ead22ac0a3d7c0ee0ba57ebb92a",
+  "changedPdfSha256": "41dd9e86fd00f311dad2dd53479242917fb0a3612f504c1ac5c31bbc6e719786",
+  "width": 1224,
+  "height": 1584,
+  "bounds": {
+    "x": 0,
+    "y": 0,
+    "width": 612,
+    "height": 792
+  },
+  "scale": 2,
+  "publicKey": "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q=",
+  "seals": [
+    "https://qred.org/#QRED3:UVJTMxoAAAGhnmD6LNpSIWI5arLQuNyR_Z-dxl5a0uUK73A81Rwqvf3MBQmYaKmfs-Md4sUnTJBQFmQn1FI5YxlHNorepgKN0Lnu529_mXne6ptYCXic7ZZBaCNVGIBdy25lwDd4MNYUyquEjadQN0vc9lLjmm4x7qYkE2YdDHb2z2sz2ySTTiZtar2sB1c87JZ6yBaKPehhILKwIJ5EK3gcfRgYicxxBwrBYHGvFeVN07KbtmlXGtnFfoT587___bz_f_-b_80p9Gy6p--jnvFw_M1YHIuxeDQxHpvgIrMlpZAjeR3HNIXkdVlX1Dy-ouoKEG5MAabKWayToo41AqqW5t4lsjaCzw0FX-fi7sgIToQvT7wTwecvnAsNv8ZNyJqugFKQ8_oIvhyLXwpfwZGr7hROVLWZYkYtjGBRVdPzqjaj5KfxNbmoQJF7OISLaq6QJTrhEvIU0RfwNU0hU2wutAzpAJcoFYg2pxTZfKWINTJbUjSSxlOqhuVsFpOd5AJcOJvFaaLLSraI1TzWM0oRF-RpgmWN4KmdPANclJDCtjXv7gGeV_QM1jMEF2W2bmsTAtxFNa_LoLum-VZSGFRVSyt5WVe1QPvupVUosVhQ__0XXskvn_7FU3l1eo5_7kVP5TwXfPm04amEo7FG75in8vbVhR-YTJCbD5h8b_bTud6xSW_ujVHzDO-pfPijiNj4J9MLl87MeyordqbB5Je_zX3F5Pd_kz-Y_PO7s9_0fHHqwjj_v8BxqOGYvGk4hoFMw0TUrBps5BC2Bn5a9eHb5Tvjt75d99yeWR2YvLM-4Hup7xC_kHQ9tSgJUkrjAwFJup5KSZKmhQLHl9FTCW0fcI7m95a9WXfp87rCV68_WN1artubnf0ETRBCgiiIQ4IoCqIgCC059G8z6AzYtu237edt2-7vzgrHw6N1cKh5xDr4f_d5dxXj_s84dNyRPYpNqWU1W0p106rVa3ebX9es2majo1-KsVtjSZIkLTVcliQp1Dlg1KZX3efGtmXjYD-v7bVZ6V1lKYfP9vq2Pl_2-9ZXP_7g1mCnBZFaQjvLIpXngwjxIkIIqWLwYDeLmg26UzWjZppmw2Q47vNgv9ToaAgW_cPb2iSANClBGcoDUAaAJ-XIGr8-Jq3Tu_RMO8lkIpFIJpM5V-4xt7r40vvtyLv8JcvyHvNh3b9rWLRh8k1KG9Sh1KSU0uYRvHgeAGCQPdYGARajTOtqnG19Hu3T-fcFliHihroCUbjhX4us-Nf8wOJtfzOfTqiDqqyPGE4rHwM5e7vOXiDEilca_QxgDaKDACXoag0frtbj7HwIbvYDrLBewn7-RbjhdWPt7nE7oY0NalHrrtsfLEqr7Bal1hFeQffeLKWCqdYfl-H_IuITTugeTevevQ2L0g6fcPuDEI_QE333_AN0RK55"
+  ]
+}
