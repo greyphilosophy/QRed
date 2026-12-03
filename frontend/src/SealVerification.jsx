@@ -286,7 +286,8 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     </details>
     <details className="verification-details"><summary>Seal details and recovered text</summary>
     <div aria-live="polite">
-      {verification.progress && <p className="collection-progress">{verification.progress.message}</p>}
+      {verification.progress && verification.pdfCheck?.proof?.status !== "matched" &&
+        <p className="collection-progress">{verification.progress.message}</p>}
       {busy && <p role="status">Verifying…</p>}
       {results.map((result, index) => <article key={result.document_id || index} className="verification-result">
         <h3>{result.status === "VALID" ? "Seal authenticated" : result.status}</h3>

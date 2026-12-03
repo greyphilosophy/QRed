@@ -511,7 +511,7 @@
         collection.acceptVerified(seals, results);
       },
     });
-    pdfFileCheck.subscribe(function() { updatePhotoComparison(); });
+    pdfFileCheck.subscribe(function() { updatePhotoComparison(); refreshCollectionHint(); });
     function beginPhotoCheck() {
       if (pdfFileCheck.hasSource()) { pdfFileCheck.clear(); photoComparison.clear(); }
     }
@@ -944,11 +944,22 @@
       return Promise.all([captured, collection.verify(state.publicKey, verifyWithDefaultKey)]);
     }
 
+    function collectionProgressMessage(progress) {
+      return pdfFileCheck?.getSnapshot().proof?.status === "matched" ? "" : progress?.message || "";
+    }
+
+    function refreshCollectionHint() {
+      var message = collectionProgressMessage(collection.getSnapshot().progress);
+      statusText.textContent = message;
+      var summary = document.querySelector("#resultMeta .collection-progress");
+      if (summary) { summary.textContent = message; summary.hidden = !message; }
+    }
+
     function refreshCollectionProgress() {
       var snapshot = collection.getSnapshot();
       var progress = snapshot.progress;
       if (!progress) return;
-      statusText.textContent = progress.message;
+      statusText.textContent = collectionProgressMessage(progress);
       if (state.isScanning) btnScan.textContent = progress.pagesCollected > 1 ? "Check captured pages now" : "Check this page now";
       var collected = progress.pagesCollected || progress.collected;
       var total = progress.pagesTotal || progress.total;
@@ -1003,7 +1014,8 @@
       if (options.progress) {
         var summary = document.createElement("p");
         summary.className = "collection-progress";
-        summary.textContent = options.progress.message;
+        summary.textContent = collectionProgressMessage(options.progress);
+        summary.hidden = !summary.textContent;
         rm.appendChild(summary);
       }
 

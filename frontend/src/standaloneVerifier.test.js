@@ -127,12 +127,17 @@ it("publishes exact-file state in standalone, rechecks trust, and clears it befo
   await check.openFile(file);
   expect(update.mock.lastCall[4].pdfCheck).toMatchObject({ receiptStatus: "matched", proof: { status: "matched" } });
   expect(update.mock.lastCall[2].photos).toEqual([]); expect(prepare).not.toHaveBeenCalled();
+  expect(update.mock.lastCall[4].collectionProgress.message).toBe("All QR seals collected.");
+  expect(document.querySelector("#resultMeta .collection-progress").textContent).toBe("");
+  expect(document.getElementById("statusText").textContent).toBe("");
   await chooseKey("Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI=");
   expect(update.mock.lastCall[4].pdfCheck).toMatchObject({ proof: null, receiptStatus: "untrusted" });
+  expect(document.querySelector("#resultMeta .collection-progress").textContent).toBe(update.mock.lastCall[4].collectionProgress.message);
   await chooseKey(publicKey);
   expect(check.getSnapshot().receiptStatus).toBe("matched");
   const starting = document.getElementById("btnScan").onclick();
   expect(check.getSnapshot().proof).toBeNull();
+  expect(document.querySelector("#resultMeta .collection-progress").textContent).toBe("All QR seals collected.");
   await starting;
   document.getElementById("btnNewScan").onclick();
   expect(check.getSnapshot()).toMatchObject({ proof: null, busy: false, receiptStatus: null });

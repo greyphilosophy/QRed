@@ -734,6 +734,8 @@ it("replaces a photo collection with an exact PDF, skips OCR, and revokes proof 
   await screen.findByRole("heading", { name: "Exact sealed PDF — unchanged" });
   await screen.findByAltText("Authenticated PDF page 1 of 1");
   expect(screen.getAllByRole("button", { name: "Finish & clear", exact: true })).toHaveLength(1);
+  expect(verificationView.props.verification.progress.message).toBe("All QR seals collected.");
+  expect(document.querySelector(".collection-progress")).toBeNull();
   expect(verificationView.props.verification.results.map(page => page.content)).toEqual(["Friday"]);
   expect(reader.prepare).not.toHaveBeenCalled(); expect(reader.read).not.toHaveBeenCalled();
   expect(document.querySelector(".photo-differences")).toBeNull();
@@ -746,6 +748,7 @@ it("replaces a photo collection with an exact PDF, skips OCR, and revokes proof 
   await act(async () => verificationView.props.verification.replacePhoto(
     verificationView.props.verification.results[0].document_id, new NodeBlob(["new camera pixels"])));
   expect(screen.queryByRole("heading", { name: "Exact sealed PDF — unchanged" })).toBeNull();
+  expect(document.querySelector(".collection-progress").textContent).toBe("All QR seals collected.");
   await waitFor(() => expect(reader.read).toHaveBeenCalledOnce());
   reader.read.mockClear(); reader.prepare.mockClear();
   fireEvent.change(input, { target: { files: [file] } });

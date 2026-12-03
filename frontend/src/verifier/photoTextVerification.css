@@ -63,6 +63,7 @@
 .photo-check .photo-inline input { width: auto; }
 .photo-check .photo-inline select { width: auto; }
 .photo-note { color: #475569; font-size: .9rem; }
+[aria-label="PDF file verification"] > .photo-note { color: inherit; }
 .photo-inputs { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: .75rem; }
 .photo-summary { font-weight: 700; border-left: 5px solid #b45309; padding: .6rem; background: #fef3c7; }
 .photo-summary.matches { border-color: #15803d; background: #dcfce7; }

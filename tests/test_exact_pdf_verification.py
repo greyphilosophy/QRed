@@ -131,6 +131,7 @@ def test_exact_pdf_skips_ocr_and_replacement_cannot_inherit_success(browser, tmp
         assert dimensions["width"] > 0 and dimensions["height"] > 0
         expect(page.locator(".photo-differences")).to_have_count(0)
         expect(page.locator(".page-check-status.queued, .page-check-status.reading")).to_have_count(0)
+        expect(page.get_by_text(re.compile(r"\b(?:Now photograph the|Photograph original page)\b"))).to_have_count(0)
         observations["unchangedOcrActions"] = page.evaluate("window.__exactPdfOcrActions")
         assert observations["unchangedOcrActions"] == []
         page.screenshot(path=str(artifacts / "exact.png"), full_page=True)
