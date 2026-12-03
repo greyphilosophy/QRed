@@ -4,7 +4,7 @@ import { signAsync } from "@noble/ed25519";
 import { attestationMessage, pageCommitment } from "../attestation.js";
 import { computeKeyId } from "../sealSignature.js";
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
-import { decodeBase64Url, encodeBase64Url, qrPayloadBytes, sealString } from "../sealFormat.js";
+import { decodeBase64Url, encodeBase64Url, encodeChunk, qrPayloadBytes, sealString, sha256 } from "../sealFormat.js";
 import { createPhotoScan } from "./decodePhoto.js";
 import { decodePhotoWithRecovery, MAX_PHOTO_CANDIDATE_CHECKS } from "./decodePhotoRecovery.js";
 
@@ -15,7 +15,12 @@ const keys = { privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes",
   publicKey: "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q" };
 const image = { width: 2, height: 3, data: new Uint8ClampedArray(24) };
 const found = text => ({ status: "found", text });
-let good, bad, chunks, accountGood, accountBad, authorityId;
+const collection = texts => ({ status: "found-multiple", texts });
+const corrupt = text => {
+  const bytes = qrPayloadBytes(text); bytes[bytes.length - 1] ^= 1;
+  return sealString(bytes);
+};
+let good, bad, chunks, accountGood, accountBad, accountChunks, authorityId;
 beforeAll(async () => {
   const sealed = await createQRedSeals({ ...keys, content: "Fictional additional charge: 720.00",
     encodingStrategy: "plaintext", timestamp: "2026-12-02T00:00:00Z" });
@@ -35,6 +40,10 @@ beforeAll(async () => {
     attestation: { ...metadata, public_key: keys.publicKey, signature: encodeBase64Url(signature) } })).seals[0];
   const accountBytes = qrPayloadBytes(accountGood); accountBytes[accountBytes.length - 1] ^= 1;
   accountBad = sealString(accountBytes);
+  const accountEnvelope = qrPayloadBytes(accountGood), accountDigest = (await sha256(accountEnvelope)).slice(0, 16);
+  const partSize = Math.ceil(accountEnvelope.length / 4);
+  accountChunks = Array.from({ length: 4 }, (_, index) => sealString(encodeChunk(accountDigest, index, 4,
+    accountEnvelope.slice(index * partSize, (index + 1) * partSize), "4")));
 });
 beforeEach(() => { vi.clearAllMocks(); Object.keys(authorities).forEach(key => delete authorities[key]); });
 afterEach(() => vi.restoreAllMocks());
@@ -134,4 +143,82 @@ it("accepts ordinary non-seal scan results without inventing signature checks", 
   // eslint-disable-next-line require-yield -- A terminal generator must return without yielding a resumable seal candidate.
   createPhotoScan.mockImplementation(function* () { return found("A normal QR message"); });
   expect(await decodePhotoWithRecovery(image, { publicKey: keys.publicKey })).toEqual(found("A normal QR message"));
+});
+
+it("resumes a complete digest-invalid collection, withholds it from progress, and uses a later alternative", async () => {
+  const partial = collection(chunks.slice(1)), first = collection([corrupt(chunks[0]), ...chunks.slice(1)]);
+  const replies = [], progress = vi.fn(), rejected = vi.fn(), closed = vi.fn();
+  createPhotoScan.mockImplementation(function* (_, options) {
+    try {
+      options.onProgress(partial);
+      options.onProgress(first);
+      replies.push(yield first);
+      // Even a terminal single chunk is new evidence for the retained set.
+      return found(chunks[0]);
+    } finally { closed(); }
+  });
+  const result = await decodePhotoWithRecovery(image, { publicKey: keys.publicKey,
+    onProgress: progress, onRejectedCandidate: rejected });
+  expect(result).toEqual(collection(chunks));
+  expect(replies).toEqual([{ retryMultipart: true, texts: first.texts, skipPayloads: first.texts }]);
+  expect(createPhotoScan).toHaveBeenCalledOnce();
+  expect(progress.mock.calls).toEqual([[partial]]);
+  expect(rejected).toHaveBeenCalledWith(first);
+  expect(closed).toHaveBeenCalledOnce();
+  await expect(verifyQRedSeals(result.texts, keys.publicKey)).resolves.toMatchObject({ status: "VALID" });
+});
+
+it.each([["", "UNVERIFIED"], ["Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI", "INVALID"]])(
+  "recovers multipart integrity while retaining the normal result for key %s", async (publicKey, status) => {
+    createPhotoScan.mockImplementation(function* () {
+      yield collection([corrupt(chunks[0]), ...chunks.slice(1)]);
+      return found(chunks[0]);
+    });
+    const result = await decodePhotoWithRecovery(image, { publicKey });
+    expect(result).toEqual(collection(chunks));
+    await expect(verifyQRedSeals(result.texts, publicKey)).resolves.toMatchObject({ status, signature_valid: false });
+  });
+
+it.each([true, false])("uses the normal authority registry for recovered account multipart seals (available=%s)", async available => {
+  if (available) authorities[authorityId] = keys.publicKey;
+  const resumed = vi.fn();
+  createPhotoScan.mockImplementation(function* () {
+    yield collection([corrupt(accountChunks[0]), ...accountChunks.slice(1)]);
+    resumed();
+    return found(accountChunks[0]);
+  });
+  const result = await decodePhotoWithRecovery(image);
+  expect(result).toEqual(collection(accountChunks));
+  expect(resumed).toHaveBeenCalledOnce();
+  await expect(verifyQRedSeals(result.texts, "")).resolves.toMatchObject({ status: available ? "VALID" : "UNVERIFIED",
+    signature_valid: available, identity_authenticated: available });
+});
+
+it("retains a complete failure alongside a later incomplete independent record", async () => {
+  const first = collection([corrupt(chunks[0]), ...chunks.slice(1)]);
+  createPhotoScan.mockImplementation(function* () { yield first; return found(accountChunks[0]); });
+  expect(await decodePhotoWithRecovery(image, { publicKey: keys.publicKey }))
+    .toEqual(collection([...first.texts, accountChunks[0]]));
+});
+
+it.each([
+  { status: "feedback", message: "No more seals" },
+  found("An ordinary QR message"),
+  collection(["Ordinary QR one", "Ordinary QR two"]),
+])("preserves a complete invalid multipart fallback when later reading returns %j", async terminal => {
+  const first = collection([corrupt(chunks[0]), ...chunks.slice(1)]);
+  createPhotoScan.mockImplementation(function* () { yield first; return terminal; });
+  expect(await decodePhotoWithRecovery(image, { publicKey: keys.publicKey })).toEqual(first);
+});
+
+it("does not renew the photo deadline when a multipart digest fails", async () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const first = collection([corrupt(chunks[0]), ...chunks.slice(1)]), resumed = vi.fn();
+  createPhotoScan.mockImplementation(function* () { yield first; resumed(); return found(chunks[0]); });
+  const result = await decodePhotoWithRecovery(image, { publicKey: keys.publicKey, maxDurationMs: 100,
+    onRejectedCandidate: () => { now = 101; } });
+  expect(result).toMatchObject({ ...first, timedOut: true });
+  expect(resumed).not.toHaveBeenCalled();
+  expect(createPhotoScan.mock.calls[0][1].maxDurationMs).toBe(100);
 });

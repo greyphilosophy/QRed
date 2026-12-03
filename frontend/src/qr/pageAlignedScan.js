@@ -100,7 +100,7 @@ function intersect(vertical, horizontal) {
 function distance(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
 
 
-function locatePaperAtResolution(image) {
+function locatePaperAtResolution(image, shouldContinue = () => true) {
   const { data, width, height } = image;
   const channelAt = (offset, channel) => paperColorChannel(data, offset, channel, image.paperColor);
   const at = (x, y) => photoLuminance(image, (y * width + x) * 4);
@@ -187,6 +187,7 @@ function locatePaperAtResolution(image) {
       bright(x, y + 2 * direction) && bright(x, end);
   };
   for (let y = 0; y < height; y += rowStep) {
+    if (!shouldContinue()) return null;
     let lo = -1, hi = -1;
     for (let x = 0; x < width - 3; x++) if (brightRunX(x, y, 1)) { lo = x; break; }
     if (lo < 0) continue;
@@ -196,6 +197,7 @@ function locatePaperAtResolution(image) {
     right.push([y, hi]);
   }
   for (let x = 0; x < width; x += colStep) {
+    if (!shouldContinue()) return null;
     let lo = -1, hi = -1;
     for (let y = 0; y < height - 3; y++) if (brightRunY(x, y, 1)) { lo = y; break; }
     if (lo < 0) continue;
@@ -224,7 +226,8 @@ function locatePaperAtResolution(image) {
   return quad;
 }
 
-export function locatePaper(image) {
+export function locatePaper(image, { nativeResolution = false, shouldContinue = () => true } = {}) {
+  if (!shouldContinue()) return null;
   const { width, height } = image;
   if (image.bounds && Number.isFinite(image.scale)) {
     // PDF renderers already supply a known visible page crop; this is only a
@@ -232,8 +235,8 @@ export function locatePaper(image) {
     return [{ x: 0, y: 0 }, { x: width - 1, y: 0 },
       { x: width - 1, y: height - 1 }, { x: 0, y: height - 1 }];
   }
-  const preview = previewForPaperEdges(image);
-  const corners = locatePaperAtResolution(preview);
+  const preview = nativeResolution ? image : previewForPaperEdges(image);
+  const corners = locatePaperAtResolution(preview, shouldContinue);
   if (!corners) return null;
   if (preview === image) return corners;
   const factorX = width / preview.width, factorY = height / preview.height;
@@ -261,6 +264,11 @@ export function pageHomography([tl, tr, br, bl]) {
     return { x: (a * u + b * v + tl.x) * scale,
       y: (d * u + e * v + tl.y) * scale };
   };
+}
+
+function scalePageMapping(mapping, scale) {
+  return scale === 1 ? mapping :
+    (u, v) => mapping(.5 + (u - .5) * scale, .5 + (v - .5) * scale);
 }
 
 // Find the locally illuminated *paper*, not an absolute RGB white value.
@@ -544,20 +552,27 @@ function decodeRegion(image, mapping, region, versions, budget) {
     // legacy ranked-byte fallback can return a different QR codeword. Broad
     // graphics can consume most parity while leaving a few blurred glyph
     // edges misread; rank missing bits only after measured recovery fails.
-    const recovered = readErasedQrMatrix(bits, unknown, version, confidence,
-      { allowSingleBitError: true, allowRankedErasures: false, shouldContinue: budget.shouldContinue }) ||
-      (image.paperAt?.coveredTiles && budget.shouldContinue() &&
-        readErasedQrMatrix(bits, unknown, version, confidence, {
-          bitReliability: Float32Array.from(confidence, missing => 9 - missing),
-          rankedOutliers: true, shouldContinue: budget.shouldContinue,
-        })) ||
-      (budget.shouldContinue() && readErasedQrMatrix(bits, unknown, version, confidence,
-        { shouldContinue: budget.shouldContinue }));
-    if (!recovered) continue;
-    const code = { data: "", version, binaryData: bytePayloadFromCodewords(recovered.dataCodewords, version),
-      location: scannedGeometry(mapping, region, size), pageAligned: true, erasureAware: true };
-    const seal = qredPayloadFromScanResult(code);
-    if (seal && budget.acceptPayload(seal)) return { seal, code };
+    const recoveries = [
+      () => readErasedQrMatrix(bits, unknown, version, confidence,
+        { allowSingleBitError: true, allowRankedErasures: false, shouldContinue: budget.shouldContinue }),
+      () => image.paperAt?.coveredTiles && readErasedQrMatrix(bits, unknown, version, confidence, {
+        bitReliability: Float32Array.from(confidence, missing => 9 - missing),
+        rankedOutliers: true, shouldContinue: budget.shouldContinue,
+      }),
+      () => readErasedQrMatrix(bits, unknown, version, confidence, { shouldContinue: budget.shouldContinue }),
+    ];
+    for (const recover of recoveries) {
+      if (!budget.shouldContinue()) break;
+      const recovered = recover();
+      if (!recovered) continue;
+      const code = { data: "", version, binaryData: bytePayloadFromCodewords(recovered.dataCodewords, version),
+        location: scannedGeometry(mapping, region, size), pageAligned: true, erasureAware: true };
+      const seal = qredPayloadFromScanResult(code);
+      if (seal && budget.acceptPayload(seal)) return { seal, code };
+      // A previously examined optical candidate must not mask a different
+      // parity recovery on this same grid. The shared clock still bounds all
+      // three established methods; no signed wording guides their readings.
+    }
   }
   return null;
 }
@@ -655,7 +670,7 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
   if (preparation && preparation.source !== source) {
     throw new Error("Photo scan preparation belongs to another image.");
   }
-  let image, paperResult, contexts;
+  let image, paperResult, contexts, nativePaperResult;
   let singlesPrepared = false, quadrantsPrepared = false;
   const interrupted = () => ({ status: "interrupted", reason: "deadline" });
 
@@ -688,6 +703,32 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
       image, quad });
   }
 
+  function nativePaper(shouldContinue) {
+    if (!shouldContinue()) return null;
+    if (nativePaperResult) return nativePaperResult.quad;
+    let interrupted = false;
+    const continuing = () => { interrupted ||= !shouldContinue(); return !interrupted; };
+    const quad = locatePaper(image, { nativeResolution: true, shouldContinue: continuing });
+    if (interrupted) return null;
+    // A completed negative is reusable; a cancelled measurement is not.
+    nativePaperResult = { quad };
+    return quad;
+  }
+
+  // Preview edges can sit a fraction of a native pixel inward. Reuse the
+  // measured orientation/scale, but sample this missing region from the same
+  // photo using native edges and its two best optically measured versions.
+  function recoverWithNativePaper(region, orientation, scale, budget) {
+    const quad = nativePaper(budget.shouldContinue);
+    if (!quad || !quad.some((point, i) => distance(point, paperResult.quad[i]) > .05)) return null;
+    const fullMapping = pageHomography(quad.map((_, i) => quad[(i + orientation) % 4]));
+    if (!fullMapping) return null;
+    const mapping = scalePageMapping(fullMapping, scale);
+    const sampledImage = { ...image, paperAt: paperBrightnessMap(image, mapping) };
+    const versions = chooseVersions(sampledImage, mapping, region, budget.shouldContinue).slice(0, 2);
+    return decodeRegion(sampledImage, mapping, region, versions, budget);
+  }
+
   function layouts(shouldContinue, fullPageOnly) {
     const observed = paper(shouldContinue);
     if (observed.status !== "ready") return observed;
@@ -705,9 +746,8 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
             .map(marginPoints => ({ size, marginPoints, legacy: false }))),
           { size: LETTER_PAGE_SIZE, legacy: true }];
         for (const scale of image.bounds ? [1] : [1, .97]) {
-          const candidateMapping = scale === 1 ? mapping :
-            (u, v) => mapping(.5 + (u - .5) * scale, .5 + (v - .5) * scale);
-          contexts.push({ mapping: candidateMapping, fullMapping: mapping,
+          const candidateMapping = scalePageMapping(mapping, scale);
+          contexts.push({ mapping: candidateMapping, fullMapping: mapping, orientation, scale,
             entries: profiles.map(profile => ({ profile,
               singleRegion: pageWatermarkRegions(1, profile.size, profile)[0] })) });
         }
@@ -768,6 +808,7 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
     const hypotheses = contexts.flatMap(context => context.entries.map(entry => {
       const versions = fullPageOnly ? [] : entry.versions;
       return { ...entry, image: context.image, mapping: context.mapping, fullMapping: context.fullMapping,
+        orientation: context.orientation, scale: context.scale,
         regions: fullPageOnly ? [] : entry.regions, versions,
         score: versions.length ? Math.max(...versions.map(refinementScore)) : 0 };
     }));
@@ -776,17 +817,31 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
     hypotheses.sort((a, b) => Math.max(b.singleVersions[0]?.score ?? 0, b.score) -
       Math.max(a.singleVersions[0]?.score ?? 0, a.score));
     const budget = { remaining: maxAttempts, shouldContinue, acceptPayload }, singles = [], quadrants = [];
-    let bestCodes = [];
+    let bestCodes = [], triedNative = false;
     for (const { image: sampledImage, mapping, fullMapping, profile, singleRegion, singleVersions,
-      regions, versions, score } of hypotheses) {
+      regions, versions, score, orientation, scale } of hypotheses) {
       if (!shouldContinue()) return bestCodes;
       const single = decodeRegion(sampledImage, mapping, singleRegion, singleVersions, budget);
       if (single) { onSeal?.(single.seal); return [single]; }
-      const codes = [];
+      const codes = [], foundByRegion = [];
       for (let i = 0; i < regions.length; i++) {
         const found = decodeRegion(sampledImage, mapping, regions[i], versions[i], budget);
+        foundByRegion[i] = found;
         if (found && !codes.some(other => other.seal === found.seal)) {
           codes.push(found); onSeal?.(found.seal);
+        }
+      }
+      // At most one native-edge retry per deep scan, before expensive grid
+      // refinement. Keep the shared matrix/deadline allowance and checkpoint
+      // each unique result before proceeding to another hypothesis.
+      const missing = foundByRegion.findIndex(found => !found);
+      if (deep && !image.bounds && !profile.legacy && codes.length === 3 && missing >= 0 &&
+          !triedNative && budget.remaining > 0 && shouldContinue()) {
+        triedNative = true;
+        const recovered = recoverWithNativePaper(regions[missing], orientation, scale, budget);
+        if (recovered && !codes.some(other => other.seal === recovered.seal)) {
+          codes.push(recovered);
+          onSeal?.(recovered.seal);
         }
       }
       if (codes.length > bestCodes.length) bestCodes = codes;

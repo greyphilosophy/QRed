@@ -1,6 +1,7 @@
 import workerUrl from "./photoScan.worker.js?worker&url";
 import { PHOTO_SCAN_BUDGET_MS, photoScanTimeoutAction } from "./photoScanBudget.js";
 import { scanStageDiagnostic } from "./photoScanDiagnostics.js";
+import { photoScanCheckpoint } from "./photoScanActions.js";
 
 // Warm only public application code while the page is online. Wait for the
 // service worker to control this tab so later scans/cancellations work offline.
@@ -63,7 +64,7 @@ function runPhotoWorker(image, { signal, onStage, ...request }) {
     // Promise.race cannot interrupt jsQR while it is still using the CPU.
     // OCR pixel preparation is a separate operation with its own caller.
     if (!request.prepareReading) timeout = setTimeout(() =>
-      finish(null, photoScanTimeoutAction(partial || fallback, stage, workerUrl)), PHOTO_SCAN_BUDGET_MS);
+      finish(null, photoScanTimeoutAction(photoScanCheckpoint(partial, fallback), stage, workerUrl)), PHOTO_SCAN_BUDGET_MS);
     try {
       // Transfer ownership instead of cloning a 12–48 MP pixel buffer.
       worker.postMessage({ image: { data: image.data, width: image.width, height: image.height }, ...request },
@@ -132,7 +133,7 @@ export function createLiveScanWorker({ onResult, onError, publicKey, getPublicKe
               if (data.captureOnly) busy = false;
               else if (timeout === undefined) timeout = setTimeout(() => {
                 if (worker !== current || stopped || !busy) return;
-                const action = photoScanTimeoutAction(partial || fallback, stage, workerUrl);
+                const action = photoScanTimeoutAction(photoScanCheckpoint(partial, fallback), stage, workerUrl);
                 reset();
                 // Termination also discards the page-movement gate. Do not
                 // recapture unchanged paper forever; Capture now/reset resumes.

@@ -4,7 +4,8 @@ import { scanQrImage } from "../qr/scanQrImage.js";
 import { DEFAULT_WATERMARK_MARGIN_POINTS, pageWatermarkRegions, scanPageAlignedImage } from "../qr/pageAlignedScan.js";
 import { qredPayloadFromScanResult } from "../qr/qrPayload.js";
 import { renderPdfPage, withPdfDocument } from "./readPdfText.js";
-import { planWatermarks, watermarkMarginForPage } from "./watermarkPlacement.js";
+import { analyzeWatermarkPage, planWatermarks, watermarkMarginForPage } from "./watermarkPlacement.js";
+import { watermarkPlanningContextFor } from "./watermarkPlanning.js";
 import { scanAllSealsFromPage, scanFramedSealFromPage, simulatePrintPhoto } from "./watermarkPreflight.js";
 
 export { planWatermarks } from "./watermarkPlacement.js";
@@ -103,14 +104,44 @@ async function documentWatermarkMargin(source, progress) {
   return DEFAULT_WATERMARK_MARGIN_POINTS;
 }
 
-export async function planPdfWatermarks(file, pageSealResults, pageIndices = pageSealResults.map((_, index) => index),
-  { excludedLayouts = null, omitEntry = false, signal, onProgress } = {}) {
+// Adaptive allocation needs the ORIGINAL foreground, never QR ink from a
+// failed stamped attempt. Share this compact analysis with later placement
+// retries, while releasing the source raster after the callback returns.
+export async function analyzePdfWatermarkPage(file, index, { planningContext, signal, onProgress } = {}) {
+  if (!Number.isInteger(index) || index < 0) throw new Error("Invalid watermark page index.");
+  const context = watermarkPlanningContextFor(file, planningContext);
   const progress = { signal, onProgress };
+  await sealingCheckpoint(progress);
+  const cached = context?.getAnalysis(index);
+  if (cached) return cached;
+  return withPdfDocument(file, async source => {
+    await sealingCheckpoint(progress, "placing", index + 1, source.numPages);
+    const page = await source.getPage(index + 1);
+    const viewport = page.getViewport({ scale: 2, rotation: 0 });
+    if (page.userUnit !== 1 || viewport.width * viewport.height > 12_000_000) {
+      page.cleanup();
+      return null;
+    }
+    const image = await renderPdfPage(source, index + 1);
+    await sealingCheckpoint(progress);
+    const analysis = analyzeWatermarkPage(image);
+    context?.rememberAnalysis(index, analysis);
+    return analysis;
+  });
+}
+
+export async function planPdfWatermarks(file, pageSealResults, pageIndices = pageSealResults.map((_, index) => index),
+  { excludedLayouts = null, omitEntry = false, pageAlignedOnly = false, errorCorrectionLevel = "auto", planningContext, signal, onProgress } = {}) {
+  const progress = { signal, onProgress };
+  const context = watermarkPlanningContextFor(file, planningContext);
   const layouts = new Array(pageSealResults.length).fill(null);
   await withPdfDocument(file, async (source) => {
     // Legacy square retries do not use the page-aligned margin profile.
-    const marginPoints = pageIndices.some(index => !excludedLayouts?.[index])
-      ? await documentWatermarkMargin(source, progress) : DEFAULT_WATERMARK_MARGIN_POINTS;
+    let marginPoints = DEFAULT_WATERMARK_MARGIN_POINTS;
+    if (pageIndices.some(index => !excludedLayouts?.[index])) {
+      marginPoints = context?.marginPoints ?? await documentWatermarkMargin(source, progress);
+      context?.setMargin(marginPoints);
+    }
     for (const index of pageIndices) {
       await sealingCheckpoint(progress, "placing", index + 1, source.numPages);
       const seals = pageSealResults[index].seals;
@@ -120,13 +151,17 @@ export async function planPdfWatermarks(file, pageSealResults, pageIndices = pag
       const viewport = sourcePage.getViewport({ scale: 2, rotation: 0 });
       if (viewport.width * viewport.height > 12_000_000) { sourcePage.cleanup(); continue; }
       const image = await renderPdfPage(source, index + 1);
-      const symbols = seals.map(value => createQRedQrSymbol(value));
+      const symbols = seals.map(value => createQRedQrSymbol(value, { errorCorrectionLevel }));
       const previous = excludedLayouts?.[index];
       // A failed full-page grid contains every possible fallback square.
       // Its footprint must not exclude those candidates; overlap exclusion
       // applies only when retrying another content-avoiding square layout.
       const options = { excludeBoxes: previous?.pageAligned ? null : previous?.boxes ?? null,
-        marginPoints };
+        marginPoints, analysis: context?.getAnalysis(index),
+        onAnalysis: analysis => {
+          options.analysis = analysis;
+          context?.rememberAnalysis(index, analysis);
+        } };
       let boxes = null, pageAligned = false;
       // Establish a readable full-page grid first. Navigation is added as a
       // separately verified overlay after the signed watermark passes.
@@ -148,7 +183,7 @@ export async function planPdfWatermarks(file, pageSealResults, pageIndices = pag
         } catch { /* Try the content-avoiding legacy layout below. */ }
       }
       let entry = null;
-      if (!boxes) {
+      if (!boxes && !pageAlignedOnly) {
         if (index === 0 && !omitEntry) {
           try { entry = findEntryPlacement(image); } catch { /* Optional navigation only. */ }
         }
@@ -160,7 +195,8 @@ export async function planPdfWatermarks(file, pageSealResults, pageIndices = pag
           }
         }
       }
-      if (boxes) layouts[index] = { boxes, ...(pageAligned ? { pageAligned: true } : {}), ...(entry ? { entry } : {}) };
+      if (boxes) layouts[index] = { boxes, ...(pageAligned ? { pageAligned: true } : {}), ...(entry ? { entry } : {}),
+        ...(errorCorrectionLevel !== "auto" ? { errorCorrectionLevel } : {}) };
       sourcePage.cleanup();
     }
   });
@@ -174,7 +210,7 @@ export async function stampWatermarks(pdf, layouts, pageSealResults, progress = 
     if (!layouts[index]) continue;
     await sealingCheckpoint(progress, "placing", index + 1, layouts.length);
     pageSealResults[index].seals.forEach((value, part) => {
-      drawQrSymbol(pdf.getPage(index), createQRedQrSymbol(value), layouts[index].boxes[part], layouts[index].gray ?? WATERMARK_GRAY, true,
+      drawQrSymbol(pdf.getPage(index), createQRedQrSymbol(value, { errorCorrectionLevel: layouts[index].errorCorrectionLevel ?? "auto" }), layouts[index].boxes[part], layouts[index].gray ?? WATERMARK_GRAY, true,
         Boolean(layouts[index].pageAligned));
     });
   }

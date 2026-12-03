@@ -1,0 +1,18 @@
+{
+  "kind": "Complete previous sealer baseline on the same freshly signed source",
+  "productionCommit": "ff697ad1df429bb519d63a1490f91e1ce4766fac",
+  "sourceSha256": "c03f1919ac57e43b8c0bd844613942029bcc7238214353f9aeba8472e44ad2f4",
+  "elapsedMs": 7823,
+  "pageCount": 2,
+  "sheetCount": 1,
+  "sheetPages": [
+    1
+  ],
+  "footerPages": [],
+  "watermarkLayout": [
+    null
+  ],
+  "pageSealCounts": [
+    1
+  ]
+}

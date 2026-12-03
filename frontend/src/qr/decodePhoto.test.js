@@ -936,3 +936,51 @@ it("reads a confirmed dark seal sheet before starting watermark alignment", asyn
   expect(scanWatermarkPreview).not.toHaveBeenCalled();
   expect(await verifyQRedSeals([sheet], publicKey)).toMatchObject({ status: "VALID", seal_sheet: true });
 });
+
+it("retries the same late aligned scanner after a failed multipart digest and retains its good pieces", async () => {
+  const bytes = qrPayloadBytes(multiple[0]); bytes[bytes.length - 1] ^= 1;
+  const damaged = sealString(bytes), first = [damaged, ...multiple.slice(1)], progress = vi.fn();
+  scanPageAlignedImage.mockImplementationOnce((_image, { onSeal }) => {
+    first.forEach(onSeal);
+    return first.map(seal => ({ seal }));
+  }).mockImplementationOnce((_image, { onSeal, shouldContinue }) => {
+    expect(shouldContinue()).toBe(true);
+    const { acceptPayload } = createPageAlignedScanner.mock.calls[0][1];
+    expect(first.every(seal => !acceptPayload(seal))).toBe(true);
+    expect(acceptPayload(multiple[0])).toBe(true);
+    onSeal(multiple[0]);
+    return [{ seal: multiple[0] }];
+  });
+  const result = await decodePhotoWithRecovery(image, { returnPayload: true, publicKey, onProgress: progress });
+  expect(result).toEqual({ status: "found-multiple", texts: multiple });
+  expect(scanPageAlignedImage).toHaveBeenCalledTimes(2);
+  expect(createPageAlignedScanner).toHaveBeenCalledOnce();
+  expect(createPhotoScanPreparation).toHaveBeenCalledOnce();
+  expect(progress.mock.calls.map(([action]) => action.texts.length)).toEqual([1, 2, 3]);
+  await expect(verifyQRedSeals(result.texts, publicKey)).resolves.toMatchObject({ status: "VALID" });
+});
+
+it("bounds repeated late multipart misses to three aligned passes without discarding the failure", async () => {
+  const bytes = qrPayloadBytes(multiple[0]); bytes[bytes.length - 1] ^= 1;
+  const first = [sealString(bytes), ...multiple.slice(1)];
+  scanPageAlignedImage.mockReturnValue(first.map(seal => ({ seal })));
+  const result = await decodePhotoWithRecovery(image, { returnPayload: true, publicKey });
+  expect(result).toEqual({ status: "found-multiple", texts: first });
+  expect(scanPageAlignedImage).toHaveBeenCalledTimes(3);
+  expect(createPageAlignedScanner).toHaveBeenCalledOnce();
+  expect(createPhotoScanPreparation).toHaveBeenCalledOnce();
+  await expect(verifyQRedSeals(result.texts, publicKey)).resolves.toMatchObject({ status: "INVALID" });
+});
+
+it("does not start a second aligned pass after multipart checking consumes the shared deadline", async () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const bytes = qrPayloadBytes(multiple[0]); bytes[bytes.length - 1] ^= 1;
+  const first = [sealString(bytes), ...multiple.slice(1)];
+  scanPageAlignedImage.mockReturnValue(first.map(seal => ({ seal })));
+  const result = await decodePhotoWithRecovery(image, { returnPayload: true, publicKey, maxDurationMs: 8000,
+    onRejectedCandidate: () => { now = 8000; } });
+  expect(result).toMatchObject({ status: "found-multiple", texts: first, timedOut: true });
+  expect(scanPageAlignedImage).toHaveBeenCalledOnce();
+  expect(createPhotoScanPreparation).toHaveBeenCalledOnce();
+});

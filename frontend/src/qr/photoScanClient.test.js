@@ -38,6 +38,34 @@ it("preserves real multipart progress instead of merging a rejected candidate in
   } finally { vi.useRealTimers(); }
 });
 
+it.each(["chosen photo", "captured live photo"])("retains complete multipart evidence and later parts at the original %s deadline", async mode => {
+  vi.useFakeTimers();
+  let live;
+  try {
+    const onResult = vi.fn(), onError = vi.fn();
+    const pending = mode === "chosen photo" ? scanPhotoInWorker(image(), { returnPayload: true }) : null;
+    if (!pending) {
+      live = createLiveScanWorker({ onResult, onError, requirePageQuality: true, returnPayload: true });
+      live.scan(image());
+      worker.onmessage({ data: { captured: true, quality: { ready: true } } });
+    }
+    worker.onmessage({ data: { progress: { status: "found-multiple", texts: ["bad-0", "good-1", "good-2"] } } });
+    worker.onmessage({ data: { rejectedCandidate: {
+      status: "found-multiple", texts: ["bad-0", "good-1", "good-2", "good-3"],
+    } } });
+    vi.advanceTimersByTime(1000);
+    worker.onmessage({ data: { progress: { status: "found-multiple", texts: ["good-0", "good-1", "other-record-0"] } } });
+    expect(worker.terminate).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(PHOTO_SCAN_BUDGET_MS - 1000);
+    const result = pending ? await pending : onResult.mock.calls[0][0];
+    expect(result).toMatchObject({ status: "found-multiple", timedOut: true,
+      texts: ["bad-0", "good-1", "good-2", "good-3", "good-0", "other-record-0"] });
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(onError).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { live?.stop(); vi.useRealTimers(); }
+});
+
 it("reads the current public key for each live frame without restarting the camera worker", () => {
   let key = "first public key";
   const live = createLiveScanWorker({ onResult: vi.fn(), onError: vi.fn(), getPublicKey: () => key });

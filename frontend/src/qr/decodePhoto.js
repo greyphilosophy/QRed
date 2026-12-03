@@ -65,8 +65,11 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
     else if (assessment?.status === "unavailable") reportDecision(stage, "unavailable", assessment.reason);
     else reportDecision(stage, "miss", assessment?.reason ?? "decode-miss");
   };
-  const partials = new Set(), rejected = new Set();
-  const acceptPayload = seal => !rejected.has(seal);
+  const partials = new Set(), rejected = new Set(), examined = new Set();
+  // Examined multipart readings remain available for reassembly. Ask later
+  // optical passes for alternatives instead of returning those same bytes
+  // again; only resolved invalid alternatives enter the rejected set.
+  const acceptPayload = seal => !rejected.has(seal) && !examined.has(seal);
   let straightMapping;
   const singleOriginal = seal => {
     const decoded = decodeSeal(seal);
@@ -77,16 +80,17 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
   const canReturnSingle = seal => singleOriginal(seal) &&
     (partials.size === 0 || (partials.size === 1 && partials.has(seal)));
   const keepPartial = seal => {
-    if (!acceptPayload(seal) || !decodeSeal(seal) || partials.has(seal)) return;
+    if (rejected.has(seal) || !decodeSeal(seal) || partials.has(seal)) return;
     partials.add(seal);
     // Checkpoint recovered chunks before another synchronous attempt. The
     // worker watchdog can then stop a slow miss without losing useful data.
     onProgress?.({ status: "found-multiple", texts: [...partials] });
   };
-  let checkedChunks = -1, collectionComplete = false;
+  let checkedChunks = -1, collectionComplete = false, examinedCollectionSize = -1;
   const haveAllChunks = () => {
     // This predicate is also a hot-path cancellation check. Reparse only when
     // a new chunk arrives, not on every row/marker sampled by a pixel reader.
+    if (examinedCollectionSize === partials.size) return false;
     if (checkedChunks === partials.size) return collectionComplete;
     checkedChunks = partials.size;
     const chunks = [...partials].map(decodeSeal);
@@ -109,8 +113,22 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
   // Suspend only between optical stages. An async worker can reject a complete
   // candidate and resume this same image/preparation under the original clock.
   // Rejected alternatives never become multipart collection members.
+  let retryMultipart = false;
   function* acceptAction(action) {
-    if (yield action) return true;
+    const decision = yield action;
+    retryMultipart = decision?.retryMultipart === true;
+    if (retryMultipart) {
+      const retained = new Set(decision.texts);
+      for (const seal of action.texts || [action.text]) {
+        if (!retained.has(seal)) { rejected.add(seal); partials.delete(seal); }
+      }
+      for (const seal of decision.texts) keepPartial(seal);
+      for (const seal of decision.skipPayloads) examined.add(seal);
+      examinedCollectionSize = partials.size;
+      checkedChunks = -1;
+      return false;
+    }
+    if (decision) return true;
     for (const seal of action.texts || [action.text]) {
       rejected.add(seal); partials.delete(seal);
     }
@@ -346,14 +364,22 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
       if (yield* acceptAction(action)) return action;
     }
     keepPartial(rectified?.seal);
-    const alignedAttempted = shouldContinue();
-    const aligned = alignedAttempted ? attempt("page-aligned", () => alignedScanner.scan(
-      { deep: true, shouldContinue, onSeal: keepPartial })) : [];
-    if (alignedAttempted) reportOutcome("page-aligned", aligned.length > 0, !shouldContinue());
-    const texts = [...new Set([...aligned.map(result => result.seal), ...partials])].filter(acceptPayload);
-    if (texts.length) {
+    // A parseable chunk can still fail the assembled digest. Two bounded
+    // retries use this same measured page/preparation and the same deadline,
+    // retaining correct earlier pieces while excluding already-seen readings
+    // from the optical search. No expected document text enters the decoder.
+    for (let pass = 0; pass < 3; pass++) {
+      const alignedAttempted = shouldContinue();
+      const aligned = alignedAttempted ? attempt("page-aligned", () => alignedScanner.scan(
+        { deep: true, shouldContinue, onSeal: keepPartial })) : [];
+      for (const result of aligned) keepPartial(result.seal);
+      if (alignedAttempted) reportOutcome("page-aligned", aligned.length > 0, !shouldContinue());
+      const texts = [...new Set([...aligned.map(result => result.seal), ...partials])]
+        .filter(seal => !rejected.has(seal));
+      if (!texts.length) break;
       const action = { status: "found-multiple", texts };
       if (yield* acceptAction(action)) return action;
+      if (!retryMultipart || !shouldContinue()) break;
     }
   }
   const code = shouldContinue() ? attempt("general-qr", () => scanQrImage(data, width, height,

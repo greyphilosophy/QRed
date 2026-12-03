@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planWatermarks, MIN_WATERMARK_MODULE_SIZE } from "./watermarkPlacement.js";
+import { analyzeWatermarkPage, planWatermarks, MIN_WATERMARK_MODULE_SIZE } from "./watermarkPlacement.js";
 
 const symbol = { modules: { size: 177 } };
 const quadrantSymbol = { modules: { size: 125 } }; // v27
@@ -143,5 +143,28 @@ describe("page-aware watermark placement", () => {
   it("rejects geometry that cannot meet minimum printed module size", () => {
     const image = pageWithGraphic(null, { bounds: { x: 0, y: 0, width: 200, height: 200 } });
     expect(() => planWatermarks(image, [symbol])).toThrow(/too dense/);
+  });
+
+  it("reuses one retained source analysis in fallback placement without reading pixels again", () => {
+    const image = pageWithGraphic({ x: 256, y: 346, width: 100, height: 100 });
+    const seen = [];
+    const expected = planWatermarks(image, [symbol], null,
+      { preferPageAligned: false, onAnalysis: map => seen.push(map) });
+    expect(seen).toHaveLength(1);
+    const cachedImage = { ...image, get data() { throw new Error("Unexpected source resampling"); } };
+    const actual = planWatermarks(cachedImage, [symbol], null,
+      { preferPageAligned: false, analysis: seen[0], onAnalysis: map => seen.push(map) });
+    expect(actual).toEqual(expected);
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toBe(seen[0]);
+  });
+
+  it("rejects cached analysis with mismatched crop, scale, or raster geometry", () => {
+    const image = pageWithGraphic(null), analysis = analyzeWatermarkPage(image);
+    for (const altered of [{ ...image, scale: 2 }, { ...image, width: image.width + analysis.cell },
+      { ...image, bounds: { ...image.bounds, x: 1 } }]) {
+      expect(() => planWatermarks(altered, [symbol], null, { preferPageAligned: false, analysis }))
+        .toThrow("Watermark analysis does not match this page");
+    }
   });
 });

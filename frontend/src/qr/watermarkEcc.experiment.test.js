@@ -15,7 +15,7 @@ import { renderSealedPdf } from "../pdf/renderSealedPdf.js";
 import { checkWatermarks, planPdfWatermarks, stampWatermarks } from "../pdf/watermark.js";
 import { MIN_WATERMARK_MODULE_SIZE } from "../pdf/watermarkPlacement.js";
 import { simulatePrintPhoto } from "../pdf/watermarkPreflight.js";
-import { decodePhoto } from "./decodePhoto.js";
+import { decodePhotoWithRecovery } from "./decodePhotoRecovery.js";
 import { scanPageAlignedImage } from "./pageAlignedScan.js";
 import { framedBanner } from "./testSupport/blackBannerFixture.js";
 
@@ -47,7 +47,7 @@ afterAll(() => {
   writeFileSync(join(outputDirectory, "results.json"), JSON.stringify(report, null, 2) + "\n");
 });
 
-it("rescues the same signed page with a denser M watermark after the current watermark policy falls back", async () => {
+it("automatically rescues the same signed page with a denser M watermark after the L attempts fail", async () => {
   const source = readFileSync(sourcePath), sourceHash = digest(source);
   expect(sourceHash).toBe(reference.source.sha256);
   const file = new File([source], "QRed_Stronger_ECC_Test.pdf", { type: "application/pdf" });
@@ -92,21 +92,23 @@ it("rescues the same signed page with a denser M watermark after the current wat
       signatureValid: verifiedRecord.signature_valid, pageEvidenceSha256: verifiedRecord.page_hash },
     geometry: { pageWidthPt: 612, pageHeightPt: 792, box, rasterDpi: 144 },
     automatic: symbolDetails(automatic, .90), stronger: symbolDetails(stronger, .90),
-    note: "Controlled experiment using a fixed valid signed record freshly created from this exact source page, including its text, layout and visual evidence. A fresh UI seal can differ in identity, signature, OCR evidence, compression and resulting QR geometry. No automatic ECC retry is added. Synthetic print/photo simulation is not physical printer/phone acceptance.",
+    note: "Controlled regression using a fixed valid signed record freshly created from this exact source page, including its text, layout and visual evidence. A fresh UI seal can differ in identity, signature, OCR evidence, compression and resulting QR geometry. The production sealer must choose stronger ECC while preserving the signed record. Synthetic print/photo simulation is not physical printer/phone acceptance.",
     photoResults: [], completed: false,
   };
 
-  // These are actual production planner/stamper/preflight calls. The current
-  // policy also tries darker ink and compact placement before using a sheet.
+  // These are actual production planner/stamper/preflight calls. The weak
+  // representation must fail below, while production selects stronger ECC.
   const baseline = await renderSealedPdf({ file, pageSealResults: [reference],
     pagesWithText: [true], pageScalingStrategy: "watermark-sheets" });
   report.baselinePolicy = { watermarkLayout: baseline.watermarkLayout, sheetCount: baseline.sheetCount,
     sheetPages: baseline.sheetPages, footerPages: baseline.footerPages };
-  expect(baseline.watermarkLayout).toEqual([null]);
-  expect(baseline.sheetCount).toBe(1);
-  expect(baseline.sheetPages).toEqual([1]);
+  expect(baseline.watermarkLayout).toHaveLength(1);
+  expect(baseline.watermarkLayout[0]).toMatchObject({ pageAligned: true, errorCorrectionLevel: "M" });
+  expect(baseline.watermarkLayout[0].gray ?? .90).toBe(.90);
+  expect(baseline.sheetCount).toBe(0);
+  expect(baseline.sheetPages).toEqual([]);
   expect(baseline.pageSealStrings).toEqual([reference.seals]);
-  exportPdf("QRed_ECC_Current_Fallback.pdf", new Uint8Array(await baseline.blob.arrayBuffer()));
+  exportPdf("QRed_ECC_Automatic_M_Passed.pdf", new Uint8Array(await baseline.blob.arrayBuffer()));
 
   const automaticTrials = [];
   for (const gray of [.90, .87]) {
@@ -135,8 +137,8 @@ it("rescues the same signed page with a denser M watermark after the current wat
   }
   report.automatic.preflight = automaticTrials;
 
-  // Override only QR representation for this experiment. Production defaults
-  // still use automatic ECC; the signed payload and physical box stay fixed.
+  // The explicit stronger candidate isolates representation from the
+  // production policy. Signed payload and physical box stay fixed.
   const candidate = await PDFDocument.load(source, { updateMetadata: false });
   drawQrSymbol(candidate.getPage(0), stronger, layout.boxes[0], .90, true, true);
   const candidateBytes = await candidate.save({ updateFieldAppearances: false });
@@ -153,7 +155,8 @@ it("rescues the same signed page with a denser M watermark after the current wat
     const started = performance.now();
     // Only pixels enter the real still-photo dispatcher. The
     // known source text, payload and verification key are assertion oracles.
-    const result = decodePhoto(image, { returnPayload: true, onStage: stage => stages.push(stage) });
+    const result = await decodePhotoWithRecovery(image, { returnPayload: true, publicKey: reference.publicKey,
+      onStage: stage => stages.push(stage) });
     const elapsedMs = Math.round(performance.now() - started);
     const seals = result.texts ?? (result.text ? [result.text] : []);
     const verified = await verifyQRedSeals(seals, reference.publicKey);
