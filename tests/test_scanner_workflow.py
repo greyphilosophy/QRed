@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import time
+from pathlib import Path
 
 import pytest
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps
@@ -28,6 +29,116 @@ LINES = [
     "Payment due Friday", "Room 100.50", "Breakfast 12.00", "Parking 5.00",
     "Reference confirmed", "Keep this page for your records",
 ]
+
+
+def observe_scanner_ocr(page):
+    """Retain real worker inputs/results; serialize only after the test finishes.
+
+    Recognition still receives the same PNG bytes, options, parameters and
+    transfer arguments. No canvas export or byte conversion runs in OCR's
+    bounded retry interval. The preparation observer keeps only geometry,
+    never its large normalized pixel copy.
+    """
+    page.evaluate("""() => {
+        const NativeWorker = window.Worker, states = new WeakMap();
+        const evidence = window.__scannerOcrEvidence = {workers: [], preparations: [], limits: []};
+        let nextWorker = 0, passes = 0, bytes = 0;
+        window.Worker = class extends NativeWorker {
+            constructor(...args) {
+                super(...args);
+                const state = {id: ++nextWorker, parameters: {}, jobs: new Map(), preparation: null};
+                states.set(this, state);
+                this.addEventListener('message', event => {
+                    const message = event.data;
+                    if (message?.action === 'recognize') {
+                        const pass = state.jobs.get(message.jobId);
+                        if (pass && ['resolve', 'reject'].includes(message.status)) {
+                            pass.status = message.status;
+                            pass.elapsedMs = performance.now() - pass.startedAt;
+                            if (message.status === 'resolve') pass.result = {
+                                text: message.data?.text, confidence: message.data?.confidence,
+                                blocks: message.data?.blocks,
+                            };
+                            else pass.error = String(message.data);
+                        }
+                    }
+                    if (state.preparation && message?.action?.codes) {
+                        evidence.preparations.push({...state.preparation,
+                            codes: message.action.codes, corners: message.action.corners});
+                        state.preparation = null;
+                    }
+                });
+            }
+            postMessage(message, ...rest) {
+                const state = states.get(this);
+                if (message?.action === 'setParameters')
+                    state.parameters = {...state.parameters, ...message.payload.params};
+                if (message?.action === 'recognize') {
+                    if (passes >= 32) evidence.limits.push('recognition-pass limit');
+                    else {
+                        if (!state.record) {
+                            state.record = {id: state.id, passes: []};
+                            evidence.workers.push(state.record);
+                        }
+                        const payload = message.payload, length = payload.image?.byteLength || 0;
+                        const pass = {jobId: message.jobId, startedAt: performance.now(),
+                            parameters: {...state.parameters}, options: payload.options, output: payload.output,
+                            byteLength: length, status: 'pending'};
+                        // Tesseract sends PNG bytes without transferring them.
+                        // Retain that reference; do not copy/encode while reading.
+                        if (length && bytes + length <= 32 * 1024 * 1024) {
+                            pass.image = payload.image; bytes += length;
+                        } else evidence.limits.push('recognition-byte limit or absent bytes');
+                        passes++;
+                        state.record.passes.push(pass);
+                        state.jobs.set(message.jobId, pass);
+                    }
+                }
+                if (message?.prepareReading) state.preparation = {
+                    worker: state.id, width: message.image.width, height: message.image.height,
+                };
+                return super.postMessage(message, ...rest);
+            }
+        };
+    }""")
+
+
+def save_scanner_ocr_evidence(page, directory, failure):
+    """Save diagnostics even when an unchanged production assertion fails."""
+    directory.mkdir(parents=True, exist_ok=True)
+    evidence = {"failure": failure, "captureErrors": []}
+    try:
+        evidence.update(page.evaluate("""() => {
+            const evidence = window.__scannerOcrEvidence;
+            if (!evidence) return {observerUnavailable: true};
+            return {preparations: evidence.preparations, limits: evidence.limits,
+                workers: evidence.workers.map(worker => ({id: worker.id,
+                    passes: worker.passes.map(({image, ...pass}) => ({...pass, imageAvailable: !!image}))}))};
+        }"""))
+        for worker in evidence.get("workers", []):
+            for index, observed in enumerate(worker["passes"]):
+                if not observed["imageAvailable"]:
+                    continue
+                encoded = page.evaluate("""({id, index}) => {
+                    const image = __scannerOcrEvidence.workers.find(worker => worker.id === id).passes[index].image;
+                    const bytes = image instanceof ArrayBuffer ? new Uint8Array(image)
+                        : new Uint8Array(image.buffer, image.byteOffset, image.byteLength);
+                    let binary = '';
+                    for (let at = 0; at < bytes.length; at += 8192)
+                        binary += String.fromCharCode(...bytes.subarray(at, at + 8192));
+                    return btoa(binary);
+                }""", {"id": worker["id"], "index": index})
+                name = f"ocr-{worker['id']:02d}-{index + 1:02d}.png"
+                (directory / name).write_bytes(base64.b64decode(encoded))
+                observed["image"] = name
+    except Exception as error:
+        evidence["captureErrors"].append(repr(error))
+    try:
+        (directory / "page-text.txt").write_text(page.locator("body").inner_text(), encoding="utf-8")
+        page.screenshot(path=str(directory / "review.png"), full_page=True)
+    except Exception as error:
+        evidence["captureErrors"].append(repr(error))
+    (directory / "ocr-evidence.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
 
 
 @pytest.fixture(scope="module")
@@ -55,6 +166,12 @@ def printed_workflow_page(browser, tmp_path_factory):
         }, output / "stamped.pdf")
         assert result["total_seals"] == 1
         expect(page.locator("#stamp-result")).not_to_contain_text("Clear footer added")
+        if os.environ.get("QRED_SCANNER_ARTIFACT_DIR"):
+            fixture_output = Path(os.environ["QRED_SCANNER_ARTIFACT_DIR"]) / "fixture"
+            fixture_output.mkdir(parents=True, exist_ok=True)
+            (fixture_output / "source.pdf").write_bytes(source.getvalue())
+            (fixture_output / "sealed.pdf").write_bytes(stamped.read_bytes())
+            (fixture_output / "seal-result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     finally:
         context.close()
     subprocess.run(["pdftoppm", "-singlefile", "-png", "-r", "240", str(stamped),
@@ -198,8 +315,11 @@ def install_changing_camera(page, frames):
     (False, (1920, 1080), (1280, 720), (360, 698)), (False, (1920, 1080), (1280, 720), (800, 360)),
 ], ids=["clear", "scaled-dim-jpeg", "low-resolution-preview", "high-resolution-preview",
         "wide-camera-portrait-guide", "wide-camera-landscape-guide"])
-def test_full_printed_page_guidance_capture_and_verification(browser, printed_workflow_page, path, degraded, preview_size, guidance_size, viewport):
+def test_full_printed_page_guidance_capture_and_verification(browser, printed_workflow_page, tmp_path, path, degraded, preview_size, guidance_size, viewport):
     context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, service_workers="allow")
+    artifacts = Path(os.environ.get("QRED_SCANNER_ARTIFACT_DIR", tmp_path)) / (
+        "homepage" if path == "/" else "standalone") if degraded else None
+    failure, page = None, None
     try:
         context.route("**/api/keys/default", lambda route: route.fulfill(json={"public_key": PUBLIC_KEY}))
         page = context.new_page()
@@ -208,8 +328,14 @@ def test_full_printed_page_guidance_capture_and_verification(browser, printed_wo
             page.locator("#publicKeyFileInput").set_input_files({
                 "name": "public.txt", "mimeType": "text/plain", "buffer": PUBLIC_KEY.encode(),
             })
+        if degraded:
+            observe_scanner_ocr(page)
         prepare_text_for_offline(page)
-        install_changing_camera(page, camera_frames(printed_workflow_page, degraded=degraded, preview_size=preview_size))
+        frames = camera_frames(printed_workflow_page, degraded=degraded, preview_size=preview_size)
+        if artifacts:
+            artifacts.mkdir(parents=True, exist_ok=True)
+            (artifacts / "native-still.png").write_bytes(base64.b64decode(frames["native"].split(",", 1)[1]))
+        install_changing_camera(page, frames)
         start_camera(page)
         guide = page.locator(".ar-scan-feedback, #pageGuideHint").first
         expect(guide).to_contain_text("four page corners", timeout=15000)
@@ -301,5 +427,12 @@ def test_full_printed_page_guidance_capture_and_verification(browser, printed_wo
         assert longest_task < 1000, "Scanner processing blocked the browser UI"
         page.get_by_role("button", name="Finish & clear", exact=True).click()
         expect(page.locator(".photo-stage img")).to_have_count(0)
+    except Exception as error:
+        failure = repr(error)
+        raise
     finally:
-        context.close()
+        try:
+            if artifacts and page:
+                save_scanner_ocr_evidence(page, artifacts, failure)
+        finally:
+            context.close()
