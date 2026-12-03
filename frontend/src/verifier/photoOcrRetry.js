@@ -3,6 +3,7 @@ import { comparePhotoText, OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js
 import { planProseRetry } from "./photoProseRetry.js";
 import { disputedDateFields, isDateReading } from "./photoDateField.js";
 import { insertObservedWords, validObservedBox } from "./photoReadingOrder.js";
+import { splitOcrLine } from "../ocrLineGeometry.js";
 
 export const MAX_TEXT_RETRIES = 12;
 export const TEXT_RETRY_PIXELS = 2_500_000;
@@ -18,13 +19,13 @@ export function planTextRetries(words, comparison, signedLines, { width, height 
   const observed = new Map();
   words.forEach((word, index) => {
     if (grouped.has(index) || !word.bbox) return;
-    // Keep engine line structure instead of joining separate columns.
+    // Keep engine order, then check its unassigned groups geometrically.
     const key = word.lineId ?? `word-${index}`;
     if (!observed.has(key)) observed.set(key, []);
     observed.get(key).push(index);
   });
-  for (const indices of observed.values()) groups.push({ wordIndices: indices,
-    bbox: enclosingBox(indices.map(index => words[index].bbox)) });
+  for (const line of observed.values()) for (const indices of splitOcrLine(line, index => words[index]))
+    groups.push({ wordIndices: indices, bbox: enclosingBox(indices.map(index => words[index].bbox)) });
   groups.unshift(...disputedDateFields(words, comparison.differences));
   // Read a weak amount from its own cell before retrying a whole table row.
   // A colon-prefixed field can also be isolated when the row clips its neighbor.
@@ -51,7 +52,7 @@ export function planTextRetries(words, comparison, signedLines, { width, height 
     else if (/^:\s*\d/u.test(d.expected)) groups.push({ ...field, separatedValue: true });
   }
   const candidates = prose ? [prose] : [];
-  const signedContent = new Map();
+  const cropContent = new Map();
   const missingBoxes = comparison.differences.filter(difference => difference.expected && !difference.observed)
     .flatMap(difference => difference.boxes || []);
   for (const group of groups) {
@@ -95,7 +96,9 @@ export function planTextRetries(words, comparison, signedLines, { width, height 
     const candidate = { bbox: box, indices, priority, signedLine: Boolean(group.text), signedText: sameLine ? group.text : undefined,
       ...(group.separatedValue ? { separatedValue: true } : {}), ...(group.numericField ? { numericField: true } : {}) };
     candidates.push(candidate);
-    if (sameLine && group.polygon) signedContent.set(candidate, base);
+    // Include newly observed additions inside the padding as well as the full
+    // signed row. Later padding separation must never clip either kind of ink.
+    cropContent.set(candidate, enclosingBox([base, ...indices.map(index => words[index].bbox)]));
   }
   const selected = [];
   for (const candidate of candidates.sort((a, b) => a.priority - b.priority)) {
@@ -103,19 +106,21 @@ export function planTextRetries(words, comparison, signedLines, { width, height 
     const fits = selected.every(other => {
       const a = candidate.bbox, b = other.bbox;
       if (a.x0 >= b.x1 || a.x1 <= b.x0 || a.y0 >= b.y1 || a.y1 <= b.y0) return true;
-      const ac = signedContent.get(candidate), bc = signedContent.get(other);
+      const ac = cropContent.get(candidate), bc = cropContent.get(other);
       if (!ac || !bc) return false;
-      // Two complete signed rows can have overlapping crop padding. Split
-      // that empty gap without clipping either row's ink or rereading it twice.
-      if (ac.y1 <= bc.y0) padding.push([a, b, (ac.y1 + bc.y0) / 2]);
-      else if (bc.y1 <= ac.y0) padding.push([b, a, (bc.y1 + ac.y0) / 2]);
+      // Separate only empty padding between complete crops. This also keeps
+      // a tall residual mark from stealing a nearby ordinary text retry.
+      if (ac.y1 <= bc.y0) padding.push([a, b, (ac.y1 + bc.y0) / 2, "y"]);
+      else if (bc.y1 <= ac.y0) padding.push([b, a, (bc.y1 + ac.y0) / 2, "y"]);
+      else if (ac.x1 <= bc.x0) padding.push([a, b, (ac.x1 + bc.x0) / 2, "x"]);
+      else if (bc.x1 <= ac.x0) padding.push([b, a, (bc.x1 + ac.x0) / 2, "x"]);
       else return false;
       return true;
     });
     if (!fits) continue;
-    for (const [above, below, boundary] of padding) {
-      above.y1 = Math.min(above.y1, boundary);
-      below.y0 = Math.max(below.y0, boundary);
+    for (const [before, after, boundary, axis] of padding) {
+      before[`${axis}1`] = Math.min(before[`${axis}1`], boundary);
+      after[`${axis}0`] = Math.max(after[`${axis}0`], boundary);
     }
     selected.push(candidate);
     if (selected.length === MAX_TEXT_RETRIES) break;
@@ -188,12 +193,30 @@ function omittedNumericFields(before, reading, candidate) {
 // A stronger threshold can erase a faint extra word. A crop only settles a
 // first reading if all of its words are still accounted for at that location.
 export function accountsForFirstReading(before, after) {
-  return after.every(word => word.confidence >= OCR_REVIEW_THRESHOLD) && before.every(first =>
-    after.some(second => {
-      const a = first.bbox, b = second.bbox;
-      return a && b && a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0 &&
-        (first.confidence < OCR_REVIEW_THRESHOLD || first.text === second.text);
-    }));
+  return after.every(word => word.confidence >= OCR_REVIEW_THRESHOLD) && before.every(first => {
+    const a = first.bbox;
+    if (!a) return false;
+    const overlaps = after.filter(({ bbox: b }) => b && a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0);
+    if (overlaps.some(second => first.text === second.text)) return true;
+    if (!(first.confidence < OCR_REVIEW_THRESHOLD)) return false;
+    // Prose has its own independently anchored multi-row reconstruction.
+    // This extra coverage guard concerns punctuation-shaped fill artifacts.
+    if (!/^[\p{P}\p{S}]+$/u.test(first.text)) return overlaps.length > 0;
+    // A tiny overlap at the edge of a broad OCR box does not account for
+    // its contents. Measure the union: split words can cover one original,
+    // but duplicated/overlapping boxes cannot inflate that coverage.
+    const xs = [...new Set([a.x0, a.x1, ...overlaps.flatMap(({ bbox: b }) =>
+      [Math.max(a.x0, b.x0), Math.min(a.x1, b.x1)])])].sort((x, y) => x - y);
+    let covered = 0;
+    for (let i = 1; i < xs.length; i++) {
+      const intervals = overlaps.filter(({ bbox: b }) => b.x0 < xs[i] && b.x1 > xs[i - 1])
+        .map(({ bbox: b }) => [Math.max(a.y0, b.y0), Math.min(a.y1, b.y1)]).sort((x, y) => x[0] - y[0]);
+      let bottom = a.y0, height = 0;
+      for (const [top, end] of intervals) { height += Math.max(0, end - Math.max(bottom, top)); bottom = Math.max(bottom, end); }
+      covered += (xs[i] - xs[i - 1]) * height;
+    }
+    return covered >= (a.x1 - a.x0) * (a.y1 - a.y0) * .5;
+  });
 }
 
 function settlesFirstReading(candidate, before, after, matchedPageWords) {
@@ -219,7 +242,7 @@ function unplacedReading(candidate, reading) {
 
 export function applyTextRetries(words, replacements, compareWords) {
   const removed = new Set(), inserts = new Map(), extra = [], retryReviews = [], accepted = [];
-  for (const { candidate, words: retry } of replacements) {
+  for (const { candidate, words: retry, nonText = [] } of replacements) {
     let reading = retry;
     const before = candidate.indices.map(index => words[index]);
     if (candidate.prose && !accountsForFirstReading(before, reading)) continue;
@@ -259,8 +282,8 @@ export function applyTextRetries(words, replacements, compareWords) {
       extra.push({ candidate, before, after: reading, conflict });
       continue;
     }
-    if (wholeRowAccepted && accountsForFirstReading(before, reading)) {
-      accepted.push({ candidate, before, after: reading, conflict });
+    if (wholeRowAccepted && accountsForFirstReading(before.filter(word => !nonText.includes(word)), reading)) {
+      accepted.push({ candidate, before, after: reading, conflict, nonText });
     } else if (conflict) retryReviews.push(conflict);
     candidate.indices.forEach(index => removed.add(index));
     inserts.set(Math.min(...candidate.indices), reading);
@@ -284,8 +307,8 @@ export function applyTextRetries(words, replacements, compareWords) {
       .map(word => finalWords[word.sourceIndex]));
   }
   const resolvedCrops = [];
-  for (const { candidate, before, after, conflict } of accepted) {
-    if (settlesFirstReading(candidate, before, after, matchedPageWords)) resolvedCrops.push({ candidate, before, after });
+  for (const { candidate, before, after, conflict, nonText } of accepted) {
+    if (settlesFirstReading(candidate, before, after, matchedPageWords)) resolvedCrops.push({ candidate, before, after, ...(nonText?.length ? { nonText } : {}) });
     else if (conflict) retryReviews.push(conflict);
   }
   return { words: finalWords, retryReviews, resolvedCrops };

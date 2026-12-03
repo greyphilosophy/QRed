@@ -11,32 +11,32 @@ import { scanAllSealsFromPage, scanFramedSealFromPage, simulatePrintPhoto } from
 export { planWatermarks } from "./watermarkPlacement.js";
 
 export { ENTRY_URL, ENTRY_QR_SIZE, createEntryQrSymbol } from "./navigationQr.js";
-import { ENTRY_URL, ENTRY_QR_SIZE, createEntryQrSymbol } from "./navigationQr.js";
+import { ENTRY_URL, ENTRY_QR_SIZE, ENTRY_PANEL_WIDTH as ENTRY_WIDTH, ENTRY_PANEL_HEIGHT as ENTRY_HEIGHT,
+  ENTRY_QR_BOTTOM, createEntryQrSymbol } from "./navigationQr.js";
 import { drawQrSymbol } from "./qrDrawing.js";
 import { sealingCheckpoint } from "./sealingProgress.js";
 
 // Ten-percent black on white paper. Multiply blending preserves black text.
 export const WATERMARK_GRAY = 0.90;
 const MARGIN = DEFAULT_WATERMARK_MARGIN_POINTS;
-const ENTRY_WIDTH = 70, ENTRY_HEIGHT = 52;
 
 // Count every visible nonwhite pixel, including graphics and annotations.
 // Never infer empty space from extracted text alone.
 export function findEntryPlacement(image, { avoidBoxes = [], textOnly = false } = {}) {
   const { data, width, height, scale, bounds } = image;
   const entryHeight = textOnly ? 14 : ENTRY_HEIGHT;
-  // Text needs no white backing. A uniform pale paper background can remain
-  // intact beneath it; darker or differently colored source marks stay clear.
-  const background = Array.from(data.subarray(0, 3));
-  const paleBackground = textOnly && background.every(channel => channel >= 230);
+  // An opaque backing may cover only exact white. Text alone can preserve
+  // uniform pale paper, but even a one-level change can be a real source glyph
+  // or antialias edge, so its background comparison has no color tolerance.
+  const sampledPaper = Array.from(data.subarray(0, 3));
+  const background = textOnly && sampledPaper.every(channel => channel >= 230) ? sampledPaper : [255, 255, 255];
   const stride = width + 1;
   const ink = new Uint32Array(stride * (height + 1));
   for (let y = 0; y < height; y++) {
     let row = 0;
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
-      const matchesBackground = paleBackground && background.every((channel, c) => Math.abs(data[i + c] - channel) <= 1);
-      if (Math.min(data[i], data[i + 1], data[i + 2]) < 250 && !matchesBackground) row++;
+      if (data[i] !== background[0] || data[i + 1] !== background[1] || data[i + 2] !== background[2]) row++;
       ink[(y + 1) * stride + x + 1] = ink[y * stride + x + 1] + row;
     }
   }
@@ -224,15 +224,16 @@ export async function stampWatermarks(pdf, layouts, pageSealResults, progress = 
     // Keep the panel undecorated. Brackets are recognized as extra letters
     // and can join the caption, making our own output fail text comparison.
     drawQrSymbol(page, createEntryQrSymbol(),
-      { x: entry.x + (entry.width - ENTRY_QR_SIZE) / 2, y: entry.y + 12, width: ENTRY_QR_SIZE, height: ENTRY_QR_SIZE }, 0);
+      { x: entry.x + (entry.width - ENTRY_QR_SIZE) / 2, y: entry.y + ENTRY_QR_BOTTOM,
+        width: ENTRY_QR_SIZE, height: ENTRY_QR_SIZE }, 0);
   }
   const captionBox = entry ?? layouts[0]?.entryText;
   if (captionBox) {
     const page = pdf.getPage(0);
-    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const font = await pdf.embedFont(StandardFonts.HelveticaBold);
     const caption = "Verify at qred.org";
-    // Eight points still fits the verified panel while giving punctuation
-    // enough pixels to survive the standard whole-page OCR raster.
+    // Bold keeps the URL's descender legible in the existing bounded caption
+    // rereads while eight-point text still fits the checked panel.
     const size = 8;
     page.drawText(caption, { x: captionBox.x + (captionBox.width - font.widthOfTextAtSize(caption, size)) / 2,
       y: captionBox.y + 3, size, font, color: rgb(0, 0, 0) });

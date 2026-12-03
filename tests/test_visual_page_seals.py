@@ -95,6 +95,42 @@ def test_scan_seal_sheet_then_compare_unmarked_originals(browser, tmp_path, path
             page.get_by_role("dialog").get_by_label("Choose a high-resolution page photo").set_input_files(
                 photo(source, number, f"original-{number}"))
             expect(checks.get_by_role("button", name=f"Page {number} of 2", exact=False)).to_contain_text(expected, timeout=60000)
+            review = page.get_by_role("region", name=f"Review Page {number} of 2", exact=True)
+            if number == 2:
+                # An unrelated OCR warning must not stand in for detecting the
+                # edited value, or a page-routing mistake can pass this test.
+                queue = review.locator(".photo-differences")
+                total = int(queue.get_attribute("data-count"))
+                found_amount = False
+                for index in range(total):
+                    expect(review.locator(".photo-finding-heading")).to_have_text(
+                        f"Reading {index + 1} of {total}")
+                    card = queue.locator(":scope > ol > li")
+                    wording = card.locator(".review-machine-reading .review-wording").all_text_contents()
+                    if any(text.startswith("Flagged sealed text:") and "123.45" in text for text in wording) and any(
+                        text.startswith("Photo reading:") and "923.45" in text for text in wording
+                    ):
+                        expect(card.get_by_role("img", name="Magnified photo difference")).to_be_visible()
+                        thumbnail = card.get_by_role("img", name="Page thumbnail showing text location")
+                        expect(thumbnail).to_be_visible()
+                        locations = thumbnail.locator(".difference-location-mark").evaluate_all("""elements => elements.map(mark => {
+                            const page = mark.closest('svg').viewBox.baseVal;
+                            const value = name => Number(mark.getAttribute(name));
+                            return {x: value('x') / page.width, y: value('y') / page.height,
+                                width: value('width') / page.width, height: value('height') / page.height};
+                        })""")
+                        # The amount belongs to the second text row, about a
+                        # fifth of the way down this unscaled original page.
+                        assert any(.08 < box["x"] < .8 and .15 < box["y"] < .23
+                                   and 0 < box["width"] < .75 and 0 < box["height"] < .06
+                                   for box in locations), locations
+                        found_amount = True
+                        break
+                    if index + 1 < total:
+                        review.get_by_role("button", name="Next reading", exact=True).click()
+                assert found_amount, "Page 2 must identify the specific 123.45 to 923.45 edit"
+            else:
+                expect(review.locator(".photo-differences")).to_have_attribute("data-count", "0")
         guard.assert_quiet()
     finally:
         context.close()

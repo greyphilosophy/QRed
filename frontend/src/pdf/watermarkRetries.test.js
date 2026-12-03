@@ -2,10 +2,11 @@ import { PDFDocument, rgb } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { createQRedSeals } from "../qredSealer.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
+import { verifySealCollection } from "../sealCollection.js";
 import { scanPageAlignedImage } from "../qr/pageAlignedScan.js";
 import { scanPdfPage } from "../verifier/scanPdf.js";
 import { renderSealedPdf } from "./renderSealedPdf.js";
-import { renderPdfPage, withPdfDocument } from "./readPdfText.js";
+import { extractPdfPageTexts, renderPdfPage, withPdfDocument } from "./readPdfText.js";
 import { checkWatermarks, planPdfWatermarks, stampWatermarks, WATERMARK_GRAY } from "./watermark.js";
 import { simulatePrintPhoto } from "./watermarkPreflight.js";
 
@@ -62,13 +63,36 @@ describe("full-page watermark retries", () => {
       expect(await trial(file, record, { ...initial, gray: .87 })).toEqual([]);
       const result = await renderSealedPdf({ file, pageSealResults: [record], pagesWithText: [true] });
       expect(result.watermarkLayout[0]).toMatchObject({ pageAligned: true, boxes: initial.boxes, gray: .87 });
-      expect(result.sheetCount).toBe(0);
+      // The stronger watermark survives, but its navigation QR does not.
+      // Keep the original page and supply instructions on a complete backup.
+      expect(result.watermarkLayout[0].entry).toBeUndefined();
+      expect(result.watermarkLayout[0].entryText).toBeUndefined();
+      expect(result.sheetCount).toBe(1);
+      expect(result.sheetPages).toEqual([1]);
+      expect(result.footerPages).toEqual([]);
       expect(result.pageSealStrings).toEqual([record.seals]);
+      const output = await PDFDocument.load(await result.blob.arrayBuffer());
+      expect(output.getPageCount()).toBe(2);
+      expect(output.getPage(0).getSize()).toEqual({ width: 612, height: 792 });
+      const textByPage = await extractPdfPageTexts(result.blob);
+      expect(textByPage).toHaveLength(2);
+      expect(textByPage[0].match(/\S+/gu)).toEqual(content.match(/\S+/gu));
+      expect(textByPage[0]).not.toContain("Verify at qred.org");
+      for (const instruction of ["Open QRed.org", "Scan the seals", "Photo the pages"]) {
+        expect(textByPage[1]).toContain(instruction);
+      }
       await withPdfDocument(result.blob, async pdf => {
         const image = await renderPdfPage(pdf, 1);
         const recovered = scanPageAlignedImage(photograph(image)).map(result => result.seal);
         expect(recovered).toEqual(record.seals);
-        await expect(verifyQRedSeals(recovered, publicKey)).resolves.toMatchObject({ status: "VALID", content });
+        await expect(verifyQRedSeals(recovered, publicKey))
+          .resolves.toMatchObject({ status: "VALID", signature_valid: true, content });
+        const backup = await scanPdfPage(await renderPdfPage(pdf, 2), { pageAligned: false });
+        expect(backup.limited).toBe(false);
+        expect([...backup.seals].sort()).toEqual([...result.sheetSeals].sort());
+        await expect(verifySealCollection(backup.seals, publicKey)).resolves.toMatchObject([
+          { status: "VALID", signature_valid: true, content, seal_sheet: true, page_number: 1, page_count: 1 },
+        ]);
       });
     }, 60000);
 
@@ -78,6 +102,8 @@ describe("full-page watermark retries", () => {
     const layout = result.watermarkLayout[0];
     expect(layout.pageAligned).toBe(true);
     expect(layout.gray ?? WATERMARK_GRAY).toBe(.90);
+    expect(layout.entry).toBeTruthy();
+    expect(layout.entryText).toBeUndefined();
     expect(result.sheetCount).toBe(0);
   }, 20000);
 
@@ -94,6 +120,8 @@ describe("full-page watermark retries", () => {
     expect(layout.errorCorrectionLevel).toBe("H");
     expect(layout.boxes).toEqual(initial.boxes);
     expect(layout.gray ?? WATERMARK_GRAY).toBe(.90);
+    expect(layout.entry).toBeTruthy();
+    expect(layout.entryText).toBeUndefined();
     expect(result.sheetCount).toBe(0);
     await withPdfDocument(result.blob, async pdf => {
       const scanned = await scanPdfPage(await renderPdfPage(pdf, 1));

@@ -1,8 +1,8 @@
 import { createWorker } from "tesseract.js";
 import { DOCUMENT_OCR_PARAMETERS, openLocalOcrWorker, recognizedWords } from "../ocrEngine.js";
 import { captionLineCandidates, comparePageReading, isPrintedCaption, preparePhotoReading } from "./photoReading.js";
-import { locateNavigationCaption } from "./photoNavigationCaption.js";
-import { signedPhotoLines } from "./photoTextLayout.js";
+import { locateNavigationCaption, navigationCaptionRetryScale } from "./photoNavigationCaption.js";
+import { indicesInsidePhotoCrop, signedPhotoLines } from "./photoTextLayout.js";
 import { applyTextRetries, planTextRetries, MAX_TEXT_RETRIES, TEXT_RETRY_MS, TEXT_RETRY_PIXELS } from "./photoOcrRetry.js";
 import { needsPageReread, pageReadingCanvas, preferPageReread } from "./photoOcrFallback.js";
 import { spacePhotoLine } from "./photoLineSpacing.js";
@@ -10,6 +10,9 @@ import { planDateTableRetry, contrastCropCanvas, prepareDateColumn, applyDateCol
 import { selectProseReading } from "./photoProseRetry.js";
 import { dateReadingCanvas } from "./photoDateField.js";
 import { discoverUnobservedInk, prepareInkDiscovery } from "./inkDiscoveryClient.js";
+import { invertSolidFill, mergeArtifactRetries, solidFillRetries, uniformPunctuationArtifacts } from "./photoOcrArtifacts.js";
+import { confirmNavigationInk } from "./photoNavigationInk.js";
+import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
 
 const MAX_EMPTY_CROP_RETRIES = 2;
 // Opt in only while real capture/device validation is pending. Discovery adds
@@ -125,7 +128,8 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
               const height = Math.min(canvas.height - top, Math.ceil(line.y1) - top + 8);
               if (width * height > 250000) continue;
               const detail = document.createElement("canvas");
-              detail.width = width * 2; detail.height = height * 2;
+              let scale = 2;
+              detail.width = width * scale; detail.height = height * scale;
               try {
                 const context = detail.getContext("2d");
                 const draw = () => context.drawImage(canvas, left, top, width, height, 0, 0, detail.width, detail.height);
@@ -141,14 +145,26 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                   caption = await recognize(detail);
                   inverse = context.getTransform().inverse();
                 }
+                const retryScale = line === navigation?.line
+                  ? navigationCaptionRetryScale(caption, navigation.code, { width, height }) : 0;
+                if (retryScale) {
+                  // A tiny URL descender needs more sampling detail. This is
+                  // one bounded fresh draw of original pixels, with no URL or
+                  // signed document wording supplied to recognition.
+                  scale = retryScale;
+                  detail.width = width * scale; detail.height = height * scale;
+                  inverse = undefined;
+                  draw();
+                  caption = await recognize(detail);
+                }
                 if (!isPrintedCaption(caption)) continue;
                 const mapped = caption.map(word => {
                   const { x0, x1, y0, y1 } = word.bbox;
                   const points = [{ x: x0, y: y0 }, { x: x0, y: y1 }, { x: x1, y: y0 }, { x: x1, y: y1 }]
                     .map(p => inverse ? inverse.transformPoint(p) : p);
                   return { ...word, bbox: {
-                    x0: left + Math.min(...points.map(p => p.x)) / 2, x1: left + Math.max(...points.map(p => p.x)) / 2,
-                    y0: top + Math.min(...points.map(p => p.y)) / 2, y1: top + Math.max(...points.map(p => p.y)) / 2,
+                    x0: left + Math.min(...points.map(p => p.x)) / scale, x1: left + Math.max(...points.map(p => p.x)) / scale,
+                    y0: top + Math.min(...points.map(p => p.y)) / scale, y1: top + Math.max(...points.map(p => p.y)) / scale,
                   } };
                 });
                 const x0 = Math.min(...mapped.map(w => w.bbox.x0)), x1 = Math.max(...mapped.map(w => w.bbox.x1));
@@ -163,10 +179,19 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                   // independent reading. Other lettering inside or beside this crop
                   // never belongs to the confirmed caption.
                   if (caption.map(w => w.text).join(" ") !== "Verify at qred.org" ||
+                      caption.some(word => !(word.confidence >= OCR_REVIEW_THRESHOLD)) ||
                       replaced.length !== 3 || mapped.some((w, j) => {
                         const b = words[line.indices[j]].bbox, center = (w.bbox.x0 + w.bbox.x1) / 2;
                         return center < b.x0 || center > b.x1 || w.bbox.y1 <= b.y0 || w.bbox.y0 >= b.y1;
                       })) continue;
+                  if (line.retainUrlBounds) {
+                    const before = words[line.indices[2]].bbox, after = mapped[2].bbox;
+                    // The weak doubled-glyph route cannot drop a real prefix,
+                    // suffix or outside stroke merely because a tighter word
+                    // box reads as the expected URL. Retain every original edge.
+                    if (![after.x0, after.y0, after.x1, after.y1].every(Number.isFinite) ||
+                        after.x0 > before.x0 || after.y0 > before.y0 || after.x1 < before.x1 || after.y1 < before.y1) continue;
+                  }
                   mapped.forEach((word, j) => {
                     word.confirmedNavigationCaption = true;
                     // Keep the tighter glyph bounds from the original photograph.
@@ -183,6 +208,8 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
           } finally { if (worker === current) await current.setParameters({ tessedit_pageseg_mode: "3" }); }
           words = words.flatMap((word, index) => replacements.get(index) || (removed.has(index) ? [] : [word]));
         }
+        prepared.codes = confirmNavigationInk(canvas, prepared.codes,
+          { pageNumber: reference.pageNumber, signal: controller.signal });
         let retryReviews = [], resolvedCrops = [], retryDeadline, retryPixels = 0;
         if (reference.text?.trim() && (!contrastAssisted || originalReading)) {
           const reading = { words, codes: prepared.codes, corners: prepared.corners };
@@ -191,9 +218,12 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
           const comparison = compareWords(words);
           const lines = signedPhotoLines(reference.text, reference.evidence, prepared.corners, canvas, words);
           let candidates = planTextRetries(words, comparison, lines, canvas);
+          const fills = solidFillRetries(canvas, words, Math.min(500000, TEXT_RETRY_PIXELS));
+          if (fills.length) candidates = mergeArtifactRetries(candidates, fills, MAX_TEXT_RETRIES);
           const table = planDateTableRetry(words, lines, canvas);
           if (table || candidates.length) {
             const replacements = [], deadline = retryDeadline = performance.now() + TEXT_RETRY_MS;
+            const artifactBudget = { remainingPixels: 250000, remainingAttempts: 2 };
             let pixels = 0, retries = 0, emptyRetries = 0;
             const recognizeRetry = image => { retries++; return recognize(image); };
             // A local threshold can recover a numeric column beside a watermark.
@@ -212,7 +242,12 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                   const read = await recognizeRetry(crop.canvas);
                   const result = applyDateColumn(words, table, read.filter(w => w.bbox).map(w => ({ ...w, bbox: crop.project(w.bbox) })));
                   words = result.words; retryReviews.push(...result.retryReviews);
-                  candidates = planTextRetries(words, compareWords(words), lines, canvas).slice(0, MAX_TEXT_RETRIES - 1);
+                  const replanned = planTextRetries(words, compareWords(words), lines, canvas);
+                  const remainingFills = fills.flatMap(fill => {
+                    const indices = indicesInsidePhotoCrop(words, fill.bbox);
+                    return indices?.length ? [{ ...fill, indices }] : [];
+                  });
+                  candidates = mergeArtifactRetries(replanned, remainingFills, MAX_TEXT_RETRIES - 1);
                 } finally {
                   crop.canvas.width = crop.canvas.height = 0;
                   if (worker === current) await current.setParameters({ tessedit_pageseg_mode: "7" });
@@ -271,6 +306,10 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                   const context = detail.getContext("2d", { willReadFrequently: true });
                   context.drawImage(input, box.x0 * sx, box.y0 * sy, width * sx, height * sy,
                     0, 0, detail.width, detail.height);
+                  if (candidate.solidFill) {
+                    const pixels = context.getImageData(0, 0, detail.width, detail.height);
+                    context.putImageData(invertSolidFill(pixels, box, candidate.solidFill), 0, 0);
+                  }
                   const originalWidth = detail.width, originalHeight = detail.height;
                   const spaced = candidate.separatedValue || (originalReading && candidate.signedLine)
                     ? spacePhotoLine(context.getImageData(0, 0, originalWidth, originalHeight), candidate.separatedValue) : null;
@@ -314,7 +353,8 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                       x0: box.x0 + mark.x0 * width / originalWidth, x1: box.x0 + mark.x1 * width / originalWidth,
                       y0: box.y0 + mark.y0 * height / originalHeight, y1: box.y0 + mark.y1 * height / originalHeight };
                   }
-                  replacements.push({ candidate, words: mapped });
+                  const nonText = uniformPunctuationArtifacts(canvas, candidate.indices.map(i => words[i]), mapped, artifactBudget);
+                  replacements.push({ candidate, words: mapped, nonText });
                 } finally { detail.width = detail.height = 0; }
               }
             } finally {

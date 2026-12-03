@@ -4,6 +4,7 @@ import { assignPhotoLines, compareLocatedPhotoText, enclosingBox, indicesInsideP
 import { accountsForFirstReading, preferTextRetry } from "./photoOcrRetry.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
 import { insertObservedWords } from "./photoReadingOrder.js";
+import { insideNavigationPanel, navigationPanelOverlaps } from "./photoNavigationOverlap.js";
 
 // This is a second reading, never a replacement for the displayed original.
 // Removing a pale watermark can also remove pale writing: a result using this
@@ -179,7 +180,7 @@ function qualifyPhotoReadings(comparison, layout, visual, reread, originalWords)
 function reconcileOriginalReading(original, crops) {
   if (!crops.length) return original;
   const removed = new Set(), insertions = new Map(), extra = [];
-  for (const { candidate, before, after } of crops) {
+  for (const { candidate, before, after, nonText = [] } of crops) {
     const inside = indicesInsidePhotoCrop(original, candidate.bbox);
     if (!inside) continue;
     const footprint = enclosingBox([...before, ...after].map(word => word.bbox));
@@ -193,7 +194,9 @@ function reconcileOriginalReading(original, crops) {
     const alreadyRead = sameWords(after);
     if (alreadyRead && !after[0]?.precedingSeparatorBox && raw.every(word => word.confidence >= OCR_REVIEW_THRESHOLD)) continue;
     if (!alreadyRead && !(sameWords(before) && preferTextRetry(raw, after))) continue;
-    if (!accountsForFirstReading(raw, after)) continue;
+    const sameArtifact = word => nonText.some(artifact => artifact.text === word.text &&
+      ["x0", "y0", "x1", "y1"].every(key => artifact.bbox[key] === word.bbox[key]));
+    if (!accountsForFirstReading(raw.filter(word => !sameArtifact(word)), after)) continue;
     indices.forEach(index => removed.add(index));
     if (indices.length) insertions.set(indices[0], after);
     else extra.push({ candidate, after });
@@ -220,15 +223,41 @@ export function comparePageReading(expected, reading, dimensions, evidence, opti
       wordIndices: difference.wordIndices.map(index => indices[index]),
     }));
   }
-  const markings = groups.filter(indices => !(options.pageNumber === 1 && indices.length === 3 &&
-    indices.every(i => words[i].confirmedNavigationCaption) &&
-    indices.map(i => words[i].text).join(" ") === "Verify at qred.org")).map(indices => ({ observed: indices.map(index => words[index].text).join(" "),
-    boxes: indices.map(index => words[index].bbox) }));
+  const confirmedQrInk = word => codes.some(code => {
+    const proof = code.confirmedNavigationInk, box = word.bbox;
+    return options.pageNumber === 1 && code.kind === "navigation" && proof && box && box.x1 > box.x0 && box.y1 > box.y0
+      && box.x0 >= proof.x0 && box.y0 >= proof.y0 && box.x1 <= proof.x1 && box.y1 <= proof.y1;
+  });
   qualifyPhotoReadings(comparison, layout, evidence?.visual, contrastAssisted || Boolean(originalReading), originalReading);
   const originalComparison = originalReading ? comparePageReading(expected,
     { words: reconcileOriginalReading(originalReading, resolvedCrops), codes, corners }, dimensions, evidence, options) : null;
+  const navigationOverlaps = navigationPanelOverlaps(layout, codes, dimensions, options).map(finding => ({ ...finding,
+    observed: words.filter(word => insideNavigationPanel(word.bbox, finding.boxes[0])).map(word => word.text).join(" "),
+  }));
+  // A reliable registration from the retained first reading can still locate
+  // an obstruction when the later reading cannot register the page. Keep one
+  // warning per signed region and panel, preserving any conflicting wording
+  // from the first reading instead of silently choosing the later observation.
+  for (const finding of originalComparison?.navigationOverlaps || []) {
+    const current = navigationOverlaps.find(item => item.expected === finding.expected &&
+      JSON.stringify(item.boxes) === JSON.stringify(finding.boxes));
+    if (!current) navigationOverlaps.push(finding);
+    else if (current.observed !== finding.observed) current.readings = [
+      { label: "First reading", text: finding.observed }, { label: "Current reading", text: current.observed },
+    ];
+  }
+  const markings = groups.map(indices => indices.filter(index => !confirmedQrInk(words[index]))).filter(indices => indices.length)
+    .filter(indices => !(options.pageNumber === 1 && indices.length === 3 &&
+    indices.every(i => words[i].confirmedNavigationCaption) &&
+    indices.map(i => words[i].text).join(" ") === "Verify at qred.org"))
+    // The specific obstruction finding already retains these marking words
+    // and their full panel crop. Ordinary document differences are untouched.
+    .filter(indices => !navigationOverlaps.some(finding =>
+      indices.every(index => insideNavigationPanel(words[index].bbox, finding.boxes[0]))))
+    .map(indices => ({ observed: indices.map(index => words[index].text).join(" "),
+    boxes: indices.map(index => words[index].bbox) }));
   if (comparison.status === "matches" && (contrastAssisted || (originalComparison && originalComparison.status !== "matches") ||
-      markings.length || retryReviews.length || inkInspection?.regions?.length || inkInspection?.complete === false)) comparison.status = "uncertain";
-  return { ...comparison, contrastAssisted, markings, retryReviews, originalComparison,
+      markings.length || navigationOverlaps.length || retryReviews.length || inkInspection?.regions?.length || inkInspection?.complete === false)) comparison.status = "uncertain";
+  return { ...comparison, contrastAssisted, markings, navigationOverlaps, retryReviews, originalComparison,
     ...(inkInspection ? { inkInspection } : {}) };
 }

@@ -470,6 +470,11 @@ function sampledMatrix(image, mapping, region, version, shouldContinue) {
   const contrast = finderContrast(image, mapping, region, size);
   const threshold = contrast?.threshold ?? 237;
   const band = contrast ? Math.max(1.5, Math.min(6, contrast.gap * 0.12)) : 3;
+  // Antialiased foreground can be lighter than the broad dark-text cutoff
+  // while still much darker than this watermark's measured finder ink.
+  // Treat it as missing evidence, with room for print/photographic noise.
+  // Both the finder ink and observations are normalized to local paper.
+  const inkFloor = contrast ? threshold - contrast.gap / 2 - 2 * band : 0;
   const offsets = [0.20, 0.5, 0.80];
   for (let row = 0; row < size; row++) {
     if (!shouldContinue()) return null;
@@ -477,7 +482,7 @@ function sampledMatrix(image, mapping, region, version, shouldContinue) {
       let pale = 0, paper = 0;
       for (const oy of offsets) for (const ox of offsets) {
         const gray = observe(image, mapping, region, size, row, col, ox, oy);
-        if (gray === null) continue;
+        if (gray === null || gray < inkFloor) continue;
         if (gray <= threshold - band) pale++;
         else if (gray >= threshold + band) paper++;
       }
@@ -737,7 +742,12 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
       contexts = [];
       // Keep every established physical format, margin, orientation and print
       // scale. Rotate coordinates before reconstructing public QR patterns.
-      for (const orientation of image.bounds ? [0] : [0, 2, 1, 3]) {
+      // A PDF reference raster can retain the page's public /Rotate value;
+      // its crop bounds still describe the unrotated page coordinate system.
+      // Select that known orientation without expanding the decode budget.
+      const rotation = Number.isFinite(image.rotation) && image.rotation % 90 === 0
+        ? ((image.rotation % 360) + 360) % 360 / 90 : 0;
+      for (const orientation of image.bounds ? [rotation] : [0, 2, 1, 3]) {
         const orientedQuad = observed.quad.map((_, index) => observed.quad[(index + orientation) % 4]);
         const mapping = pageHomography(orientedQuad);
         if (!mapping) continue;

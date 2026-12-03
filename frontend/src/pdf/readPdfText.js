@@ -79,7 +79,7 @@ export async function renderPdfPage(pdf, number, scale = 2, { reference = false 
     await page.render({ canvasContext: canvas.context, viewport, annotationMode: AnnotationMode.ENABLE }).promise;
     const image = canvas.context.getImageData(0, 0, canvas.canvas.width, canvas.canvas.height);
     const [x, y, right, top] = page.view;
-    return { data: image.data, width: image.width, height: image.height, scale,
+    return { data: image.data, width: image.width, height: image.height, scale, rotation: viewport.rotation,
       bounds: { x, y, width: right - x, height: top - y } };
   } finally {
     pdf.canvasFactory.destroy(canvas);

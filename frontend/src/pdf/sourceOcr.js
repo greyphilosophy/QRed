@@ -1,5 +1,6 @@
 import { createWorker } from "tesseract.js";
 import { DOCUMENT_OCR_PARAMETERS, openLocalOcrWorker, recognizedWords } from "../ocrEngine.js";
+import { splitOcrLine } from "../ocrLineGeometry.js";
 import { assignPhotoLines } from "../verifier/photoTextLayout.js";
 import { OCR_REVIEW_THRESHOLD } from "../verifier/photoTextComparison.js";
 
@@ -104,10 +105,10 @@ export function addSourceReadings(text, lines, words) {
     if (!groups.has(word.lineId)) groups.set(word.lineId, []);
     groups.get(word.lineId).push(overlaps ? null : word);
   }
-  const finish = group => {
+  const addFragment = group => {
     if (!group.length || group.some(w => !(w.confidence >= OCR_REVIEW_THRESHOLD))) return;
     const content = group.map(w => w.text).join(" ").trim();
-    if (!/[\p{L}\p{N}]{2}/u.test(content) || /[\p{Cc}]/u.test(content)) return;
+    if (!content || /[\p{Cc}]/u.test(content)) return;
     let x = 1, y = 1, right = 0, bottom = 0;
     for (const { bbox } of group) {
       x = Math.min(x, bbox.x0); y = Math.min(y, bbox.y0);
@@ -115,6 +116,12 @@ export function addSourceReadings(text, lines, words) {
     }
     const width = right - x, height = bottom - y;
     if (width > 0 && height > 0) additions.push({ content, box: { x, y, width, height } });
+  };
+  const finish = group => {
+    // Apply the isolated-glyph filter before splitting. A legitimate value,
+    // grade or sign must not disappear merely because it is far from its label.
+    if (!/[\p{L}\p{N}]{2}/u.test(group.map(word => word.text).join(" "))) return;
+    splitOcrLine(group).forEach(addFragment);
   };
   for (const group of groups.values()) {
     let fragment = [];

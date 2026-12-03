@@ -147,6 +147,14 @@ export function createReviewItems(comparison) {
       notes: ["This reading is beside a QRed code. It is not authenticated document text; inspect the original marking."],
     });
   }
+  for (const [index, overlap] of (comparison.navigationOverlaps || []).entries()) {
+    const { readings, ...difference } = overlap;
+    add(`navigation-overlap-${index}`, difference, comparison, { reason: "QRed mark overlaps text", inspection: true,
+      showSignedText: true,
+      ...(readings ? { readings } : {}),
+      notes: ["Check the signed text shown here against the original document. A QRed mark overlaps this area and may be hiding the words."],
+    });
+  }
   for (const [index, region] of (comparison.inkInspection?.regions || []).entries()) {
     add(`ink-${index}`, { boxes: [region.bbox] }, comparison, {
       reason: "Unread text or marks", inspection: true,

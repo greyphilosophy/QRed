@@ -1,23 +1,55 @@
 // The compact first-page navigation panel has a centered caption directly
 // below its QR. An OCR near-match can suggest where to look, but only a
 // decoded QRed URL establishes that the neighboring ink is a navigation code.
+import { ENTRY_URL } from "../pdf/navigationQr.js";
+import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
+
+// A tiny URL's descender can remain ambiguous after the ordinary 2x read.
+// Permit ONE larger read from the original crop only when the two preceding
+// words are confident and the observed URL remains weak. A confident changed
+// URL is never retried into agreement. This selects image scale, not OCR text.
+export function navigationCaptionRetryScale(caption, code, { width, height }) {
+  if (code?.kind !== "navigation" || code.symbol?.data !== ENTRY_URL || code.symbol.version !== 1 ||
+      !Array.isArray(caption) || caption.length !== 3 || caption.some(word => !Number.isFinite(word.confidence))) return 0;
+  const [verify, at, url] = caption;
+  if (verify.text !== "Verify" || at.text !== "at" || !/^[qg]red\.org$/.test(url.text) ||
+      verify.confidence < OCR_REVIEW_THRESHOLD || at.confidence < OCR_REVIEW_THRESHOLD ||
+      url.confidence >= OCR_REVIEW_THRESHOLD) return 0;
+  const scale = 3;
+  if (![width, height].every(value => Number.isFinite(value) && value > 0) ||
+      Math.ceil(width * scale) * Math.ceil(height * scale) > 250000) return 0;
+  return scale;
+}
+
 export async function locateNavigationCaption(canvas, words, codes, { pageNumber, prepareImage, signal }) {
   if (pageNumber !== 1) return null;
+  const found = codes.filter(code => code.kind === "navigation");
+  const decoded = found.length === 1 && found[0].symbol?.data === ENTRY_URL && found[0].symbol.version === 1;
   let line;
   for (let i = 0; i + 2 < words.length; i++) {
     const [first, at, url] = words.slice(i, i + 3);
-    if (!/^Veri[ft]y$/.test(first.text) || at.text !== "at" || !/^[qg]red\.org$/.test(url.text)) continue;
+    // A weak doubled leading glyph can keep an otherwise located caption
+    // on the generic reread path. Route only this observed spelling beside
+    // an ALREADY decoded link; it cannot trigger another QR search or count
+    // as accepted caption text. The independent read must retain its bounds.
+    const retainUrlBounds = decoded && first.text === "Verify" && at.text === "at" && url.text === "gqred.org" &&
+      [first, at, url].every(word => Number.isFinite(word.confidence)) &&
+      first.confidence >= OCR_REVIEW_THRESHOLD && at.confidence >= OCR_REVIEW_THRESHOLD &&
+      url.confidence >= 0 && url.confidence < OCR_REVIEW_THRESHOLD;
+    if (!/^Veri[ft]y$/.test(first.text) || at.text !== "at" || (!/^[qg]red\.org$/.test(url.text) && !retainUrlBounds)) continue;
     // Multiple copies cannot establish which caption was printed by QRed.
     if (line) return null;
     const boxes = [first.bbox, at.bbox, url.bbox];
-    if (boxes.some(b => !b || b.x1 <= b.x0 || b.y1 <= b.y0)) return null;
+    if (boxes.some(b => !b || ![b.x0, b.y0, b.x1, b.y1].every(Number.isFinite) ||
+        b.x0 < 0 || b.y0 < 0 || b.x1 > canvas.width || b.y1 > canvas.height || b.x1 <= b.x0 || b.y1 <= b.y0)) return null;
     const height = Math.max(...boxes.map(b => b.y1 - b.y0));
     if (boxes.some(b => Math.abs(b.y0 - first.bbox.y0) > height * .4) ||
         at.bbox.x0 < first.bbox.x1 || url.bbox.x0 < at.bbox.x1 ||
         at.bbox.x0 - first.bbox.x1 > height || url.bbox.x0 - at.bbox.x1 > height) return null;
     line = { indices: [i, i + 1, i + 2], x0: first.bbox.x0, x1: url.bbox.x1,
       y0: Math.min(...boxes.map(b => b.y0)), y1: Math.max(...boxes.map(b => b.y1)),
-      tilt: Math.atan2(url.bbox.y1 - first.bbox.y1, url.bbox.x1 - first.bbox.x1) };
+      tilt: Math.atan2(url.bbox.y1 - first.bbox.y1, url.bbox.x1 - first.bbox.x1),
+      ...(retainUrlBounds ? { retainUrlBounds: true } : {}) };
   }
   if (!line || Math.abs(line.tilt) > .12) return null;
   const width = line.x1 - line.x0;
@@ -27,7 +59,6 @@ export async function locateNavigationCaption(canvas, words, codes, { pageNumber
       Math.abs(line.x0 + line.x1 - code.x0 - code.x1) <= size * .4 &&
       width >= size * 1.6 && width <= size * 2.8 && line.y1 - line.y0 < size * .4;
   };
-  const found = codes.filter(code => code.kind === "navigation");
   if (found.length) return found.length === 1 && centeredBelow(found[0]) ? { line, code: found[0] } : null;
   const left = Math.max(0, Math.floor(line.x0 - width * .25)), top = Math.max(0, Math.floor(line.y0 - width));
   const right = Math.min(canvas.width, Math.ceil(line.x1 + width * .25));
@@ -62,6 +93,13 @@ export async function locateNavigationCaption(canvas, words, codes, { pageNumber
       if (links.length !== 1) return null;
       const link = links[0], code = { kind: "navigation", x0: left + link.x0, y0: top + link.y0,
         x1: left + link.x1, y1: top + link.y1 };
+      // Keep only the symbol actually decoded from this crop. Later pixel
+      // accounting needs its original-page geometry, not a guessed QR based
+      // on the caption. Translate every measured corner/finder together.
+      if (link.symbol) code.symbol = { ...link.symbol,
+        location: Object.fromEntries(Object.entries(link.symbol.location ?? {}).map(([key, point]) => [key,
+          Number.isFinite(point?.x) && Number.isFinite(point?.y)
+            ? { ...point, x: left + point.x, y: top + point.y } : point])) };
       return centeredBelow(code) ? { line, code } : null;
     } finally { result.canvas.width = result.canvas.height = 0; }
   } finally { crop.width = crop.height = 0; }
