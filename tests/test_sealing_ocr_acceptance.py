@@ -4,6 +4,7 @@ These are acceptance requirements, not snapshots of today's OCR mistakes. The
 only recognition input is the PDF opened by the user. The raster-only lettering
 in the public fixture also prevents native PDF text from hiding unavailable OCR.
 """
+import base64
 import hashlib
 import json
 import os
@@ -157,12 +158,45 @@ def _at_year(box, fixture):
     return 0 < area <= target_area * 6 and overlap >= min(area, target_area) * 0.25
 
 
+def _observe_verification_raster(page, dimensions):
+    """Retain the real PDF.js raster without copying it during QR recovery."""
+    page.evaluate("""({width, height}) => {
+        window.__qredVerificationRaster = null;
+        const read = CanvasRenderingContext2D.prototype.getImageData;
+        CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+            const image = read.apply(this, args);
+            if (!window.__qredVerificationRaster && args[0] === 0 && args[1] === 0 &&
+                image.width === width && image.height === height) {
+                window.__qredVerificationRaster = image;
+            }
+            return image;
+        };
+    }""", dimensions)
+
+
+def _save_verification_raster(page, directory):
+    # Encode only after the scan/review has finished. Image acquisition above
+    # merely retains the returned object; it does not change scanner deadlines,
+    # pixels, sampling, or the result returned to the application.
+    encoded = page.evaluate("""() => {
+        const image = window.__qredVerificationRaster;
+        if (!image) return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width; canvas.height = image.height;
+        canvas.getContext('2d').putImageData(image, 0, 0);
+        return canvas.toDataURL('image/png').split(',')[1];
+    }""")
+    if encoded:
+        (directory / "verification-raster.png").write_bytes(base64.b64decode(encoded))
+
+
 def _save_evidence(page, directory, diagnostics, console_errors, guard):
     """Keep evidence on assertion failures as well as successful executions."""
     diagnostics["consoleErrors"] = console_errors
     diagnostics["networkAttempts"] = guard.attempts
     capture_errors = []
     for name, capture in [
+        ("verification raster", lambda: _save_verification_raster(page, directory)),
         ("screenshot", lambda: page.screenshot(
             path=str(directory / "review.png"), full_page=True, timeout=10000)),
         ("html", lambda: (directory / "page.html").write_text(
@@ -266,6 +300,7 @@ def test_fresh_seal_to_browser_ocr(browser, tmp_path, layout, changed):
             "name": "public-key.txt", "mimeType": "text/plain", "buffer": PUBLIC_KEY.encode(),
         })
         guard.block()
+        _observe_verification_raster(page, original_frame)
         page.get_by_label("Open PDF to verify", exact=True).set_input_files(opened)
         status = page.locator('.verification-card > div > [role="status"][aria-live="polite"]')
         expect(status).to_have_text(re.compile(r"^Found "), timeout=90000)
