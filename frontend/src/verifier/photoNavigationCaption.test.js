@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createEntryQrSymbol, ENTRY_URL } from "../pdf/navigationQr.js";
 import { locateNavigationCaption, navigationCaptionRetryScale } from "./photoNavigationCaption.js";
 import { preparePhotoReadingPixels } from "./photoReadingPixels.js";
+import { isPrintedCaption } from "./photoReading.js";
 
 const word = (text, x0, x1, y0 = 244) => ({ text, confidence: 95, bbox: { x0, x1, y0, y1: y0 + 20 } });
 const words = () => [word("Verity", 196, 257), word("at", 265, 281, 246), word("qred.org", 288, 378, 248)];
@@ -82,6 +83,56 @@ it.each([NaN, Infinity, -1, 700])("rejects invalid caption bounds before attempt
   return expect(locateNavigationCaption(canvas, items, [], {
     pageNumber: 1, signal: new AbortController().signal, prepareImage: adapter.prepareImage,
   })).resolves.toBeNull().then(() => expect(adapter.prepareImage).not.toHaveBeenCalled());
+});
+
+const locatedCode = () => ({ kind: "navigation", x0: 245, y0: 140, x1: 329, y1: 224,
+  symbol: { data: ENTRY_URL, version: 1 } });
+const weakLeadingGlyph = () => words().map((word, i) => ({ ...word,
+  text: i === 0 ? "Verify" : i === 2 ? "gqred.org" : word.text,
+  confidence: i === 2 ? 44 : 96 }));
+
+it("routes a weak extra leading glyph only beside an already decoded navigation link without accepting its spelling", async () => {
+  const canvas = photograph(), items = weakLeadingGlyph(), original = structuredClone(items), prepareImage = vi.fn();
+  const result = await locateNavigationCaption(canvas, items, [locatedCode()], {
+    pageNumber: 1, prepareImage, signal: new AbortController().signal,
+  });
+  expect(result.line).toMatchObject({ indices: [0, 1, 2], retainUrlBounds: true });
+  expect(prepareImage).not.toHaveBeenCalled();
+  expect(items).toEqual(original);
+  expect(isPrintedCaption(items)).toBe(false);
+  expect(navigationCaptionRetryScale(items, locatedCode(), { width: 198, height: 40 })).toBe(0);
+});
+
+it.each([-1, NaN, Infinity, 85, 99])("does not route an extra leading glyph with invalid or confident URL evidence (%s)", confidence => {
+  const items = weakLeadingGlyph(); items[2].confidence = confidence;
+  const prepareImage = vi.fn();
+  return expect(locateNavigationCaption(photograph(), items, [locatedCode()], {
+    pageNumber: 1, prepareImage, signal: new AbortController().signal,
+  })).resolves.toBeNull().then(() => expect(prepareImage).not.toHaveBeenCalled());
+});
+
+it("retains unknown, duplicated, displaced and independently changed caption candidates", async () => {
+  const cases = [
+    { name: "missing optical link", codes: [] },
+    { name: "duplicate optical links", codes: [locatedCode(), locatedCode()] },
+    { name: "missing optical metadata", codes: [{ ...locatedCode(), symbol: undefined }] },
+    { name: "different optical URL", codes: [{ ...locatedCode(), symbol: { data: "EXAMPLE.ORG", version: 1 } }] },
+    { name: "different symbol version", codes: [{ ...locatedCode(), symbol: { data: ENTRY_URL, version: 2 } }] },
+    { name: "other page", pageNumber: 2 },
+    { name: "weak first word", edit: items => { items[0].confidence = 84; } },
+    { name: "weak second word", edit: items => { items[1].confidence = 84; } },
+    { name: "other URL", edit: items => { items[2].text = "other.org"; } },
+    { name: "separate prefix", edit: items => { items.splice(2, 0, word("g", 284, 287, 248)); } },
+    { name: "duplicate captions", edit: items => { items.push(...structuredClone(items)); } },
+    { name: "moved caption", edit: items => { items.forEach(w => { w.bbox.y0 += 200; w.bbox.y1 += 200; }); } },
+  ];
+  for (const test of cases) {
+    const items = weakLeadingGlyph(), prepareImage = vi.fn(); test.edit?.(items);
+    expect(await locateNavigationCaption(photograph(), items, test.codes ?? [locatedCode()], {
+      pageNumber: test.pageNumber ?? 1, prepareImage, signal: new AbortController().signal,
+    }), test.name).toBeNull();
+    expect(prepareImage, test.name).not.toHaveBeenCalled();
+  }
 });
 
 it("permits one bounded larger scale for a weak URL beside an independently decoded navigation symbol", () => {

@@ -23,10 +23,20 @@ export function navigationCaptionRetryScale(caption, code, { width, height }) {
 
 export async function locateNavigationCaption(canvas, words, codes, { pageNumber, prepareImage, signal }) {
   if (pageNumber !== 1) return null;
+  const found = codes.filter(code => code.kind === "navigation");
+  const decoded = found.length === 1 && found[0].symbol?.data === ENTRY_URL && found[0].symbol.version === 1;
   let line;
   for (let i = 0; i + 2 < words.length; i++) {
     const [first, at, url] = words.slice(i, i + 3);
-    if (!/^Veri[ft]y$/.test(first.text) || at.text !== "at" || !/^[qg]red\.org$/.test(url.text)) continue;
+    // A weak doubled leading glyph can keep an otherwise located caption
+    // on the generic reread path. Route only this observed spelling beside
+    // an ALREADY decoded link; it cannot trigger another QR search or count
+    // as accepted caption text. The independent read must retain its bounds.
+    const retainUrlBounds = decoded && first.text === "Verify" && at.text === "at" && url.text === "gqred.org" &&
+      [first, at, url].every(word => Number.isFinite(word.confidence)) &&
+      first.confidence >= OCR_REVIEW_THRESHOLD && at.confidence >= OCR_REVIEW_THRESHOLD &&
+      url.confidence >= 0 && url.confidence < OCR_REVIEW_THRESHOLD;
+    if (!/^Veri[ft]y$/.test(first.text) || at.text !== "at" || (!/^[qg]red\.org$/.test(url.text) && !retainUrlBounds)) continue;
     // Multiple copies cannot establish which caption was printed by QRed.
     if (line) return null;
     const boxes = [first.bbox, at.bbox, url.bbox];
@@ -38,7 +48,8 @@ export async function locateNavigationCaption(canvas, words, codes, { pageNumber
         at.bbox.x0 - first.bbox.x1 > height || url.bbox.x0 - at.bbox.x1 > height) return null;
     line = { indices: [i, i + 1, i + 2], x0: first.bbox.x0, x1: url.bbox.x1,
       y0: Math.min(...boxes.map(b => b.y0)), y1: Math.max(...boxes.map(b => b.y1)),
-      tilt: Math.atan2(url.bbox.y1 - first.bbox.y1, url.bbox.x1 - first.bbox.x1) };
+      tilt: Math.atan2(url.bbox.y1 - first.bbox.y1, url.bbox.x1 - first.bbox.x1),
+      ...(retainUrlBounds ? { retainUrlBounds: true } : {}) };
   }
   if (!line || Math.abs(line.tilt) > .12) return null;
   const width = line.x1 - line.x0;
@@ -48,7 +59,6 @@ export async function locateNavigationCaption(canvas, words, codes, { pageNumber
       Math.abs(line.x0 + line.x1 - code.x0 - code.x1) <= size * .4 &&
       width >= size * 1.6 && width <= size * 2.8 && line.y1 - line.y0 < size * .4;
   };
-  const found = codes.filter(code => code.kind === "navigation");
   if (found.length) return found.length === 1 && centeredBelow(found[0]) ? { line, code: found[0] } : null;
   const left = Math.max(0, Math.floor(line.x0 - width * .25)), top = Math.max(0, Math.floor(line.y0 - width));
   const right = Math.min(canvas.width, Math.ceil(line.x1 + width * .25));

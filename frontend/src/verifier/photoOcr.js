@@ -184,6 +184,14 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                         const b = words[line.indices[j]].bbox, center = (w.bbox.x0 + w.bbox.x1) / 2;
                         return center < b.x0 || center > b.x1 || w.bbox.y1 <= b.y0 || w.bbox.y0 >= b.y1;
                       })) continue;
+                  if (line.retainUrlBounds) {
+                    const before = words[line.indices[2]].bbox, after = mapped[2].bbox;
+                    // The weak doubled-glyph route cannot drop a real prefix,
+                    // suffix or outside stroke merely because a tighter word
+                    // box reads as the expected URL. Retain every original edge.
+                    if (![after.x0, after.y0, after.x1, after.y1].every(Number.isFinite) ||
+                        after.x0 > before.x0 || after.y0 > before.y0 || after.x1 < before.x1 || after.y1 < before.y1) continue;
+                  }
                   mapped.forEach((word, j) => {
                     word.confirmedNavigationCaption = true;
                     // Keep the tighter glyph bounds from the original photograph.
