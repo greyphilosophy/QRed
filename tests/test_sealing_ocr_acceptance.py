@@ -18,6 +18,7 @@ from playwright.sync_api import expect
 from browser_helpers import (
     BASE_URL,
     OfflineNetworkGuard,
+    choose_layout,
     prepare_text_for_offline,
     show_file_inputs,
     show_seal_details,
@@ -69,6 +70,50 @@ def _verification_pdf(sealed, destination, fixture, changed):
         timeout=30,
     )
     return json.loads(process.stdout)
+
+
+def _delivered_sheet_transport(sealed):
+    """Inspect the downloaded sheet's actual payloads, without feeding the UI.
+
+    The existing sealing hook exposes the page record, whereas a separate sheet
+    carries a document bundle with its own transport and page identifiers. This
+    independent read supplies expectations only. Chromium still has to recover
+    and authenticate the PDF itself, attach its original page, and perform OCR.
+    """
+    script = """
+      import fs from 'node:fs';
+      import { createServer } from 'vite';
+      const [source, publicKey] = process.argv.slice(1);
+      const server = await createServer({logLevel: 'error', server: {middlewareMode: true}});
+      try {
+        const {scanPdfSeals, pdfScanSummary} = await server.ssrLoadModule('/src/verifier/scanPdf.js');
+        const {verifySealCollection} = await server.ssrLoadModule('/src/sealCollection.js');
+        const {decodeSeal} = await server.ssrLoadModule('/src/qredVerifier.js');
+        const seals = [], originalFrames = [];
+        const scan = await scanPdfSeals(new File([fs.readFileSync(source)], 'sealed.pdf',
+          {type: 'application/pdf'}), {
+          onSeal(seal) {seals.push(seal);},
+          onOriginalPage(_seal, frame, {documentId}) {
+            originalFrames.push({documentId, width: frame.width, height: frame.height});
+          },
+        });
+        const pages = await verifySealCollection(seals, publicKey);
+        console.log(JSON.stringify({scan, summary: pdfScanSummary(scan), seals, originalFrames,
+          payloads: seals.map(seal => {const value = decodeSeal(seal); return {
+            sheet: value.seal_sheet, bundle: value.document_bundle};}),
+          pages: pages.map(page => ({document_id: page.document_id, status: page.status,
+            signature_valid: page.signature_valid, metadata_authenticated: page.metadata_authenticated,
+            content: page.content, key_id: page.key_id, timestamp: page.timestamp,
+            page_number: page.page_number, page_count: page.page_count})),
+        }));
+      } finally {await server.close();}
+    """
+    process = subprocess.run(
+        ["node", "--input-type=module", "-e", script, str(sealed), PUBLIC_KEY],
+        cwd=ROOT / "frontend", capture_output=True, text=True, timeout=60,
+    )
+    assert process.returncode == 0, f"Could not inspect delivered sheet: {process.stderr}"
+    return json.loads(process.stdout.strip().splitlines()[-1])
 
 
 def _review_cards(review):
@@ -135,16 +180,17 @@ def _save_evidence(page, directory, diagnostics, console_errors, guard):
         json.dumps(diagnostics, indent=2) + "\n", encoding="utf-8")
 
 
+@pytest.mark.parametrize("layout", ["watermark-sheets", "seal-sheets"], ids=["watermarks", "seal-sheets"])
 @pytest.mark.parametrize("changed", [False, True], ids=["unchanged", "changed-year"])
-def test_default_watermark_seal_to_browser_ocr(browser, tmp_path, changed):
+def test_fresh_seal_to_browser_ocr(browser, tmp_path, layout, changed):
     """Exercise PDF.js, canvas, optical QR recovery and worker OCR in the UI."""
     variant = "changed-year" if changed else "unchanged"
-    artifacts = Path(os.environ.get("QRED_TEST_ARTIFACT_DIR", tmp_path)) / variant
+    artifacts = Path(os.environ.get("QRED_TEST_ARTIFACT_DIR", tmp_path)) / layout / variant
     artifacts.mkdir(parents=True, exist_ok=True)
     fixture = json.loads((FIXTURES / "manifest.json").read_text())["fixtures"]["clear"]
     source = FIXTURES / fixture["pdf"]
     shutil.copyfile(source, artifacts / "source.pdf")
-    diagnostics = {"variant": variant, "fixture": fixture, "fixedTime": FIXED_TIME,
+    diagnostics = {"layout": layout, "variant": variant, "fixture": fixture, "fixedTime": FIXED_TIME,
                    "sourceSha256": hashlib.sha256(source.read_bytes()).hexdigest()}
     console_errors = []
     context = browser.new_context(service_workers="allow", viewport={"width": 430, "height": 932})
@@ -163,6 +209,9 @@ def test_default_watermark_seal_to_browser_ocr(browser, tmp_path, changed):
         page.get_by_role("button", name="Private key (offline)", exact=True).click()
         page.get_by_label("Private Key", exact=True).fill(PRIVATE_KEY)
         expect(page.locator(".seal-layout-summary strong")).to_have_text("Watermarks")
+        if layout == "seal-sheets":
+            choose_layout(page, layout)
+            expect(page.locator(".seal-layout-summary strong")).to_have_text("Separate seal pages")
         sealed, result = stamp_and_save(page, source, artifacts / "sealed.pdf")
         diagnostics["sealResult"] = result
         diagnostics["sealingMessage"] = page.locator("#stamp-result").inner_text()
@@ -178,9 +227,34 @@ def test_default_watermark_seal_to_browser_ocr(browser, tmp_path, changed):
 
         opened = artifacts / "changed-year.pdf" if changed else sealed
         diagnostics["outputPdf"] = _verification_pdf(sealed, opened, fixture, changed)
-        assert diagnostics["outputPdf"] == {
-            "pageCount": 1, "width": fixture["pageWidth"], "height": fixture["pageHeight"],
-        }, "This control must exercise on-page watermarks on the original page"
+        assert diagnostics["outputPdf"]["width"] == fixture["pageWidth"]
+        assert diagnostics["outputPdf"]["height"] == fixture["pageHeight"]
+        original_frame = {"width": fixture["pageWidth"] * 2, "height": fixture["pageHeight"] * 2}
+        if layout == "seal-sheets":
+            transport = diagnostics["deliveredSheet"] = _delivered_sheet_transport(sealed)
+            scan = transport["scan"]
+            assert scan["failedPages"] == [] and scan["missingPages"] == []
+            assert scan["pageCount"] == diagnostics["outputPdf"]["pageCount"] > 1
+            assert scan["pagesWithSeals"] == scan["pageCount"] - 1
+            assert scan["originalPages"] == [1]
+            assert scan["sealCount"] == len(set(transport["seals"])) > 0
+            assert all(payload["sheet"] and payload["bundle"] for payload in transport["payloads"])
+            assert len(transport["pages"]) == 1
+            reference = transport["pages"][0]
+            assert reference == {
+                "document_id": reference["document_id"], "status": "VALID", "signature_valid": True,
+                "metadata_authenticated": True, "content": signed["content"], "key_id": result["key_id"],
+                "timestamp": FIXED_TIME, "page_number": 1, "page_count": 1,
+            }
+            expected_id = reference["document_id"]
+            assert transport["originalFrames"] == [{"documentId": expected_id, **original_frame}]
+            expected_summary = transport["summary"]
+        else:
+            assert diagnostics["outputPdf"]["pageCount"] == 1, (
+                "This control must exercise on-page watermarks on the original page")
+            expected_id = result["document_id"]
+            plural = "s" if seal_count != 1 else ""
+            expected_summary = f"Found {seal_count} QRed seal{plural} across 1 of 1 PDF pages."
 
         # Prepare the production offline assets before disabling all networking.
         # No recognized text is injected into the browser or supplied as a hint.
@@ -194,14 +268,14 @@ def test_default_watermark_seal_to_browser_ocr(browser, tmp_path, changed):
         guard.block()
         page.get_by_label("Open PDF to verify", exact=True).set_input_files(opened)
         status = page.locator('.verification-card > div > [role="status"][aria-live="polite"]')
-        plural = "s" if seal_count != 1 else ""
-        expect(status).to_have_text(
-            f"Found {seal_count} QRed seal{plural} across 1 of 1 PDF pages.", timeout=90000)
+        expect(status).to_have_text(re.compile(r"^Found "), timeout=90000)
         diagnostics["scanSummary"] = status.inner_text()
+        assert diagnostics["scanSummary"] == expected_summary
         recovered = page.locator(".verification-card .verification-result")
         expect(recovered).to_have_count(1)
         expect(recovered.get_by_role("heading", name="Seal authenticated", exact=True)).to_have_count(1)
-        expect(recovered).to_contain_text(f"Document: {result['document_id']}")
+        expect(recovered).to_contain_text(f"Document: {expected_id}")
+        expect(recovered).to_contain_text("Page 1 of 1")
         expect(recovered.locator("pre")).to_have_text(signed["content"])
         expect(recovered.locator("time")).to_have_attribute("datetime", FIXED_TIME)
 
@@ -214,6 +288,13 @@ def test_default_watermark_seal_to_browser_ocr(browser, tmp_path, changed):
         queue = review.locator(".photo-differences")
         diagnostics["reviewCount"] = int(queue.get_attribute("data-count"))
         diagnostics["contentReviewCount"] = int(queue.get_attribute("data-content-count"))
+        diagnostics["reviewFrame"] = review.get_by_role(
+            "img", name="Page photo being compared with signed text", exact=True
+        ).evaluate("""async image => {
+            await image.decode();
+            return {width: image.naturalWidth, height: image.naturalHeight};
+        }""")
+        assert diagnostics["reviewFrame"] == original_frame
         diagnostics["reviewCards"] = _review_cards(review)
         guard.assert_quiet()
 

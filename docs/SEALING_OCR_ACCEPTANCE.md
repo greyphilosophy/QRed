@@ -44,11 +44,15 @@ OCR pass images and observations are diagnostic output, not fixtures supplied
 to recognition.
 
 `tests/test_sealing_ocr_acceptance.py` performs the actual browser workflow:
-choose the fictional PDF, seal it with the default Watermarks option, download
-the result, reopen that result, and wait for automatic OCR. It checks the real
-review queue and a changed-digit control. Cached local resources are prepared
-before an offline network guard is enabled. No test-only application entry
-point supplies a verification result.
+choose the fictional PDF, seal it, download the result, reopen that result, and
+wait for automatic OCR. It checks unchanged and changed-digit copies under
+both the default Watermarks option and separate seal sheets. The sheet cases
+keep the QR payload away from the edited source text, so browser OCR has an
+independent control when an on-page watermark cannot be recovered. Both routes
+must authenticate the original page and satisfy the same final review and
+localization requirements. Cached local resources are prepared before an
+offline network guard is enabled. No test-only application entry point supplies
+a verification result.
 
 Time-dependent signing uses a fixed date. Retry deadlines and browser timers
 continue to use real time. The heavy Node suite runs on one worker so parallel
