@@ -284,7 +284,6 @@ describe("experimental PDF watermarks", () => {
 
   it("preserves black text with a recoverable watermark or a safe footer on both pages", async () => {
     const file = await makeDocument({ pages: 2 });
-    const original = render(await file.arrayBuffer());
     const { blob, pageSealStrings, watermarkLayout, footerPages } = await sealPdfInBrowser({
       file, privateKey, publicKey, pageScalingStrategy: "watermark",
     });
@@ -298,22 +297,28 @@ describe("experimental PDF watermarks", () => {
       const outputPage = pdf.getPage(page - 1);
       expect(outputPage.getWidth()).toBe(612);
       expect(outputPage.getHeight()).toBe(isFooter ? 1008 : 792);
-      const image = render(await blob.arrayBuffer(), page, isFooter ? 300 : 144);
-      let payload;
+      const dpi = isFooter ? 300 : 144;
+      const image = render(await blob.arrayBuffer(), page, dpi);
+      let payloads;
       if (isFooter) {
         expect(watermarkLayout[page - 1]).toBeNull();
         const layout = await footerLayout(612, pageSealStrings[page - 1].length, true, page === 1);
-        const scale = 300 / 72;
-        const part = crop(image, {
-          x: (layout.qrOffsetX ?? 10), y: (layout.qrOffsetY ?? 10),
-          width: layout.qrSize, height: layout.qrSize,
-        }, scale);
-        payload = qredPayloadFromScanResult(scanQrImage(part.data, part.width, part.height));
+        payloads = pageSealStrings[page - 1].map((_, index) => {
+          const part = crop(image, {
+            x: (layout.qrOffsetX ?? 10) + (index % layout.columns) * (layout.qrSize + layout.gap),
+            y: (layout.qrOffsetY ?? 10) +
+              (layout.rows - Math.floor(index / layout.columns) - 1) * (layout.qrSize + layout.gap),
+            width: layout.qrSize, height: layout.qrSize,
+          }, dpi / 72);
+          return qredPayloadFromScanResult(scanQrImage(part.data, part.width, part.height));
+        });
       } else {
         expect(watermarkLayout[page - 1]).toBeTruthy();
-        [payload] = await scanPrintedPage(image);
+        payloads = await scanPrintedPage(image);
       }
-      if (payload !== pageSealStrings[page - 1][0] && process.env.QRED_TEST_ARTIFACT_DIR) {
+      const expected = pageSealStrings[page - 1];
+      const complete = payloads.length === expected.length && expected.every(seal => payloads.includes(seal));
+      if (!complete && process.env.QRED_TEST_ARTIFACT_DIR) {
         // Synthetic-only failure evidence: preserve the exact failing raster
         // across CI font/renderer versions instead of weakening the scan gate.
         const directory = join(process.env.QRED_TEST_ARTIFACT_DIR, `watermark-page-${page}`);
@@ -324,22 +329,28 @@ describe("experimental PDF watermarks", () => {
         const pdfJs = await withPdfDocument(blob, pdf => renderPdfPage(pdf, page));
         writeFileSync(join(directory, "pdfjs.png"), PNG.sync.write(pdfJs));
         const details = { page, footerPages, watermarkLayout, node: process.version,
-          expected: pageSealStrings[page - 1], observed: payload };
+          expected, observed: payloads };
         writeFileSync(join(directory, "details.json"), JSON.stringify(details, null, 2));
         console.error("Saved synthetic watermark failure evidence", directory,
           { page, footerPages, layout: watermarkLayout[page - 1] });
       }
-      expect(payload).toBe(pageSealStrings[page - 1][0]);
-      await expect(verifyQRedSeals([payload], publicKey)).resolves.toMatchObject({ status: "VALID", page_number: page, page_count: 2 });
+      expect(payloads).toHaveLength(expected.length);
+      expect(new Set(payloads)).toEqual(new Set(expected));
+      await expect(verifyQRedSeals(payloads, publicKey)).resolves.toMatchObject({ status: "VALID", page_number: page, page_count: 2 });
+      // Compare on the integer 144-DPI grid; 300-DPI font rasterization can
+      // shift subpixels when a footer embeds the original as a PDF form.
+      // The Letter footer extends below the original, preserving its top.
+      const original = render(await file.arrayBuffer(), page);
+      const compared = isFooter ? render(await blob.arrayBuffer(), page) : image;
+      expect(compared.width).toBe(original.width);
+      let checked = 0, changed = 0;
+      for (let i = 0; i < original.data.length; i += 4) if (original.data[i] < 8) {
+        if (compared.data[i] >= 9) changed++;
+        checked++;
+      }
+      expect(checked).toBeGreaterThan(10000);
+      expect(changed).toBe(0);
       if (page === 1 && !isFooter) {
-        // Only the watermark mode promises identical print geometry.
-        let checked = 0, changed = 0;
-        for (let i = 0; i < original.data.length; i += 4) if (original.data[i] < 8) {
-          if (image.data[i] >= 9) changed++;
-          checked++;
-        }
-        expect(checked).toBeGreaterThan(10000);
-        expect(changed).toBe(0);
         if (watermarkLayout[0].entry) {
           const entry = crop(image, watermarkLayout[0].entry);
           expect(jsQR(entry.data, entry.width, entry.height)).toMatchObject({ data: ENTRY_URL, version: 1 });
@@ -349,7 +360,7 @@ describe("experimental PDF watermarks", () => {
           const live = createQrFrameScanner();
           let livePayload;
           for (let frame = 0; frame < 7 && !livePayload; frame++) livePayload = qredPayloadFromScanResult(live(image.data, image.width, image.height));
-          expect(livePayload).toBe(payload);
+          expect(payloads).toContain(livePayload);
         }
       }
     }
@@ -406,6 +417,8 @@ describe("experimental PDF watermarks", () => {
     await expect(verifyQRedSeals(payloads.reverse(), publicKey)).resolves.toMatchObject({ status: "VALID" });
   }, 60000);
 
+  // Dense pages also exercise the bounded stronger-watermark preflights
+  // before the footer. Allow time for those real rendered decodes.
   it.each([
     ["dense text", { multipart: true }],
     ["an opaque graphic", { black: true }],
@@ -440,7 +453,7 @@ describe("experimental PDF watermarks", () => {
     const entry = crop(printed, layout.entry, scale);
     expect(jsQR(entry.data, entry.width, entry.height)?.data).toBe(ENTRY_URL);
     await expect(verifyQRedSeals(scanned, publicKey)).resolves.toMatchObject({ status: "VALID" });
-  }, 30000);
+  }, 60000);
 
 });
 
