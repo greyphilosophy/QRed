@@ -61,17 +61,23 @@ self.addEventListener("fetch", (event) => {
   // Versioned assets need no background refresh: a changed version has a new
   // URL. Reusing these cached resources must not make network requests.
   // Other static assets retain background refresh for their unversioned URLs.
-  if (JS_CSS_ASSET_RE.test(url.pathname)) {
+  if (JS_CSS_ASSET_RE.test(url.pathname) || /^\/pdfjs\/[^/]+\/offline\.json$/.test(url.pathname)) {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
         cache.match(request).then((cached) => {
           if (cached && VERSIONED_ASSET_RE.test(url.pathname)) return cached;
           const fetchPromise = fetch(request)
-            .then((response) => {
-              if (response && response.ok) cache.put(request, response.clone());
+            .then(async (response) => {
+              // Explicit offline preparation relies on a resolved response
+              // also having finished its public-resource cache write.
+              if (response && response.ok) {
+                // A full cache must not break otherwise available online code.
+                // The explicit preparation action separately verifies storage.
+                try { await cache.put(request, response.clone()); } catch { /* Online response remains usable. */ }
+              }
               return response;
             })
-            .catch(() => cached);
+            .catch((error) => { if (cached) return cached; throw error; });
           return cached || fetchPromise;
         })
       )

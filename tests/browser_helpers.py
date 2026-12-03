@@ -1,4 +1,5 @@
 """Production browser workflows shared by the synthetic regression tests."""
+import hashlib
 import os
 import re
 from pathlib import Path
@@ -7,6 +8,25 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect
 
 BASE_URL = os.environ.get("QRED_BASE_URL", "http://localhost:3000")
+
+
+def copy_pdf_without_final_receipt(source, destination):
+    """Exercise content/OCR verification without changing any rendered pixels.
+
+    New downloads carry an exact-file receipt, whose successful path must skip
+    OCR. Remove just that terminal comment so regression controls keep testing
+    the independent comparison needed for legacy files and paper copies.
+    """
+    data = Path(source).read_bytes()
+    body, count = re.subn(
+        rb"(?m)^%QRED-FINAL-PDF-1 [A-Za-z0-9_-]+\n(?=startxref\n[1-9][0-9]*\n%%EOF\Z)",
+        b"", data,
+    )
+    assert count == 1, "Fresh sealed PDF must carry exactly one final-file receipt"
+    Path(destination).write_bytes(body)
+    return {"removedBytes": len(data) - len(body),
+            "deliveredSha256": hashlib.sha256(data).hexdigest(),
+            "comparisonSha256": hashlib.sha256(body).hexdigest()}
 
 
 def start_camera(page):

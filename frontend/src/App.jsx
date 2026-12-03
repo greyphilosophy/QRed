@@ -79,7 +79,7 @@ function App() {
     navigate("check");
     const details = app.current?.querySelector(".photo-check > details:last-of-type");
     if (details) details.open = true;
-    verification.textChecks.prepare().catch(() => {});
+    verification.textChecks.prepareOffline().catch(() => {});
   }
 
   return <main className={`homepage qred-app qred-view-${route}`} ref={app}>

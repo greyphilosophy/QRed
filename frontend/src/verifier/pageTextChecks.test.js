@@ -6,11 +6,11 @@ const page = (id, number, content = "Friday") => ({ document_id: id, key_id: "ke
   status: "VALID", signature_valid: true, content, pdf: true, page_number: number, page_count: 2 });
 const photo = (id, documentId, text = "Friday") => ({ id, documentId, file: { text } });
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { resolve, promise }; };
-function setup() {
+function setup(options = {}) {
   const reader = { prepare: vi.fn().mockResolvedValue(), read: vi.fn(async canvas => [word(canvas.text)]), dispose: vi.fn() };
   const open = vi.fn(async file => ({ width: 100, height: 100, text: file.text }));
   const createUrl = vi.fn(() => "blob:test"), revokeUrl = vi.fn();
-  const checks = createPageTextChecks({ reader, open, createUrl, revokeUrl });
+  const checks = createPageTextChecks({ reader, open, createUrl, revokeUrl, ...options });
   return { reader, open, createUrl, revokeUrl, checks };
 }
 
@@ -157,6 +157,46 @@ it("does not restore readiness when preloading finishes after Finish & clear", a
   checks.clear(); late.resolve();
   await expect(preparing).rejects.toThrow(/ended/);
   expect(checks.getSnapshot()).toMatchObject({ pages: [], ready: false, preparing: false });
+});
+
+it("keeps automatic text preparation separate and waits for PDF resources before declaring offline readiness", async () => {
+  const resources = deferred(), prepareOfflineResources = vi.fn(() => resources.promise);
+  const { checks, reader } = setup({ prepareOfflineResources });
+  await checks.prepare();
+  expect(checks.getSnapshot()).toMatchObject({ ready: true, offlineReady: false });
+  expect(prepareOfflineResources).not.toHaveBeenCalled();
+  const offline = checks.prepareOffline(), same = checks.prepareOffline();
+  await vi.waitFor(() => expect(prepareOfflineResources).toHaveBeenCalledOnce());
+  expect(checks.getSnapshot()).toMatchObject({ offlineReady: false, offlinePreparing: true });
+  expect(reader.read).not.toHaveBeenCalled();
+  resources.resolve(); await Promise.all([offline, same]);
+  expect(checks.getSnapshot()).toMatchObject({ offlineReady: true, offlinePreparing: false, offlineError: "" });
+  expect(reader.prepare).toHaveBeenCalledOnce();
+  await checks.prepareOffline(); expect(prepareOfflineResources).toHaveBeenCalledOnce();
+  checks.dispose();
+});
+
+it("does not claim offline readiness after a resource failure, and permits a deliberate retry", async () => {
+  const prepareOfflineResources = vi.fn().mockRejectedValueOnce(new Error("Cache full")).mockResolvedValue();
+  const { checks, reader } = setup({ prepareOfflineResources });
+  await expect(checks.prepareOffline()).rejects.toThrow("Cache full");
+  expect(checks.getSnapshot()).toMatchObject({ ready: true, offlineReady: false, offlinePreparing: false });
+  expect(checks.getSnapshot().offlineError).toContain("Cache full");
+  await checks.prepareOffline();
+  expect(checks.getSnapshot()).toMatchObject({ offlineReady: true, offlineError: "" });
+  expect(reader.read).not.toHaveBeenCalled();
+  checks.dispose();
+});
+
+it.each(["clear", "dispose"])("aborts offline downloads and rejects their late completion after %s", async action => {
+  const resources = deferred(), prepareOfflineResources = vi.fn(() => resources.promise);
+  const { checks } = setup({ prepareOfflineResources });
+  const offline = checks.prepareOffline();
+  await vi.waitFor(() => expect(prepareOfflineResources).toHaveBeenCalledOnce());
+  checks[action]();
+  expect(prepareOfflineResources.mock.calls[0][0].signal.aborted).toBe(true);
+  resources.resolve(); await expect(offline).rejects.toThrow("ended");
+  expect(checks.getSnapshot()).toMatchObject({ ready: false, offlineReady: false, offlinePreparing: false, offlineError: "" });
 });
 
 it("limits legacy navigation artwork to the authenticated first page through the complete check queue", async () => {

@@ -1,16 +1,20 @@
 import { createPhotoOcrReader, openPagePhoto } from "./photoOcr.js";
 import { comparePageReading } from "./photoReading.js";
 import { renderPdfPagePhoto } from "./pdfPagePhoto.js";
+import { prepareOfflineChecking } from "./prepareOfflineChecking.js";
 
 // One OCR worker, one page at a time. All document data belongs to this session;
-// nothing here uses a network, download, or persistent-storage API.
+// explicit offline preparation loads and caches only public application assets.
 export function createPageTextChecks({ reader = createPhotoOcrReader(), open = openPagePhoto, renderPdf = renderPdfPagePhoto,
+  prepareOfflineResources = prepareOfflineChecking,
   createUrl = file => URL.createObjectURL(file), revokeUrl = url => URL.revokeObjectURL(url) } = {}) {
   const listeners = new Set(), records = new Map();
   let ready = false, error = "", job = null, paused = false, disposed = false;
-  let snapshot = { pages: [], ready, preparing: false, error };
+  let offlineReady = false, offlinePreparation = null, offlineError = "";
+  let snapshot = { pages: [], ready, preparing: false, error, offlineReady, offlinePreparing: false, offlineError };
   function publish() {
-    snapshot = { pages: [...records.values()], ready, preparing: job?.kind === "prepare", error };
+    snapshot = { pages: [...records.values()], ready, preparing: job?.kind === "prepare", error,
+      offlineReady, offlinePreparing: !!offlinePreparation, offlineError };
     listeners.forEach(listener => listener());
   }
   function release(record) {
@@ -20,7 +24,8 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
   function cancelJob() {
     if (job?.canvas) job.canvas.width = job.canvas.height = 0;
     job?.abort?.abort();
-    job = null; ready = false; reader.dispose();
+    offlinePreparation?.abort.abort();
+    job = null; ready = false; offlineReady = false; offlinePreparation = null; offlineError = ""; reader.dispose();
   }
   async function prepare() {
     if (disposed) throw new Error("This check has ended.");
@@ -40,6 +45,26 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
       throw new Error(error, { cause });
     }).finally(() => {
       if (job === current) { job = null; publish(); pump(); }
+    });
+    publish();
+    return current.promise;
+  }
+  async function prepareOffline() {
+    if (disposed) throw new Error("This check has ended.");
+    if (offlineReady && ready) return;
+    if (offlinePreparation) return offlinePreparation.promise;
+    const current = { abort: new AbortController() };
+    offlinePreparation = current; offlineError = "";
+    current.promise = Promise.all([prepare(), Promise.resolve().then(() => prepareOfflineResources({ signal: current.abort.signal }))]).then(() => {
+      if (offlinePreparation !== current || disposed) throw new Error("This check has ended.");
+      offlineReady = true;
+    }).catch(cause => {
+      if (offlinePreparation !== current || disposed) throw cause;
+      offlineError = "Offline checking could not be prepared." + (cause?.message ? ` ${cause.message}` : "");
+      throw new Error(offlineError, { cause });
+    }).finally(() => {
+      current.abort.abort();
+      if (offlinePreparation === current) { offlinePreparation = null; publish(); }
     });
     publish();
     return current.promise;
@@ -89,6 +114,7 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
     getSnapshot: () => snapshot,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     prepare,
+    prepareOffline,
     update(results, photos, { scanning = false, verifying = false } = {}) {
       if (disposed) return;
       paused = scanning || verifying;

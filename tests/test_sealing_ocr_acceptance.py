@@ -20,6 +20,7 @@ from browser_helpers import (
     BASE_URL,
     OfflineNetworkGuard,
     choose_layout,
+    copy_pdf_without_final_receipt,
     prepare_text_for_offline,
     show_file_inputs,
     show_seal_details,
@@ -71,25 +72,6 @@ def _verification_pdf(sealed, destination, fixture, changed):
         timeout=30,
     )
     return json.loads(process.stdout)
-
-
-def _without_file_receipt(source, destination):
-    """Exercise content/OCR verification without changing any rendered pixels.
-
-    New downloads carry an exact-file receipt, whose successful path must skip
-    OCR. This suite deliberately removes just that terminal comment so it keeps
-    testing the independent comparison needed for legacy files and paper copies.
-    """
-    data = Path(source).read_bytes()
-    body, count = re.subn(
-        rb"(?m)^%QRED-FINAL-PDF-1 [A-Za-z0-9_-]+\n(?=startxref\n[1-9][0-9]*\n%%EOF\Z)",
-        b"", data,
-    )
-    assert count == 1, "Fresh sealed PDF must carry exactly one final-file receipt"
-    Path(destination).write_bytes(body)
-    return {"removedBytes": len(data) - len(body),
-            "deliveredSha256": hashlib.sha256(data).hexdigest(),
-            "comparisonSha256": hashlib.sha256(body).hexdigest()}
 
 
 def _delivered_sheet_transport(sealed):
@@ -280,7 +262,7 @@ def test_fresh_seal_to_browser_ocr(browser, tmp_path, layout, changed):
 
         opened = artifacts / "changed-year.pdf" if changed else artifacts / "ocr-control.pdf"
         if not changed:
-            diagnostics["contentComparisonControl"] = _without_file_receipt(sealed, opened)
+            diagnostics["contentComparisonControl"] = copy_pdf_without_final_receipt(sealed, opened)
         diagnostics["outputPdf"] = _verification_pdf(sealed, opened, fixture, changed)
         assert diagnostics["outputPdf"]["width"] == fixture["pageWidth"]
         assert diagnostics["outputPdf"]["height"] == fixture["pageHeight"]

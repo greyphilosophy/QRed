@@ -511,7 +511,7 @@ def test_missing_ocr_resource_stops_before_camera_and_retries(browser):
 def test_real_stamped_pages_separate_markings_and_detect_edits(browser, tmp_path, layout):
     """Use QRed's actual renderer: its pale background and navigation stamp matter."""
     from reportlab.pdfgen import canvas
-    from browser_helpers import stamp_and_save, show_file_inputs
+    from browser_helpers import copy_pdf_without_final_receipt, stamp_and_save, show_file_inputs
 
     source = io.BytesIO()
     pdf = canvas.Canvas(source, pagesize=(612, 792))
@@ -538,8 +538,12 @@ def test_real_stamped_pages_separate_markings_and_detect_edits(browser, tmp_path
         stamped, _ = stamp_and_save(page, {"name": "invoice.pdf", "mimeType": "application/pdf", "buffer": source.getvalue()}, tmp_path / "sealed.pdf")
 
         for variant in ["unchanged", "changed", "light addition"]:
-            opened = stamped
-            if variant != "unchanged":
+            if variant == "unchanged":
+                # Keep exercising OCR and navigation markings; an intact new
+                # download correctly takes the separate exact-file path.
+                opened = tmp_path / "unchanged-content-comparison.pdf"
+                copy_pdf_without_final_receipt(stamped, opened)
+            else:
                 opened = tmp_path / (variant.replace(" ", "-") + ".pdf")
                 mutation = """
                   import fs from 'node:fs';

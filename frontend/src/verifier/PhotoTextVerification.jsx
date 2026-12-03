@@ -266,10 +266,11 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
       seals={seals.filter(seal => decodeSeal(seal)?.document_id === retake.document_id)}
       onCapture={file => { onReplacePhoto?.(retake.document_id, file); selectedByUser.current = true; setSelected(retake.document_id); }} />}
     <details><summary>Prepare for offline checking</summary>
-      <p>Load the text reader while connected, then keep this tab open. Only QRed’s software and language data are cached.</p>
-      <button type="button" disabled={snapshot.ready || snapshot.preparing} onClick={() => checks.prepare().catch(() => {})}>
-        {snapshot.ready ? "Offline text checking ready" : "Prepare offline checking"}
+      <p>Load the text reader and PDF checking code while connected, then keep this tab open. Only QRed’s software and language data are cached.</p>
+      <button type="button" disabled={snapshot.offlineReady || snapshot.offlinePreparing} onClick={() => checks.prepareOffline().catch(() => {})}>
+        {snapshot.offlineReady ? "Offline text checking ready" : "Prepare offline checking"}
       </button>
+      {snapshot.offlineError && <p role="alert">{snapshot.offlineError}</p>}
     </details>
     <p className="photo-note">QRed compares printed English text with the authenticated seal. Images and text stay in this session; QRed does not save them to your photo library or send them to a server.</p>
   </section>;
