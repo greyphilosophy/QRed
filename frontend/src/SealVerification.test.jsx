@@ -735,7 +735,7 @@ it("replaces a photo collection with an exact PDF, skips OCR, and revokes proof 
   await screen.findByAltText("Authenticated PDF page 1 of 1");
   expect(screen.getAllByRole("button", { name: "Finish & clear", exact: true })).toHaveLength(1);
   expect(verificationView.props.verification.progress.message).toBe("All QR seals collected.");
-  expect(document.querySelector(".collection-progress")).toBeNull();
+  expect(document.querySelector(".collection-progress").textContent).toBe("All QR seals collected.");
   expect(verificationView.props.verification.results.map(page => page.content)).toEqual(["Friday"]);
   expect(reader.prepare).not.toHaveBeenCalled(); expect(reader.read).not.toHaveBeenCalled();
   expect(document.querySelector(".photo-differences")).toBeNull();

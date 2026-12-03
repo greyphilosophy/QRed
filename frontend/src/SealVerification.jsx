@@ -4,7 +4,7 @@ import { readCameraPhotoFile, cameraCaptureFeedback } from "./qr/cameraPhoto.js"
 import { decodeSeal } from "./qredVerifier.js";
 import { isQRedEntryLink } from "./qr/qrPayload.js";
 import { readVerificationKeyFile } from "./signingKeys.js";
-import { createVerificationSession } from "./verifier/verificationSession.js";
+import { createVerificationSession, collectionProgressMessage } from "./verifier/verificationSession.js";
 import { createPageTextChecks } from "./verifier/pageTextChecks.js";
 import { PhotoTextVerification } from "./verifier/PhotoTextVerification.jsx";
 import { createScanPhotoCollection } from "./verifier/scanPhotos.js";
@@ -286,8 +286,8 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     </details>
     <details className="verification-details"><summary>Seal details and recovered text</summary>
     <div aria-live="polite">
-      {verification.progress && verification.pdfCheck?.proof?.status !== "matched" &&
-        <p className="collection-progress">{verification.progress.message}</p>}
+      {verification.progress && <p className="collection-progress">
+        {collectionProgressMessage(verification.progress, verification.pdfCheck?.proof)}</p>}
       {busy && <p role="status">Verifying…</p>}
       {results.map((result, index) => <article key={result.document_id || index} className="verification-result">
         <h3>{result.status === "VALID" ? "Seal authenticated" : result.status}</h3>

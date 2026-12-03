@@ -18,7 +18,7 @@ import * as verifier from "./qredVerifier.js";
 import { createQRedSeals } from "./qredSealer.js";
 import { createQRedQrData, createQRedQrSymbol } from "./qredQr.js";
 import { deriveSigningPublicKey, readVerificationKeyFile } from "./signingKeys.js";
-import { createVerificationSession } from "./verifier/verificationSession.js";
+import { createVerificationSession, collectionProgressMessage } from "./verifier/verificationSession.js";
 import { createScanPhotoCollection } from "./verifier/scanPhotos.js";
 import { createPdfFileCheck } from "./verifier/pdfFileCheck.js";
 import { attachFinalPdfReceipt } from "./pdf/finalPdfReceipt.js";
@@ -64,7 +64,7 @@ function loadStandalone(overrides = {}) {
     terminate() { this.stopped = true; }
   });
   const bindings = {
-    authProvider, startCameraSession, observePageScanGuide, createLiveScanWorker, readVerificationKeyFile, createVerificationSession, createPdfFileCheck, ...verifier, decodeQRedSeal: verifier.decodeSeal,
+    authProvider, startCameraSession, observePageScanGuide, createLiveScanWorker, readVerificationKeyFile, createVerificationSession, collectionProgressMessage, createPdfFileCheck, ...verifier, decodeQRedSeal: verifier.decodeSeal,
     preparePhotoScanner: vi.fn(), scanPhotoInWorker, readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto,
     createScanPhotoCollection: callback => createScanPhotoCollection(callback, async () => new Blob(["frame"], { type: "image/png" })),
     mountPhotoTextVerification: () => ({ update: vi.fn(), prepare: vi.fn().mockResolvedValue(), clear: vi.fn() }),
@@ -128,8 +128,9 @@ it("publishes exact-file state in standalone, rechecks trust, and clears it befo
   expect(update.mock.lastCall[4].pdfCheck).toMatchObject({ receiptStatus: "matched", proof: { status: "matched" } });
   expect(update.mock.lastCall[2].photos).toEqual([]); expect(prepare).not.toHaveBeenCalled();
   expect(update.mock.lastCall[4].collectionProgress.message).toBe("All QR seals collected.");
-  expect(document.querySelector("#resultMeta .collection-progress").textContent).toBe("");
-  expect(document.getElementById("statusText").textContent).toBe("");
+  expect(document.querySelector("#resultMeta .collection-progress").textContent).toBe("All QR seals collected.");
+  expect(document.querySelector("#resultMeta .collection-progress").hidden).toBe(false);
+  expect(document.getElementById("statusText").textContent).toBe("All QR seals collected.");
   await chooseKey("Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI=");
   expect(update.mock.lastCall[4].pdfCheck).toMatchObject({ proof: null, receiptStatus: "untrusted" });
   expect(document.querySelector("#resultMeta .collection-progress").textContent).toBe(update.mock.lastCall[4].collectionProgress.message);

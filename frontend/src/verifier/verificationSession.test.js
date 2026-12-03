@@ -1,10 +1,32 @@
 import { expect, it, vi } from "vitest";
-import { createVerificationSession } from "./verificationSession.js";
+import { createVerificationSession, collectionProgressMessage } from "./verificationSession.js";
 import { createQRedSeals } from "../qredSealer.js";
 
 const keys = { privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes=", publicKey: "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q=" };
 const seal = async content => (await createQRedSeals({ ...keys, content })).seals[0];
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
+
+it.each(["All QR seals collected.", "All 2 pages collected.", "Seals collected for all 2 original pages."])(
+  "retains the collection completion summary with exact-file proof: %s", message => {
+    expect(collectionProgressMessage({ message }, { status: "matched" })).toBe(message);
+  });
+
+it.each(["original page", "6 original pages"])(
+  "suppresses only acquisition guidance for matched proof and restores it for %s", pages => {
+    const message = `All document seals collected. Now photograph the ${pages}.`;
+    const progress = { message };
+    expect(collectionProgressMessage(progress, { status: "matched" })).toBe("All document seals collected.");
+    for (const proof of [null, { status: "invalid" }, { status: "untrusted" }]) {
+      expect(collectionProgressMessage(progress, proof)).toBe(message);
+    }
+    expect(progress.message).toBe(message);
+  });
+
+it("retains collection warnings when suppressing exact-file acquisition guidance", () => {
+  const message = "Mixed document pages. All document seals collected. Now photograph the original page. Signatures not verified.";
+  expect(collectionProgressMessage({ message }, { status: "matched" }))
+    .toBe("Mixed document pages. All document seals collected. Signatures not verified.");
+});
 
 it("does not restore results when verification finishes after clearing the collection", async () => {
   const session = createVerificationSession();

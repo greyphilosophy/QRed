@@ -415,7 +415,7 @@
     import { mountPdfSealInput } from "./src/verifier/mountPdfSealInput.jsx";
     import { readVerificationKeyFile } from "./src/signingKeys.js";
     import { authProvider } from "./src/authProviders.js";
-    import { createVerificationSession } from "./src/verifier/verificationSession.js";
+    import { createVerificationSession, collectionProgressMessage } from "./src/verifier/verificationSession.js";
     import { createPdfFileCheck } from "./src/verifier/pdfFileCheck.js";
 
     // QRed Protocol - decode QRed seal strings for scanner UI state.
@@ -944,12 +944,12 @@
       return Promise.all([captured, collection.verify(state.publicKey, verifyWithDefaultKey)]);
     }
 
-    function collectionProgressMessage(progress) {
-      return pdfFileCheck?.getSnapshot().proof?.status === "matched" ? "" : progress?.message || "";
+    function currentCollectionProgressMessage(progress) {
+      return collectionProgressMessage(progress, pdfFileCheck?.getSnapshot().proof);
     }
 
     function refreshCollectionHint() {
-      var message = collectionProgressMessage(collection.getSnapshot().progress);
+      var message = currentCollectionProgressMessage(collection.getSnapshot().progress);
       statusText.textContent = message;
       var summary = document.querySelector("#resultMeta .collection-progress");
       if (summary) { summary.textContent = message; summary.hidden = !message; }
@@ -959,7 +959,7 @@
       var snapshot = collection.getSnapshot();
       var progress = snapshot.progress;
       if (!progress) return;
-      statusText.textContent = collectionProgressMessage(progress);
+      statusText.textContent = currentCollectionProgressMessage(progress);
       if (state.isScanning) btnScan.textContent = progress.pagesCollected > 1 ? "Check captured pages now" : "Check this page now";
       var collected = progress.pagesCollected || progress.collected;
       var total = progress.pagesTotal || progress.total;
@@ -1014,7 +1014,7 @@
       if (options.progress) {
         var summary = document.createElement("p");
         summary.className = "collection-progress";
-        summary.textContent = collectionProgressMessage(options.progress);
+        summary.textContent = currentCollectionProgressMessage(options.progress);
         summary.hidden = !summary.textContent;
         rm.appendChild(summary);
       }

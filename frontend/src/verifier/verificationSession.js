@@ -1,6 +1,15 @@
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
 import { verifySealCollection, sealCollectionProgress } from "../sealCollection.js";
 
+// Exact-file proof replaces photograph acquisition, not the collection summary
+// or its warnings. Keep the original progress data for ordinary page checks.
+export function collectionProgressMessage(progress, proof) {
+  const message = progress?.message || "";
+  return proof?.status === "matched"
+    ? message.replace(/ Now photograph the (?:original page|\d+ original pages)\./, "")
+    : message;
+}
+
 // Both verifier screens use this collection and async lifetime. UI state,
 // camera frames and key lookup policy remain with their callers.
 export function createVerificationSession() {
