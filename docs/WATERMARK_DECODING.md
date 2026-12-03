@@ -1,7 +1,7 @@
 # Page-aligned watermark recovery (experimental)
 
 The implementation introduced in PR #157 supports a **single page-filling
-rectangular QR** or **four balanced QR chunks arranged 2×2**, with no
+rectangular QR** or **four QR chunks arranged 2×2**, initially balanced, with no
 internal physical quiet zones. Explicit footer mode and legacy square
 watermark layouts remain supported with current byte-mode messages. This does
 not restore retired padding-format payload support. See
@@ -65,11 +65,43 @@ Automatic and Watermark modes first try this full-page geometry whenever its
 modules meet the minimum printed size. A shaded table heading, logo or broad
 graphic cannot reject it based on an estimated obstruction score alone.
 The stamp is considered viable only after exact-byte preflight on a full-page
-PDF render and a softened/shaded simulation. If either check fails, try a
-content-avoiding square layout and then a readable footer if necessary.
+PDF render and a softened/shaded simulation. If either check fails, bounded
+ink, correction-level, and transport retries run before content-avoiding square
+layouts and the existing readable footer or appended-sheet fallback.
 The failed rectangle's footprint must not exclude smaller fallback squares
 inside it; overlap exclusion applies only between legacy square attempts.
 Every fallback retains its existing exact-payload readability checks.
+
+### Content-aware four-part rescue
+
+After the existing stronger-correction and balanced four-H retries, a page
+with some readable quadrants can try at most two unequal allocations. The
+sealer measures ink coverage and broad-graphic risk in each quadrant of the
+original source page. It reuses existing source analysis when available and
+caches at most two compact maps plus the document-wide margin during the
+sealing request; source rasters are not retained in that cache.
+
+Only quadrants that fail the actual clean/softened preflight lose payload.
+Their H-level QR grids shrink by one or two version steps, while readable
+quadrants receive the displaced bytes. Original-page coverage ranks the
+recipients, and their existing grid capacity is used before increasing their
+density. Every grid must retain the minimum printed module size. Coverage is
+a placement heuristic, not a conversion from covered area to an ECC budget.
+These rescue candidates all use H correction and ten-percent watermark ink.
+
+Repacking preserves the exact complete signed envelope, identity, content,
+and evidence. Each candidate is stamped on a fresh original and accepted only
+if every exact chunk recovers from both preflight renders. The complete final
+page is checked again after its navigation instruction is added. A failed
+adoption restores the original transport before fallback. All four chunks
+remain necessary; unequal allocation does not add cross-quadrant redundancy.
+
+The public [asymmetric source-PDF regression](../tests/fixtures/content-aware-watermark/README.md)
+demonstrates a page that previously required an appended sheet and now retains
+a one-page pale watermark. The ordinary photo reader recovers its complete,
+valid signed record from clean and softened synthetic photographs without
+PDF bounds, expected versions, or saved placement hints. This establishes a
+specific regression improvement, not a physical print acceptance rate.
 
 The lack of physical quiet zones and rectangular cells means these marks
 are for **QRed's own verifier**, not for standard phone-camera QR apps.
@@ -100,6 +132,16 @@ detected corners **back to the original full-resolution pixels**, which are
 still used to estimate the QR modules. If that scan fails, legacy QR-region
 discovery runs on a separately bounded (~8 MP) copy so it never repeatedly
 clones a complete 12–48 MP original photograph.
+
+If deep still-photo scanning recovers three of the four quadrants, it can
+remeasure the paper edges once from the original photo pixels. A subpixel
+inset introduced by the preview can matter on densely covered grids. This
+retry keeps the same orientation, paper-size profile, and scale, attempts
+only the missing quadrant's two best optically measured versions, and shares
+the existing matrix-attempt allowance and deadline. Native edge measurement
+checks cancellation between sampled rows and columns and leaves the source
+pixels unchanged. Live-frame and known-PDF-bounds scans retain their existing
+paths.
 
 A photographed sheet has no trustworthy embedded paper-size metadata.
 The verifier ranks plausible US Letter, US Legal, A4, A3 and Tabloid page

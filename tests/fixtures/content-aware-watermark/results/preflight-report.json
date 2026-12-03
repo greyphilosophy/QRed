@@ -1,0 +1,129 @@
+{
+  "kind": "Real source-PDF rendering and aligned preflight comparison",
+  "sourceSha256": "c03f1919ac57e43b8c0bd844613942029bcc7238214353f9aeba8472e44ad2f4",
+  "envelopeBytes": 2623,
+  "envelopeSha256": "281411c306b2d7b3f8772820998a3498005bf80228c650b44f3de8d75aba8065",
+  "gray": 0.9,
+  "sourceOcrMocked": false,
+  "rows": [
+    {
+      "name": "equal",
+      "partLengths": [
+        656,
+        656,
+        656,
+        655
+      ],
+      "versions": [
+        29,
+        29,
+        29,
+        29
+      ],
+      "conditions": [
+        {
+          "softened": false,
+          "parts": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "exact": true,
+          "elapsedMs": 564
+        },
+        {
+          "softened": true,
+          "parts": [
+            1,
+            2,
+            3
+          ],
+          "exact": false,
+          "elapsedMs": 994
+        }
+      ],
+      "transportSignatureStatus": "VALID"
+    },
+    {
+      "name": "unequal-1",
+      "partLengths": [
+        618,
+        668,
+        668,
+        669
+      ],
+      "versions": [
+        28,
+        30,
+        30,
+        30
+      ],
+      "conditions": [
+        {
+          "softened": false,
+          "parts": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "exact": true,
+          "elapsedMs": 278
+        },
+        {
+          "softened": true,
+          "parts": [
+            1,
+            2,
+            3
+          ],
+          "exact": false,
+          "elapsedMs": 617
+        }
+      ],
+      "transportSignatureStatus": "VALID"
+    },
+    {
+      "name": "unequal-2",
+      "partLengths": [
+        585,
+        679,
+        679,
+        680
+      ],
+      "versions": [
+        27,
+        30,
+        30,
+        30
+      ],
+      "conditions": [
+        {
+          "softened": false,
+          "parts": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "exact": true,
+          "elapsedMs": 257
+        },
+        {
+          "softened": true,
+          "parts": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "exact": true,
+          "elapsedMs": 253
+        }
+      ],
+      "transportSignatureStatus": "VALID"
+    }
+  ],
+  "note": "Input transport signatures are valid for all candidates; only exact optical recovery passes preflight."
+}

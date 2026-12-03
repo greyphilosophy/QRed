@@ -1,7 +1,8 @@
 import { signAsync } from "@noble/ed25519";
 import { describe, expect, it } from "vitest";
 import { createQRedSeals } from "./qredSealer.js";
-import { repackPageSeals, withPageSealTransport } from "./sealRepacking.js";
+import { inspectPageSealEnvelope, repackPageSeals, repackPageSealsWithLengths,
+  withPageSealTransport } from "./sealRepacking.js";
 import { attestationMessage, pageCommitment } from "./attestation.js";
 import { encodePageEvidence } from "./pageEvidence.js";
 import { verifyQRedSeals } from "./qredVerifier.js";
@@ -62,6 +63,42 @@ describe("optical page-seal repacking", () => {
     const seals = await repackPageSeals([...original.seals.toReversed(), original.seals[0]]);
     expect(seals).toHaveLength(4);
     expect(envelopeOf(seals)).toEqual(envelopeOf(original.seals));
+  });
+
+  it.each(["3", "4"])("retains v%s evidence, signature and identity with unequal part lengths", async version => {
+    const original = await record(version), before = structuredClone(original);
+    const size = envelopeOf(original.seals).length;
+    const lengths = [30, 40, 50, size - 120];
+    const seals = await repackPageSealsWithLengths(original.seals, lengths);
+    expect(seals.map(seal => decodeTransport(qrPayloadBytes(seal)).data.length)).toEqual(lengths);
+    expect(envelopeOf(seals)).toEqual(envelopeOf(original.seals));
+    const trust = { da522162396ab2d0: keys.publicKey };
+    const first = await verifyQRedSeals(original.seals, keys.publicKey, trust);
+    const after = await verifyQRedSeals(seals.toReversed(), keys.publicKey, trust);
+    expect(after).toMatchObject({ status: "VALID", content: first.content, page_hash: first.page_hash,
+      signature_valid: true, metadata_authenticated: true, document_root: first.document_root,
+      page_number: 2, page_count: 3, timestamp, key_id: first.key_id, evidence: first.evidence });
+    if (version === "4") expect(after).toMatchObject({ identity_authenticated: true, identity: first.identity });
+    expect(original).toEqual(before);
+    expect(lengths).toEqual([30, 40, 50, size - 120]);
+  });
+
+  it("bounds explicit lengths and keeps validated envelope bytes private across retries", async () => {
+    const original = await record("3"), info = await inspectPageSealEnvelope(original.seals);
+    const size = info.envelopeBytes, lengths = [30, 40, 50, size - 120];
+    expect(info).toMatchObject({ version: "3", envelopeBytes: envelopeOf(original.seals).length });
+    expect(info).not.toHaveProperty("envelope");
+    const first = info.repack(lengths);
+    info.partLengths[0] = 0;
+    expect(info.repack(lengths)).toEqual(first);
+    for (const invalid of [undefined, [size], [0, size], [1.5, size - 1.5],
+      [30, 40, 50, size - 121], [1, 1, 1, 1, size - 4]]) {
+      expect(() => info.repack(invalid)).toThrow("part lengths");
+    }
+    const large = await record("3", "Literal record content. ".repeat(145).trim());
+    const largeSize = envelopeOf(large.seals).length;
+    await expect(repackPageSealsWithLengths(large.seals, [largeSize - 3, 1, 1, 1]))
+      .rejects.toThrow("QR capacity");
   });
 
   it("rejects missing, mixed, conflicting, corrupted and sheet carriers instead of wrapping them", async () => {

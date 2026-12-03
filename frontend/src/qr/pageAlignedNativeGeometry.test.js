@@ -1,0 +1,142 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import jsQR from "jsqr";
+import { createQRedQrSymbol } from "../qredQr.js";
+import { qrPayloadBytes } from "../sealFormat.js";
+import { repackPageSeals } from "../sealRepacking.js";
+import { createPageAlignedScanner, locatePaper, pageWatermarkRegions } from "./pageAlignedScan.js";
+import { qredPayloadFromScanResult } from "./qrPayload.js";
+import { readErasedQrMatrix } from "./qrErasureRecovery.js";
+import { recoverRefinedQrRegion } from "./pageAlignedRecovery.js";
+
+vi.mock("jsqr", async importOriginal => {
+  const actual = await importOriginal();
+  return { default: vi.fn(actual.default) };
+});
+vi.mock("./qrErasureRecovery.js", () => ({ readErasedQrMatrix: vi.fn(() => null) }));
+vi.mock("./pageAlignedRecovery.js", () => ({ recoverRefinedQrRegion: vi.fn(() => null) }));
+
+const actualJsQR = (await vi.importActual("jsqr")).default;
+const digest = data => createHash("sha256").update(data).digest("hex");
+const corners = [{ x: 60, y: 60 }, { x: 1283, y: 60 },
+  { x: 1283, y: 1643 }, { x: 60, y: 1643 }];
+
+function blankPhoto() {
+  const width = 1344, height = 1704;
+  const data = new Uint8ClampedArray(width * height * 4).fill(51);
+  for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  for (let y = 60; y <= 1643; y++) {
+    data.fill(255, (y * width + 60) * 4, (y * width + 1284) * 4);
+  }
+  return { width, height, data };
+}
+
+function fourCodePhoto(seals) {
+  const photo = blankPhoto();
+  const regions = pageWatermarkRegions(4);
+  for (let i = 0; i < seals.length; i++) {
+    const { modules } = createQRedQrSymbol(seals[i], { errorCorrectionLevel: "H" });
+    const region = regions[i];
+    const left = 60 + 1223 * region.x, top = 60 + 1583 * region.y;
+    const width = 1223 * region.width, height = 1583 * region.height;
+    for (let y = Math.ceil(top); y < top + height; y++) {
+      for (let x = Math.ceil(left); x < left + width; x++) {
+        const row = Math.floor((y - top) / height * modules.size);
+        const col = Math.floor((x - left) / width * modules.size);
+        if (!modules.get(row, col)) continue;
+        const offset = (y * photo.width + x) * 4;
+        photo.data[offset] = photo.data[offset + 1] = photo.data[offset + 2] = 230;
+      }
+    }
+  }
+  return photo;
+}
+
+let seals, fourCodes;
+beforeAll(async () => {
+  const reference = JSON.parse(readFileSync(new URL(
+    "../../../tests/fixtures/adaptive-watermark/expected.json", import.meta.url), "utf8"));
+  seals = await repackPageSeals(reference.seals);
+  fourCodes = fourCodePhoto(seals);
+});
+beforeEach(() => {
+  jsQR.mockReset().mockImplementation(actualJsQR);
+  readErasedQrMatrix.mockReset().mockReturnValue(null);
+  recoverRefinedQrRegion.mockReset().mockReturnValue(null);
+});
+
+it("measures native paper edges without retaining the preview's subpixel inset or altering the photo", () => {
+  const image = blankPhoto(), before = digest(image.data);
+  const coarse = locatePaper(image);
+  expect(coarse).toHaveLength(4);
+  expect(Math.hypot(coarse[0].x - corners[0].x, coarse[0].y - corners[0].y)).toBeGreaterThan(.5);
+  expect(locatePaper(image, { nativeResolution: true })).toEqual(corners);
+  expect(digest(image.data)).toBe(before);
+});
+
+it.each([20, 320])("cancels a native measurement after %i edge checks and can retry the same pixels", stopAfter => {
+  const image = blankPhoto(), before = digest(image.data);
+  let checks = 0;
+  expect(locatePaper(image, { nativeResolution: true,
+    shouldContinue: () => ++checks < stopAfter })).toBeNull();
+  expect(checks).toBe(stopAfter);
+  expect(locatePaper(image, { nativeResolution: true })).toEqual(corners);
+  expect(digest(image.data)).toBe(before);
+});
+
+it("does not read an already-cancelled native photograph", () => {
+  const image = { get width() { throw new Error("Cancelled image was read"); } };
+  expect(locatePaper(image, { nativeResolution: true, shouldContinue: () => false })).toBeNull();
+});
+
+it("retains three distinct results when two measured quadrants decode the same payload", () => {
+  // Geometry, QR scoring and optical decoding stay real. Simulate the decoder
+  // returning an already-seen valid payload for one quadrant: three distinct
+  // seals do not imply that a fourth region was absent.
+  let replaced = 0;
+  jsQR.mockImplementation((...args) => {
+    const found = actualJsQR(...args);
+    if (qredPayloadFromScanResult(found) !== seals[0]) return found;
+    replaced++;
+    return { ...found, binaryData: [...qrPayloadBytes(seals[1])] };
+  });
+  const result = createPageAlignedScanner(fourCodes).scan({ deep: true, maxAttempts: 20 });
+  expect(replaced).toBeGreaterThan(0);
+  expect(new Set(result.map(found => found.seal))).toEqual(new Set(seals.slice(1)));
+  expect(jsQR.mock.calls.length).toBeLessThanOrEqual(20);
+}, 15000);
+
+it("keeps the missing-quadrant retry within the shared matrix allowance", () => {
+  jsQR.mockImplementation((...args) => {
+    const found = actualJsQR(...args);
+    return qredPayloadFromScanResult(found) === seals[0] ? null : found;
+  });
+  const before = digest(fourCodes.data);
+  const result = createPageAlignedScanner(fourCodes).scan({ deep: true, maxAttempts: 12 });
+  expect(new Set(result.map(found => found.seal))).toEqual(new Set(seals.slice(1)));
+  expect(jsQR.mock.calls.length).toBeLessThanOrEqual(12);
+  expect(digest(fourCodes.data)).toBe(before);
+}, 15000);
+
+it("returns the three checkpoints without another matrix attempt when their deadline expires", () => {
+  jsQR.mockImplementation((...args) => {
+    const found = actualJsQR(...args);
+    return qredPayloadFromScanResult(found) === seals[0] ? null : found;
+  });
+  const observed = new Set();
+  let active = true, attemptsAtExpiry = null;
+  const result = createPageAlignedScanner(fourCodes).scan({ deep: true, maxAttempts: 20,
+    shouldContinue: () => active,
+    onSeal: seal => {
+      observed.add(seal);
+      if (observed.size === 3) {
+        active = false;
+        attemptsAtExpiry = jsQR.mock.calls.length;
+      }
+    } });
+  expect(observed).toEqual(new Set(seals.slice(1)));
+  expect(new Set(result.map(found => found.seal))).toEqual(observed);
+  expect(jsQR).toHaveBeenCalledTimes(attemptsAtExpiry);
+  expect(recoverRefinedQrRegion).not.toHaveBeenCalled();
+}, 15000);

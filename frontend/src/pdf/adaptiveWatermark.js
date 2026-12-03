@@ -1,7 +1,9 @@
 import { PDFDocument } from "pdf-lib";
 import { createQRedQrSymbol } from "../qredQr.js";
 import { repackPageSeals, withPageSealTransport } from "../sealRepacking.js";
-import { planPdfWatermarks, stampWatermarks, checkWatermarks, WATERMARK_GRAY } from "./watermark.js";
+import { analyzePdfWatermarkPage, planPdfWatermarks, stampWatermarks, checkWatermarks, WATERMARK_GRAY } from "./watermark.js";
+import { summarizeWatermarkObstruction } from "./watermarkObstruction.js";
+import { watermarkAllocationCandidates } from "./watermarkAllocation.js";
 import { sealingCheckpoint } from "./sealingProgress.js";
 
 const strength = { 1: 0, 0: 1, 3: 2, 2: 3 }; // L, M, Q, H QR format bits.
@@ -29,11 +31,43 @@ export async function* strongerWatermarkRepresentations(record) {
   yield { record: withPageSealTransport(record, seals), errorCorrectionLevel: "H" };
 }
 
+// Test each representation on a fresh original. Preserve the exact part
+// indexes surviving BOTH preflight images for a possible allocation retry.
+async function checkRepresentation(file, records, index, record, layout, progress) {
+  const trial = records.slice();
+  trial[index] = record;
+  const layouts = new Array(records.length).fill(null);
+  layouts[index] = layout;
+  const pdf = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
+  await stampWatermarks(pdf, layouts, trial, progress);
+  await sealingCheckpoint(progress, "saving");
+  const bytes = await pdf.save({ updateFieldAppearances: false });
+  let survivingParts = [];
+  const failed = await checkWatermarks(bytes, layouts, trial, {
+    ...progress,
+    onPartial: (page, parts) => { if (page === index) survivingParts = parts; },
+  });
+  return {
+    accepted: !failed.length,
+    failedParts: record.seals.map((_, part) => part).filter(part => !survivingParts.includes(part)),
+  };
+}
+
 // Test each candidate on a fresh original. Failed attempts never become the
-// caller's live transport, layout or partial-recovery checkpoint.
-export async function tryStrongerWatermark(file, records, index, progress = {}) {
+// caller's live transport, layout or partial-recovery checkpoint. The usual
+// stronger-ECC candidates come first; only a partly recovered four-H page
+// pays for source analysis and at most two unequal-allocation renders.
+export async function tryStrongerWatermark(file, records, index, progress = {}, previous = null) {
   await sealingCheckpoint(progress);
   let triedExisting = false;
+  let fourPartFailure = null;
+  if (previous?.layout?.pageAligned && records[index].seals.length === 4 &&
+      Array.isArray(previous.failedParts) && previous.failedParts.length > 0 && previous.failedParts.length < 4 &&
+      records[index].seals.every(seal => createQRedQrSymbol(seal, {
+        errorCorrectionLevel: previous.layout.errorCorrectionLevel ?? "auto",
+      }).errorCorrectionLevel.bit === 2)) {
+    fourPartFailure = { record: records[index], layout: previous.layout, failedParts: previous.failedParts };
+  }
   for await (const candidate of strongerWatermarkRepresentations(records[index])) {
     await sealingCheckpoint(progress, "placing", index + 1, records.length);
     // Pick the strongest level that fits both byte capacity and physical
@@ -49,12 +83,33 @@ export async function tryStrongerWatermark(file, records, index, progress = {}) 
     if (!layouts[index]?.pageAligned) continue;
     layouts[index] = { ...layouts[index], gray: WATERMARK_GRAY };
     if (existing) triedExisting = true;
-    const pdf = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
-    await stampWatermarks(pdf, layouts, trial, progress);
-    await sealingCheckpoint(progress, "saving");
-    const bytes = await pdf.save({ updateFieldAppearances: false });
-    const failed = await checkWatermarks(bytes, layouts, trial, progress);
-    if (!failed.length) return { record: candidate.record, layout: layouts[index] };
+    const result = await checkRepresentation(file, records, index, candidate.record, layouts[index], progress);
+    if (result.accepted) return { record: candidate.record, layout: layouts[index] };
+    if (candidate.errorCorrectionLevel === "H" && candidate.record.seals.length === 4) {
+      fourPartFailure = { record: candidate.record, layout: layouts[index], failedParts: result.failedParts };
+    }
+  }
+  if (!fourPartFailure || fourPartFailure.failedParts.length === 4) return null;
+  const { record, layout, failedParts } = fourPartFailure;
+  const analysis = await analyzePdfWatermarkPage(file, index, progress);
+  if (!analysis) return null;
+  const obstruction = summarizeWatermarkObstruction(analysis, layout.boxes);
+  let candidates;
+  try {
+    candidates = await watermarkAllocationCandidates(record.seals, {
+      boxes: layout.boxes, failedParts, obstruction, maxCandidates: 2,
+    });
+  } catch {
+    // Unsupported or incomplete transports retain the existing fallback.
+    progress.signal?.throwIfAborted();
+    return null;
+  }
+  for (const candidate of candidates) {
+    await sealingCheckpoint(progress, "placing", index + 1, records.length);
+    const allocated = withPageSealTransport(record, candidate.seals);
+    const proposed = { ...layout, gray: WATERMARK_GRAY, errorCorrectionLevel: "H" };
+    const result = await checkRepresentation(file, records, index, allocated, proposed, progress);
+    if (result.accepted) return { record: allocated, layout: proposed };
   }
   return null;
 }

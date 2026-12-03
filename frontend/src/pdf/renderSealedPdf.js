@@ -8,6 +8,7 @@ import { createEntryQrSymbol } from "./navigationQr.js";
 import { drawQrSymbol } from "./qrDrawing.js";
 import { appendSealSheets, usesSealSheets, usesWatermarks } from "./sealSheets.js";
 import { sealingCheckpoint } from "./sealingProgress.js";
+import { createWatermarkPlanningContext } from "./watermarkPlanning.js";
 
 // Recheck each smaller placement on a fresh original. Never leave failed QR
 // ink behind. An appended bundle backs up the entire signed document.
@@ -76,6 +77,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     return finishWithSheets(await file.arrayBuffer(), pageSealResults, pageSealResults.map(() => []), null, progress);
   }
   const tryWatermarks = usesWatermarks(pageScalingStrategy);
+  if (tryWatermarks) progress.planningContext = createWatermarkPlanningContext(file);
   const watermarkRecords = pageSealResults.map(record => ({ ...record,
     seals: sheets ? record.seals.slice(0, MAX_PDF_SEALS) : record.seals }));
   const recovered = new Map();
@@ -153,18 +155,20 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     const sealedBytes = await pdf.save({ updateFieldAppearances: false });
     let failed = [];
     const failureReasons = {};
+    const survivingParts = new Map();
     if (watermarkLayout?.some(Boolean)) {
       const { checkWatermarks } = await import("./watermark.js");
       failed = await checkWatermarks(sealedBytes, watermarkLayout, watermarkRecords, {
         ...progress,
         onFailure: (index, reason) => { failureReasons[index + 1] = reason; },
-        onPartial: sheets ? (index, parts, layout) => {
-          if (parts.length > (recovered.get(index)?.parts.length || 0)) recovered.set(index, { parts, layout });
-        } : null,
+        onPartial: (index, parts, layout) => {
+          survivingParts.set(index, parts);
+          if (sheets && parts.length > (recovered.get(index)?.parts.length || 0)) recovered.set(index, { parts, layout });
+        },
       });
     }
     signal?.throwIfAborted();
-    return { sealedBytes, watermarkLayout, failed, failureReasons };
+    return { sealedBytes, watermarkLayout, failed, failureReasons, survivingParts };
   }
   // Keep the full-page footprint when modestly stronger ink is enough.
   // Bounded stronger-correction/transport retries follow before the existing
@@ -199,7 +203,11 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       // that incomplete subset into a purported complete four-part page.
       if (watermarkRecords[index].seals.length !== pageSealResults[index].seals.length) continue;
       const { tryStrongerWatermark } = await import("./adaptiveWatermark.js");
-      const candidate = await tryStrongerWatermark(file, watermarkRecords, index, progress);
+      const survived = rendered.survivingParts.get(index) ?? [];
+      const candidate = await tryStrongerWatermark(file, watermarkRecords, index, progress, {
+        layout: plannedWatermarkLayout[index],
+        failedParts: watermarkRecords[index].seals.map((_, part) => part).filter(part => !survived.includes(part)),
+      });
       if (candidate) representations.set(index, candidate);
     }
     const needAlternative = rendered.failed.filter(index =>

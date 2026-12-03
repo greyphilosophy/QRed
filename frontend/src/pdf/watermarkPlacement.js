@@ -105,7 +105,7 @@ export function analyzeWatermarkPage(image) {
     }
     risk[y * columns + x] = Math.min(1, obstruction + gray[y * columns + x]);
   }
-  return { columns, rows, cell, scale: image.scale, bounds: image.bounds,
+  return { columns, rows, cell, scale: image.scale, bounds: { ...image.bounds },
     risk: integral(risk, columns, rows), ink: integral(ink, columns, rows) };
 }
 
@@ -126,6 +126,49 @@ function mean(table, map, x, y, width, height) {
   const top = (map.bounds.y + map.bounds.height - y - height) * scale, bottom = top + height * scale;
   return Math.max(0, (at(table, map, right, bottom) - at(table, map, left, bottom)
     - at(table, map, right, top) + at(table, map, left, top)) / ((right - left) * (bottom - top)));
+}
+
+function validAnalysis(map) {
+  return map && Number.isInteger(map.columns) && map.columns > 0 &&
+    Number.isInteger(map.rows) && map.rows > 0 && Number.isFinite(map.cell) && map.cell > 0 &&
+    Number.isFinite(map.scale) && map.scale > 0 && map.bounds &&
+    ["x", "y", "width", "height"].every(key => Number.isFinite(map.bounds[key])) &&
+    map.bounds.width > 0 && map.bounds.height > 0 &&
+    map.ink?.length === (map.columns + 1) * (map.rows + 1) &&
+    map.risk?.length === map.ink.length;
+}
+
+// Query the same coarse ORIGINAL-page map for every candidate. The supplied
+// rectangle is the actual page-space footprint, with no square-symbol quiet
+// zone assumption. These values rank candidates; they are not QR erasure rates.
+export function watermarkRegionCoverage(map, box) {
+  if (!validAnalysis(map) || !box ||
+      !["x", "y", "width", "height"].every(key => Number.isFinite(box[key])) ||
+      box.width <= 0 || box.height <= 0) throw new Error("Invalid watermark obstruction query");
+  const bounds = map.bounds, tolerance = 1e-6;
+  const right = box.x + box.width, top = box.y + box.height;
+  if (box.x < bounds.x - tolerance || box.y < bounds.y - tolerance ||
+      right > bounds.x + bounds.width + tolerance || top > bounds.y + bounds.height + tolerance) {
+    throw new Error("Watermark obstruction query is outside the page");
+  }
+  // Absorb only floating-point drift at a valid page edge. Missing source
+  // coverage outside the page must never become a claim of clear paper.
+  const x = Math.max(bounds.x, box.x), y = Math.max(bounds.y, box.y);
+  const width = Math.min(bounds.x + bounds.width, right) - x;
+  const height = Math.min(bounds.y + bounds.height, top) - y;
+  if (width <= 0 || height <= 0) throw new Error("Invalid watermark obstruction query");
+  const measure = table => {
+    const value = mean(table, map, x, y, width, height);
+    if (!Number.isFinite(value)) throw new Error("Invalid watermark obstruction map");
+    return Math.max(0, Math.min(1, value));
+  };
+  return { inkCoverage: measure(map.ink), obstructionRisk: measure(map.risk) };
+}
+
+function matchingAnalysis(map, image) {
+  return validAnalysis(map) && Math.abs(map.scale - image.scale) < 1e-9 &&
+    ["x", "y", "width", "height"].every(key => Math.abs(map.bounds[key] - image.bounds[key]) < 1e-6) &&
+    map.columns === Math.ceil(image.width / map.cell) && map.rows === Math.ceil(image.height / map.cell);
 }
 
 function symbolCost(map, box, moduleCount) {
@@ -168,7 +211,7 @@ function axis(start, end, step) {
 // remains a fallback after failed print/photo preflight. Graphics alone must
 // not veto a rectangle that the actual signed-payload decoder can read.
 export function planWatermarks(image, symbols, entry = null,
-  { excludeBoxes = null, preferPageAligned = true, marginPoints } = {}) {
+  { excludeBoxes = null, preferPageAligned = true, marginPoints, analysis = null, onAnalysis = null } = {}) {
   const { bounds } = image;
   if (preferPageAligned && !entry && !excludeBoxes &&
       (symbols.length === 1 || symbols.length === 4)) {
@@ -184,7 +227,9 @@ export function planWatermarks(image, symbols, entry = null,
       Math.min(box.width, box.height) / symbols[i].modules.size >= MIN_WATERMARK_MODULE_SIZE);
     if (legibleModules) return boxes;
   }
-  const map = analyzeWatermarkPage(image);
+  if (analysis && !matchingAnalysis(analysis, image)) throw new Error("Watermark analysis does not match this page");
+  const map = analysis ?? analyzeWatermarkPage(image);
+  onAnalysis?.(map);
   const area = { x: bounds.x + MARGIN, y: bounds.y + MARGIN,
     width: bounds.width - 2 * MARGIN, height: bounds.height - 2 * MARGIN };
   const keepout = entry && { x: entry.x - ENTRY_GAP, y: entry.y - ENTRY_GAP,

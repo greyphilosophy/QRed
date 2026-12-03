@@ -1,0 +1,88 @@
+{
+  "kind": "Freshly signed synthetic source PDF; production sealing and photo round trip",
+  "sourceSha256": "c03f1919ac57e43b8c0bd844613942029bcc7238214353f9aeba8472e44ad2f4",
+  "sourceOcrMocked": false,
+  "sourceOcrAvailable": true,
+  "envelopeBytes": 2623,
+  "envelopeSha256": "281411c306b2d7b3f8772820998a3498005bf80228c650b44f3de8d75aba8065",
+  "obstruction": [
+    {
+      "inkCoverage": 0.3963235635384757,
+      "obstructionRisk": 0
+    },
+    {
+      "inkCoverage": 0.10615079365079362,
+      "obstructionRisk": 8.057695679522855e-8
+    },
+    {
+      "inkCoverage": 0.10833925090504061,
+      "obstructionRisk": 2.1487188479011015e-8
+    },
+    {
+      "inkCoverage": 0.09336118072960167,
+      "obstructionRisk": 0
+    }
+  ],
+  "baseline": [
+    {
+      "softened": false,
+      "parts": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "softened": true,
+      "parts": [
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "partLengths": [
+    585,
+    679,
+    679,
+    680
+  ],
+  "versions": [
+    27,
+    30,
+    30,
+    30
+  ],
+  "sealingMs": 11473,
+  "sheetCount": 0,
+  "pageCount": 1,
+  "photos": [
+    {
+      "softened": false,
+      "elapsedMs": 5803,
+      "parts": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "exact": true,
+      "signatureValid": true,
+      "inputUnchanged": true
+    },
+    {
+      "softened": true,
+      "elapsedMs": 6106,
+      "parts": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "exact": true,
+      "signatureValid": true,
+      "inputUnchanged": true
+    }
+  ]
+}

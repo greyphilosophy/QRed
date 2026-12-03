@@ -3,8 +3,8 @@ import { bytesEqual, concatenate, decodeEnvelope, decodeTransport, encodeChunk,
 
 // Optical retries change the carrier, never the signed envelope. Refuse a
 // truncated, conflicting or mixed set before reconstructing any page bytes.
-export async function repackPageSeals(seals, count = 4) {
-  if (!Array.isArray(seals) || !seals.length || !Number.isInteger(count) || count < 2 || count > 4) {
+export async function inspectPageSealEnvelope(seals) {
+  if (!Array.isArray(seals) || !seals.length) {
     throw new Error("Invalid watermark transport");
   }
   const chunks = seals.map(seal => decodeTransport(qrPayloadBytes(seal)));
@@ -32,14 +32,47 @@ export async function repackPageSeals(seals, count = 4) {
   const metadata = decodeEnvelope(envelope);
   if (metadata.version !== first.version || !metadata.pdf) throw new Error("Expected a signed PDF page");
   const bootstrap = seals[0].includes("#") ? seals[0].split("#")[0] : undefined;
-  let offset = 0;
-  return Array.from({ length: count }, (_, index) => {
-    const size = Math.ceil((envelope.length - offset) / (count - index));
-    const bytes = encodeChunk(digest, index, count, envelope.subarray(offset, offset + size), first.version);
-    offset += size;
-    if (bytes.length > MAX_QR_PAYLOAD_BYTES) throw new Error("Watermark transport exceeds QR capacity");
-    return sealString(bytes, bootstrap);
+  // Keep the validated bytes private to this handle. Several optical
+  // candidates can share one completeness/digest check without admitting an
+  // arbitrary unvalidated envelope or mutating the caller's signed record.
+  return {
+    version: first.version,
+    envelopeBytes: envelope.length,
+    partLengths: first.multipart
+      ? Array.from({ length: first.total_chunks }, (_, index) => unique.get(index).data.length)
+      : [envelope.length],
+    repack(partLengths) {
+      if (!Array.isArray(partLengths) || partLengths.length < 2 || partLengths.length > 4 ||
+          partLengths.some(size => !Number.isSafeInteger(size) || size < 1) ||
+          partLengths.reduce((total, size) => total + size, 0) !== envelope.length) {
+        throw new Error("Invalid watermark part lengths");
+      }
+      let offset = 0;
+      return partLengths.map((size, index) => {
+        const bytes = encodeChunk(digest, index, partLengths.length,
+          envelope.subarray(offset, offset + size), first.version);
+        offset += size;
+        if (bytes.length > MAX_QR_PAYLOAD_BYTES) throw new Error("Watermark transport exceeds QR capacity");
+        return sealString(bytes, bootstrap);
+      });
+    },
+  };
+}
+
+export async function repackPageSeals(seals, count = 4) {
+  if (!Number.isInteger(count) || count < 2 || count > 4) throw new Error("Invalid watermark transport");
+  const info = await inspectPageSealEnvelope(seals);
+  let remaining = info.envelopeBytes;
+  const lengths = Array.from({ length: count }, (_, index) => {
+    const size = Math.ceil(remaining / (count - index));
+    remaining -= size;
+    return size;
   });
+  return info.repack(lengths);
+}
+
+export async function repackPageSealsWithLengths(seals, partLengths) {
+  return (await inspectPageSealEnvelope(seals)).repack(partLengths);
 }
 
 // UI/result metadata must describe the actual printed transport. The signed
