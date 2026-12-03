@@ -83,13 +83,17 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-it("opens the optional issuer key from home before the first camera scan and authenticates that scan", async () => {
+it("opens the issuer key through More options before the first camera scan and authenticates that scan", async () => {
   const { seals } = await createQRedSeals({ content: "First scan with an issuer key", privateKey, publicKey });
   render(<App />);
   const details = document.getElementById("issuer-key-options");
   expect(details.open).toBe(false);
   expect(verificationView.props.verification.seals).toEqual([]);
-  fireEvent.click(screen.getByRole("button", { name: "Optional: issuer public key", exact: true }));
+  const options = screen.getByText("More options", { exact: true });
+  expect(options.closest("details").open).toBe(false);
+  fireEvent.click(options);
+  expect(options.closest("details").open).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Use issuer public key", exact: true }));
   expect(document.querySelector('[data-qred-view="check"]').hidden).toBe(false);
   expect(details.open).toBe(true);
   expect(document.activeElement).toBe(details.querySelector("summary"));
@@ -117,7 +121,8 @@ it("passes a key opened before any seal to the first selected-photo worker", asy
   });
   vi.mocked(scanPhotoInWorker).mockResolvedValue({ status: "feedback", message: "No readable seal found." });
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Optional: issuer public key", exact: true }));
+  fireEvent.click(screen.getByText("More options", { exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Use issuer public key", exact: true }));
   selectKey(publicKey);
   await screen.findByText(/Public key opened/);
   expect(verificationView.props.verification.seals).toEqual([]);
