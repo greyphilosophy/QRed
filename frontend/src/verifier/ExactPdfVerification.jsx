@@ -6,7 +6,7 @@ import "./exactPdfVerification.css";
 // The Blob comes only from successful full-file verification. No source PDF,
 // cached camera capture, signed thumbnail, or unverified fallback is rendered
 // behind this result. Only the selected page's preview is kept in memory.
-export function ExactPdfVerification({ proof, onFinish, renderPage = renderPdfPagePhoto }) {
+export function ExactPdfVerification({ proof, renderPage = renderPdfPagePhoto }) {
   const [pageNumber, setPageNumber] = useState(1);
   const { url, error } = usePdfPagePreview(proof.verifiedFile, pageNumber, renderPage);
   return <section className="exact-pdf-check" aria-label="PDF file verification" data-status="matched">
@@ -34,6 +34,5 @@ export function ExactPdfVerification({ proof, onFinish, renderPage = renderPdfPa
         : !error && <p role="status">Opening authenticated page…</p>}
       {error && <p role="alert">{error}</p>}
     </section>
-    {onFinish && <button type="button" onClick={onFinish}>Finish &amp; clear</button>}
   </section>;
 }

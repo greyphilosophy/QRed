@@ -1,10 +1,12 @@
 import { PDFDocument } from "pdf-lib";
 import { signAsync } from "@noble/ed25519";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { prepareAccountPdfSeal, sealPdfInBrowser } from "../pdfClientSeal.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
-import { attestationMessage, pageCommitment } from "../attestation.js";
+import { attestationMessage, decodeFixedBase64, pageCommitment } from "../attestation.js";
 import { computeKeyId, decodeBase64Url, encodeBase64Url } from "../sealSignature.js";
+import { finalPdfReceiptHeader, finalPdfReceiptMessage, finalPdfRecordRoot } from "../finalPdfReceiptFormat.js";
+import { inspectFinalPdfReceipt, verifyFinalPdfReceipt } from "./finalPdfReceipt.js";
 
 const keys = { privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes",
   publicKey: "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q" };
@@ -66,23 +68,38 @@ it("uses the active account signal and callback after the preparation request en
     const signature = await signAsync(attestationMessage(metadata, await pageCommitment(metadata, content)), decodeBase64Url(keys.privateKey));
     return { ...metadata, public_key: keys.publicKey, signature: encodeBase64Url(signature) };
   }));
+  const recordRoot = await finalPdfRecordRoot(receipts.map(receipt => decodeFixedBase64(receipt.signature, 64)));
+  const signFinalPdf = vi.fn(async request => {
+    expect(request).toMatchObject({ originalPages: 1, finalPages: 2 });
+    const header = finalPdfReceiptHeader({ mode: 4, keyId, pdfLength: request.pdfLength,
+      originalPages: receipts.length, finalPages: request.finalPages, recordRoot });
+    const signature = await signAsync(finalPdfReceiptMessage(header, decodeFixedBase64(request.pdfDigest, 32)), decodeBase64Url(keys.privateKey));
+    return { key_id: keyId, timestamp: receipts[0].timestamp, identity: receipts[0].identity,
+      signature: encodeBase64Url(signature) };
+  });
   const preparationEvents = preparing.length;
   preparation.abort();
   const cancelled = new AbortController(), cancelledEvents = [];
-  await expect(prepared.finish(receipts, { signal: cancelled.signal, onProgress(event) {
+  await expect(prepared.finish(receipts, { signFinalPdf, signal: cancelled.signal, onProgress(event) {
     cancelledEvents.push(event);
     setTimeout(() => cancelled.abort(), 0);
   } })).rejects.toMatchObject({ name: "AbortError" });
   expect(cancelledEvents).toEqual([{ stage: "signing" }]);
+  expect(signFinalPdf).not.toHaveBeenCalled();
 
   const active = new AbortController(), finishing = [];
   const result = await prepared.finish(receipts, {
-    signal: active.signal, onProgress: event => finishing.push(event),
+    signFinalPdf, signal: active.signal, onProgress: event => finishing.push(event),
   });
   expect(preparing).toHaveLength(preparationEvents);
   expect(finishing[0]).toEqual({ stage: "signing" });
   expect(finishing.at(-1)).toEqual({ stage: "saving" });
+  expect(signFinalPdf).toHaveBeenCalledOnce();
   const verified = await verifyQRedSeals(result.sheetSeals, "", { [keyId]: keys.publicKey });
   expect(verified.status).toBe("VALID");
   expect(verified.pages[0].identity_authenticated).toBe(true);
+  const proof = await verifyFinalPdfReceipt(inspectFinalPdfReceipt(new Uint8Array(await result.blob.arrayBuffer())), {
+    authorities: { [keyId]: keys.publicKey }, verifiedPages: verified.pages,
+  });
+  expect(proof.status).toBe("matched");
 });

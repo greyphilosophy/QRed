@@ -24,6 +24,18 @@ it("renders only the returned authenticated Blob, without OCR counts or a review
   expect(revoke).toHaveBeenCalledTimes(2);
 });
 
+it("leaves the owning verifier's clear action as the single clear control", async () => {
+  const finish = vi.fn(), renderPage = vi.fn().mockResolvedValue(new Blob(["image"]));
+  vi.stubGlobal("URL", { createObjectURL: () => "blob:page", revokeObjectURL: vi.fn() });
+  render(<div><button type="button" onClick={finish}>Finish &amp; clear</button>
+    <ExactPdfVerification proof={proof(new Blob(["authenticated"]), 1)} onFinish={finish} renderPage={renderPage} />
+  </div>);
+  await screen.findByAltText("Authenticated PDF page 1 of 1");
+  expect(screen.getAllByRole("button", { name: "Finish & clear", exact: true })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Finish & clear", exact: true }));
+  expect(finish).toHaveBeenCalledOnce();
+});
+
 it("does not display a late preview from replaced authenticated bytes", async () => {
   const oldFile = new Blob(["old"]), nextFile = new Blob(["next"]);
   let finish;

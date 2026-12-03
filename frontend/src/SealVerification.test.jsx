@@ -733,6 +733,7 @@ it("replaces a photo collection with an exact PDF, skips OCR, and revokes proof 
   expect(verificationView.props.verification.results).toEqual([]);
   await screen.findByRole("heading", { name: "Exact sealed PDF — unchanged" });
   await screen.findByAltText("Authenticated PDF page 1 of 1");
+  expect(screen.getAllByRole("button", { name: "Finish & clear", exact: true })).toHaveLength(1);
   expect(verificationView.props.verification.results.map(page => page.content)).toEqual(["Friday"]);
   expect(reader.prepare).not.toHaveBeenCalled(); expect(reader.read).not.toHaveBeenCalled();
   expect(document.querySelector(".photo-differences")).toBeNull();
@@ -756,6 +757,13 @@ it("replaces a photo collection with an exact PDF, skips OCR, and revokes proof 
   await screen.findByText(/Found 0 QRed seals/);
   expect(verificationView.props.verification.results).toEqual([]);
   expect(verificationView.props.verification.scanImages.photos).toEqual([]);
+  fireEvent.change(input, { target: { files: [file] } });
+  await screen.findByRole("heading", { name: "Exact sealed PDF — unchanged" });
+  fireEvent.click(screen.getByRole("button", { name: "Finish & clear", exact: true }));
+  expect(verificationView.props.verification.pdfFileCheck.hasSource()).toBe(false);
+  expect(verificationView.props.verification.pdfCheck.proof).toBeNull();
+  expect(verificationView.props.verification.results).toEqual([]);
+  expect(verificationView.props.verification.textChecks.getSnapshot().pages).toEqual([]);
 });
 
 it("resumes a pending PDF and discards its buffered pieces when reading is stopped", async () => {

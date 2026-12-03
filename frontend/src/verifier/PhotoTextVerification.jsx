@@ -34,7 +34,7 @@ export function PhotoTextVerification({ session = 0, pdfCheck, ...props }) {
     <h2>Document check</h2><p role="status">Checking this PDF before reading its page text…</p>
   </section>;
   if (pdfCheck?.proof?.status === "matched") return <ExactPdfVerification
-    key={`${session}:${pdfCheck.uploadId}:${pdfCheck.proof.sha256}`} proof={pdfCheck.proof} onFinish={props.onFinish} />;
+    key={`${session}:${pdfCheck.uploadId}:${pdfCheck.proof.sha256}`} proof={pdfCheck.proof} />;
   const receiptNotice = pdfReceiptNotice(pdfCheck?.receiptStatus);
   return <>{pdfCheck?.receiptStatus && <section aria-label="PDF file verification" data-status={pdfCheck.receiptStatus}>
     {receiptNotice && <p className="photo-note" role={pdfCheck.receiptStatus === "invalid" ? "alert" : "status"}>{receiptNotice}</p>}
