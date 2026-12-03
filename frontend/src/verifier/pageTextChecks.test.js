@@ -25,6 +25,34 @@ it("automatically checks all pages in order and keeps page 2's changed word", as
   checks.dispose();
 });
 
+it("reads every lazy PDF page serially without retaining a PNG URL per completed page", async () => {
+  const pdfFile = new Blob(["immutable PDF"]), renderPdf = vi.fn(async () => ({ text: "Friday" }));
+  const reader = { prepare: vi.fn().mockResolvedValue(), read: vi.fn(async () => [word("Friday")]), dispose: vi.fn() };
+  const createUrl = vi.fn(), open = vi.fn(async () => ({ width: 100, height: 100 }));
+  const checks = createPageTextChecks({ reader, renderPdf, open, createUrl, revokeUrl: vi.fn() });
+  const pages = Array.from({ length: 20 }, (_, index) => page(`pdf-${index}`, index + 1));
+  checks.update(pages, pages.map((p, index) => ({ id: index + 1, documentId: p.document_id,
+    pdfFile, pdfPageNumber: index + 1, pdfPage: true })));
+  await vi.waitFor(() => expect(reader.read).toHaveBeenCalledTimes(20));
+  expect(renderPdf.mock.calls.map(call => call[1])).toEqual(Array.from({ length: 20 }, (_, index) => index + 1));
+  expect(renderPdf.mock.calls.every(call => call[0] === pdfFile)).toBe(true);
+  expect(checks.getSnapshot().pages.every(item => item.state === "matches" && item.url === null)).toBe(true);
+  expect(createUrl).not.toHaveBeenCalled();
+  checks.dispose();
+});
+
+it("aborts a lazy PDF render and ignores its late pixels when the check is cleared", async () => {
+  const waiting = deferred(), renderPdf = vi.fn(() => waiting.promise);
+  const reader = { prepare: vi.fn().mockResolvedValue(), read: vi.fn(), dispose: vi.fn() }, open = vi.fn();
+  const checks = createPageTextChecks({ reader, renderPdf, open });
+  checks.update([page("pdf", 1)], [{ id: 1, documentId: "pdf", pdfFile: new Blob(["PDF"]), pdfPageNumber: 1 }]);
+  await vi.waitFor(() => expect(renderPdf).toHaveBeenCalledOnce());
+  checks.clear(); expect(renderPdf.mock.calls[0][2].aborted).toBe(true);
+  waiting.resolve(new Blob(["late raster"])); await waiting.promise;
+  expect(open).not.toHaveBeenCalled(); expect(reader.read).not.toHaveBeenCalled();
+  checks.dispose();
+});
+
 it("pauses during live scanning but checks a single captured page when scanning stops", async () => {
   const { checks, reader } = setup();
   const pages = [page("two", 2)], photos = [photo(1, "two", "Monday")];

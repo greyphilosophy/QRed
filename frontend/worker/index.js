@@ -4,8 +4,9 @@ import { handleAccountAuth } from "./accountAuth.js";
  * QRed Cloudflare Pages Worker
  *
  * Serves the static frontend assets, public keys, and optional account attestation.
- * PDFs stay in the browser. Optional account attestation signs randomized page
- * commitments on the server. User private keys are never sent to the server.
+ * PDFs stay in the browser. Optional account attestation signs deterministic
+ * page commitments and a finished-file digest on the server. User private keys
+ * are never sent to the server.
  *
  * To configure a custom keypair, set QRED_DEFAULT_PUBLIC_KEY on the Worker.
  * The separate QRed authority key is a Worker secret, never a frontend asset.

@@ -9,6 +9,9 @@ import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
 import { createReviewItems, currentReview, reviewCounts } from "./reviewFindings.js";
 import { ReadingViewer, ReviewReading } from "./ReviewReading.jsx";
 import { ImageZoom } from "./ImageZoom.jsx";
+import { ExactPdfVerification } from "./ExactPdfVerification.jsx";
+import { pdfReceiptNotice } from "./pdfFileCheck.js";
+import { usePdfPagePreview } from "./usePdfPagePreview.js";
 import "./photoTextVerification.css";
 
 const EMPTY = [];
@@ -26,8 +29,17 @@ const pageStateMark = { matches: "✓", differences: "!", uncertain: "?", unread
 const wordLabels = { matched: "Matching text", different: "Different or extra text", uncertain: "Uncertain reading" };
 const pageName = page => page.pdf ? `Page ${page.page_number} of ${page.page_count}` : "Signed text";
 
-export function PhotoTextVerification({ session = 0, ...props }) {
-  return <PageChecks key={session} {...props} session={session} />;
+export function PhotoTextVerification({ session = 0, pdfCheck, ...props }) {
+  if (pdfCheck?.busy) return <section className="photo-check" aria-label="PDF file verification" data-status="pending">
+    <h2>Document check</h2><p role="status">Checking this PDF before reading its page text…</p>
+  </section>;
+  if (pdfCheck?.proof?.status === "matched") return <ExactPdfVerification
+    key={`${session}:${pdfCheck.uploadId}:${pdfCheck.proof.sha256}`} proof={pdfCheck.proof} onFinish={props.onFinish} />;
+  const receiptNotice = pdfReceiptNotice(pdfCheck?.receiptStatus);
+  return <>{pdfCheck?.receiptStatus && <section aria-label="PDF file verification" data-status={pdfCheck.receiptStatus}>
+    {receiptNotice && <p className="photo-note" role={pdfCheck.receiptStatus === "invalid" ? "alert" : "status"}>{receiptNotice}</p>}
+  </section>}
+    <PageChecks key={`${session}:${pdfCheck?.uploadId || 0}`} {...props} session={session} /></>;
 }
 
 function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captureNotice = "", scanning = false, verifying = false, active = true,
@@ -51,6 +63,8 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
   useEffect(() => () => { if (!providedChecks) checks.dispose(); }, [checks, providedChecks]);
   const pages = useMemo(() => [...snapshot.pages].sort((a, b) => (a.page.page_number ?? 0) - (b.page.page_number ?? 0)), [snapshot.pages]);
   const page = pages.find(item => item.id === selected) || pages[0];
+  const pdfPreview = usePdfPagePreview(page?.pdfFile, page?.pdfPageNumber);
+  const previewPage = page?.pdfFile ? { ...page, url: pdfPreview.url } : page;
   const queues = useMemo(() => new Map(pages.map(item => [item.id, createReviewItems(item.comparison)])), [pages]);
   const items = queues.get(page?.id) || EMPTY;
   const review = page ? currentReview(reviews[page.id], page) : { index: 0, decisions: {} };
@@ -73,7 +87,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
     if (issue && priority(issue) > openedPriority.current) {
       focusPage.current = issue.id;
       openedPriority.current = priority(issue); setSelected(issue.id);
-    } else if (issue && !selected && pages.some(item => item.url && item.state === "matches")) {
+    } else if (issue && !selected && pages.some(item => (item.url || item.pdfFile) && item.state === "matches")) {
       // A clean single-page scan also needs to bring the finished result into view.
       focusPage.current = issue.id; setSelected(issue.id);
     }
@@ -205,7 +219,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
             {items.length > 0 && <>
               <div className="review-progress"><h4 className="photo-finding-heading" ref={findingHeading} tabIndex={-1} aria-live="polite">
                 Reading {activeFinding + 1} of {items.length}</h4><span>{counts.reviewed}/{counts.total} reviewed</span></div>
-              <ol start={activeFinding + 1}><ReviewReading page={page} item={items[activeFinding]}
+              <ol start={activeFinding + 1}><ReviewReading page={previewPage} item={items[activeFinding]}
                 decision={review.decisions[items[activeFinding].id]} onDecision={decide} onEnlarge={enlarge} /></ol>
               <div className="photo-finding-controls" role="group" aria-label="Reading navigation">
                 <div className="photo-finding-steps">
@@ -220,12 +234,13 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
           {difficultReading && <p className="photo-note reading-caution">Many characters could not be read reliably. Inspect the marked text on the paper; recognition errors can look like changes.</p>}
         </>}
         {addPageActions}
-        {page.url && <section className="photo-full-page" aria-label="Full page photo">
+        {(page.url || page.pdfFile) && <section className="photo-full-page" aria-label="Full page photo">
           <div className="photo-overview-header">
             <h4 ref={overviewHeading} tabIndex={-1}>Full page</h4>
             {items.length > 0 && <button type="button" onClick={() => selectFinding(activeFinding)}>Back to reading</button>}
           </div>
-          <PagePhoto key={`${page.id}:${page.captureId}`} page={page} contentDifferences={items.map(item => ({ ...item.difference,
+          {pdfPreview.error && <p role="alert">{pdfPreview.error}</p>}
+          <PagePhoto key={`${page.id}:${page.captureId}`} page={previewPage} contentDifferences={items.map(item => ({ ...item.difference,
             wordIndices: item.source === "current" ? item.difference.wordIndices : [] }))} decisions={items.map(item => review.decisions[item.id])}
             finding={activeFinding} onFinding={selectFinding} />
         </section>}
@@ -240,8 +255,8 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
         {comparison && <p className="photo-note">Text recognition can miss or misread marks. Check important numbers and unmarked areas. Photographs and handwriting need visual review.</p>}
       </section>}
     </>}
-    {active && viewer && page?.url && viewer.pageId === page.id && viewer.comparison === page.comparison && <ReadingViewer
-      page={page} item={items[activeFinding]} decision={review.decisions[items[activeFinding]?.id]}
+    {active && viewer && previewPage?.url && viewer.pageId === page.id && viewer.comparison === page.comparison && <ReadingViewer
+      page={previewPage} item={items[activeFinding]} decision={review.decisions[items[activeFinding]?.id]}
       initialMode={viewer.mode} opener={viewer.opener} onClose={() => setViewer(null)} />}
     {validPages.some(result => result.evidence) && <details open={!pages.length}>
       <summary>Compare the signed visual reference</summary>
@@ -354,7 +369,7 @@ function PagePhoto({ page, contentDifferences, decisions = [], finding, onFindin
   return <>
     <div className={`photo-scroll${zoom > 1 ? " zoomed" : ""}`}><div className="photo-stage" onClick={selectNearby}
       style={{ "--photo-ratio": page.width && page.height ? page.width / page.height : undefined, "--photo-zoom": zoom }}>
-      <img src={page.url} alt="Page photo being compared with signed text" />
+      {page.url && <img src={page.url} alt="Page photo being compared with signed text" />}
       {comparison && <svg viewBox={`0 0 ${page.width} ${page.height}`} aria-label="Text comparison highlights">
         {visibleWords.map((word, index) => <rect key={index}
           className={`photo-word ${word.status === "matched" ? "matched" : tone(wordToFinding.get(word.sourceIndex))}${wordToFinding.get(word.sourceIndex) === finding ? " current-finding" : ""}`}

@@ -1,0 +1,9 @@
+.exact-pdf-check { margin-block: 1.25rem; }
+.exact-pdf-success { padding: 1rem; border: 1px solid #23734c; border-radius: .5rem; font-weight: 650; background: #23734c12; }
+.exact-pdf-counts { display: flex; flex-wrap: wrap; gap: .75rem 2rem; }
+.exact-pdf-counts div { display: grid; gap: .25rem; }
+.exact-pdf-counts dt { font-size: .9rem; }
+.exact-pdf-counts dd { margin: 0; font-weight: 650; }
+.exact-pdf-check img { display: block; width: 100%; height: auto; margin-block: 1rem; border: 1px solid #8885; background: white; }
+.exact-pdf-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.exact-pdf-navigation input { margin-inline-start: .5rem; width: 6rem; }

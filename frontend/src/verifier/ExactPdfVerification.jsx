@@ -1,0 +1,39 @@
+import { useState } from "react";
+import { renderPdfPagePhoto } from "./pdfPagePhoto.js";
+import { usePdfPagePreview } from "./usePdfPagePreview.js";
+import "./exactPdfVerification.css";
+
+// The Blob comes only from successful full-file verification. No source PDF,
+// cached camera capture, signed thumbnail, or unverified fallback is rendered
+// behind this result. Only the selected page's preview is kept in memory.
+export function ExactPdfVerification({ proof, onFinish, renderPage = renderPdfPagePhoto }) {
+  const [pageNumber, setPageNumber] = useState(1);
+  const { url, error } = usePdfPagePreview(proof.verifiedFile, pageNumber, renderPage);
+  return <section className="exact-pdf-check" aria-label="PDF file verification" data-status="matched">
+    <h2>Exact sealed PDF — unchanged</h2>
+    <p className="exact-pdf-success" role="status">This PDF matches the sealed file.</p>
+    <p>The complete PDF file and its signed page records are authenticated. No text recognition was needed.</p>
+    <dl className="exact-pdf-counts">
+      <div><dt>Original pages</dt><dd>{proof.originalPages}</dd></div>
+      <div><dt>Total PDF pages, including seal sheets</dt><dd>{proof.finalPages}</dd></div>
+    </dl>
+    <p className="photo-note">This result applies to the opened PDF. A photograph, printout, or another file needs its own check.</p>
+    <section aria-label="Authenticated PDF preview">
+      <h3>Authenticated PDF</h3>
+      {proof.finalPages > 1 && <div className="exact-pdf-navigation" role="group" aria-label="PDF pages">
+        <button type="button" disabled={pageNumber === 1} onClick={() => setPageNumber(value => value - 1)}>Previous PDF page</button>
+        <label>PDF page <input type="number" min="1" max={proof.finalPages} step="1" value={pageNumber}
+          onChange={event => {
+            const next = Number(event.target.value);
+            if (Number.isSafeInteger(next) && next >= 1 && next <= proof.finalPages) setPageNumber(next);
+          }} /></label>
+        <span>of {proof.finalPages}{pageNumber > proof.originalPages ? " · Seal sheet" : ""}</span>
+        <button type="button" disabled={pageNumber === proof.finalPages} onClick={() => setPageNumber(value => value + 1)}>Next PDF page</button>
+      </div>}
+      {url ? <img src={url} alt={`Authenticated PDF page ${pageNumber} of ${proof.finalPages}`} />
+        : !error && <p role="status">Opening authenticated page…</p>}
+      {error && <p role="alert">{error}</p>}
+    </section>
+    {onFinish && <button type="button" onClick={onFinish}>Finish &amp; clear</button>}
+  </section>;
+}

@@ -416,6 +416,7 @@
     import { readVerificationKeyFile } from "./src/signingKeys.js";
     import { authProvider } from "./src/authProviders.js";
     import { createVerificationSession } from "./src/verifier/verificationSession.js";
+    import { createPdfFileCheck } from "./src/verifier/pdfFileCheck.js";
 
     // QRed Protocol - decode QRed seal strings for scanner UI state.
     function decodeSeal(str) {
@@ -444,6 +445,7 @@
       startGeneration: 0,
       photoPickerGeneration: 0,
       keyReadGeneration: 0,
+      captureEpoch: 0,
     };
 
     var photoScanProgress = mountPhotoScanProgress(document.getElementById("photoScanProgress"), document.getElementById("cameraCaptureNotice"));
@@ -461,8 +463,10 @@
     });
     function updatePhotoComparison(results) {
       var snapshot = collection.getSnapshot();
+      var captureEpoch = state.captureEpoch;
       scanPhotos?.bindResults(snapshot.results);
       photoComparison.update(results || snapshot.results, snapshot.session, state.scanImages, state.isScanning, {
+        pdfCheck: pdfFileCheck?.getSnapshot(),
         verifying: snapshot.busy, publicKey: state.publicKey || state.defaultPublicKey || "",
         collectionProgress: snapshot.progress,
         seals: snapshot.seals,
@@ -482,12 +486,36 @@
           if (collection.getSnapshot().session === snapshot.session) btnNewScan.onclick();
         },
         onReplacePhoto: function(id, file) {
-          if (collection.getSnapshot().session === snapshot.session) scanPhotos.replacePage(id, file);
+          if (collection.getSnapshot().session === snapshot.session && captureEpoch === state.captureEpoch) {
+            beginPhotoCheck(); scanPhotos.replacePage(id, file);
+          }
         }
       });
     }
     updatePhotoComparison([]);
-    var pdfInput = mountPdfSealInput(document.getElementById("pdfSealInput"), processScannedSeal);
+    var pdfFileCheck = createPdfFileCheck({
+      getPublicKey: () => state.publicKey || state.defaultPublicKey || "",
+      verifyPage: verifyWithDefaultKey,
+      onBegin: function() {
+        state.captureEpoch++;
+        photoComparison.clear(); scanPhotos.clear(); collection.reset();
+        stopScanning();
+        ["resultStatus", "resultMeta", "resultContent", "errorMsg"].forEach(function(id) {
+          document.getElementById(id).textContent = "";
+        });
+        document.getElementById("resultView").classList.remove("visible");
+        if (btnScan) btnScan.textContent = "Check document";
+      },
+      onComplete: function({ seals, results, images }) {
+        scanPhotos.adopt(images); scanPhotos.bindResults(results);
+        collection.acceptVerified(seals, results);
+      },
+    });
+    pdfFileCheck.subscribe(function() { updatePhotoComparison(); });
+    function beginPhotoCheck() {
+      if (pdfFileCheck.hasSource()) { pdfFileCheck.clear(); photoComparison.clear(); }
+    }
+    var pdfInput = mountPdfSealInput(document.getElementById("pdfSealInput"), processScannedSeal, pdfFileCheck);
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function() {});
     preparePhotoScanner();
 
@@ -523,6 +551,7 @@
         btnScan.textContent = "Check document";
         document.getElementById("photoTextComparison").scrollIntoView({ behavior: "smooth" });
       } else {
+        beginPhotoCheck();
         var generation = ++state.startGeneration;
         btnScan.disabled = true; btnScan.textContent = "Preparing check…";
         try { await photoComparison.prepare(); }
@@ -561,6 +590,8 @@
       var file = event.target.files?.[0]; event.target.value = "";
       if (!file) { pagePhotoInput.oncancel?.(); return; }
       state.photoPickerGeneration++; pagePhotoInput.oncancel = null;
+      if (file.type === "application/pdf" || /\.pdf$/i.test(file.name || "")) return pdfFileCheck.openFile(file);
+      beginPhotoCheck();
       if (!state.isScanning) {
         state.startGeneration++;
         startScanning({ openCamera: false });
@@ -572,6 +603,7 @@
     btnNewScan.onclick = function() {
       state.startGeneration++;
       state.keyReadGeneration++;
+      pdfFileCheck.clear();
       publicKeyFileInput.disabled = false;
       photoComparison.clear();
       stopScanning();
@@ -618,7 +650,8 @@
         publicKeyFileStatus.textContent = key.derivedFromPrivateKey
           ? "Private key recognized. Using its public key to check collected seals."
           : "Public key opened. New and collected seals are checked with this key.";
-        await collection.verify(state.publicKey, verifyWithDefaultKey);
+        if (pdfFileCheck.hasSource()) await pdfFileCheck.reverify();
+        else await collection.verify(state.publicKey, verifyWithDefaultKey);
       } catch (error) {
         if (isCurrent()) publicKeyFileStatus.textContent = "Key import failed: " + error.message;
       } finally {
@@ -899,6 +932,7 @@
 
     function processScannedSeal(sealStr, frame, options = {}) {
       if (options.session !== undefined && options.session !== collection.getSnapshot().session) return;
+      beginPhotoCheck();
       if (!decodeSeal(sealStr)) {
         stopScanning();
         btnScan.textContent = "Check document";

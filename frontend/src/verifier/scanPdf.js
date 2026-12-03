@@ -189,9 +189,9 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, on
               firstSheet = Math.min(firstSheet, number);
               const firstForRecord = !sheetRecords.has(decoded.document_id);
               sheetRecords.set(decoded.document_id, seal);
-              await onSeal(seal, null, { replaceImage: firstForRecord });
+              await onSeal(seal, null, { replaceImage: firstForRecord, pdfPageNumber: number });
             } else {
-              await onSeal(seal, frame);
+              await onSeal(seal, frame, { pdfPageNumber: number });
             }
           } });
           if (result.seals.length) summary.pagesWithSeals++;
@@ -222,7 +222,7 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, on
               if (onOriginalPage) {
                 const image = await pageImage(page.page_number);
                 signal?.throwIfAborted();
-                await onOriginalPage(sheetRecords.get(id), image, { documentId: page.document_id });
+                await onOriginalPage(sheetRecords.get(id), image, { documentId: page.document_id, pdfPageNumber: page.page_number });
               }
               originalPages.add(page.page_number);
             } catch (error) {

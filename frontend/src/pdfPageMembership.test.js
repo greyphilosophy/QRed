@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { signAsync } from "@noble/ed25519";
-import { attestationMessage, pageCommitment } from "./attestation.js";
+import { attestationMessage, decodeFixedBase64, pageCommitment } from "./attestation.js";
+import { finalPdfReceiptHeader, finalPdfReceiptMessage, finalPdfRecordRoot } from "./finalPdfReceiptFormat.js";
 import { sealPdfInBrowser } from "./pdfClientSeal.js";
 import { renderPdfPage, withPdfDocument } from "./pdf/readPdfText.js";
 import { computeKeyId } from "./qredSealer.js";
@@ -74,16 +75,27 @@ describe.each(["private key", "account attestation"])("cross-document page subst
     vi.setSystemTime(new Date(timestamp));
     const keyId = await computeKeyId(publicKey);
     const verify = seals => verifyQRedSeals(seals, publicKey, { [keyId]: publicKey });
-    const attestPages = async pages => Promise.all(pages.map(async page => {
-      const metadata = { key_id: keyId, timestamp, identity };
-      const signature = await signAsync(attestationMessage(metadata,
-        await pageCommitment(page.metadata, page.content)), decodeBase64Url(privateKey));
-      return { ...metadata, public_key: publicKey, signature: encodeBase64Url(signature) };
-    }));
+    let issued = [];
+    const attestPages = async pages => {
+      issued = [];
+      return Promise.all(pages.map(async (page, index) => {
+        const metadata = { key_id: keyId, timestamp, identity };
+        const signature = await signAsync(attestationMessage(metadata,
+          await pageCommitment(page.metadata, page.content)), decodeBase64Url(privateKey));
+        issued[index] = signature;
+        return { ...metadata, public_key: publicKey, signature: encodeBase64Url(signature) };
+      }));
+    };
+    const signFinalPdf = async request => {
+      const header = finalPdfReceiptHeader({ mode: 4, keyId, pdfLength: request.pdfLength,
+        originalPages: issued.length, finalPages: request.finalPages, recordRoot: await finalPdfRecordRoot(issued) });
+      const signature = await signAsync(finalPdfReceiptMessage(header, decodeFixedBase64(request.pdfDigest, 32)), decodeBase64Url(privateKey));
+      return { key_id: keyId, timestamp, identity, signature: encodeBase64Url(signature) };
+    };
     const documents = [];
     for (const texts of [a, b]) {
       documents.push(await sealPdfInBrowser({ file: await makeDocument(texts),
-        ...(method === "private key" ? { privateKey, publicKey } : { attestPages }),
+        ...(method === "private key" ? { privateKey, publicKey } : { attestPages, signFinalPdf }),
         pageScalingStrategy: "legal-footer" }));
     }
     const originals = [];

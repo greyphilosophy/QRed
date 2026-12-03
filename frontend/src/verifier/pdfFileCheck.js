@@ -1,0 +1,131 @@
+import { inspectFinalPdfReceipt, verifyFinalPdfReceipt } from "../pdf/finalPdfReceipt.js";
+import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
+import { verifySealCollection } from "../sealCollection.js";
+import { pdfScanSummary, scanPdfSeals } from "./scanPdf.js";
+
+const idle = () => ({ busy: false, status: "", receiptStatus: null, proof: null, uploadId: null });
+
+// Owns one immutable PDF upload. QR discovery is required to authenticate the
+// ordered page records; none of its captures reach the OCR queue before the
+// file proof has settled. The callers own their ordinary photo collection.
+export function createPdfFileCheck({ getPublicKey = () => "", verifyPage = verifyQRedSeals,
+  onBegin = () => {}, onComplete = () => {}, scan = scanPdfSeals,
+  inspect = inspectFinalPdfReceipt, verifyReceipt = verifyFinalPdfReceipt } = {}) {
+  const listeners = new Set();
+  let state = idle(), source = null, generation = 0, disposed = false;
+  const publish = changes => {
+    state = { ...state, ...changes };
+    listeners.forEach(listener => listener());
+  };
+  const current = item => !disposed && source === item && !item.abort.signal.aborted;
+  function release() {
+    if (!source) return;
+    source.abort.abort(); source.check?.abort(); source.captures.clear();
+    source = null;
+  }
+  async function finish(item) {
+    if (!current(item) || !item.scanned) return;
+    item.check?.abort();
+    const checking = new AbortController();
+    item.check = checking;
+    const valid = () => current(item) && item.check === checking && !checking.signal.aborted;
+    publish({ busy: true, proof: null, receiptStatus: "pending", status: "Checking PDF signatures on this device…" });
+    try {
+      const seals = [...item.seals];
+      const results = await verifySealCollection(seals, getPublicKey(), verifyPage);
+      if (!valid()) return;
+      // The standalone verifier may resolve its external default key while
+      // verifying records. The receipt still has to use that same trusted key.
+      const proof = await verifyReceipt(item.candidate, { publicKey: getPublicKey(), verifiedPages: results,
+        signal: checking.signal });
+      if (!valid()) return;
+      const matched = proof.status === "matched";
+      // onComplete publishes an already-verified record set atomically. The
+      // matched branch never publishes an image to text recognition.
+      onComplete({ uploadId: item.id, seals, results, proof,
+        images: { photos: matched ? [] : [...item.captures.values()], notice: "" } });
+      if (!valid()) return;
+      publish({ busy: false, receiptStatus: proof.status, proof: matched ? proof : null,
+        status: pdfScanSummary(item.summary) });
+    } catch (error) {
+      if (valid()) publish({ busy: false, proof: null, receiptStatus: "error",
+        status: `Could not check PDF signatures: ${error.message}` });
+    }
+  }
+  return {
+    getSnapshot: () => state,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    hasSource: () => source !== null,
+    async openFile(file) {
+      if (!file || disposed) return;
+      release();
+      const item = { id: ++generation, abort: new AbortController(), check: null,
+        seals: new Set(), scanned: false, captures: new Map(), captureSequence: 0 };
+      source = item;
+      // These calls precede the first await and every scan callback. In
+      // particular, a replacement PDF with no QR codes clears the old result.
+      publish({ ...idle(), uploadId: item.id, busy: true, receiptStatus: "pending", status: "Opening PDF on this device…" });
+      onBegin({ uploadId: item.id, reason: "upload" });
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (!current(item)) return;
+        item.candidate = inspect(bytes, { signal: item.abort.signal });
+        async function keep(seal, image, options = {}) {
+          item.abort.signal.throwIfAborted();
+          if (!current(item)) return;
+          item.seals.add(seal);
+          const decoded = decodeSeal(seal);
+          if (decoded && image && (!decoded.seal_sheet || options.originalPage)) {
+            if (!Number.isSafeInteger(options.pdfPageNumber) || options.pdfPageNumber < 1) {
+              throw new Error("The PDF page image has no physical page association.");
+            }
+            const key = options.originalPage && options.documentId ? options.documentId : decoded.document_id;
+            // Retain the immutable upload and physical page association, not
+            // the full raster. Fallback OCR and previews render pages lazily,
+            // so long PDFs cannot lose early pages to the photo buffer limit.
+            item.captures.set(key, { id: ++item.captureSequence, key, documentId: key,
+              chunkNumber: decoded.chunk_number, pdfPage: true, pdfFile: item.candidate.fallbackFile,
+              pdfPageNumber: options.pdfPageNumber, uploadId: item.id });
+          }
+          item.abort.signal.throwIfAborted();
+        }
+        item.summary = await scan(item.candidate.fallbackFile, {
+          signal: item.abort.signal,
+          onProgress: ({ pageNumber, pageCount }) => {
+            if (current(item)) publish({ status: `Reading seals on PDF page ${pageNumber} of ${pageCount}…` });
+          },
+          onSeal: keep,
+          onOriginalPage: (seal, image, options) => keep(seal, image, { ...options, originalPage: true }),
+        });
+        if (!current(item)) return;
+        item.scanned = true;
+        await finish(item);
+      } catch (error) {
+        if (current(item)) publish({ busy: false, receiptStatus: "error", proof: null,
+          status: `Could not read PDF seals: ${error.message}` });
+      }
+    },
+    reverify() {
+      if (!source || disposed) return;
+      source.check?.abort();
+      publish({ busy: true, proof: null, receiptStatus: "pending", status: "Checking PDF with the selected trusted key…" });
+      onBegin({ uploadId: source.id, reason: "trust" });
+      return finish(source);
+    },
+    cancel() {
+      release(); generation++;
+      publish({ ...idle(), status: "PDF checking stopped. No results from this upload were retained." });
+      onBegin({ reason: "cancel" });
+    },
+    clear() { release(); generation++; publish(idle()); },
+    dispose() { this.clear(); disposed = true; listeners.clear(); },
+  };
+}
+
+export function pdfReceiptNotice(status) {
+  if (status === "absent") return "This PDF has no exact-file proof. Its seals and printed page are checked below.";
+  if (status === "unsupported") return "Exact-file verification is not supported for this PDF. Its seals and printed page are checked below.";
+  if (status === "untrusted") return "The selected trusted key does not authenticate this PDF’s exact-file proof. Open the issuer’s public key to check it.";
+  if (status === "invalid") return "The exact-file proof did not verify. This PDF cannot be confirmed as unchanged; review the page checks below.";
+  return "";
+}

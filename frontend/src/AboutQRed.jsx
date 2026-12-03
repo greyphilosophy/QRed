@@ -12,11 +12,12 @@ export function AboutQRed({ onPrepareOffline }) {
     </section>
     <div className="qred-about-details">
       <details><summary>Understanding the result</summary>
+        <p>An exact sealed PDF result means the file matches the version issued with a trusted signing key. No text review is needed for that file.</p>
         <p>QRed may ask you to review differences because reading text from a photograph is not always accurate.</p>
-        <p>A successful check does not prove that the original document’s claims are true, or guarantee that every visible detail is unchanged.</p>
+        <p>A successful check does not prove that the document’s claims are true. Comparing a photograph or a changed file cannot guarantee that every visible detail is unchanged.</p>
       </details>
       <details><summary>What happens to my files?</summary>
-        <p>Your PDF and scan photos are processed on your device. Creating seals with an online account sends your account details and digital identifiers calculated from the pages to QRed, but not the PDF itself.</p>
+        <p>Your PDF and scan photos are processed on your device. Creating seals with an online account sends your account details, fingerprints of the pages and finished file, file length, and page counts to QRed. The PDF itself stays on your device.</p>
       </details>
       <details><summary>Can I use it offline?</summary>
         <p>You can check documents offline after loading the needed resources. Creating seals with an online account requires an internet connection.</p>

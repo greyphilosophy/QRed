@@ -1,9 +1,10 @@
 import { createPhotoOcrReader, openPagePhoto } from "./photoOcr.js";
 import { comparePageReading } from "./photoReading.js";
+import { renderPdfPagePhoto } from "./pdfPagePhoto.js";
 
 // One OCR worker, one page at a time. All document data belongs to this session;
 // nothing here uses a network, download, or persistent-storage API.
-export function createPageTextChecks({ reader = createPhotoOcrReader(), open = openPagePhoto,
+export function createPageTextChecks({ reader = createPhotoOcrReader(), open = openPagePhoto, renderPdf = renderPdfPagePhoto,
   createUrl = file => URL.createObjectURL(file), revokeUrl = url => URL.revokeObjectURL(url) } = {}) {
   const listeners = new Set(), records = new Map();
   let ready = false, error = "", job = null, paused = false, disposed = false;
@@ -14,10 +15,11 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
   }
   function release(record) {
     if (record.url) revokeUrl(record.url);
-    record.url = null; record.comparison = null; record.file = null; record.page = null; record.reference = "";
+    record.url = null; record.comparison = null; record.file = null; record.pdfFile = null; record.page = null; record.reference = "";
   }
   function cancelJob() {
     if (job?.canvas) job.canvas.width = job.canvas.height = 0;
+    job?.abort?.abort();
     job = null; ready = false; reader.dispose();
   }
   async function prepare() {
@@ -47,24 +49,29 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
     const record = [...records.values()].find(item => item.state === "queued");
     if (!record) return;
     if (!ready) { prepare().catch(() => {}); return; }
-    const current = { kind: "read", record };
+    const current = { kind: "read", record, abort: new AbortController() };
     job = current; record.state = "reading"; record.progress = null; publish();
     const valid = () => job === current && records.get(record.id) === record && !disposed;
     (async () => {
       let canvas;
       try {
-        canvas = await open(record.file);
+        const file = record.pdfFile ? await renderPdf(record.pdfFile, record.pdfPageNumber, current.abort.signal) : record.file;
+        if (!valid()) return;
+        canvas = await open(file);
         if (!valid()) return;
         current.canvas = canvas;
         record.width = canvas.width; record.height = canvas.height;
-        record.url = createUrl(record.file); publish();
+        // PDF previews are rendered lazily by the selected page view. Keeping
+        // one PNG URL per completed PDF page would defeat the bounded queue.
+        if (!record.pdfFile) record.url = createUrl(file);
+        publish();
         const words = await reader.read(canvas, event => {
           if (!valid()) return;
           const progress = event.status === "recognizing text" && Number.isFinite(event.progress)
             && event.progress >= 0 && event.progress < 1 ? event.progress : null;
           if (record.progress === progress) return;
           record.progress = progress; publish();
-        }, { text: record.page.content, evidence: record.page.evidence, file: record.file, pageNumber: record.page.page_number,
+        }, { text: record.page.content, evidence: record.page.evidence, file, pageNumber: record.page.page_number,
           ...(record.pdfPage ? { pdfPage: true } : {}) });
         if (!valid()) return;
         record.comparison = comparePageReading(record.page.content, words, canvas, record.page.evidence, { pageNumber: record.page.page_number });
@@ -101,6 +108,7 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
         if (job?.record === old && old) cancelJob();
         if (old) release(old);
         records.set(id, { id, page, reference, captureId: capture?.id, file: capture?.file,
+          pdfFile: capture?.pdfFile, pdfPageNumber: capture?.pdfPageNumber,
           pdfPage: capture?.pdfPage === true,
           state: capture ? "queued" : "missing", comparison: null, url: null });
       }
@@ -112,7 +120,7 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
     },
     retry(id) {
       const record = records.get(id);
-      if (record?.file && job?.record !== record) {
+      if ((record?.file || record?.pdfFile) && job?.record !== record) {
         if (record.url) revokeUrl(record.url);
         record.url = null; record.comparison = null; record.error = ""; record.state = "queued";
       }

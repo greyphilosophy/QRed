@@ -1,6 +1,7 @@
 import authorities from "../src/trustedAuthorities.json";
 import { attestationMessage, decodeFixedBase64, MAX_ATTESTATION_PAGES } from "../src/attestation.js";
 import { concatenate, encodeBase64Url, sha256, utf8 } from "../src/sealFormat.js";
+import { finalPdfRecordRoot, finalPdfReceiptHeader, finalPdfReceiptMessage } from "../src/finalPdfReceiptFormat.js";
 import { cookieSessions, SESSION_SECONDS } from "./accountSession.js";
 
 import { AUTH_PROVIDERS, authProvider } from "../src/authProviders.js";
@@ -130,9 +131,9 @@ export function createAccountAuth({ fetchImpl = (...args) => fetch(...args), ver
       return json(Object.fromEntries(Object.keys(AUTH_PROVIDERS).map(provider => [provider, configured(provider, env)])));
     }
     const authRoute = path.match(/^\/api\/auth\/([a-z]+)\/(start|callback|status|finish|complete)$/);
-    const attestRoute = path.match(/^\/api\/attest\/([a-z]+)$/);
+    const attestRoute = path.match(/^\/api\/attest\/([a-z]+)(\/finalize)?$/);
     const provider = authRoute?.[1] || attestRoute?.[1];
-    const action = authRoute?.[2] || (attestRoute ? "attest" : null);
+    const action = authRoute?.[2] || (attestRoute ? attestRoute[2] ? "finalize" : "attest" : null);
     const label = authProvider(provider)?.label;
     if (!label) throw new RequestError("Unknown endpoint", 404);
     if (!configured(provider, env)) throw new RequestError(label + " sealing is not available on this QRed installation. Choose another sealing method.", 503);
@@ -246,7 +247,9 @@ export function createAccountAuth({ fetchImpl = (...args) => fetch(...args), ver
       return json({ id, secret, authorize_url }, 200, cookieHeaders([await sessions.write(id, "request", pending)]));
     }
 
-    onlyFields(body, action === "attest" ? ["id", "secret", "commitments", "index"] : ["id", "secret"]);
+    onlyFields(body, action === "attest" ? ["id", "secret", "commitments", "index"]
+      : action === "finalize" ? ["id", "secret", "commitments", "pdfDigest", "pdfLength", "originalPages", "finalPages"]
+        : ["id", "secret"]);
     if (typeof body.id !== "string" || typeof body.secret !== "string" ||
         !/^[A-Za-z0-9_-]{43}$/.test(body.id) || !/^[A-Za-z0-9_-]{43}$/.test(body.secret)) throw new RequestError("Invalid sign-in request", 403);
     if (action === "finish") {
@@ -259,13 +262,47 @@ export function createAccountAuth({ fetchImpl = (...args) => fetch(...args), ver
     if (action === "status") return json({ status: session.status,
       ...(session.status === "failed" ? { error: session.error } : {}),
       ...(session.status === "ready" ? { identity: session.identity, timestamp: session.issued_at } : {}) });
-    if (action !== "attest") throw new RequestError("Unknown endpoint", 404);
+    if (action !== "attest" && action !== "finalize") throw new RequestError("Unknown endpoint", 404);
     if (session.status !== "ready") throw new RequestError("Complete sign-in first", 403);
     if (await commitmentDigest(body.commitments) !== session.commitments_hash) throw new RequestError("Document fingerprints changed after sign-in started", 403);
-    if (!Number.isInteger(body.index) || body.index < 0 || body.index >= body.commitments.length) throw new RequestError("Invalid page number");
     const receipt = { timestamp: session.issued_at, key_id: session.key_id, identity: session.identity };
+    const assertLive = () => {
+      if (Math.floor(now() / 1000) >= session.exp) throw new RequestError("Sign-in request expired. Prepare the document again.", 403);
+    };
+    if (action === "finalize") {
+      let pdfDigest;
+      const fields = { mode: 4, keyId: session.key_id, pdfLength: body.pdfLength,
+        originalPages: body.originalPages, finalPages: body.finalPages };
+      try {
+        pdfDigest = decodeFixedBase64(body.pdfDigest, 32);
+        if (body.originalPages !== body.commitments.length) throw new Error("Page count changed");
+        // Validate bounded counts/length before doing any page-signature work.
+        finalPdfReceiptHeader({ ...fields, recordRoot: new Uint8Array(32) });
+      } catch { throw new RequestError("Invalid final PDF fingerprints or page counts"); }
+      const key = await signingKey(env, trusted);
+      const signatures = [];
+      for (const commitment of body.commitments) {
+        assertLive();
+        // Recreate exactly the page signatures issued by this account/session.
+        // A caller cannot substitute another account's records even when both
+        // accounts use the same authority key and source document commitments.
+        signatures.push(new Uint8Array(await crypto.subtle.sign("Ed25519", key,
+          attestationMessage(receipt, decodeFixedBase64(commitment, 32)))));
+      }
+      const recordRoot = await finalPdfRecordRoot(signatures);
+      const header = finalPdfReceiptHeader({ ...fields, recordRoot });
+      assertLive();
+      const signature = await crypto.subtle.sign("Ed25519", key, finalPdfReceiptMessage(header, pdfDigest));
+      // Crypto and other awaited work cannot silently extend the original
+      // document-bound five-minute authorization window.
+      assertLive();
+      return json({ ...receipt, signature: encodeBase64Url(new Uint8Array(signature)) });
+    }
+    if (!Number.isInteger(body.index) || body.index < 0 || body.index >= body.commitments.length) throw new RequestError("Invalid page number");
     const key = await signingKey(env, trusted);
+    assertLive();
     const signature = await crypto.subtle.sign("Ed25519", key, attestationMessage(receipt, decodeFixedBase64(body.commitments[body.index], 32)));
+    assertLive();
     return json({ ...receipt, signature: encodeBase64Url(new Uint8Array(signature)) });
   }
   return async (request, env) => {

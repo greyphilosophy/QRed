@@ -123,10 +123,30 @@ def test_stateless_account_cookie_handoff_and_offline_verification(browser, play
         wire = json.dumps(requests)
         assert "Synthetic private page" not in wire
         assert "d4" * 32 not in wire
+        finalizations = [(index, json.loads(body)) for index, (url, body) in enumerate(requests)
+                         if url == f"https://qred.test/api/attest/{provider}/finalize"]
+        assert len(finalizations) == 1
+        final_index, final_request = finalizations[0]
+        assert set(final_request) == {"id", "secret", "commitments", "pdfDigest",
+                                      "pdfLength", "originalPages", "finalPages"}
+        assert final_request["originalPages"] == final_request["finalPages"] == 3
+        assert len(final_request["pdfDigest"]) == 43
+        assert final_request["pdfLength"] > 32
+        attestation_indices = [index for index, (url, _body) in enumerate(requests)
+                               if url == f"https://qred.test/api/attest/{provider}"]
+        finish_indices = [index for index, (url, _body) in enumerate(requests)
+                          if url == f"https://qred.test/api/auth/{provider}/finish"]
+        assert len(attestation_indices) == 3 and len(finish_indices) == 1
+        assert max(attestation_indices) < final_index < finish_indices[0]
         context.set_offline(True)
         before_verification = len(requests)
         verified = page.evaluate("window.verifyOffline()")
         assert all(result["status"] == "VALID" for result in verified)
+        exact = page.evaluate("window.verifyFileOffline()")
+        assert exact == {"status": "matched", "mode": 4, "originalPages": 3,
+                         "finalPages": 3, "hasAuthenticatedFile": True}
+        changed = page.evaluate("window.verifyFileOffline(true)")
+        assert changed["status"] == "invalid" and not changed["hasAuthenticatedFile"]
         assert len(requests) == before_verification
     finally:
         context.close()

@@ -46,8 +46,11 @@ OCR pass images and observations are diagnostic output, not fixtures supplied
 to recognition.
 
 `tests/test_sealing_ocr_acceptance.py` performs the actual browser workflow:
-choose the fictional PDF, seal it, download the result, reopen that result, and
-wait for automatic OCR. It checks unchanged and changed-digit copies under
+choose the fictional PDF, seal it, download the result, remove only its new
+terminal final-file receipt for the unchanged OCR control, reopen the comparison
+copy, and wait for automatic OCR. Removing that nonvisual comment preserves every
+other byte and keeps this suite exercising the content-comparison path. It checks
+unchanged and changed-digit copies under
 both the default Watermarks option and separate seal sheets. The sheet cases
 keep the QR payload away from the edited source text, so browser OCR has an
 independent control when an on-page watermark cannot be recovered. Both routes
@@ -55,6 +58,15 @@ must authenticate the original page and satisfy the same final review and
 localization requirements. Cached local resources are prepared before an
 offline network guard is enabled. No test-only application entry point supplies
 a verification result.
+
+`tests/test_exact_pdf_verification.py` separately opens the intact downloaded PDF
+on both verifier routes, using both watermarks and appended seal sheets. Its
+browser transport observer requires zero real Tesseract `recognize` messages
+while the exact-file result and authenticated preview appear. A zero-QR
+replacement must revoke that result, and reopening the same file must work.
+A visibly edited copy carrying the old receipt must fail exact verification,
+run real OCR (also proving the observer is active), and locate the changed year.
+Both paths operate under the same offline network guard.
 
 Time-dependent signing uses a fixed date. Retry deadlines and browser timers
 continue to use real time. The heavy Node suite runs on one worker so parallel

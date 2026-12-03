@@ -26,6 +26,8 @@ const session = provider => ({
   provider, authorize_url: urls[provider], salts: [], commitments: [], startedAt: Date.now(),
 });
 const pages = [{ content: "private page text", metadata: { pdf: true, page_number: 1, page_count: 1 } }];
+const finalizePdf = vi.fn();
+const completeAccount = (receipts, options) => options.complete(receipts, { finalizePdf });
 const upload = () => fireEvent.change(screen.getByLabelText("Open PDF"), {
   target: { files: [new File(["pdf"], "source.pdf", { type: "application/pdf" })] },
 });
@@ -47,7 +49,8 @@ beforeEach(() => {
   beginAccountSignIn.mockReset().mockImplementation(async provider => session(provider));
   finishAccountSignIn.mockReset().mockResolvedValue();
   checkAccountSignInStatus.mockReset().mockResolvedValue({ status: "pending" });
-  attestPagesWithAccount.mockReset().mockResolvedValue([{}]);
+  finalizePdf.mockReset().mockResolvedValue({ signature: "final-file-signature" });
+  attestPagesWithAccount.mockReset().mockImplementation(async (_provider, _pages, options) => completeAccount([{}], options));
   sealPdfInBrowser.mockReset().mockResolvedValue({ blob: new Blob(["sealed"]), sealResult: {} });
   prepareAccountPdfSeal.mockReset().mockImplementation(async () => ({
     pages,
@@ -69,7 +72,7 @@ afterEach(() => {
 it("shows only essential pre-sign-in disclosures and keeps technical explanations collapsed", async () => {
   render(<PdfSealForm />);
   expect(screen.getByText("Your PDF stays on this device.")).toBeTruthy();
-  expect(screen.getByText(/Sign-in sends page fingerprints to QRed\. Your account name and email are readable in the seals/)).toBeTruthy();
+  expect(screen.getByText(/Account sealing sends page and finished-file fingerprints to QRed\. Your account name and email are readable in the seals/)).toBeTruthy();
   const details = screen.getByText("About seals, privacy and page layouts").closest("details");
   expect(details.open).toBe(false);
   expect(details.textContent).toContain("These commitments are unsalted");
@@ -193,7 +196,7 @@ it.each(Object.entries(AUTH_PROVIDERS))("%s opens the prepared provider URL with
   expect(attestPagesWithAccount).toHaveBeenCalledWith(provider, pages,
     expect.objectContaining({
       preparedSession: expect.objectContaining({ provider }), popup: null,
-      signal: expect.any(AbortSignal),
+      signal: expect.any(AbortSignal), complete: expect.any(Function),
     }));
   expect(sealPdfInBrowser).not.toHaveBeenCalled(); // PDF was already prepared locally.
   expect(open).not.toHaveBeenCalled(); // Native anchor opens one direct provider tab.
@@ -226,7 +229,8 @@ it("rejects an expired link without opening a popup or stamping", async () => {
 
 it("does not start an additional login while one is already processing", async () => {
   let finishPolling;
-  attestPagesWithAccount.mockImplementation(() => new Promise(resolve => { finishPolling = resolve; }));
+  attestPagesWithAccount.mockImplementation((_provider, _pages, options) =>
+    new Promise(resolve => { finishPolling = resolve; }).then(receipts => completeAccount(receipts, options)));
   render(<PdfSealForm />);
   upload();
   const link = await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button });
@@ -298,7 +302,8 @@ it("keeps offline key input and PDF when its view becomes inactive, with no acco
 
 it("lets a user-started account seal finish while the retained view is inactive", async () => {
   let finishPolling;
-  attestPagesWithAccount.mockImplementation(() => new Promise(resolve => { finishPolling = resolve; }));
+  attestPagesWithAccount.mockImplementation((_provider, _pages, options) =>
+    new Promise(resolve => { finishPolling = resolve; }).then(receipts => completeAccount(receipts, options)));
   const { rerender } = render(<PdfSealForm />);
   upload();
   fireEvent.click(await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button }));
@@ -367,7 +372,8 @@ it("distinguishes waiting for sign-in from local sealing and stays busy until th
   const finish = vi.fn(() => completion.promise);
   const onBusyChange = vi.fn();
   prepareAccountPdfSeal.mockResolvedValueOnce({ pages, finish });
-  attestPagesWithAccount.mockImplementationOnce(() => receipts.promise);
+  attestPagesWithAccount.mockImplementationOnce((_provider, _pages, options) =>
+    receipts.promise.then(value => completeAccount(value, options)));
   render(<PdfSealForm onBusyChange={onBusyChange} />);
   upload();
   fireEvent.click(await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button }));
@@ -384,7 +390,7 @@ it("distinguishes waiting for sign-in from local sealing and stays busy until th
   await act(async () => receipts.resolve([{}]));
   await waitFor(() => expect(finish).toHaveBeenCalledOnce());
   expect(finish).toHaveBeenCalledWith([{}], expect.objectContaining({
-    signal: authentication.signal, onProgress: expect.any(Function),
+    signal: authentication.signal, onProgress: expect.any(Function), signFinalPdf: finalizePdf,
   }));
   expect(screen.queryByRole("button", { name: "Check sign-in status" })).toBeNull();
   expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
@@ -466,4 +472,41 @@ it("cancels local account finishing without downloading or automatically prepari
   fireEvent.click(prepareAgain);
   await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button });
   expect(prepareAccountPdfSeal).toHaveBeenCalledTimes(2);
+});
+
+it("waits for final-file authorization before downloading the account-sealed PDF", async () => {
+  const authorization = deferred();
+  finalizePdf.mockImplementationOnce(() => authorization.promise);
+  const fingerprints = { pdfDigest: "finished-file-fingerprint", pdfLength: 4096, originalPages: 1, finalPages: 2 };
+  const finish = vi.fn(async (_receipts, { signFinalPdf }) => {
+    await signFinalPdf(fingerprints);
+    return { blob: new Blob(["authorized PDF"]), sealResult: {} };
+  });
+  prepareAccountPdfSeal.mockResolvedValueOnce({ pages, finish });
+  render(<PdfSealForm />);
+  upload();
+  fireEvent.click(await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button }));
+  await waitFor(() => expect(finalizePdf).toHaveBeenCalledWith(fingerprints));
+  expect(finish.mock.calls[0][1].signFinalPdf).toBe(finalizePdf);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Cancel sealing" }).disabled).toBe(false);
+  await act(async () => authorization.resolve({ signature: "verified-by-pdf-finisher" }));
+  await screen.findByText(/Sealed source.pdf in this browser/);
+  expect(URL.createObjectURL).toHaveBeenCalledOnce();
+});
+
+it("does not download a receipt-free fallback when final account authorization fails", async () => {
+  finalizePdf.mockRejectedValueOnce(new Error("Sign-in expired while finalizing the PDF"));
+  const finish = vi.fn(async (_receipts, { signFinalPdf }) => {
+    await signFinalPdf({ pdfDigest: "finished-file-fingerprint", pdfLength: 4096, originalPages: 1, finalPages: 2 });
+    return { blob: new Blob(["must not download"]), sealResult: {} };
+  });
+  prepareAccountPdfSeal.mockResolvedValueOnce({ pages, finish });
+  render(<PdfSealForm />);
+  upload();
+  fireEvent.click(await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button }));
+  await screen.findByText(/PDF sealing failed: Sign-in expired while finalizing the PDF/);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Download started/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Prepare sign-in again" })).toBeTruthy();
 });

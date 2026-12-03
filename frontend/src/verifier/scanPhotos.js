@@ -78,10 +78,11 @@ export function createScanPhotoCollection(onChange, snapshot = snapshotScanPhoto
           ...(pdfPage ? { pdfPage: true } : {}),
           ...(decoded.document_bundle ? { bundleId: decoded.document_id } : {}) }]
           .sort((a, b) => a.id - b.id);
-        let bytes = photos.reduce((sum, photo) => sum + photo.file.size, 0);
-        while (photos.length > MAX_SCAN_PHOTOS || bytes > MAX_SCAN_PHOTO_BYTES) {
-          bytes -= photos[0].file.size;
-          photos = photos.slice(1);
+        let bytes = photos.reduce((sum, photo) => sum + (photo.file?.size || 0), 0);
+        while (photos.filter(photo => !photo.pdfFile).length > MAX_SCAN_PHOTOS || bytes > MAX_SCAN_PHOTO_BYTES) {
+          const oldest = photos.findIndex(photo => !photo.pdfFile);
+          bytes -= photos[oldest].file.size;
+          photos = photos.filter((_, index) => index !== oldest);
           notice = "Older scan images were released to save memory. Retake any unchecked page below.";
         }
         publish();
@@ -99,11 +100,20 @@ export function createScanPhotoCollection(onChange, snapshot = snapshotScanPhoto
       }
       discard(documentId);
       photos.push({ id: ++sequence, key: documentId, documentId, chunkNumber: 0, file });
-      let bytes = photos.reduce((sum, photo) => sum + photo.file.size, 0);
-      while (photos.length > MAX_SCAN_PHOTOS || bytes > MAX_SCAN_PHOTO_BYTES) {
-        bytes -= photos[0].file.size; photos = photos.slice(1);
+      let bytes = photos.reduce((sum, photo) => sum + (photo.file?.size || 0), 0);
+      while (photos.filter(photo => !photo.pdfFile).length > MAX_SCAN_PHOTOS || bytes > MAX_SCAN_PHOTO_BYTES) {
+        const oldest = photos.findIndex(photo => !photo.pdfFile);
+        bytes -= photos[oldest].file.size; photos = photos.filter((_, index) => index !== oldest);
         notice = "Older scan images were released to save memory. Retake any unchecked page.";
       }
+      publish();
+    },
+    adopt(images) {
+      generation += 1; pending.clear(); aliases.clear();
+      // Upload-local captures have their own sequence. Give them fresh IDs in
+      // this collection so old review decisions can never attach to them.
+      photos = (images?.photos || []).map(photo => ({ ...photo, id: ++sequence }));
+      notice = images?.notice || "";
       publish();
     },
     clear() {

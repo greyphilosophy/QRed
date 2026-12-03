@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 import React from "react";
 import { webcrypto } from "node:crypto";
+import { File as NodeFile } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "./App.jsx";
@@ -211,14 +212,15 @@ describe("App PDF signing keys", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "File", exact: true }));
     fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
-      target: { files: [new File(["%PDF-1.4"], "real-check.pdf", { type: "application/pdf" })] },
+      target: { files: [new NodeFile(["%PDF-1.4"], "real-check.pdf", { type: "application/pdf" })] },
     });
     await waitFor(() => expect(pending).toBeTruthy());
     await act(async () => { for (const seal of seals) await pending.onSeal(seal); });
     fireEvent.change(await screen.findByLabelText("Open issuer public key file"), {
       target: { files: [keyFile(publicKey, "real-issuer.txt")] },
     });
-    await waitFor(() => expect(document.querySelector(".verification-result h3")?.textContent).toBe("Seal authenticated"));
+    await screen.findByText(/Public key opened/);
+    expect(document.querySelector(".verification-result")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
     const picker = vi.spyOn(HTMLInputElement.prototype, "click");
     fireEvent.click(screen.getByRole("button", { name: "What if a date changes? Try an example" }));

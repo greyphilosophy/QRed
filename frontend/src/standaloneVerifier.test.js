@@ -1,5 +1,7 @@
 /* @vitest-environment jsdom */
 import { webcrypto } from "node:crypto";
+import { Blob as NodeBlob } from "node:buffer";
+import { PDFDocument } from "pdf-lib";
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { fireEvent, waitFor } from "@testing-library/react";
@@ -18,6 +20,9 @@ import { createQRedQrData, createQRedQrSymbol } from "./qredQr.js";
 import { deriveSigningPublicKey, readVerificationKeyFile } from "./signingKeys.js";
 import { createVerificationSession } from "./verifier/verificationSession.js";
 import { createScanPhotoCollection } from "./verifier/scanPhotos.js";
+import { createPdfFileCheck } from "./verifier/pdfFileCheck.js";
+import { attachFinalPdfReceipt } from "./pdf/finalPdfReceipt.js";
+import { verifySealCollection } from "./sealCollection.js";
 import { signAsync } from "@noble/ed25519";
 import { AUTH_PROVIDERS, authProvider } from "./authProviders.js";
 import { attestationMessage, pageCommitment } from "./attestation.js";
@@ -59,7 +64,7 @@ function loadStandalone(overrides = {}) {
     terminate() { this.stopped = true; }
   });
   const bindings = {
-    authProvider, startCameraSession, observePageScanGuide, createLiveScanWorker, readVerificationKeyFile, createVerificationSession, ...verifier, decodeQRedSeal: verifier.decodeSeal,
+    authProvider, startCameraSession, observePageScanGuide, createLiveScanWorker, readVerificationKeyFile, createVerificationSession, createPdfFileCheck, ...verifier, decodeQRedSeal: verifier.decodeSeal,
     preparePhotoScanner: vi.fn(), scanPhotoInWorker, readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto,
     createScanPhotoCollection: callback => createScanPhotoCollection(callback, async () => new Blob(["frame"], { type: "image/png" })),
     mountPhotoTextVerification: () => ({ update: vi.fn(), prepare: vi.fn().mockResolvedValue(), clear: vi.fn() }),
@@ -94,6 +99,43 @@ it("retains known PDF page bounds when routing imported pages into standalone te
   });
   await submitPage(seals[0], { width: 400, height: 600 }, { pdfPage: true, replaceImage: true });
   expect(update.mock.lastCall[2].photos).toMatchObject([{ pdfPage: true, documentId: verifier.decodeSeal(seals[0]).document_id }]);
+});
+
+it("publishes exact-file state in standalone, rechecks trust, and clears it before camera preparation", async () => {
+  vi.stubGlobal("crypto", webcrypto); vi.stubGlobal("Blob", NodeBlob);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  const record = await createQRedSeals({ content: "Friday", privateKey, publicKey,
+    pageContext: { pageNumber: 1, pageCount: 1, documentRoot: "ac".repeat(32) } });
+  const pdf = await PDFDocument.create(); pdf.addPage([300, 400]).drawText("Friday");
+  const file = await attachFinalPdfReceipt(await pdf.save(), { privateKey, publicKey,
+    verifiedPages: await verifySealCollection(record.seals, publicKey) });
+  const update = vi.fn(), prepare = vi.fn().mockResolvedValue();
+  let check;
+  loadStandalone({
+    mountPhotoTextVerification: () => ({ update, prepare, clear: vi.fn() }),
+    createPdfFileCheck: options => {
+      check = createPdfFileCheck({ ...options, scan: async (_file, callbacks) => {
+        await callbacks.onSeal(record.seals[0], { width: 10, height: 10 }, { pdfPageNumber: 1 });
+        return { sealCount: 1, pagesWithSeals: 1, pageCount: 1, missingPages: [], failedPages: [] };
+      } });
+      return check;
+    },
+  });
+  const chooseKey = key => document.getElementById("publicKeyFileInput").onchange({ target: { value: "",
+    files: [{ name: "issuer.txt", size: key.length, text: async () => key }] } });
+  await chooseKey(publicKey);
+  await check.openFile(file);
+  expect(update.mock.lastCall[4].pdfCheck).toMatchObject({ receiptStatus: "matched", proof: { status: "matched" } });
+  expect(update.mock.lastCall[2].photos).toEqual([]); expect(prepare).not.toHaveBeenCalled();
+  await chooseKey("Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI=");
+  expect(update.mock.lastCall[4].pdfCheck).toMatchObject({ proof: null, receiptStatus: "untrusted" });
+  await chooseKey(publicKey);
+  expect(check.getSnapshot().receiptStatus).toBe("matched");
+  const starting = document.getElementById("btnScan").onclick();
+  expect(check.getSnapshot().proof).toBeNull();
+  await starting;
+  document.getElementById("btnNewScan").onclick();
+  expect(check.getSnapshot()).toMatchObject({ proof: null, busy: false, receiptStatus: null });
 });
 
 it.each(Object.keys(AUTH_PROVIDERS))("shows an authenticated %s identity and server time offline with safely escaped names", async provider => {

@@ -10,7 +10,7 @@ A single tap on a Google, Microsoft or Amazon provider link opens the **actual p
 
 The original QRed tab retains the prepared PDF and page evidence only in memory, polls the Worker for the provider's verified authentication status, obtains signed attestations and saves the finished PDF locally. Users must not close or reload the original QRed tab until the sealed file is saved. If the provider callback fails, its error remains visible. QRed offers **Check sign-in status** and **Cancel sealing** controls. Changing the PDF, switching to offline mode, or retrying clears unused sessions when possible.
 
-The QRed Worker receives SHA-256 page commitments and account/session metadata, not PDF bytes, document text, filenames or raw document roots. Because these commitments are **unsalted**, anyone with access to server request metadata can recognize matching commitments or test guessed page contents. HTTPS protects transit but does not prevent analysis by the server endpoint. Providers receive OAuth login requests, never the document commitments. Account-backed seals verify offline using bundled trusted authority keys.
+The QRed Worker receives SHA-256 page commitments, the finished-file fingerprint, byte length, original/final page counts, and account/session metadata, not PDF bytes, document text, filenames or raw document roots. Because these fingerprints are **unsalted**, anyone with access to server request metadata can recognize matching fingerprints or test guesses about known pages or files. HTTPS protects transit but does not prevent analysis by the server endpoint. Providers receive OAuth login requests, never the document fingerprints. Account-backed seals verify offline using bundled trusted authority keys.
 
 ## What a seal attests
 
@@ -85,6 +85,24 @@ References: [security profiles](https://developer.amazon.com/docs/login-with-ama
 The [stateless Google protocol](GOOGLE_ATTESTATION.md#stateless-sign-in-and-document-binding) now has a shared implementation in `frontend/worker/accountAuth.js`, `accountSession.js`, and `authProviders.js`. Existing Google entry points remain thin compatibility wrappers.
 
 Each provider has its own `/api/auth/{provider}/start`, `callback`, `status`, and `finish` routes and `/api/attest/{provider}` route. Microsoft additionally has a POST `/api/auth/microsoft/complete` endpoint for its SPA token handoff. The start request fixes the ordered page commitments before login. PKCE, random state, an encrypted HttpOnly pending cookie, and a separate in-memory browser secret bind the flow to that browser and document. The five-minute cookie expiration is fixed at start; retries cannot renew it or change the identity, page commitments, or server timestamp. Each request can use a fresh Worker instance.
+
+After obtaining the page attestations, the browser renders the complete output
+and calls `POST /api/attest/{provider}/finalize` before `/finish`. Finalization
+receives the original credentials and commitment array plus `pdfDigest`,
+`pdfLength`, `originalPages`, and `finalPages`. The Worker checks that the same
+ready session, provider, identity, authority key, source commitments and fixed
+deadline still apply. It recreates that session's page signatures and derives
+their ordered commitment itself; the caller cannot choose record IDs or a record
+root. A distinct signature domain binds this context to the final PDF digest.
+
+The browser independently checks the returned final signature against its own
+finished bytes and authenticated records before embedding the receipt and
+offering the download. A failed or expired finalization stops sealing. The
+provider popup keeps its earlier completion behavior; encrypted session cleanup
+waits for the local rendering/finalization callback and still runs after errors
+or cancellation. No retry extends the original five-minute deadline. The Worker
+authenticates the account's bound assertion; it does not inspect the PDF.
+See [final PDF receipts](FINAL_PDF_RECEIPTS.md).
 
 Microsoft receives the one-time PKCE verifier and client ID in a nonce-protected, no-store, same-origin callback page, after the Worker validates the state and pending encrypted cookie. The callback redeems the authorization code directly against Microsoft's CORS-enabled SPA token endpoint and posts **only the ID token** back to QRed's Worker. The Worker checks the ID token signature, audience, issuer, nonce, issuance time and account identity before issuing an attestation receipt. No Microsoft refresh/access token or client secret is kept by QRed. The callback page requires a strict CSP, does not use storage, and strips the one-time authorization code from its address bar.
 

@@ -5,7 +5,8 @@ import { planQrStampLayoutForFooterBand, sealPdfInBrowser } from "./pdfClientSea
 import { verifyQRedSeals } from "./qredVerifier.js";
 import { verifySealCollection } from "./sealCollection.js";
 import { computeKeyId } from "./qredSealer.js";
-import { attestationMessage, pageCommitment } from "./attestation.js";
+import { attestationMessage, decodeFixedBase64, pageCommitment } from "./attestation.js";
+import { finalPdfReceiptHeader, finalPdfReceiptMessage, finalPdfRecordRoot } from "./finalPdfReceiptFormat.js";
 import { decodeBase64Url, encodeBase64Url } from "./sealFormat.js";
 import { renderPdfPage, withPdfDocument } from "./pdf/readPdfText.js";
 import { visiblePageGeometry } from "./pdf/pageScaling.js";
@@ -96,17 +97,23 @@ describe("PDF visual references", () => {
     expect(results[3].evidence.blank).toBe(true);
   }, 30000);
   it.each(["automatic", "seal-sheets"])("attests the same mixed pages with private binary commitments and verifies them offline using %s", async pageScalingStrategy => {
-    const key_id = await computeKeyId(publicKey), seen = [];
+    const key_id = await computeKeyId(publicKey), seen = [], issued = [];
     const metadata = { key_id, timestamp: "2026-10-23T12:00:00.000Z", identity: {
       provider: "google", name_source: "google", email: "person@example.com", name: "Example Person", subject: "test" } };
     const { blob, pageSealStrings, sheetCount, sheetSeals } = await sealPdfInBrowser({ file: await mixedDocument(), pageScalingStrategy, attestPages: async pages => {
-      return Promise.all(pages.map(async page => {
+      return Promise.all(pages.map(async (page, index) => {
         const salt = crypto.getRandomValues(new Uint8Array(32));
         const commitment = await pageCommitment(page.metadata, page.content, salt);
         seen.push(commitment);
         const signature = await signAsync(attestationMessage(metadata, commitment), decodeBase64Url(privateKey));
+        issued[index] = signature;
         return { ...metadata, salt, signature: encodeBase64Url(signature), public_key: publicKey };
       }));
+    }, signFinalPdf: async request => {
+      const header = finalPdfReceiptHeader({ mode: 4, keyId: key_id, pdfLength: request.pdfLength,
+        originalPages: issued.length, finalPages: request.finalPages, recordRoot: await finalPdfRecordRoot(issued) });
+      const signature = await signAsync(finalPdfReceiptMessage(header, decodeFixedBase64(request.pdfDigest, 32)), decodeBase64Url(privateKey));
+      return { ...metadata, signature: encodeBase64Url(signature) };
     } });
     expect(seen).toHaveLength(4);
     expect(seen.every(value => value.length === 32)).toBe(true);
