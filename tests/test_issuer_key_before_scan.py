@@ -33,8 +33,13 @@ def test_imported_issuer_key_authenticates_the_first_selected_image(page, path):
     expect(page.locator(".verification-result, .seal-item")).to_have_count(0)
 
     if path == "/":
-        page.get_by_role("button", name="Optional: issuer public key", exact=True).click()
+        issuer_key = page.get_by_role("button", name="Use issuer public key", exact=True)
+        expect(issuer_key).to_be_hidden()
+        page.locator(".qred-check-options > summary").click()
+        expect(issuer_key).to_be_visible()
+        issuer_key.click()
         expect(page.locator('[data-qred-view="check"]')).to_be_visible()
+        expect(details.locator("summary")).to_be_focused()
     else:
         details.locator("summary").click()
     expect(details).to_have_js_property("open", True)

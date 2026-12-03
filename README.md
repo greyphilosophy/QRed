@@ -58,7 +58,7 @@ Open `http://localhost:3000` in your browser. Click "Seal PDF" to open a PDF fro
 2. **Save private key** and keep the file private. It is an unencrypted text file; QRed does not keep a copy, and closing the tool or reloading clears it. Anyone with this key can sign as you.
 3. **Save public key** to share with recipients through a trusted channel. This file contains only the public key.
 4. Choose a PDF and click **Seal and save PDF**.
-5. To test your seals on the same page, click **Use public key to verify**. This sets the key in **Verify collected seals**, where you can scan or choose the QR images from your sealed PDF. Recipients can choose **Open issuer public key file** on the home page or standalone verifier.
+5. To test your seals on the same page, click **Use public key to verify**. This sets the key in **Verify collected seals**, where you can scan or choose the QR images from your sealed PDF. Recipients can open **More options** under **Check document**, choose **Use issuer public key**, then **Open issuer public key file** before scanning or choosing a document. The key-file control is also available in the document check and standalone verifier.
 
 Letter-to-legal sealing preserves the original letter content at its original
 size and uses the added three-inch footer for QR seals. One or two seals are

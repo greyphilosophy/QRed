@@ -127,7 +127,11 @@ async function checkProductionKeyEntry(viewport, reportKey) {
     await appPage.getByRole("heading", { name: "Check document", exact: true }).waitFor();
     assert.equal(await appPage.locator("#issuer-key-options").evaluate(details => details.open), false);
     await layout("production home", appPage, result.layoutChecks); await screenshot(`${screenshotPrefix}-home.png`, true, appPage);
-    await appPage.getByRole("button", { name: "Optional: issuer public key", exact: true }).tap();
+    const issuerKey = appPage.getByRole("button", { name: "Use issuer public key", exact: true });
+    assert.equal(await issuerKey.isVisible(), false);
+    await appPage.locator(".qred-check-options > summary").tap();
+    await layout("production expanded check options", appPage, result.layoutChecks);
+    await issuerKey.tap();
     assert.equal(await appPage.locator("#issuer-key-options").evaluate(details => details.open), true);
     await layout("production optional key disclosure", appPage, result.layoutChecks);
     const publicKey = manifest.value.seals[inkCase.sealId].publicKey;

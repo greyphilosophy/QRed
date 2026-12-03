@@ -70,6 +70,10 @@
 .qred-example-entry > span:last-child { text-decoration: underline; text-underline-offset: 3px; }
 .qred-example-entry .qred-example-entry-label { color: var(--qred-muted); }
 .qred-app .qred-resume { width: 100%; margin-top: 12px; min-height: 44px; border: 0; background: transparent; color: var(--qred-action); font: inherit; cursor: pointer; }
+.qred-check-options { margin-top: 8px; font-size: .88rem; }
+.qred-check-options > summary { width: fit-content; min-height: 44px; padding: 10px 0; color: var(--qred-muted); cursor: pointer; }
+.qred-check-options > p { margin: 4px 0 12px; color: var(--qred-muted); line-height: 1.5; }
+.qred-app .qred-check-options > button { margin-bottom: 8px; font-size: inherit; }
 .qred-completion { margin-top: 18px; color: var(--qred-muted); font-size: .85rem; text-align: center; line-height: 1.5; }
 .qred-home-footer { margin-top: 4px; border-top: 1px solid var(--qred-line); }
 .qred-home-footer nav { display: flex; flex-wrap: wrap; justify-content: center; }
@@ -123,13 +127,13 @@
   .qred-seal-group h2 { margin-bottom: 8px; font-size: 1.2rem; }
   .qred-app .verification-card { padding: 12px; }
 }
-/* Keep all entry points visible on short phones, including optional key entry.
+/* Keep all entry points visible on short phones, including check options.
    Reduce surrounding space while retaining at least 44px touch targets. */
 @media (max-width: 360px) and (max-height: 600px) {
   .qred-check-group { padding: 10px 14px 8px; }
   .qred-check-note { margin-bottom: 8px; }
   .qred-app .qred-method { min-height: 64px; gap: 4px; padding-block: 6px; }
   .qred-method svg { width: 24px; height: 24px; }
-  .qred-app .qred-resume { margin-top: 4px; }
+  .qred-app .qred-resume, .qred-check-options { margin-top: 4px; }
   .qred-app .qred-example-entry { margin-top: 8px; }
 }
