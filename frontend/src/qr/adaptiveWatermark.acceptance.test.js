@@ -12,6 +12,7 @@ import { renderSealedPdf } from "../pdf/renderSealedPdf.js";
 import { checkWatermarks, planPdfWatermarks, stampWatermarks, WATERMARK_GRAY } from "../pdf/watermark.js";
 import { MIN_WATERMARK_MODULE_SIZE } from "../pdf/watermarkPlacement.js";
 import { simulatePrintPhoto } from "../pdf/watermarkPreflight.js";
+import { scanPdfPage } from "../verifier/scanPdf.js";
 import { decodePhotoWithRecovery } from "./decodePhotoRecovery.js";
 import { framedBanner } from "./testSupport/blackBannerFixture.js";
 
@@ -56,13 +57,15 @@ it("splits a fitting but unreadable single record into four authenticated pale w
   // retry limits, exact-payload checks, and fallback bookkeeping.
   const result = await renderSealedPdf({ file, pageSealResults: [reference],
     pagesWithText: [true], pageScalingStrategy: "watermark-sheets" });
-  expect(result.sheetCount).toBe(0);
-  expect(result.sheetPages).toEqual([]);
+  expect(result.sheetCount).toBe(1);
+  expect(result.sheetPages).toEqual([1]);
   expect(result.footerPages).toEqual([]);
   const [layout] = result.watermarkLayout;
   expect(layout).toMatchObject({ pageAligned: true, errorCorrectionLevel: "H" });
   expect(layout.boxes).toHaveLength(4);
   expect(layout.gray ?? WATERMARK_GRAY).toBe(.90);
+  expect(layout.entry).toBeUndefined();
+  expect(layout.entryText).toBeUndefined();
   const [seals] = result.pageSealStrings;
   expect(seals).toHaveLength(4);
   const transported = await verifyQRedSeals(seals, reference.publicKey);
@@ -76,7 +79,27 @@ it("splits a fitting but unreadable single record into four authenticated pale w
       .toBeGreaterThanOrEqual(MIN_WATERMARK_MODULE_SIZE);
   });
   const bytes = new Uint8Array(await result.blob.arrayBuffer());
-  expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
+  const output = await PDFDocument.load(bytes);
+  expect(output.getPageCount()).toBe(2);
+  expect(output.getPage(0).getSize()).toEqual({ width: reference.source.widthPt, height: reference.source.heightPt });
+  // A complete readable watermark remains on the original page. The failed
+  // navigation QR moves instructions to a full authenticated document backup.
+  const textByPage = await extractPdfPageTexts(result.blob);
+  expect(textByPage).toHaveLength(2);
+  expect(words(textByPage[0])).toEqual(words(original.content));
+  expect(textByPage[0]).not.toContain("Verify at qred.org");
+  for (const instruction of ["Open QRed.org", "Scan the seals", "Photo the pages"]) {
+    expect(textByPage[1]).toContain(instruction);
+  }
+  const backup = await withPdfDocument(result.blob, async pdf =>
+    scanPdfPage(await renderPdfPage(pdf, 2), { pageAligned: false }));
+  expect(backup.limited).toBe(false);
+  expect([...backup.seals].sort()).toEqual([...result.sheetSeals].sort());
+  await expect(verifySealCollection(backup.seals, reference.publicKey)).resolves.toMatchObject([
+    { status: "VALID", signature_valid: true, content: original.content, page_hash: original.page_hash,
+      record_id: original.record_id, timestamp: original.timestamp, evidence: original.evidence,
+      seal_sheet: true, page_number: 1, page_count: 1 },
+  ]);
   const rendered = await withPdfDocument(result.blob, pdf => renderPdfPage(pdf, 1, 2));
 
   for (const softened of [false, true]) {

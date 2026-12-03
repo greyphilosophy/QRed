@@ -100,6 +100,13 @@ ink from darker foreground. Missing samples still go through ordinary QR error
 correction and signature verification; scanner budgets and verification rules
 are unchanged.
 
+The rotated-page regression in `frontend/src/pdfWatermark.test.js` exercises
+the actual PDF-input scanner at 0, 90, 180, and 270 degrees, plus an independent
+Poppler rendering of the visible CropBox. Each requires the complete exact
+payload set and valid authentication. Rendered PDF rotation travels with the
+unrotated crop bounds so the scanner selects the one known viewing orientation;
+planning coordinates and photo-search allowances remain unchanged.
+
 `frontend/src/verifier/photoOcrArtifacts.test.js` checks the dark-banner reread.
 The reader measures an actual connected flat fill, reads its complete crop with
 a reversible color inversion, and preserves the retained page. A disappearing

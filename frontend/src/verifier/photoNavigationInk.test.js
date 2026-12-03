@@ -60,7 +60,35 @@ it.each([
 
 it.each(["2", "not"])("retains added %s in the quiet zone even if the QR still decodes", text => {
   const canvas = page(), context = canvas.getContext("2d");
-  context.fillStyle = "black"; context.font = "6px sans-serif"; context.fillText(text, 1010, 1420);
+  expect(confirmNavigationInk(canvas, [code], options)[0].confirmedNavigationInk).toBeDefined();
+  // Render deterministic 3x5 glyphs. A host-font fillText call can draw no
+  // useful ink on a runner; the negative control must first prove its edit.
+  const glyphs = { 2: ["111", "001", "111", "100", "111"], n: ["000", "110", "101", "101", "101"],
+    o: ["000", "111", "101", "101", "111"], t: ["010", "111", "010", "010", "011"] };
+  const footprint = { x: 1010, y: 1380, size: 72 }, x = 1035, y = 1446;
+  const original = context.getImageData(footprint.x, footprint.y, footprint.size, footprint.size).data;
+  const strokeIndices = [];
+  context.fillStyle = "black";
+  [...text].forEach((letter, letterIndex) => glyphs[letter].forEach((row, dy) => [...row].forEach((ink, dx) => {
+    if (ink !== "1") return;
+    const px = x + letterIndex * 4 + dx, py = y + dy;
+    // All glyph strokes are below the modules, inside the checked quiet zone.
+    expect(px).toBeGreaterThanOrEqual(footprint.x);
+    expect(px).toBeLessThan(footprint.x + footprint.size);
+    expect(py).toBeGreaterThan(code.y1);
+    expect(py).toBeLessThan(footprint.y + footprint.size);
+    const index = (py - footprint.y) * footprint.size + px - footprint.x;
+    expect([...original.slice(index * 4, index * 4 + 4)]).toEqual([255, 255, 255, 255]);
+    strokeIndices.push(index);
+    context.fillRect(px, py, 1, 1);
+  })));
+  const changed = context.getImageData(footprint.x, footprint.y, footprint.size, footprint.size).data;
+  const changedIndices = [];
+  for (let index = 0; index < footprint.size * footprint.size; index++) {
+    if ([0, 1, 2, 3].some(channel => changed[index * 4 + channel] !== original[index * 4 + channel])) changedIndices.push(index);
+  }
+  expect(strokeIndices.length).toBeGreaterThan(0);
+  expect(changedIndices).toEqual(strokeIndices.sort((a, b) => a - b));
   const edited = context.getImageData(0, 0, canvas.width, canvas.height);
   expect(scanQrImage(edited.data, edited.width, edited.height,
     { tryRescaling: false, tryWatermark: false, maxAttempts: 1 })?.data).toBe("HTTPS://QRED.ORG");

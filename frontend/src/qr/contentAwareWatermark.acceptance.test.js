@@ -16,6 +16,7 @@ import { planPdfWatermarks, stampWatermarks, WATERMARK_GRAY } from "../pdf/water
 import { analyzeWatermarkPage, MIN_WATERMARK_MODULE_SIZE } from "../pdf/watermarkPlacement.js";
 import { summarizeWatermarkObstruction } from "../pdf/watermarkObstruction.js";
 import { simulatePrintPhoto } from "../pdf/watermarkPreflight.js";
+import { scanPdfPage } from "../verifier/scanPdf.js";
 import { scanPageAlignedImage } from "./pageAlignedScan.js";
 import { decodePhotoWithRecovery } from "./decodePhotoRecovery.js";
 import { framedBanner } from "./testSupport/blackBannerFixture.js";
@@ -73,13 +74,15 @@ it("rescues an asymmetric source PDF with a verified unequal four-part watermark
   const result = await renderSealedPdf({ file, pageSealResults: [reference],
     pagesWithText: [true], pageScalingStrategy: "watermark-sheets" });
   const sealingMs = Math.round(performance.now() - sealingStart);
-  expect(result.sheetCount).toBe(0);
-  expect(result.sheetPages).toEqual([]);
+  expect(result.sheetCount).toBe(1);
+  expect(result.sheetPages).toEqual([1]);
   expect(result.footerPages).toEqual([]);
   const [layout] = result.watermarkLayout, [seals] = result.pageSealStrings;
   expect(layout).toMatchObject({ pageAligned: true, errorCorrectionLevel: "H" });
   expect(layout.boxes).toHaveLength(4);
   expect(layout.gray ?? WATERMARK_GRAY).toBe(.90);
+  expect(layout.entry).toBeUndefined();
+  expect(layout.entryText).toBeUndefined();
   expect(partLengths(seals)).toEqual([585, 679, 679, 680]);
   const versions = seals.map((seal, index) => {
     const symbol = createQRedQrSymbol(seal, { errorCorrectionLevel: layout.errorCorrectionLevel });
@@ -98,7 +101,28 @@ it("rescues an asymmetric source PDF with a verified unequal four-part watermark
   });
 
   const output = new Uint8Array(await result.blob.arrayBuffer());
-  expect((await PDFDocument.load(output)).getPageCount()).toBe(1);
+  const outputPdf = await PDFDocument.load(output);
+  const outputPageCount = outputPdf.getPageCount();
+  expect(outputPageCount).toBe(2);
+  expect(outputPdf.getPage(0).getSize()).toEqual({ width: reference.source.widthPt, height: reference.source.heightPt });
+  // Keep the adopted unequal watermark on its original page. When navigation
+  // cannot survive, instructions belong on a complete signed-document sheet.
+  const textByPage = await extractPdfPageTexts(result.blob);
+  expect(textByPage).toHaveLength(2);
+  expect(words(textByPage[0])).toEqual(words(original.content));
+  expect(textByPage[0]).not.toContain("Verify at qred.org");
+  for (const instruction of ["Open QRed.org", "Scan the seals", "Photo the pages"]) {
+    expect(textByPage[1]).toContain(instruction);
+  }
+  const backup = await withPdfDocument(result.blob, async pdf =>
+    scanPdfPage(await renderPdfPage(pdf, 2), { pageAligned: false }));
+  expect(backup.limited).toBe(false);
+  expect([...backup.seals].sort()).toEqual([...result.sheetSeals].sort());
+  await expect(verifySealCollection(backup.seals, reference.publicKey)).resolves.toMatchObject([
+    { status: "VALID", signature_valid: true, content: original.content, page_hash: original.page_hash,
+      record_id: original.record_id, timestamp: original.timestamp, evidence: original.evidence,
+      seal_sheet: true, page_number: 1, page_count: 1 },
+  ]);
   if (process.env.QRED_CONTENT_OUTPUT) {
     const outputDirectory = resolve(process.env.QRED_CONTENT_OUTPUT);
     mkdirSync(outputDirectory, { recursive: true });
@@ -136,7 +160,7 @@ it("rescues an asymmetric source PDF with a verified unequal four-part watermark
   const report = { kind: "Freshly signed synthetic source PDF; production sealing and photo round trip",
     sourceSha256: reference.source.sha256, sourceOcrMocked: false, sourceOcrAvailable: true,
     envelopeBytes: 2623, envelopeSha256: digest(reconstructed), obstruction, baseline, partLengths: partLengths(seals), versions,
-    sealingMs, sheetCount: result.sheetCount, pageCount: 1, photos };
+    sealingMs, sheetCount: result.sheetCount, pageCount: outputPageCount, originalPageCount: 1, photos };
   console.log("CONTENT_AWARE_ROUND_TRIP", JSON.stringify(report));
   if (process.env.QRED_CONTENT_OUTPUT) {
     const outputDirectory = resolve(process.env.QRED_CONTENT_OUTPUT);

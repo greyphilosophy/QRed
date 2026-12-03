@@ -8,6 +8,7 @@ import { afterAll, expect, it } from "vitest";
 import { createQRedQrSymbol } from "../qredQr.js";
 import { qrPayloadBytes } from "../sealFormat.js";
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
+import { verifySealCollection } from "../sealCollection.js";
 import { encodeVisualReference } from "../pageEvidence.js";
 import { drawQrSymbol } from "../pdf/qrDrawing.js";
 import { extractPdfPageTexts, renderPdfPage, withPdfDocument } from "../pdf/readPdfText.js";
@@ -15,6 +16,7 @@ import { renderSealedPdf } from "../pdf/renderSealedPdf.js";
 import { checkWatermarks, planPdfWatermarks, stampWatermarks } from "../pdf/watermark.js";
 import { MIN_WATERMARK_MODULE_SIZE } from "../pdf/watermarkPlacement.js";
 import { simulatePrintPhoto } from "../pdf/watermarkPreflight.js";
+import { scanPdfPage } from "../verifier/scanPdf.js";
 import { decodePhotoWithRecovery } from "./decodePhotoRecovery.js";
 import { scanPageAlignedImage } from "./pageAlignedScan.js";
 import { framedBanner } from "./testSupport/blackBannerFixture.js";
@@ -105,10 +107,36 @@ it("automatically rescues the same signed page with a denser M watermark after t
   expect(baseline.watermarkLayout).toHaveLength(1);
   expect(baseline.watermarkLayout[0]).toMatchObject({ pageAligned: true, errorCorrectionLevel: "M" });
   expect(baseline.watermarkLayout[0].gray ?? .90).toBe(.90);
-  expect(baseline.sheetCount).toBe(0);
-  expect(baseline.sheetPages).toEqual([]);
+  expect(baseline.watermarkLayout[0].boxes).toEqual(layout.boxes);
+  expect(baseline.watermarkLayout[0].entry).toBeUndefined();
+  expect(baseline.watermarkLayout[0].entryText).toBeUndefined();
+  expect(baseline.sheetCount).toBe(1);
+  expect(baseline.sheetPages).toEqual([1]);
+  expect(baseline.footerPages).toEqual([]);
   expect(baseline.pageSealStrings).toEqual([reference.seals]);
-  exportPdf("QRed_ECC_Automatic_M_Passed.pdf", new Uint8Array(await baseline.blob.arrayBuffer()));
+  const baselineBytes = new Uint8Array(await baseline.blob.arrayBuffer());
+  const baselinePdf = await PDFDocument.load(baselineBytes);
+  expect(baselinePdf.getPageCount()).toBe(2);
+  expect(baselinePdf.getPage(0).getSize()).toEqual({ width: reference.source.widthPt, height: reference.source.heightPt });
+  // The M watermark remains on the original page. A complete instructed sheet
+  // supplies navigation without adding an unauthenticated text-only caption.
+  const baselineText = await extractPdfPageTexts(baseline.blob);
+  expect(baselineText).toHaveLength(2);
+  expect(words(baselineText[0])).toEqual(words(verifiedRecord.content));
+  expect(baselineText[0]).not.toContain("Verify at qred.org");
+  for (const instruction of ["Open QRed.org", "Scan the seals", "Photo the pages"]) {
+    expect(baselineText[1]).toContain(instruction);
+  }
+  const backup = await withPdfDocument(baseline.blob, async pdf =>
+    scanPdfPage(await renderPdfPage(pdf, 2), { pageAligned: false }));
+  expect(backup.limited).toBe(false);
+  expect([...backup.seals].sort()).toEqual([...baseline.sheetSeals].sort());
+  await expect(verifySealCollection(backup.seals, reference.publicKey)).resolves.toMatchObject([
+    { status: "VALID", signature_valid: true, content: verifiedRecord.content, page_hash: verifiedRecord.page_hash,
+      record_id: verifiedRecord.record_id, timestamp: verifiedRecord.timestamp, evidence: verifiedRecord.evidence,
+      seal_sheet: true, page_number: 1, page_count: 1 },
+  ]);
+  exportPdf("QRed_ECC_Automatic_M_Passed.pdf", baselineBytes);
 
   const automaticTrials = [];
   for (const gray of [.90, .87]) {
@@ -128,7 +156,17 @@ it("automatically rescues the same signed page with a denser M watermark after t
       const seals = scanPageAlignedImage(image).map(result => result.seal);
       fullPage.push({ softened, exactPayload: seals.includes(seal),
         recoveredPayloadSha256: seals.map(value => digest(qrPayloadBytes(value))), inputUnchanged: digest(image.data) === before });
-      expect(seals, `Automatic L full-page scan at gray ${gray}, softened=${softened}`).toEqual([]);
+      // Foreground-aware sampling now recovers the clean L raster exactly.
+      // Both L shades still fail after print softening, so the complete
+      // production preflight must continue to reject this representation.
+      expect(seals, `Automatic L full-page scan at gray ${gray}, softened=${softened}`)
+        .toEqual(softened ? [] : reference.seals);
+      if (!softened) {
+        await expect(verifyQRedSeals(seals, reference.publicKey)).resolves.toMatchObject({
+          status: "VALID", signature_valid: true, content: verifiedRecord.content,
+          page_hash: verifiedRecord.page_hash, record_id: verifiedRecord.record_id,
+        });
+      }
       expect(digest(image.data)).toBe(before);
     }
     automaticTrials.push({ gray, failedPages, fullPage });

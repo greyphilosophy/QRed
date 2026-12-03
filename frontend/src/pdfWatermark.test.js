@@ -14,7 +14,7 @@ import { extractPdfText, sealPdfInBrowser } from "./pdfClientSeal.js";
 import { scanQrImage, createQrFrameScanner } from "./qr/scanQrImage.js";
 import { qredPayloadFromScanResult, isQRedEntryLink } from "./qr/qrPayload.js";
 import { verifyQRedSeals } from "./qredVerifier.js";
-import { scanPdfPage } from "./verifier/scanPdf.js";
+import { scanPdfPage, scanPdfSeals } from "./verifier/scanPdf.js";
 import { ENTRY_URL, ENTRY_QR_SIZE, WATERMARK_GRAY, createEntryQrSymbol, planPdfWatermarks } from "./pdf/watermark.js";
 import { planFooterLayout } from "./pdf/qrLayout.js";
 import { renderPdfPage, withPdfDocument } from "./pdf/readPdfText.js";
@@ -91,11 +91,12 @@ async function makeInvoice() {
   return new File([await pdf.save()], "synthetic-invoice.pdf", { type: "application/pdf" });
 }
 
-function render(bytes, page = 1, dpi = 144) {
+function render(bytes, page = 1, dpi = 144, { cropBox = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "qred-watermark-"));
   try {
     writeFileSync(join(dir, "sealed.pdf"), Buffer.from(bytes));
-    execFileSync("pdftoppm", ["-png", "-r", String(dpi), "-f", String(page), "-singlefile", join(dir, "sealed.pdf"), join(dir, "page")]);
+    execFileSync("pdftoppm", ["-png", "-r", String(dpi), "-f", String(page), "-singlefile",
+      ...(cropBox ? ["-cropbox"] : []), join(dir, "sealed.pdf"), join(dir, "page")]);
     return PNG.sync.read(readFileSync(join(dir, "page.png")));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
@@ -369,7 +370,8 @@ describe("experimental PDF watermarks", () => {
   it("preserves rotated PDF geometry when safe, otherwise preserves text with a footer", async () => {
     const file = await makeDocument({ rotated: true });
     const { blob, footerPages, pageSealStrings } = await sealPdfInBrowser({ file, privateKey, publicKey, pageScalingStrategy: "watermark" });
-    const page = (await PDFDocument.load(await blob.arrayBuffer())).getPage(0);
+    const output = await PDFDocument.load(await blob.arrayBuffer());
+    const page = output.getPage(0);
     if (!footerPages.length) {
       expect(page.getRotation().angle).toBe(90);
       expect(page.getCropBox()).toEqual({ x: 12, y: 12, width: 588, height: 768 });
@@ -379,10 +381,37 @@ describe("experimental PDF watermarks", () => {
       expect(footerPages).toEqual([1]);
       expect(await extractPdfText(blob)).toContain("Record 1:");
     }
-    const image = render(await blob.arrayBuffer(), 1, footerPages.length ? 300 : 144);
-    const payload = qredPayloadFromScanResult(scanQrImage(image.data, image.width, image.height));
-    expect(payload).toBe(pageSealStrings[0][0]);
-    await expect(verifyQRedSeals([payload], publicKey)).resolves.toMatchObject({ status: "VALID" });
+    // Poppler and PDF.js both render the visible CropBox, including /Rotate.
+    // Pass only public page geometry to the complete production scanner: a
+    // retained rectangular watermark is not a finder-only square QR symbol.
+    const dpi = footerPages.length ? 300 : 144;
+    const image = render(await blob.arrayBuffer(), 1, dpi, { cropBox: true });
+    const printed = await scanPdfPage({ data: image.data, width: image.width, height: image.height,
+      scale: dpi / 72, bounds: page.getCropBox(), rotation: page.getRotation().angle });
+    expect(printed.limited).toBe(false);
+    expect(printed.seals).toHaveLength(pageSealStrings[0].length);
+    expect(new Set(printed.seals)).toEqual(new Set(pageSealStrings[0]));
+    await expect(verifyQRedSeals(printed.seals, publicKey))
+      .resolves.toMatchObject({ status: "VALID", page_number: 1, page_count: 1 });
+
+    // Exercise actual PDF input rendering in every public viewing rotation.
+    // Only the view metadata changes; no seal or layout hints reach scanning.
+    for (const rotation of [0, 90, 180, 270]) {
+      page.setRotation(degrees(rotation));
+      const variant = new File([await output.save()], `rotated-${rotation}.pdf`, { type: "application/pdf" });
+      const payloads = [];
+      const summary = await scanPdfSeals(variant, { onSeal: (seal, frame) => {
+        payloads.push(seal);
+        expect(frame.rotation).toBe(rotation);
+        expect(frame.bounds).toEqual(page.getCropBox());
+      } });
+      expect(summary).toEqual({ pageCount: 1, pagesWithSeals: 1, sealCount: pageSealStrings[0].length,
+        missingPages: [], failedPages: [] });
+      expect(payloads).toHaveLength(pageSealStrings[0].length);
+      expect(new Set(payloads)).toEqual(new Set(pageSealStrings[0]));
+      await expect(verifyQRedSeals(payloads, publicKey))
+        .resolves.toMatchObject({ status: "VALID", page_number: 1, page_count: 1 });
+    }
   }, 45000);
 
   it("fits and verifies all four signed parts on an original A3 page or a safe fallback", async () => {
