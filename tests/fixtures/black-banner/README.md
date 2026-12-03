@@ -42,6 +42,21 @@ estimate, then using measured mixed error/erasure and ranked-bit recovery,
 recovers the exact signed bytes in all six cases. This is a synthetic
 regression; it does not establish a physical printer/phone success rate.
 
+## Final-document instructions
+
+The production sealing test also requires a visible route to QRed. For this
+fixed record, the 22 pt banner's watermark passes by itself, but both attempted
+navigation overlays fail watermark preflight. The sealer retains the exact
+source-page watermark and appends a complete verified bundle with instructions.
+The 48 pt banner accepts the text instruction on its source page and still
+requires zero appended sheets. Both final source-page watermarks must recover
+exactly in clean and softened renders.
+
+At revision `49efe4caa01d8f928e3fd23ce548be87c921722e`, the 22 pt case emitted
+neither an accepted overlay nor a sheet. Its previous zero-sheet assertion
+missed that absence. The regression now checks the actual instruction and
+authenticated backup as well as the retained watermark.
+
 ## Run
 
 From `frontend/`:
