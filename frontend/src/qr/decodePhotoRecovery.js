@@ -3,6 +3,7 @@ import { PHOTO_SCAN_BUDGET_MS, photoScanTimeoutAction } from "./photoScanBudget.
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
 import { computeKeyId } from "../sealSignature.js";
 import trustedAuthorities from "../trustedAuthorities.json";
+import { actionTexts, createMultipartCandidateResolver, hasCompleteMultipartCandidate } from "./multipartCandidates.js";
 
 export const MAX_PHOTO_CANDIDATE_CHECKS = 8;
 const MAX_REJECTED_PAYLOAD_CHARACTERS = 64 * 1024;
@@ -22,32 +23,64 @@ function singleOriginal(action) {
 export async function decodePhotoWithRecovery(image, { publicKey = "", onRejectedCandidate,
   maxDurationMs = PHOTO_SCAN_BUDGET_MS, onProgress, ...options } = {}) {
   const deadline = performance.now() + maxDurationMs;
+  let fallback = null, multipartFallback = false, checked = 0, rejectedCharacters = 0, publicKeyId;
+  const canAuthenticate = async record => {
+    if (record.version === "4") return Boolean(trustedAuthorities[record.key_id]);
+    if (typeof publicKey !== "string" || !publicKey.trim()) return false;
+    if (publicKeyId === undefined) {
+      try { publicKeyId = await computeKeyId(publicKey); } catch { publicKeyId = null; }
+    }
+    return publicKeyId === record.key_id;
+  };
+  const resolveMultipart = createMultipartCandidateResolver({ publicKey, canAuthenticate,
+    shouldContinue: () => performance.now() < deadline });
   const scan = createPhotoScan(image, { ...options, maxDurationMs,
     onProgress: action => {
-      // A complete single original is a candidate pending validation. It must
-      // not pollute the multipart checkpoint if a subsequent check rejects it.
-      if (!singleOriginal(action)) onProgress?.(action);
+      // Complete originals await signature/integrity checks. Incomplete chunks
+      // still checkpoint promptly, while a rejected complete variant cannot
+      // replace the watchdog checkpoint with an unvalidated apparent success.
+      if (!singleOriginal(action) && !hasCompleteMultipartCandidate(action)) onProgress?.(action);
     } });
-  let fallback = null, checked = 0, rejectedCharacters = 0, publicKeyId;
   try {
     let step = scan.next();
     while (true) {
-      const action = step.value, candidate = singleOriginal(action);
-      if (!candidate) return action?.status === "found-multiple" || (action?.status === "found" && decodeSeal(action.text))
-        ? action : fallback || action;
+      let action = step.value;
+      // A terminal partial reading must not hide a previously complete but
+      // invalid multipart set, nor lose other legitimate records. It may also
+      // provide exactly the missing alternative needed to resolve that set.
+      if (multipartFallback && actionTexts(action).some(text => decodeSeal(text))) {
+        action = { ...action, status: "found-multiple",
+          texts: [...new Set([...actionTexts(fallback), ...actionTexts(action)])] };
+        delete action.text;
+      }
+      const candidate = singleOriginal(action);
+      if (!candidate) {
+        if (!hasCompleteMultipartCandidate(action)) {
+          if (fallback && !actionTexts(action).some(text => decodeSeal(text))) return fallback;
+          return action?.status === "found-multiple" || (action?.status === "found" && decodeSeal(action.text))
+            ? action : fallback || action;
+        }
+        if (performance.now() >= deadline) return photoScanTimeoutAction(fallback || action);
+        const resolved = await resolveMultipart(action);
+        if (!resolved.retry) return resolved.action;
+        // Keep the whole unresolved collection, including other real records.
+        // We cannot identify a bad individual chunk from a failed digest alone.
+        // Later optical evidence is combined with retained alternatives under
+        // a fixed verification budget, rather than discarding correct pieces.
+        fallback = resolved.action;
+        multipartFallback = true;
+        onRejectedCandidate?.(fallback);
+        if (step.done || resolved.bounded) return fallback;
+        if (performance.now() >= deadline) return photoScanTimeoutAction(fallback);
+        step = scan.next({ retryMultipart: true, texts: actionTexts(resolved.action),
+          skipPayloads: resolved.skipPayloads });
+        continue;
+      }
       const { text, record } = candidate;
       // A missing authority or a different imported key cannot establish that
       // the optical reading is wrong. Keep the normal UNVERIFIED/INVALID UI
       // outcome; never manufacture a trusted key from the seal itself.
-      if (record.version === "4") {
-        if (!trustedAuthorities[record.key_id]) return action;
-      } else {
-        if (typeof publicKey !== "string" || !publicKey.trim()) return action;
-        if (publicKeyId === undefined) {
-          try { publicKeyId = await computeKeyId(publicKey); } catch { publicKeyId = null; }
-        }
-        if (publicKeyId !== record.key_id) return action;
-      }
+      if (!await canAuthenticate(record)) return action;
       if (performance.now() >= deadline) return photoScanTimeoutAction(fallback || action);
       const verified = await verifyQRedSeals([text], publicKey);
       checked++;

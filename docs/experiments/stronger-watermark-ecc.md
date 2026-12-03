@@ -2,16 +2,20 @@
 
 ## Finding
 
-A synthetic two-panel page makes the current sealer abandon its pale
-watermark and append one seal sheet. Encoding the **same signed payload** with
+A synthetic two-panel page makes the original low-correction watermark fail
+its readability checks. Encoding the **same signed payload** with
 M correction instead of the automatically selected L correction produces a
 denser, full-page watermark that passes the existing clean and simulated-print
 preflight at the original 10% ink strength.
 
-This is a controlled experiment establishing a useful candidate for an
-automatic ECC retry. It does **not** add that retry to production sealing.
-The encoder, decoder, preflight and fallback policy are unchanged from the
-merged baseline `c89b1d1a014361860f7e54097f8cf0c03f8bda7e`.
+This is now a regression for the automatic ECC retry. After both existing
+full-page ink strengths fail, production tries the strongest higher correction
+level that can carry the same symbols, followed when appropriate by four
+balanced H-level symbols. Every candidate keeps the signed envelope intact,
+must meet the existing module-size minimum, and must pass the unchanged
+clean/softened full-page preflight before replacing the printed transport.
+The original negative controls and historical results from baseline
+`c89b1d1a014361860f7e54097f8cf0c03f8bda7e` remain below.
 
 ## Fixture
 
@@ -37,7 +41,7 @@ Both encodings use the single, fixed 2,008-byte zlib payload in
 is unchanged: x = 54, y = 54, width = 504, height = 684 points. The source
 page, signed text, signature, timestamp and watermark gray are held constant.
 
-| Property | Current automatic symbol | Stronger candidate |
+| Property | Original automatic symbol | Stronger candidate |
 |---|---|---|
 | QR version | 33 | 38 |
 | Error correction | L | M |
@@ -56,10 +60,11 @@ mock or fallback. The 5,693-byte evidence includes the current page's visual
 reference and line positions, rather than reusing an older page's thumbnail.
 Running reference generation twice produced byte-identical signed output.
 
-The baseline also runs through `renderSealedPdf()` with `watermark-sheets`.
-That invokes its actual darker-ink, alternative-placement and navigation
-handling, rather than assuming an initial full-page miss means total failure.
-It ends with no on-page watermark and one appended seal sheet.
+The regression also runs through `renderSealedPdf()` with `watermark-sheets`.
+That invokes the actual ink-strength, representation and navigation handling.
+It must now finish with the M-level full-page watermark, no appended sheet,
+and the exact original signed payload. The checked-in fallback PDF records
+the older behavior for comparison.
 
 The experimental candidate is drawn using the existing production
 `createQRedQrSymbol()` and `drawQrSymbol()` functions with an explicit M level,
@@ -67,9 +72,10 @@ then checked by the unchanged `checkWatermarks()` implementation. No scanner
 is mocked and no expected payload or signer key is supplied to the optical
 decoder.
 
-The candidate also passes the actual `decodePhoto()` entry point for both
+The candidate also passes the production `decodePhotoWithRecovery()` entry point for both
 clean and softened page images framed against a dark background. That reader
-receives only pixels and dimensions. Both results recover the exact signed
+receives pixels, dimensions and the configured test public key; the optical
+decoder receives no expected payload or document wording. Both results recover the exact signed
 payload, verify with the test public key, reject an unrelated key, and leave
 the input pixels unchanged. The source PDF is unchanged as well.
 
@@ -81,10 +87,10 @@ the optical test tied to the page that was actually signed.
 ## Compared PDFs and evidence
 
 - [Unsealed source](../../tests/fixtures/watermark-ecc/QRed_Stronger_ECC_Test.pdf)
-- [Current sealing policy: original page plus seal sheet](../../tests/fixtures/watermark-ecc/results/QRed_ECC_Current_Fallback.pdf)
-- [Current L full-page attempt, which fails preflight](../../tests/fixtures/watermark-ecc/results/QRed_ECC_Auto_L_Failed.pdf)
+- [Historical fallback: original page plus seal sheet](../../tests/fixtures/watermark-ecc/results/QRed_ECC_Current_Fallback.pdf)
+- [Original L full-page attempt, which fails preflight](../../tests/fixtures/watermark-ecc/results/QRed_ECC_Auto_L_Failed.pdf)
 - [Stronger M full-page candidate, which passes](../../tests/fixtures/watermark-ecc/results/QRed_ECC_M_Passed.pdf)
-- [Measured results](../../tests/fixtures/watermark-ecc/results/results.json)
+- [Historical measured results](../../tests/fixtures/watermark-ecc/results/results.json)
 - [Synthetic fixture public key](../../tests/fixtures/watermark-ecc/demo-public-key.txt)
 
 The public test key establishes the experiment's signature checks, not a real
@@ -114,17 +120,53 @@ report. The directory is optional; normal test runs do not write artifacts.
 QRED_ECC_OUTPUT_DIR=../tests/fixtures/watermark-ecc/results npm test -- src/qr/watermarkEcc.experiment.test.js --maxWorkers=1 --minWorkers=1
 ```
 
-## Interpretation and next implementation gate
+## Automatic retries and acceptance
 
-The current sealer has not exhausted the page's useful watermark capacity
-when it falls back on this fixture. A denser, stronger-ECC representation can
+The original sealer had not exhausted the page's useful watermark capacity
+when it fell back on this fixture. A denser, stronger-ECC representation can
 recover the exact same signed record while keeping the original pale ink.
 
-Once automatic ECC retries are implemented, this fixture's production-sealer
-expectation should change from an appended sheet to a verified full-page
-watermark. The explicit weak-ECC negative controls should remain. The retry
-must plan and stamp the same upgraded symbol, enforce the existing physical
-module-size minimum, retain all signed bytes, and pass the same preflight.
+The production-sealer expectation is now a verified full-page watermark.
+The explicit weak-ECC negative controls remain. The selected correction level
+travels with the planned layout so planning, stamping and navigation retries
+use the same representation. Failed candidates leave the original transport
+available for the established compact/footer/sheet fallback. Successful
+one-to-four changes also update the returned seal counts and transport IDs.
+
+The separate fictional dense-letter fixture in
+`tests/fixtures/adaptive-watermark/` covers a record that fits a single L QR
+but cannot fit any single M QR. It must gain optical resilience by splitting
+the same signed envelope into four H symbols, even though single-QR capacity
+was not exceeded. Both fixtures test the real photo workflow as well as the
+sealer's known-page checks; physical printer/phone acceptance remains separate.
+
+### Recovery of conflicting multipart readings
+
+Finding all chunk indexes is only an apparent complete result. A parity
+recovery can produce a structurally valid chunk whose bytes fail the assembled
+record digest. The photo worker now retains those alternative readings and
+checks complete combinations through the normal digest, envelope, body and
+signature verifier. It prefers changing one reading at a time so a new reading
+can repair a damaged piece without replacing the other correctly read pieces.
+
+The search allows at most 32 distinct verification attempts, 16 parts per
+candidate and 64 KiB of candidate text. It shares the original scan deadline
+and prepared image, and allows at most two additional final aligned passes.
+Repeated readings are deduplicated. A previously examined result no longer
+prevents another existing erasure method from reading the same grid.
+
+Only an intact assembled record can resolve conflicting alternatives. A
+signature failure prompts further recovery only when the configured key or
+trusted authority matches the record; missing and unrelated keys retain their
+normal UNVERIFIED/INVALID outcomes. Unresolved complete readings remain
+available for a clear verification failure. They never become an unchecked
+successful watchdog checkpoint, and unrelated records remain in the result.
+No expected wording or signed source bytes are supplied to optical recovery.
+
+When exporting new results, this test writes
+`QRed_ECC_Automatic_M_Passed.pdf` for the production output. The older
+`QRed_ECC_Current_Fallback.pdf` and checked-in results JSON are historical
+evidence, not the current acceptance expectations.
 
 This is one deterministic optical fixture, not a physical printer/phone
 acceptance result. A newly signed UI document can have a different payload,
@@ -135,4 +177,5 @@ Changing QR version and ECC also changes codeword placement and the selected
 mask (6 for L, 3 for M here); the observation establishes that this stronger
 candidate succeeds, rather than isolating the contribution of parity alone.
 The experiment addresses seal recovery, not OCR comparison of photographed
-text. It does not change the existing fallback policy or relax verification.
+text. Automatic retries retain the final fallback layouts and the existing
+verification requirements.

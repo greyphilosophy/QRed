@@ -544,20 +544,27 @@ function decodeRegion(image, mapping, region, versions, budget) {
     // legacy ranked-byte fallback can return a different QR codeword. Broad
     // graphics can consume most parity while leaving a few blurred glyph
     // edges misread; rank missing bits only after measured recovery fails.
-    const recovered = readErasedQrMatrix(bits, unknown, version, confidence,
-      { allowSingleBitError: true, allowRankedErasures: false, shouldContinue: budget.shouldContinue }) ||
-      (image.paperAt?.coveredTiles && budget.shouldContinue() &&
-        readErasedQrMatrix(bits, unknown, version, confidence, {
-          bitReliability: Float32Array.from(confidence, missing => 9 - missing),
-          rankedOutliers: true, shouldContinue: budget.shouldContinue,
-        })) ||
-      (budget.shouldContinue() && readErasedQrMatrix(bits, unknown, version, confidence,
-        { shouldContinue: budget.shouldContinue }));
-    if (!recovered) continue;
-    const code = { data: "", version, binaryData: bytePayloadFromCodewords(recovered.dataCodewords, version),
-      location: scannedGeometry(mapping, region, size), pageAligned: true, erasureAware: true };
-    const seal = qredPayloadFromScanResult(code);
-    if (seal && budget.acceptPayload(seal)) return { seal, code };
+    const recoveries = [
+      () => readErasedQrMatrix(bits, unknown, version, confidence,
+        { allowSingleBitError: true, allowRankedErasures: false, shouldContinue: budget.shouldContinue }),
+      () => image.paperAt?.coveredTiles && readErasedQrMatrix(bits, unknown, version, confidence, {
+        bitReliability: Float32Array.from(confidence, missing => 9 - missing),
+        rankedOutliers: true, shouldContinue: budget.shouldContinue,
+      }),
+      () => readErasedQrMatrix(bits, unknown, version, confidence, { shouldContinue: budget.shouldContinue }),
+    ];
+    for (const recover of recoveries) {
+      if (!budget.shouldContinue()) break;
+      const recovered = recover();
+      if (!recovered) continue;
+      const code = { data: "", version, binaryData: bytePayloadFromCodewords(recovered.dataCodewords, version),
+        location: scannedGeometry(mapping, region, size), pageAligned: true, erasureAware: true };
+      const seal = qredPayloadFromScanResult(code);
+      if (seal && budget.acceptPayload(seal)) return { seal, code };
+      // A previously examined optical candidate must not mask a different
+      // parity recovery on this same grid. The shared clock still bounds all
+      // three established methods; no signed wording guides their readings.
+    }
   }
   return null;
 }

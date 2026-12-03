@@ -149,7 +149,12 @@ it.each([false, true])("verifies a smaller square after both rectangle strengths
     file: await makeInvoice(narrowMargins), privateKey, publicKey, pageScalingStrategy: "automatic",
   });
   expect(preflight.layouts.slice(0, 2)).toEqual(["page-aligned", "page-aligned"]);
-  expect(preflight.layouts.slice(2)).not.toContain("page-aligned");
+  // Both bounded stronger representations also fail the forced aligned
+  // check. The original transport must still reach its compact fallback.
+  const lastAligned = preflight.layouts.lastIndexOf("page-aligned");
+  expect(lastAligned).toBeGreaterThanOrEqual(1);
+  expect(lastAligned).toBeLessThanOrEqual(3);
+  expect(preflight.layouts.slice(lastAligned + 1)).not.toContain("page-aligned");
   expect(preflight.layouts).toContain("no-entry");
   expect(preflight.layouts.at(-1)).toBe("entry");
   expect(result.footerPages).toEqual([]);

@@ -104,7 +104,7 @@ async function documentWatermarkMargin(source, progress) {
 }
 
 export async function planPdfWatermarks(file, pageSealResults, pageIndices = pageSealResults.map((_, index) => index),
-  { excludedLayouts = null, omitEntry = false, signal, onProgress } = {}) {
+  { excludedLayouts = null, omitEntry = false, pageAlignedOnly = false, errorCorrectionLevel = "auto", signal, onProgress } = {}) {
   const progress = { signal, onProgress };
   const layouts = new Array(pageSealResults.length).fill(null);
   await withPdfDocument(file, async (source) => {
@@ -120,7 +120,7 @@ export async function planPdfWatermarks(file, pageSealResults, pageIndices = pag
       const viewport = sourcePage.getViewport({ scale: 2, rotation: 0 });
       if (viewport.width * viewport.height > 12_000_000) { sourcePage.cleanup(); continue; }
       const image = await renderPdfPage(source, index + 1);
-      const symbols = seals.map(value => createQRedQrSymbol(value));
+      const symbols = seals.map(value => createQRedQrSymbol(value, { errorCorrectionLevel }));
       const previous = excludedLayouts?.[index];
       // A failed full-page grid contains every possible fallback square.
       // Its footprint must not exclude those candidates; overlap exclusion
@@ -148,7 +148,7 @@ export async function planPdfWatermarks(file, pageSealResults, pageIndices = pag
         } catch { /* Try the content-avoiding legacy layout below. */ }
       }
       let entry = null;
-      if (!boxes) {
+      if (!boxes && !pageAlignedOnly) {
         if (index === 0 && !omitEntry) {
           try { entry = findEntryPlacement(image); } catch { /* Optional navigation only. */ }
         }
@@ -160,7 +160,8 @@ export async function planPdfWatermarks(file, pageSealResults, pageIndices = pag
           }
         }
       }
-      if (boxes) layouts[index] = { boxes, ...(pageAligned ? { pageAligned: true } : {}), ...(entry ? { entry } : {}) };
+      if (boxes) layouts[index] = { boxes, ...(pageAligned ? { pageAligned: true } : {}), ...(entry ? { entry } : {}),
+        ...(errorCorrectionLevel !== "auto" ? { errorCorrectionLevel } : {}) };
       sourcePage.cleanup();
     }
   });
@@ -174,7 +175,7 @@ export async function stampWatermarks(pdf, layouts, pageSealResults, progress = 
     if (!layouts[index]) continue;
     await sealingCheckpoint(progress, "placing", index + 1, layouts.length);
     pageSealResults[index].seals.forEach((value, part) => {
-      drawQrSymbol(pdf.getPage(index), createQRedQrSymbol(value), layouts[index].boxes[part], layouts[index].gray ?? WATERMARK_GRAY, true,
+      drawQrSymbol(pdf.getPage(index), createQRedQrSymbol(value, { errorCorrectionLevel: layouts[index].errorCorrectionLevel ?? "auto" }), layouts[index].boxes[part], layouts[index].gray ?? WATERMARK_GRAY, true,
         Boolean(layouts[index].pageAligned));
     });
   }

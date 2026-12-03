@@ -66,13 +66,18 @@ export async function qrPngBytes(value) {
 // Placement only: no keys, signing callbacks, or mutable evidence plans.
 export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pageScalingStrategy = DEFAULT_PAGE_LAYOUT, signal, onProgress }) {
   const progress = { signal, onProgress };
+  const originalRecords = pageSealResults;
+  // Retain every original signed record. Only an independently readable
+  // transport replaces this per-call copy; callers' signing results stay immutable.
+  pageSealResults = pageSealResults.slice();
   await sealingCheckpoint(progress, "placing");
   const sheets = usesSealSheets(pageScalingStrategy);
   if (pageScalingStrategy === "seal-sheets") {
     return finishWithSheets(await file.arrayBuffer(), pageSealResults, pageSealResults.map(() => []), null, progress);
   }
   const tryWatermarks = usesWatermarks(pageScalingStrategy);
-  const watermarkRecords = sheets ? pageSealResults.map(({ seals }) => ({ seals: seals.slice(0, MAX_PDF_SEALS) })) : pageSealResults;
+  const watermarkRecords = pageSealResults.map(record => ({ ...record,
+    seals: sheets ? record.seals.slice(0, MAX_PDF_SEALS) : record.seals }));
   const recovered = new Map();
   // A logo or embedded graphic does not make a text page unsuitable for a
   // watermark. Placement and rendered recovery determine which seals fit.
@@ -161,11 +166,12 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     signal?.throwIfAborted();
     return { sealedBytes, watermarkLayout, failed, failureReasons };
   }
-  // Keep the full-page footprint when modestly stronger ink is enough. A
-  // smaller square remains the next option; every candidate passes the same
-  // checks, with at most one stronger-ink and one alternative-layout retry.
+  // Keep the full-page footprint when modestly stronger ink is enough.
+  // Bounded stronger-correction/transport retries follow before the existing
+  // compact-layout fallback. Every adopted candidate passes the same checks.
   const triedAlternative = new Set();
   const triedStronger = new Set();
+  const triedRepresentation = new Set();
   const firstLayouts = plannedWatermarkLayout?.slice();
   const strongerGray = 0.87; // Previously used print strength for pages that fail at 10% ink.
   let triedWithoutEntry = false;
@@ -184,8 +190,30 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     }
     const strengthenFullPage = new Set(rendered.failed.filter(index =>
       !entryless?.[index] && plannedWatermarkLayout[index]?.pageAligned && !triedStronger.has(index)));
+    const representations = new Map();
+    for (const index of rendered.failed) {
+      if (entryless?.[index] || strengthenFullPage.has(index) || !firstLayouts[index]?.pageAligned ||
+          triedRepresentation.has(index)) continue;
+      triedRepresentation.add(index);
+      // A sheet can expose only the first four of many chunks. Never turn
+      // that incomplete subset into a purported complete four-part page.
+      if (watermarkRecords[index].seals.length !== pageSealResults[index].seals.length) continue;
+      const { tryStrongerWatermark } = await import("./adaptiveWatermark.js");
+      const candidate = await tryStrongerWatermark(file, watermarkRecords, index, progress);
+      if (candidate) representations.set(index, candidate);
+    }
     const needAlternative = rendered.failed.filter(index =>
-      !entryless?.[index] && !strengthenFullPage.has(index) && !triedAlternative.has(index));
+      !entryless?.[index] && !strengthenFullPage.has(index) && !representations.has(index) && !triedAlternative.has(index));
+    for (const index of needAlternative) {
+      // If a later complete render rejects a previously tested candidate,
+      // restore the original transport before trying the compact placement.
+      if (plannedWatermarkLayout[index]?.errorCorrectionLevel) {
+        pageSealResults[index] = originalRecords[index];
+        watermarkRecords[index] = { ...originalRecords[index], seals: originalRecords[index].seals.slice(0, MAX_PDF_SEALS) };
+        plannedWatermarkLayout[index] = firstLayouts[index];
+        recovered.delete(index);
+      }
+    }
     for (const index of needAlternative) triedAlternative.add(index);
     let alternatives = null;
     if (needAlternative.length) {
@@ -200,6 +228,12 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       if (entryless?.[index]) {
         plannedWatermarkLayout[index] = entryless[index];
         firstLayouts[index] = entryless[index];
+      } else if (representations.has(index)) {
+        const candidate = representations.get(index);
+        pageSealResults[index] = candidate.record;
+        watermarkRecords[index] = candidate.record;
+        plannedWatermarkLayout[index] = candidate.layout;
+        recovered.delete(index);
       } else if (strengthenFullPage.has(index) || (!alternatives?.[index] && !triedStronger.has(index))) {
         triedStronger.add(index);
         // Full-page layouts get this retry before shrinking. For an original
@@ -242,6 +276,8 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       // The instruction is mandatory. If even text cannot fit safely, use
       // the standard footer, which reserves space for the same caption.
       fallbackPages.push(1);
+      pageSealResults[0] = originalRecords[0];
+      watermarkRecords[0] = originalRecords[0];
       fallbackReasons[1] = "No readable position was available for the verification instruction.";
       rendered = await renderAttempt();
       if (rendered.failed.length) throw new Error("The sealed PDF could not retain readable verification instructions and watermarks.");
@@ -270,5 +306,6 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
   }
   const { sealedBytes, watermarkLayout } = rendered;
   fallbackPages.sort((a, b) => a - b);
-  return { blob: new Blob([sealedBytes], { type: "application/pdf" }), watermarkLayout, footerPages: fallbackPages, footerReasons: fallbackReasons };
+  return { blob: new Blob([sealedBytes], { type: "application/pdf" }), watermarkLayout,
+    pageSealStrings: pageSealResults.map(record => record.seals), footerPages: fallbackPages, footerReasons: fallbackReasons };
 }

@@ -81,7 +81,7 @@ describe("full-page watermark retries", () => {
     expect(result.sheetCount).toBe(0);
   }, 20000);
 
-  it("still uses a verified square when both full-page ink strengths fail", async () => {
+  it("tries stronger correction at light ink before shrinking a failed full-page watermark", async () => {
     const { file, record, content } = await fixture("banner", .86);
     const [initial] = await planPdfWatermarks(file, [record]);
     for (const gray of [.90, .87]) {
@@ -90,8 +90,9 @@ describe("full-page watermark retries", () => {
     const result = await renderSealedPdf({ file, pageSealResults: [record], pagesWithText: [true] });
     const layout = result.watermarkLayout[0];
     expect(layout).toBeTruthy();
-    expect(layout.pageAligned).not.toBe(true);
-    expect(layout.boxes[0].width).toBeCloseTo(layout.boxes[0].height);
+    expect(layout.pageAligned).toBe(true);
+    expect(layout.errorCorrectionLevel).toBe("H");
+    expect(layout.boxes).toEqual(initial.boxes);
     expect(layout.gray ?? WATERMARK_GRAY).toBe(.90);
     expect(result.sheetCount).toBe(0);
     await withPdfDocument(result.blob, async pdf => {

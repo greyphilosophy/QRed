@@ -1,6 +1,7 @@
 import { createQRedSeals, DEFAULT_BOOTSTRAP_URL } from "./qredSealer.js";
 import { MAX_CHUNKS } from "./sealFormat.js";
 import { MAX_PDF_SEALS } from "./sealBudget.js";
+import { withPageSealTransport } from "./sealRepacking.js";
 import { DEFAULT_PAGE_LAYOUT, LEGAL_FOOTER_HEIGHT, LEGAL_PAGE_HEIGHT } from "./pdf/pageScaling.js";
 import { QR_SIZE, planQrStampLayout, planQrStampLayoutForFooterBand } from "./pdf/qrLayout.js";
 import { planPageEvidence } from "./pdf/pageEvidencePlan.js";
@@ -102,7 +103,7 @@ async function finishPdfSeal({ file, prepared, pageSealResults, plans, pageScali
   });
   await sealingCheckpoint({ signal, onProgress }, "saving");
   const pageSealStrings = placement.pageSealStrings ?? pageSealResults.map(result => result.seals);
-  const printedResults = pageSealResults.map((result, index) => ({ ...result, seals: pageSealStrings[index] }));
+  const printedResults = pageSealResults.map((result, index) => withPageSealTransport(result, pageSealStrings[index]));
   const firstResult = printedResults[0] ?? null;
   return {
     ...placement, ocrUnavailablePages: plans.filter(page => page.ocrUnavailable).map(page => page.pageNumber),
