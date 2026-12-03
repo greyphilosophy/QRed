@@ -3,17 +3,29 @@ import { PHOTO_SCAN_BUDGET_MS, photoScanTimeoutAction } from "./photoScanBudget.
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
 import { computeKeyId } from "../sealSignature.js";
 import trustedAuthorities from "../trustedAuthorities.json";
-import { actionTexts, createMultipartCandidateResolver, hasCompleteMultipartCandidate } from "./multipartCandidates.js";
+import { createMultipartCandidateResolver, hasCompleteMultipartCandidate } from "./multipartCandidates.js";
+import { actionTexts, mergePhotoScanActions, MAX_PHOTO_PAYLOAD_CHARACTERS } from "./photoScanActions.js";
 
 export const MAX_PHOTO_CANDIDATE_CHECKS = 8;
-const MAX_REJECTED_PAYLOAD_CHARACTERS = 64 * 1024;
+const MAX_REJECTED_PAYLOAD_CHARACTERS = MAX_PHOTO_PAYLOAD_CHARACTERS;
 
 function singleOriginal(action) {
-  const texts = action?.status === "found" ? [action.text]
-    : action?.status === "found-multiple" ? action.texts : [];
-  if (texts?.length !== 1) return null;
+  const texts = actionTexts(action);
+  if (texts.length !== 1) return null;
   const record = decodeSeal(texts[0]);
   return record && !record.multipart && !record.seal_sheet ? { text: texts[0], record } : null;
+}
+
+function createAuthenticationCheck(publicKey) {
+  let publicKeyId;
+  return async record => {
+    if (record.version === "4") return Boolean(trustedAuthorities[record.key_id]);
+    if (typeof publicKey !== "string" || !publicKey.trim()) return false;
+    if (publicKeyId === undefined) {
+      try { publicKeyId = await computeKeyId(publicKey); } catch { publicKeyId = null; }
+    }
+    return publicKeyId === record.key_id;
+  };
 }
 
 // Runs in the photo worker, retaining one transferred frame while signature
@@ -23,15 +35,8 @@ function singleOriginal(action) {
 export async function decodePhotoWithRecovery(image, { publicKey = "", onRejectedCandidate,
   maxDurationMs = PHOTO_SCAN_BUDGET_MS, onProgress, ...options } = {}) {
   const deadline = performance.now() + maxDurationMs;
-  let fallback = null, multipartFallback = false, checked = 0, rejectedCharacters = 0, publicKeyId;
-  const canAuthenticate = async record => {
-    if (record.version === "4") return Boolean(trustedAuthorities[record.key_id]);
-    if (typeof publicKey !== "string" || !publicKey.trim()) return false;
-    if (publicKeyId === undefined) {
-      try { publicKeyId = await computeKeyId(publicKey); } catch { publicKeyId = null; }
-    }
-    return publicKeyId === record.key_id;
-  };
+  let fallback = null, multipartFallback = false, checked = 0, rejectedCharacters = 0;
+  const canAuthenticate = createAuthenticationCheck(publicKey);
   const resolveMultipart = createMultipartCandidateResolver({ publicKey, canAuthenticate,
     shouldContinue: () => performance.now() < deadline });
   const scan = createPhotoScan(image, { ...options, maxDurationMs,
@@ -49,9 +54,7 @@ export async function decodePhotoWithRecovery(image, { publicKey = "", onRejecte
       // invalid multipart set, nor lose other legitimate records. It may also
       // provide exactly the missing alternative needed to resolve that set.
       if (multipartFallback && actionTexts(action).some(text => decodeSeal(text))) {
-        action = { ...action, status: "found-multiple",
-          texts: [...new Set([...actionTexts(fallback), ...actionTexts(action)])] };
-        delete action.text;
+        action = mergePhotoScanActions(action, fallback);
       }
       const candidate = singleOriginal(action);
       if (!candidate) {

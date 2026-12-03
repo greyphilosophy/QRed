@@ -54,10 +54,12 @@ itself must decode in both conditions. If the QR cannot be placed or fails,
 try a smaller text-only **Verify at qred.org** instruction and repeat watermark
 preflight. The text has no white backing, so a uniform pale page background
 can remain visible beneath it while source text and other marks are avoided.
-If even the text cannot fit safely or preserve recovery, use a readable footer
-with that instruction. Footer layouts reserve caption space even when the QR
-grid fills the available width. Every completed document has a visible way to
-find the verifier. Legacy square quiet zones are
+If even the text cannot fit safely or preserve recovery, footer modes use a
+readable footer with that instruction. Appended-sheet mode retains any accepted
+original-page watermark and adds a complete document bundle with the sheet's
+verification instructions, even when every on-page part already recovers.
+Footer layouts reserve caption space even when the QR grid fills the available
+width. Every completed document has a visible way to find the verifier. Legacy square quiet zones are
 still excluded from navigation placement. No covered-area percentage is treated
 as a guarantee of error correction. Earlier page-aligned 3%-inset seals remain
 supported by the verifier's legacy geometry profile.
@@ -260,6 +262,15 @@ behavior, and final digest/signature verification remains mandatory.
 Live scanning delivers every recovered chunk from a page in one batch while its original
 camera frame is still available, so later frames cannot become comparison
 photos for earlier chunks.
+
+The uploaded-photo and captured-frame watchdogs retain observed multipart
+pieces even when a complete collection fails an integrity check. A fourth
+piece withheld from ordinary progress must not disappear behind an earlier
+three-piece checkpoint at timeout. The watchdog combines that retained
+collection with later partial observations within the existing text limit;
+normal digest and signature verification still determine its status. A
+rejected single original remains a fallback and does not displace genuine
+multipart progress.
 
 ### Printed-paper findings, October 31, 2026
 

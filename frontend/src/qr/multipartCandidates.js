@@ -1,16 +1,14 @@
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
+import { actionTexts, MAX_PHOTO_PAYLOAD_CHARACTERS } from "./photoScanActions.js";
+
+export { actionTexts } from "./photoScanActions.js";
 
 // A photograph contains a few printed symbols, even when a whole document has
 // thousands of chunks. Never turn ambiguous optical readings into an unbounded
 // Cartesian search or retain decoded document bodies in the candidate cache.
 export const MAX_PHOTO_MULTIPART_CHECKS = 32;
 export const MAX_PHOTO_MULTIPART_PARTS = 16;
-export const MAX_PHOTO_MULTIPART_CHARACTERS = 64 * 1024;
-
-export function actionTexts(action) {
-  return action?.status === "found" ? [action.text]
-    : action?.status === "found-multiple" && Array.isArray(action.texts) ? action.texts : [];
-}
+export const MAX_PHOTO_MULTIPART_CHARACTERS = MAX_PHOTO_PAYLOAD_CHARACTERS;
 
 function groupsFor(action) {
   const groups = new Map();

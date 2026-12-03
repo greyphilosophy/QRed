@@ -53,42 +53,20 @@ async function checkRepresentation(file, records, index, record, layout, progres
   };
 }
 
-// Test each candidate on a fresh original. Failed attempts never become the
-// caller's live transport, layout or partial-recovery checkpoint. The usual
-// stronger-ECC candidates come first; only a partly recovered four-H page
-// pays for source analysis and at most two unequal-allocation renders.
-export async function tryStrongerWatermark(file, records, index, progress = {}, previous = null) {
-  await sealingCheckpoint(progress);
-  let triedExisting = false;
-  let fourPartFailure = null;
-  if (previous?.layout?.pageAligned && records[index].seals.length === 4 &&
+function reusableFourPartFailure(record, previous) {
+  if (previous?.layout?.pageAligned && record.seals.length === 4 &&
       Array.isArray(previous.failedParts) && previous.failedParts.length > 0 && previous.failedParts.length < 4 &&
-      records[index].seals.every(seal => createQRedQrSymbol(seal, {
+      record.seals.every(seal => createQRedQrSymbol(seal, {
         errorCorrectionLevel: previous.layout.errorCorrectionLevel ?? "auto",
       }).errorCorrectionLevel.bit === 2)) {
-    fourPartFailure = { record: records[index], layout: previous.layout, failedParts: previous.failedParts };
+    return { record, layout: previous.layout, failedParts: previous.failedParts };
   }
-  for await (const candidate of strongerWatermarkRepresentations(records[index])) {
-    await sealingCheckpoint(progress, "placing", index + 1, records.length);
-    // Pick the strongest level that fits both byte capacity and physical
-    // module size. At most one such existing-layout candidate is rendered.
-    const existing = candidate.record === records[index];
-    if (existing && triedExisting) continue;
-    const trial = records.slice();
-    trial[index] = candidate.record;
-    const layouts = await planPdfWatermarks(file, trial, [index], {
-      ...progress, omitEntry: true, pageAlignedOnly: true,
-      errorCorrectionLevel: candidate.errorCorrectionLevel,
-    });
-    if (!layouts[index]?.pageAligned) continue;
-    layouts[index] = { ...layouts[index], gray: WATERMARK_GRAY };
-    if (existing) triedExisting = true;
-    const result = await checkRepresentation(file, records, index, candidate.record, layouts[index], progress);
-    if (result.accepted) return { record: candidate.record, layout: layouts[index] };
-    if (candidate.errorCorrectionLevel === "H" && candidate.record.seals.length === 4) {
-      fourPartFailure = { record: candidate.record, layout: layouts[index], failedParts: result.failedParts };
-    }
-  }
+  return null;
+}
+
+// Only a partly recovered four-H page pays for source analysis and the two
+// unequal-allocation renders. Isolated failures never alter caller state.
+async function tryUnequalWatermark(file, records, index, fourPartFailure, progress) {
   if (!fourPartFailure || fourPartFailure.failedParts.length === 4) return null;
   const { record, layout, failedParts } = fourPartFailure;
   const analysis = await analyzePdfWatermarkPage(file, index, progress);
@@ -112,4 +90,35 @@ export async function tryStrongerWatermark(file, records, index, progress = {}, 
     if (result.accepted) return { record: allocated, layout: proposed };
   }
   return null;
+}
+
+// Test each candidate on a fresh original. Failed attempts never become the
+// caller's live transport, layout or partial-recovery checkpoint. Stronger
+// correction and balanced repacking run before source-aware allocation.
+export async function tryStrongerWatermark(file, records, index, progress = {}, previous = null) {
+  await sealingCheckpoint(progress);
+  let triedExisting = false;
+  let fourPartFailure = reusableFourPartFailure(records[index], previous);
+  for await (const candidate of strongerWatermarkRepresentations(records[index])) {
+    await sealingCheckpoint(progress, "placing", index + 1, records.length);
+    // Pick the strongest level that fits both byte capacity and physical
+    // module size. At most one such existing-layout candidate is rendered.
+    const existing = candidate.record === records[index];
+    if (existing && triedExisting) continue;
+    const trial = records.slice();
+    trial[index] = candidate.record;
+    const layouts = await planPdfWatermarks(file, trial, [index], {
+      ...progress, omitEntry: true, pageAlignedOnly: true,
+      errorCorrectionLevel: candidate.errorCorrectionLevel,
+    });
+    if (!layouts[index]?.pageAligned) continue;
+    const layout = { ...layouts[index], gray: WATERMARK_GRAY };
+    if (existing) triedExisting = true;
+    const result = await checkRepresentation(file, records, index, candidate.record, layout, progress);
+    if (result.accepted) return { record: candidate.record, layout };
+    if (candidate.errorCorrectionLevel === "H" && candidate.record.seals.length === 4) {
+      fourPartFailure = { record: candidate.record, layout, failedParts: result.failedParts };
+    }
+  }
+  return tryUnequalWatermark(file, records, index, fourPartFailure, progress);
 }

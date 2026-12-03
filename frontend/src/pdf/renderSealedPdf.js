@@ -46,7 +46,12 @@ async function partialWatermark(file, records, index, recovered, progress) {
 
 async function finishWithSheets(bytes, records, onPageParts, watermarkLayout, progress) {
   await sealingCheckpoint(progress, "placing");
-  const needsSheet = records.some(({ seals }, index) => onPageParts[index].length < seals.length);
+  const firstWatermark = watermarkLayout?.[0];
+  // A complete on-page watermark still needs a visible route to verification.
+  // When both overlays fail, retain that watermark and put the instruction on
+  // a complete document seal sheet, as selected by this output mode.
+  const missingNavigation = firstWatermark && !firstWatermark.entry && !firstWatermark.entryText;
+  const needsSheet = records.some(({ seals }, index) => onPageParts[index].length < seals.length) || missingNavigation;
   const bundle = needsSheet ? await createDocumentBundle(records) : null;
   const sheetSeals = bundle?.seals ?? [];
   const entries = sheetSeals.map((seal, part) => ({ part, total: sheetSeals.length, seal }));
@@ -176,8 +181,31 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
   const triedAlternative = new Set();
   const triedStronger = new Set();
   const triedRepresentation = new Set();
+  const adoptedRepresentations = new Set();
   const firstLayouts = plannedWatermarkLayout?.slice();
   const strongerGray = 0.87; // Previously used print strength for pages that fail at 10% ink.
+
+  function adoptRepresentation(index, { record, layout }) {
+    pageSealResults[index] = record;
+    watermarkRecords[index] = record;
+    plannedWatermarkLayout[index] = layout;
+    adoptedRepresentations.add(index);
+    recovered.delete(index);
+  }
+
+  function restoreOriginalTransport(index, { forCompactLayout = false } = {}) {
+    const original = originalRecords[index];
+    pageSealResults[index] = original;
+    // A compact retry restores the initial watermark geometry and four-part
+    // view. Mandatory-navigation footer fallback needs the full original
+    // transport and excludes its watermark through fallbackPages instead.
+    watermarkRecords[index] = forCompactLayout
+      ? { ...original, seals: original.seals.slice(0, MAX_PDF_SEALS) } : original;
+    if (forCompactLayout) plannedWatermarkLayout[index] = firstLayouts[index];
+    adoptedRepresentations.delete(index);
+    recovered.delete(index);
+  }
+
   let triedWithoutEntry = false;
   let rendered;
   do {
@@ -215,12 +243,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     for (const index of needAlternative) {
       // If a later complete render rejects a previously tested candidate,
       // restore the original transport before trying the compact placement.
-      if (plannedWatermarkLayout[index]?.errorCorrectionLevel) {
-        pageSealResults[index] = originalRecords[index];
-        watermarkRecords[index] = { ...originalRecords[index], seals: originalRecords[index].seals.slice(0, MAX_PDF_SEALS) };
-        plannedWatermarkLayout[index] = firstLayouts[index];
-        recovered.delete(index);
-      }
+      if (adoptedRepresentations.has(index)) restoreOriginalTransport(index, { forCompactLayout: true });
     }
     for (const index of needAlternative) triedAlternative.add(index);
     let alternatives = null;
@@ -237,11 +260,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
         plannedWatermarkLayout[index] = entryless[index];
         firstLayouts[index] = entryless[index];
       } else if (representations.has(index)) {
-        const candidate = representations.get(index);
-        pageSealResults[index] = candidate.record;
-        watermarkRecords[index] = candidate.record;
-        plannedWatermarkLayout[index] = candidate.layout;
-        recovered.delete(index);
+        adoptRepresentation(index, representations.get(index));
       } else if (strengthenFullPage.has(index) || (!alternatives?.[index] && !triedStronger.has(index))) {
         triedStronger.add(index);
         // Full-page layouts get this retry before shrinking. For an original
@@ -284,8 +303,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       // The instruction is mandatory. If even text cannot fit safely, use
       // the standard footer, which reserves space for the same caption.
       fallbackPages.push(1);
-      pageSealResults[0] = originalRecords[0];
-      watermarkRecords[0] = originalRecords[0];
+      restoreOriginalTransport(0);
       fallbackReasons[1] = "No readable position was available for the verification instruction.";
       rendered = await renderAttempt();
       if (rendered.failed.length) throw new Error("The sealed PDF could not retain readable verification instructions and watermarks.");

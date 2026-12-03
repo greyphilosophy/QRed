@@ -266,6 +266,11 @@ export function pageHomography([tl, tr, br, bl]) {
   };
 }
 
+function scalePageMapping(mapping, scale) {
+  return scale === 1 ? mapping :
+    (u, v) => mapping(.5 + (u - .5) * scale, .5 + (v - .5) * scale);
+}
+
 // Find the locally illuminated *paper*, not an absolute RGB white value.
 // A printed sheet can be 130 gray in shadow and 220 gray under bright light.
 // Twenty-five samples within each of 32x32 page-coordinate tiles estimate
@@ -710,6 +715,20 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
     return quad;
   }
 
+  // Preview edges can sit a fraction of a native pixel inward. Reuse the
+  // measured orientation/scale, but sample this missing region from the same
+  // photo using native edges and its two best optically measured versions.
+  function recoverWithNativePaper(region, orientation, scale, budget) {
+    const quad = nativePaper(budget.shouldContinue);
+    if (!quad || !quad.some((point, i) => distance(point, paperResult.quad[i]) > .05)) return null;
+    const fullMapping = pageHomography(quad.map((_, i) => quad[(i + orientation) % 4]));
+    if (!fullMapping) return null;
+    const mapping = scalePageMapping(fullMapping, scale);
+    const sampledImage = { ...image, paperAt: paperBrightnessMap(image, mapping) };
+    const versions = chooseVersions(sampledImage, mapping, region, budget.shouldContinue).slice(0, 2);
+    return decodeRegion(sampledImage, mapping, region, versions, budget);
+  }
+
   function layouts(shouldContinue, fullPageOnly) {
     const observed = paper(shouldContinue);
     if (observed.status !== "ready") return observed;
@@ -727,8 +746,7 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
             .map(marginPoints => ({ size, marginPoints, legacy: false }))),
           { size: LETTER_PAGE_SIZE, legacy: true }];
         for (const scale of image.bounds ? [1] : [1, .97]) {
-          const candidateMapping = scale === 1 ? mapping :
-            (u, v) => mapping(.5 + (u - .5) * scale, .5 + (v - .5) * scale);
+          const candidateMapping = scalePageMapping(mapping, scale);
           contexts.push({ mapping: candidateMapping, fullMapping: mapping, orientation, scale,
             entries: profiles.map(profile => ({ profile,
               singleRegion: pageWatermarkRegions(1, profile.size, profile)[0] })) });
@@ -813,29 +831,17 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
           codes.push(found); onSeal?.(found.seal);
         }
       }
-      // The reduced page preview can place an edge a fraction of a native
-      // pixel inward. With three readable quadrants, remeasure that SAME
-      // photo once at native resolution before expensive grid refinement.
-      // Only the missing quadrant is retried, with its two best optically
-      // measured versions and the existing matrix/deadline allowance.
+      // At most one native-edge retry per deep scan, before expensive grid
+      // refinement. Keep the shared matrix/deadline allowance and checkpoint
+      // each unique result before proceeding to another hypothesis.
       const missing = foundByRegion.findIndex(found => !found);
       if (deep && !image.bounds && !profile.legacy && codes.length === 3 && missing >= 0 &&
           !triedNative && budget.remaining > 0 && shouldContinue()) {
         triedNative = true;
-        const quad = nativePaper(shouldContinue);
-        if (quad && quad.some((point, i) => distance(point, paperResult.quad[i]) > .05)) {
-          const nativeMapping = pageHomography(quad.map((_, i) => quad[(i + orientation) % 4]));
-          if (nativeMapping) {
-            const measuredMapping = scale === 1 ? nativeMapping :
-              (u, v) => nativeMapping(.5 + (u - .5) * scale, .5 + (v - .5) * scale);
-            const nativeImage = { ...image, paperAt: paperBrightnessMap(image, measuredMapping) };
-            const candidates = chooseVersions(nativeImage, measuredMapping, regions[missing], shouldContinue).slice(0, 2);
-            const recovered = decodeRegion(nativeImage, measuredMapping, regions[missing], candidates, budget);
-            if (recovered && !codes.some(other => other.seal === recovered.seal)) {
-              codes.push(recovered);
-              onSeal?.(recovered.seal);
-            }
-          }
+        const recovered = recoverWithNativePaper(regions[missing], orientation, scale, budget);
+        if (recovered && !codes.some(other => other.seal === recovered.seal)) {
+          codes.push(recovered);
+          onSeal?.(recovered.seal);
         }
       }
       if (codes.length > bestCodes.length) bestCodes = codes;

@@ -5,7 +5,8 @@ import { verifySealCollection } from "../sealCollection.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
 import { renderSealedPdf } from "./renderSealedPdf.js";
 import { tryStrongerWatermark } from "./adaptiveWatermark.js";
-import { renderPdfPage, withPdfDocument } from "./readPdfText.js";
+import { extractPdfPageTexts, renderPdfPage, withPdfDocument } from "./readPdfText.js";
+import { scanPageAlignedImage } from "../qr/pageAlignedScan.js";
 
 // Optical success is covered by the real raster/photo acceptance fixtures.
 // Force only recovery outcomes here to exercise otherwise rare combinations
@@ -13,19 +14,21 @@ import { renderPdfPage, withPdfDocument } from "./readPdfText.js";
 const preflight = vi.hoisted(() => ({ mode: "accept", checks: [], accepted: 0 }));
 vi.mock("./watermark.js", async importOriginal => {
   const real = await importOriginal();
-  return { ...real, checkWatermarks: async (_bytes, layouts, records) => {
-    const failed = [];
-    layouts.forEach((layout, index) => {
-      if (!layout) return;
-      const count = records[index].seals.length;
-      const adaptive = layout.errorCorrectionLevel === "H" && count === 4;
-      preflight.checks.push({ index, count, adaptive, seals: records[index].seals });
-      if (preflight.mode === "partial" ? count < 4 :
-          adaptive && (preflight.mode !== "rollback" || preflight.accepted++ === 0)) return;
-      failed.push(index);
-    });
-    return failed;
-  } };
+  return { ...real,
+    findEntryForWatermark: (...args) => preflight.mode === "no-navigation" ? null : real.findEntryForWatermark(...args),
+    checkWatermarks: async (_bytes, layouts, records) => {
+      const failed = [];
+      layouts.forEach((layout, index) => {
+        if (!layout) return;
+        const count = records[index].seals.length;
+        const adaptive = layout.errorCorrectionLevel === "H" && count === 4;
+        preflight.checks.push({ index, count, adaptive, seals: records[index].seals });
+        if (preflight.mode === "partial" ? count < 4 :
+            adaptive && (preflight.mode !== "rollback" || preflight.accepted++ === 0)) return;
+        failed.push(index);
+      });
+      return failed;
+    } };
 });
 vi.mock("./adaptiveWatermark.js", async importOriginal => {
   const real = await importOriginal();
@@ -51,6 +54,28 @@ beforeEach(() => {
 });
 
 describe("adaptive transport fallback accounting", () => {
+  it("retains a complete adaptive watermark and adds an instructed sheet when navigation cannot fit", async () => {
+    preflight.mode = "no-navigation";
+    const content = "a".repeat(2547);
+    const file = await source(), first = await record(content), original = structuredClone(first);
+    const result = await renderSealedPdf({ file, pageSealResults: [first], pagesWithText: [true],
+      pageScalingStrategy: "watermark-sheets" });
+    expect(result.watermarkLayout[0]).toMatchObject({ pageAligned: true, errorCorrectionLevel: "H", gray: .90 });
+    expect(result.watermarkLayout[0].entry).toBeUndefined();
+    expect(result.watermarkLayout[0].entryText).toBeUndefined();
+    expect(result.pageSealStrings[0]).toHaveLength(4);
+    expect(result.sheetCount).toBe(1);
+    expect(result.sheetPages).toEqual([1]);
+    expect((await PDFDocument.load(await result.blob.arrayBuffer())).getPageCount()).toBe(2);
+    const printed = scanPageAlignedImage(await raster(result.blob)).map(found => found.seal);
+    expect(new Set(printed)).toEqual(new Set(result.pageSealStrings[0]));
+    expect(await verifyQRedSeals(printed, keys.publicKey)).toMatchObject({ status: "VALID", content });
+    expect(await verifySealCollection(result.sheetSeals, keys.publicKey))
+      .toMatchObject([{ status: "VALID", content }]);
+    expect((await extractPdfPageTexts(result.blob))[1]).toContain("Open QRed.org");
+    expect(first).toEqual(original);
+  }, 20_000);
+
   it("keeps all four adopted pieces in a mixed document's complete sheet backup", async () => {
     const records = await Promise.all([record("a".repeat(2547), 1, 2), record("Second signed page.", 2, 2)]);
     const original = structuredClone(records);

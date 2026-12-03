@@ -91,6 +91,9 @@ export async function watermarkAllocationCandidates(seals, {
   if (maximumVersions.some(version => version < MIN_VERSION)) return [];
   const recipients = [0, 1, 2, 3].filter(index => !failed.has(index));
   if (recipients.some(index => baselineVersions[index] > maximumVersions[index])) return [];
+  // Existing unequal carriers can have a recipient below MIN_VERSION. Its
+  // allowed growth comes from its actual starting grid and physical limit.
+  const maximumGrowth = Math.max(...recipients.map(index => maximumVersions[index] - baselineVersions[index]));
   const candidates = [], seen = new Set();
   for (const step of new Set(versionSteps)) {
     const partLengths = [...baseline];
@@ -104,11 +107,10 @@ export async function watermarkAllocationCandidates(seals, {
     let extra = info.envelopeBytes - partLengths.reduce((sum, length) => sum + length, 0);
     // Use spare bytes inside the existing recipient grids first. Only then
     // consider successively larger grids, avoiding unnecessary density jumps.
-    for (let growth = 0; extra && growth <= MAX_VERSION - MIN_VERSION; growth++) {
+    for (let growth = 0; extra && growth <= maximumGrowth; growth++) {
       const limits = baselineVersions.map((version, index) =>
         capacity(Math.min(maximumVersions[index], version + growth)) - header);
       extra = distribute(extra, partLengths, recipients, limits, weights);
-      if (recipients.every(index => baselineVersions[index] + growth >= maximumVersions[index])) break;
     }
     if (extra) continue;
     const payloadBytes = partLengths.map(length => length + header), versions = payloadBytes.map(versionFor);

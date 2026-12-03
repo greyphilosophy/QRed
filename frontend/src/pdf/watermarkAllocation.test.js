@@ -134,6 +134,35 @@ describe("bounded content-aware watermark allocation", () => {
       boxes: boxes.map(() => ({ width: 40, height: 40 })) })).toEqual([]);
   });
 
+  it("allows a small existing recipient to grow to its full physical capacity", async () => {
+    const seals = await repackPageSealsWithLengths(reference.seals, [1233, 1233, 1, 117]);
+    const before = seals.slice();
+    expect(seals.map(seal => createQRedQrSymbol(seal, { errorCorrectionLevel: "H" }).version))
+      .toEqual([40, 40, 5, 13]);
+    const constrained = boxes.map((box, index) => ({ ...box, width: index === 3 ? 103.5 : 270 }));
+    // A custom large reduction leaves the version-5 recipient as the only
+    // place with enough room. Reaching version 40 takes more than 33 steps.
+    const candidates = await watermarkAllocationCandidates(seals, {
+      failedParts: [0], boxes: constrained, versionSteps: [33],
+    });
+    expect(candidates).toHaveLength(1);
+    const [candidate] = candidates;
+    const symbols = candidate.seals.map(seal => createQRedQrSymbol(seal, { errorCorrectionLevel: "H" }));
+    expect(symbols.map(symbol => symbol.version)).toEqual([7, 40, 40, 13]);
+    symbols.forEach((symbol, index) => {
+      expect(Math.min(constrained[index].width, constrained[index].height) / symbol.modules.size)
+        .toBeGreaterThanOrEqual(MIN_WATERMARK_MODULE_SIZE);
+    });
+    expect(envelopeOf(candidate.seals)).toEqual(envelopeOf(reference.seals));
+    const original = await verifyQRedSeals(reference.seals, reference.publicKey);
+    expect(await verifyQRedSeals(candidate.seals, reference.publicKey)).toMatchObject({
+      status: "VALID", signature_valid: true, content: original.content,
+      record_id: original.record_id, page_hash: original.page_hash,
+      timestamp: original.timestamp, evidence: original.evidence,
+    });
+    expect(seals).toEqual(before);
+  });
+
   it("rejects incomplete and damaged source carriers before producing a candidate", async () => {
     const four = await repackPageSeals(reference.seals);
     const damaged = qrPayloadBytes(four[0]); damaged[damaged.length - 1] ^= 1;
