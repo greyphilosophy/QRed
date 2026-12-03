@@ -12,10 +12,10 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge }) {
   return <li className={`review-reading ${decision || "pending"}`}>
     <DifferenceCrop page={page} difference={d} decision={decision} onEnlarge={onEnlarge}>
       <div className="review-sealed-text">
-        {!item.inspection ? <div className="review-wording"><strong>Sealed text:</strong>{" "}
+        {(!item.inspection || item.showSignedText) && <div className="review-wording"><strong>Sealed text:</strong>{" "}
           <span className="review-reference">{passage.before}<ChangedText parts={parts.expected}
-            empty="(no corresponding text in the seal)" />{passage.after}</span></div>
-          : <><p className="review-reason">{item.reason}</p>
+            empty="(no corresponding text in the seal)" />{passage.after}</span></div>}
+        {item.inspection && <><p className="review-reason">{item.reason}</p>
             {item.notes[0] && <p className="photo-note">{item.notes[0]}</p>}
             {!d.expected && <details className="review-context"><summary>Sealed page text</summary>
               <p className="review-reference">{page.page.content}</p></details>}</>}

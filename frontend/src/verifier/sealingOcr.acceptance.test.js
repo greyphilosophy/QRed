@@ -9,7 +9,7 @@ vi.mock("tesseract.js", async importOriginal => {
   return { ...actual, createWorker: async (...args) => observeWorker(await actual.createWorker(...args)) };
 });
 
-// Six bounded real-OCR scenarios. Share only the fresh sealed originals;
+// Bounded real-OCR scenarios. Share only the fresh sealed originals;
 // every altered PDF is independently scanned, authenticated and photographed.
 // Ordinary assertions deliberately expose current product defects. Do not
 // bless a nonzero review count, skip failures, or mark the entire pipeline xfail.
@@ -110,4 +110,38 @@ it.each([
     overlapsEdit(box, source.fixture[kind], outcome.frame, source.fixture))),
   `The ${kind} finding must be located over the changed text`).toBe(true);
   expect(outcome.page.content).toBe(source.references[0].content);
+}, 240000);
+
+it("requires no review for the production navigation panel placed in verified clear source space", async () => {
+  const source = await getSealed("clear");
+  const outcome = await scanAndRead(source, "navigationClear");
+  authenticatedRoundTrip(source, outcome);
+  expect(outcome.reading.codes.some(code => code.kind === "navigation" &&
+    code.symbol?.data === "HTTPS://QRED.ORG" && code.confirmedNavigationInk)).toBe(true);
+  expect(outcome.comparison.status).toBe("matches");
+  expect(outcome.reviews).toEqual([]);
+}, 240000);
+
+it("finds the authenticated year hidden by a copied QRed navigation panel", async () => {
+  const source = await getSealed("clear");
+  const pristine = await getUnchanged("clear");
+  expect(pristine.reviews).toEqual([]);
+  const outcome = await scanAndRead(source, "navigationCover");
+  authenticatedRoundTrip(source, outcome);
+  expect(outcome.reading.codes.some(code => code.kind === "navigation" &&
+    code.symbol?.data === "HTTPS://QRED.ORG")).toBe(true);
+  expect(outcome.comparison.status).not.toBe("matches");
+  const missing = outcome.reviews.filter(item => /2037/.test(item.difference.expected || "") &&
+    !item.difference.observed);
+  expect(missing.length, "The hidden year must be identified, not just the added QR artwork").toBeGreaterThan(0);
+  const [x, y, width, height] = source.fixture.year.box;
+  const sx = outcome.frame.width / source.fixture.pageWidth;
+  const sy = outcome.frame.height / source.fixture.pageHeight;
+  // A missing word may use its signed row's box. It must still point to this
+  // year field, with a bounded row-sized region rather than a whole-page alert.
+  expect(missing.some(item => item.difference.boxes?.some(box =>
+    box.x0 < (x + width) * sx && box.x1 > x * sx &&
+    box.y0 < (y + height) * sy && box.y1 > y * sy &&
+    box.x1 - box.x0 < outcome.frame.width / 2 &&
+    box.y1 - box.y0 < outcome.frame.height / 8))).toBe(true);
 }, 240000);

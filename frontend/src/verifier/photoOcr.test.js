@@ -308,7 +308,7 @@ it("recovers a missed navigation QR beside a misread caption, and retains additi
   const extra = token("Paid", 380, 428, 244);
   vi.stubGlobal("document", { createElement: () => createCanvas(1, 1) });
   try {
-    for (const variant of ["ordinary", "extra", "moved", "duplicate", "wrong link", "changed lettering", "misread URL", "printed gred.org", "tilted word", "weak reread", "weak URL recovered"]) {
+    for (const variant of ["ordinary", "extra", "moved", "duplicate", "wrong link", "changed lettering", "misread URL", "printed gred.org", "tilted word", "weak reread", "weak URL recovered", "weak URL at threshold", "weak URL below threshold"]) {
       const symbol = variant === "wrong link" ? QRCode.create("EXAMPLE.ORG") : createEntryQrSymbol();
       ctx.fillStyle = "#c8c8c8"; ctx.fillRect(0, 0, 600, 600);
       ctx.fillStyle = "#393939";
@@ -321,11 +321,13 @@ it("recovers a missed navigation QR beside a misread caption, and retains additi
       const original = variant === "moved" ? moved : [...wholeCaption, ...(variant === "extra" ? [extra] : variant === "duplicate" ? moved : [])];
       engine.recognize.mockResolvedValueOnce(pack([body, ...original]));
       if (variant === "tilted word") engine.recognize.mockResolvedValueOnce(pack([{ ...enlarged[0], text: "Verily" }, ...enlarged.slice(1)]));
-      if (variant === "weak URL recovered") {
+      const weakUrlRetry = ["weak URL recovered", "weak URL at threshold", "weak URL below threshold"].includes(variant);
+      if (weakUrlRetry) {
         engine.recognize.mockResolvedValueOnce(pack([...enlarged.slice(0, 2), { ...enlarged[2], text: "gred.org", confidence: 64 }]));
         engine.recognize.mockImplementationOnce(async detail => {
           expect(detail.width).toBe((first.at(-1).bbox.x1 - first[0].bbox.x0 + 16) * 3);
-          return pack(enlarged.map(word => ({ ...word, confidence: 95,
+          const urlConfidence = variant === "weak URL below threshold" ? 84 : variant === "weak URL at threshold" ? 85 : 95;
+          return pack(enlarged.map(word => ({ ...word, confidence: word.text === "qred.org" ? urlConfidence : 95,
             bbox: Object.fromEntries(Object.entries(word.bbox).map(([key, value]) => [key, value * 1.5])) })));
         });
       }
@@ -343,9 +345,11 @@ it("recovers a missed navigation QR beside a misread caption, and retains additi
       try {
         const result = await reader.read(page, () => {}, { pageNumber: 1 });
         const items = createReviewItems(comparePageReading("Friday", result, page, undefined, { pageNumber: 1 }));
-        if (variant === "weak URL recovered") expect(engine.recognize).toHaveBeenCalledTimes(3);
+        if (weakUrlRetry) expect(engine.recognize).toHaveBeenCalledTimes(3);
+        if (variant === "weak URL below threshold") expect(result.words.some(word => word.confirmedNavigationCaption)).toBe(false);
+        if (variant === "weak URL at threshold") expect(result.words.filter(word => word.confirmedNavigationCaption)).toHaveLength(3);
         if (["printed gred.org", "weak reread"].includes(variant)) expect(engine.recognize).toHaveBeenCalledTimes(2);
-        if (["ordinary", "misread URL", "tilted word", "weak URL recovered"].includes(variant)) expect(items, variant).toEqual([]);
+        if (["ordinary", "misread URL", "tilted word", "weak URL recovered", "weak URL at threshold"].includes(variant)) expect(items, variant).toEqual([]);
         else if (variant === "printed gred.org") expect(items.map(i => i.difference.observed)).toContain("Verify at gred.org");
         else if (variant === "extra") expect(items.map(i => i.difference.observed), variant).toEqual(["Paid"]);
         else expect(items.some(i => /Verity/.test(i.difference.observed)), variant).toBe(true);

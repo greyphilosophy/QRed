@@ -90,9 +90,11 @@ export function confirmNavigationInk(canvas, codes, { pageNumber, signal } = {})
       signal?.throwIfAborted();
       const y = grid.y + offset;
       if (!matchesEveryPixel(image, pixels, grid.x - left, y - top, grid.size)) continue;
-      const inset = grid.size * 4 / 29;
-      const confirmedNavigationInk = { x0: grid.x + inset, y0: y + inset,
-        x1: grid.x + grid.size - inset, y1: y + grid.size - inset };
+      // The exact comparison includes the quiet zone. OCR boxes may extend
+      // beyond the modules into that proved white space; retain precisely the
+      // complete checked square, without extending to the surrounding panel.
+      const confirmedNavigationInk = { x0: grid.x, y0: y,
+        x1: grid.x + grid.size, y1: y + grid.size };
       return codes.map(item => item === code ? { ...item, confirmedNavigationInk } : item);
     }
     return codes;

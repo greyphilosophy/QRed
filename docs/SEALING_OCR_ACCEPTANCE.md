@@ -21,6 +21,8 @@ finish with **zero total review items**.
 | Banner changed from `Orientation Complete` to `Orientation Incomplete` | A review item identifies the change in the banner region. |
 | Signed safety-briefing line removed | A review item identifies the missing signed text at its original location. |
 | Text added outside signed lines | A review item identifies the added wording at its visible location. |
+| QRed's navigation panel is printed in verified clear source space | The same real OCR/comparison workflow finishes with zero review items. |
+| A copied QRed navigation panel covers the signed year | The original seal still authenticates, but the hidden year remains a located review finding even though the navigation QR decodes. |
 | Two-page sheet workflow with an edited amount on page 2 | Page 1 stays clear; page 2 shows both the original and edited amount with a usable location preview. |
 
 An unrelated warning cannot satisfy a deliberate-edit test. The expected words
@@ -119,10 +121,30 @@ Discovery and proof have separate bounded work allowances shared across a read.
 `frontend/src/verifier/photoNavigationInk.test.js` checks QR-shaped OCR noise.
 After a real optical decode identifies the compact navigation link, every
 original RGBA pixel of its symbol and quiet zone must exactly match the printed
-vector pattern. Only OCR boxes entirely within that proven symbol can be
-cleared. A one-level faint pixel, a colored pixel, or added wording in a light
+vector pattern. Only OCR boxes entirely within that complete proven square can
+be cleared, including boxes that spill from the modules into the verified quiet
+zone. A one-level faint pixel, a colored pixel, or added wording in a light
 module or quiet zone prevents proof. Nearby text and missing signed content
 remain reviewable even when the navigation QR still decodes.
+
+The full navigation panel, including its white backing and caption area, is
+also checked against reliably registered signed text rows. A panel overlapping
+such a row requires located review independently of what OCR happens to read
+inside it. Neither a decoded URL nor a lossy white-looking thumbnail establishes
+that the panel may cover document content. This accounts for recognizable
+navigation artwork without claiming to authenticate its historical placement.
+
+Before printing a navigation panel, sealing requires its entire backing area
+and clearance to be exactly white in the original raster. Text-only instructions
+may use uniform pale paper, but a one-level color difference is still occupied
+source ink. Focused tests render real very faint PDF text to verify that these
+placement checks cannot erase it.
+
+New watermark navigation captions use eight-point Helvetica Bold to make the
+URL's descender more legible. The wording, panel size, baseline, OCR confidence
+threshold of 85, and bounded 2×/3× rereads remain unchanged. Print tests inspect
+the actual PDF text bounds and every raster pixel outside the checked panel;
+controller tests retain exact 84/85 boundary and changed-URL controls.
 
 In the default Watermarks mode, a failed navigation QR uses the existing
 complete seal-sheet fallback for instructions while retaining the readable

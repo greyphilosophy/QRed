@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { createCanvas, ImageData } from "@napi-rs/canvas";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { PNG } from "pngjs";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { encodePageEvidence } from "../pageEvidence.js";
+import { createQRedSeals } from "../qredSealer.js";
+import { verifyQRedSeals } from "../qredVerifier.js";
+import { renderPdfPage, withPdfDocument } from "../pdf/readPdfText.js";
+import { stampWatermarks } from "../pdf/watermark.js";
 import { scanQrImage } from "../qr/scanQrImage.js";
 import { confirmNavigationInk } from "./photoNavigationInk.js";
 import { comparePageReading } from "./photoReading.js";
@@ -40,6 +46,22 @@ it("accounts for QR-shaped OCR only after optical decoding and exact original-pi
   expect(codes[0].confirmedNavigationInk).toBeDefined();
   expect(review(canvas, qrWords(), codes)).toEqual([]);
   expect(review(canvas, qrWords(), [code])).toHaveLength(1);
+  expect(canvas.toBuffer("image/png")).toEqual(original);
+});
+
+it("accounts for invented OCR boxes extending into the exactly verified quiet zone", () => {
+  const canvas = page(), original = canvas.toBuffer("image/png");
+  const codes = confirmNavigationInk(canvas, [code], options);
+  const proof = codes[0].confirmedNavigationInk, size = code.x1 - code.x0;
+  expect(proof).toEqual({ x0: 1010, y0: 1380, x1: 1082, y1: 1452 });
+  const artifact = word("w~", { x0: code.x0 - size * .1, y0: code.y0 - size * .08,
+    x1: code.x1 + size * .08, y1: code.y1 + size * .07 });
+  expect(artifact.bbox.x0).toBeGreaterThan(proof.x0);
+  expect(artifact.bbox.y0).toBeGreaterThan(proof.y0);
+  expect(artifact.bbox.x1).toBeLessThan(proof.x1);
+  expect(artifact.bbox.y1).toBeLessThan(proof.y1);
+  expect(review(canvas, [artifact], [code])).toHaveLength(1);
+  expect(review(canvas, [artifact], codes)).toEqual([]);
   expect(canvas.toBuffer("image/png")).toEqual(original);
 });
 
@@ -102,8 +124,94 @@ it("keeps extra words beside a proven QR and missing signed wording covered by i
   expect(extraItems.map(item => item.difference.observed)).toEqual(["not"]);
   const missing = review(canvas, qrWords(), codes, "Friday 2037");
   expect(missing.some(item => item.difference.expected === "2037")).toBe(true);
-  const overshoot = word("Paid", { x0: 1017, y0: 1400, x1: 1060, y1: 1420 });
+  const proof = codes[0].confirmedNavigationInk;
+  const overshoot = word("Paid", { x0: proof.x0 - 1, y0: 1400, x1: 1060, y1: 1420 });
   expect(review(canvas, [overshoot], codes)).toHaveLength(1);
+});
+
+it("keeps an actual outside stroke reviewable even when every QR and quiet-zone pixel still matches", () => {
+  const canvas = page(), context = canvas.getContext("2d");
+  const initial = confirmNavigationInk(canvas, [code], options), proof = initial[0].confirmedNavigationInk;
+  const x = proof.x0 - 2, y = Math.ceil(code.y0 + 12);
+  expect([...context.getImageData(x, y, 1, 1).data]).toEqual([255, 255, 255, 255]);
+  context.fillStyle = "black"; context.fillRect(x, y, 1, 8);
+  expect([...context.getImageData(x, y, 1, 1).data]).toEqual([0, 0, 0, 255]);
+  const codes = confirmNavigationInk(canvas, [code], options);
+  expect(codes[0].confirmedNavigationInk).toEqual(proof);
+  const crossing = word("|", { x0: x, y0: y, x1: code.x1 - 4, y1: y + 8 });
+  expect(review(canvas, [crossing], codes).map(item => item.difference.observed)).toEqual(["|"]);
+});
+
+it("keeps a signed row reviewable when a freshly rendered navigation panel covers its original text", async () => {
+  const width = 300, height = 400, scale = 2;
+  const pdf = await PDFDocument.create(), sourcePage = pdf.addPage([width, height]);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const rows = [
+    { text: "Upper reference line", x: 30, y: 350, size: 10 },
+    { text: "Independent middle line", x: 30, y: 230, size: 10 },
+    { text: "Hold 73", x: 190, y: 130, size: 8 },
+    { text: "Lower reference line", x: 30, y: 40, size: 10 },
+  ];
+  const lines = rows.map(row => {
+    sourcePage.drawText(row.text, { x: row.x, y: row.y, size: row.size, font });
+    return { x: row.x / width, y: (height - row.y - row.size) / height,
+      width: font.widthOfTextAtSize(row.text, row.size) / width, height: row.size / height };
+  });
+  const content = rows.map(row => row.text).join("\n");
+  const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
+  const signed = await createQRedSeals({ content, publicKey,
+    privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes",
+    timestamp: "2026-11-01T00:00:00Z", pageContext: { pageNumber: 1, pageCount: 1 },
+    pageEvidence: encodePageEvidence({ text: content, width, height, layout: { mode: 3, lines } }) });
+  const reference = await verifyQRedSeals(signed.seals, publicKey);
+  expect(reference).toMatchObject({ status: "VALID", signature_valid: true, metadata_authenticated: true, content });
+  const raster = bytes => withPdfDocument(new Blob([bytes], { type: "application/pdf" }),
+    document => renderPdfPage(document, 1, scale));
+  const sourceBytes = await pdf.save(), before = await raster(sourceBytes);
+  // Deliberately bypass placement: this simulates a copied panel covering text.
+  const covered = await PDFDocument.load(sourceBytes);
+  await stampWatermarks(covered, [{ boxes: [], entry: { x: 180, y: 100, width: 70, height: 52 } }], [{ seals: [] }]);
+  const image = await raster(await covered.save());
+  const target = lines[2], left = Math.floor(target.x * image.width), top = Math.floor(target.y * image.height);
+  const right = Math.ceil((target.x + target.width) * image.width), bottom = Math.ceil((target.y + target.height) * image.height);
+  let erasedPixels = 0;
+  for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+    const i = (y * image.width + x) * 4;
+    if (before.data[i] < 128 && image.data[i] === 255) erasedPixels++;
+  }
+  expect(erasedPixels).toBeGreaterThan(0);
+  const observed = scanQrImage(image.data, image.width, image.height,
+    { tryRescaling: false, tryWatermark: false, maxAttempts: 1 });
+  expect(observed).toMatchObject({ data: "HTTPS://QRED.ORG", version: 1 });
+  const points = ["topLeftCorner", "topRightCorner", "bottomRightCorner", "bottomLeftCorner"].map(key => observed.location[key]);
+  const navigation = { kind: "navigation", symbol: observed,
+    x0: Math.min(...points.map(p => p.x)), y0: Math.min(...points.map(p => p.y)),
+    x1: Math.max(...points.map(p => p.x)), y1: Math.max(...points.map(p => p.y)) };
+  vi.stubGlobal("document", { createElement: () => createCanvas(1, 1) });
+  const canvas = createCanvas(image.width, image.height);
+  canvas.getContext("2d").putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
+  const codes = confirmNavigationInk(canvas, [navigation], options);
+  expect(codes[0].confirmedNavigationInk).toBeDefined();
+  // Controlled word observations isolate the comparison contract without OCR.
+  const words = rows.flatMap((row, index) => {
+    if (index === 2) return [];
+    let x = row.x;
+    return row.text.split(" ").map(text => {
+      const tokenWidth = font.widthOfTextAtSize(text, row.size);
+      const item = { ...word(text, { x0: x * scale, y0: (height - row.y - row.size) * scale,
+        x1: (x + tokenWidth) * scale, y1: (height - row.y) * scale }), lineId: index };
+      x += tokenWidth + font.widthOfTextAtSize(" ", row.size);
+      return item;
+    });
+  });
+  words.push(word("o~", { x0: navigation.x0, y0: navigation.y0, x1: navigation.x1, y1: navigation.y1 }));
+  const corners = [{ x: 0, y: 0 }, { x: image.width, y: 0 },
+    { x: image.width, y: image.height }, { x: 0, y: image.height }];
+  const comparison = comparePageReading(reference.content, { words, codes, corners }, canvas, reference.evidence, options);
+  expect(comparison).toMatchObject({ status: "differences", lineAware: true, markings: [] });
+  const missing = createReviewItems(comparison).find(item => item.difference.expected === "Hold 73");
+  expect(missing?.difference.observed).toBe("");
+  expect(missing.difference.boxes.some(box => box.x0 < right && box.x1 > left && box.y0 < bottom && box.y1 > top)).toBe(true);
 });
 
 it("declines malformed, oversized, duplicate or undecoded symbols without unbounded pixel work", () => {

@@ -5,6 +5,8 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { createCanvas, ImageData } from "@napi-rs/canvas";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { findEntryPlacement, stampWatermarks } from "../../pdf/watermark.js";
+import { renderPdfPage, withPdfDocument } from "../../pdf/readPdfText.js";
 import { createWorker } from "tesseract.js";
 import { vi } from "vitest";
 import { sealPdfInBrowser } from "../../pdfClientSeal.js";
@@ -101,6 +103,16 @@ export async function alteredPdf(sealed, kind) {
     const font = await pdf.embedFont(StandardFonts.Helvetica);
     page.drawText(edit.observed, { x: edit.x, y: height - edit.baselineFromTop,
       size: edit.fontSize, font, color: black });
+  } else if (kind === "navigationClear" || kind === "navigationCover") {
+    // Draw the real navigation panel in source-pixel-verified clear space or
+    // deliberately over an authenticated year. The complete seal stays on its
+    // separate sheet, isolating document comparison from seal recoverability.
+    const [x, top] = fixture.year.box;
+    const entry = kind === "navigationClear"
+      ? await withPdfDocument(new Blob([sealed.sealedBytes], { type: "application/pdf" }), async document =>
+        findEntryPlacement(await renderPdfPage(document, 1)))
+      : { x: x - 5, y: height - (top - 10) - 52, width: 70, height: 52 };
+    await stampWatermarks(pdf, [{ boxes: [], entry }], [{ seals: [] }]);
   } else throw new Error(`Unknown fixture edit: ${kind}`);
   return pdf.save({ updateFieldAppearances: false });
 }

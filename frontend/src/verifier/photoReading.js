@@ -4,6 +4,7 @@ import { assignPhotoLines, compareLocatedPhotoText, enclosingBox, indicesInsideP
 import { accountsForFirstReading, preferTextRetry } from "./photoOcrRetry.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
 import { insertObservedWords } from "./photoReadingOrder.js";
+import { insideNavigationPanel, navigationPanelOverlaps } from "./photoNavigationOverlap.js";
 
 // This is a second reading, never a replacement for the displayed original.
 // Removing a pale watermark can also remove pale writing: a result using this
@@ -227,16 +228,36 @@ export function comparePageReading(expected, reading, dimensions, evidence, opti
     return options.pageNumber === 1 && code.kind === "navigation" && proof && box && box.x1 > box.x0 && box.y1 > box.y0
       && box.x0 >= proof.x0 && box.y0 >= proof.y0 && box.x1 <= proof.x1 && box.y1 <= proof.y1;
   });
-  const markings = groups.map(indices => indices.filter(index => !confirmedQrInk(words[index]))).filter(indices => indices.length)
-    .filter(indices => !(options.pageNumber === 1 && indices.length === 3 &&
-    indices.every(i => words[i].confirmedNavigationCaption) &&
-    indices.map(i => words[i].text).join(" ") === "Verify at qred.org")).map(indices => ({ observed: indices.map(index => words[index].text).join(" "),
-    boxes: indices.map(index => words[index].bbox) }));
   qualifyPhotoReadings(comparison, layout, evidence?.visual, contrastAssisted || Boolean(originalReading), originalReading);
   const originalComparison = originalReading ? comparePageReading(expected,
     { words: reconcileOriginalReading(originalReading, resolvedCrops), codes, corners }, dimensions, evidence, options) : null;
+  const navigationOverlaps = navigationPanelOverlaps(layout, codes, dimensions, options).map(finding => ({ ...finding,
+    observed: words.filter(word => insideNavigationPanel(word.bbox, finding.boxes[0])).map(word => word.text).join(" "),
+  }));
+  // A reliable registration from the retained first reading can still locate
+  // an obstruction when the later reading cannot register the page. Keep one
+  // warning per signed region and panel, preserving any conflicting wording
+  // from the first reading instead of silently choosing the later observation.
+  for (const finding of originalComparison?.navigationOverlaps || []) {
+    const current = navigationOverlaps.find(item => item.expected === finding.expected &&
+      JSON.stringify(item.boxes) === JSON.stringify(finding.boxes));
+    if (!current) navigationOverlaps.push(finding);
+    else if (current.observed !== finding.observed) current.readings = [
+      { label: "First reading", text: finding.observed }, { label: "Current reading", text: current.observed },
+    ];
+  }
+  const markings = groups.map(indices => indices.filter(index => !confirmedQrInk(words[index]))).filter(indices => indices.length)
+    .filter(indices => !(options.pageNumber === 1 && indices.length === 3 &&
+    indices.every(i => words[i].confirmedNavigationCaption) &&
+    indices.map(i => words[i].text).join(" ") === "Verify at qred.org"))
+    // The specific obstruction finding already retains these marking words
+    // and their full panel crop. Ordinary document differences are untouched.
+    .filter(indices => !navigationOverlaps.some(finding =>
+      indices.every(index => insideNavigationPanel(words[index].bbox, finding.boxes[0]))))
+    .map(indices => ({ observed: indices.map(index => words[index].text).join(" "),
+    boxes: indices.map(index => words[index].bbox) }));
   if (comparison.status === "matches" && (contrastAssisted || (originalComparison && originalComparison.status !== "matches") ||
-      markings.length || retryReviews.length || inkInspection?.regions?.length || inkInspection?.complete === false)) comparison.status = "uncertain";
-  return { ...comparison, contrastAssisted, markings, retryReviews, originalComparison,
+      markings.length || navigationOverlaps.length || retryReviews.length || inkInspection?.regions?.length || inkInspection?.complete === false)) comparison.status = "uncertain";
+  return { ...comparison, contrastAssisted, markings, navigationOverlaps, retryReviews, originalComparison,
     ...(inkInspection ? { inkInspection } : {}) };
 }
