@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "provenance": "Entirely fictional; generated from this script and Liberation Sans. No private PDF, OCR transcript or pixels are used.",
+  "coordinateSystem": "PDF points from top-left, except baselineFromTop which is a top-relative text baseline.",
+  "fixtures": {
+    "clear": {
+      "pdf": "QRed_Clear_Control.pdf",
+      "sha256": "14b4299396db702299f72940aba9d68027c51f55c96ddc1166934b5e94a825cc",
+      "pageWidth": 612,
+      "pageHeight": 792,
+      "pageCount": 1,
+      "graphicPhrases": [
+        "HARBOR WORKSHOP"
+      ],
+      "year": {
+        "expected": "2037",
+        "observed": "2032",
+        "x": 205,
+        "baselineFromTop": 220,
+        "fontSize": 18,
+        "font": "Helvetica-Bold",
+        "box": [
+          202,
+          200,
+          60,
+          25
+        ]
+      },
+      "banner": {
+        "expected": "Orientation Complete",
+        "observed": "Orientation Incomplete",
+        "box": [
+          42,
+          334,
+          528,
+          28
+        ],
+        "baselineFromTop": 353,
+        "fontSize": 15
+      },
+      "removedLine": {
+        "expected": "Safety briefing completed.",
+        "box": [
+          52,
+          384,
+          365,
+          26
+        ]
+      },
+      "addition": {
+        "observed": "Additional access approved",
+        "x": 54,
+        "baselineFromTop": 690,
+        "fontSize": 14,
+        "box": [
+          52,
+          672,
+          400,
+          24
+        ]
+      }
+    },
+    "illustrated": {
+      "pdf": "QRed_Illustrated_Notice.pdf",
+      "sha256": "27844a9d42a6c85f55cbec9627559ca2f75d1eabf6c961021ab0f2cbdb3c74b1",
+      "pageWidth": 612,
+      "pageHeight": 792,
+      "pageCount": 1,
+      "graphicPhrases": [
+        "Harbor Workshop",
+        "Equipment Services",
+        "Learning by doing"
+      ],
+      "year": {
+        "expected": "2037",
+        "observed": "2032",
+        "x": 205,
+        "baselineFromTop": 200,
+        "fontSize": 12,
+        "font": "Helvetica-Bold",
+        "box": [
+          202,
+          186,
+          60,
+          19
+        ]
+      },
+      "banner": {
+        "expected": "Orientation Complete",
+        "observed": "Orientation Incomplete",
+        "box": [
+          42,
+          334,
+          528,
+          28
+        ],
+        "baselineFromTop": 353,
+        "fontSize": 15
+      },
+      "removedLine": {
+        "expected": "Safety briefing completed.",
+        "box": [
+          40,
+          384,
+          365,
+          26
+        ]
+      },
+      "addition": {
+        "observed": "Additional access approved",
+        "x": 42,
+        "baselineFromTop": 690,
+        "fontSize": 14,
+        "box": [
+          40,
+          672,
+          400,
+          24
+        ]
+      }
+    }
+  }
+}

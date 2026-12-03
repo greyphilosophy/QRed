@@ -28,7 +28,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Test frontend and rendered PDF seals
         working-directory: frontend
-        run: npm test -- --exclude '**/{pdfWatermark,pdfClientSeal,pdfInputIntegrity,pdfVisualEvidence,sealSheets,scanQrImage,scanPdf,highResScan,watermarkReadability.acceptance}.test.js'
+        run: npm test -- --exclude '**/{pdfWatermark,pdfClientSeal,pdfInputIntegrity,pdfVisualEvidence,sealSheets,scanQrImage,scanPdf,highResScan,watermarkReadability.acceptance,sealingOcr.acceptance}.test.js'
       - name: Build frontend
         working-directory: frontend
         run: npm run build:pages
@@ -114,6 +114,36 @@ jobs:
         working-directory: frontend
         run: npm test -- src/qr/watermarkReadability.acceptance.test.js
 
+  sealing-ocr-acceptance:
+    name: Fresh sealing through final OCR review
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      # Keep OCR retries on a single worker: their cooperative deadline uses
+      # real time. Existing product failures remain ordinary failing tests.
+      - name: Seal fictional PDFs, recover their seals, and compare visible text
+        working-directory: frontend
+        env:
+          QRED_TEST_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts/sealing-ocr-node
+        run: npm test -- src/verifier/sealingOcr.acceptance.test.js --minWorkers=1 --maxWorkers=1
+      - name: Retain sealing and OCR evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sealing-ocr-acceptance
+          path: test-artifacts/sealing-ocr-node/
+          if-no-files-found: error
+          retention-days: 14
+
   print-ready-watermark-samples:
     name: Prepare verified print-ready watermark PDFs
     # The deliverable is for human printer/phone trials, not production data.
@@ -197,7 +227,7 @@ jobs:
   e2e-tests:
     name: E2E (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    # Nine isolated runners retain every real-browser regression, with each
+    # Isolated runners retain every real-browser regression, with each
     # of the two ~69s PDF verification cases on a separate worker.
     # Newly added tests run automatically in the deployment/catch-all shard.
     strategy:
@@ -218,10 +248,12 @@ jobs:
             pytest_args: "tests/test_photo_verification.py tests/test_auto_capture.py tests/test_capture_performance.py"
           - shard: scanner-integration
             pytest_args: "tests/test_scan_recovery_integration.py tests/test_workshop_photos.py"
+          - shard: sealing-ocr-acceptance
+            pytest_args: "tests/test_sealing_ocr_acceptance.py"
           - shard: deployment-document
             pytest_args: "tests/test_qred_deployment.py::TestPlainTextSealAndVerify tests/test_qred_deployment.py::TestMultiQrDocuments tests/test_qred_deployment.py::TestPdfTextSealing tests/test_qred_deployment.py::TestImageOnlyPdfs tests/test_qred_deployment.py::TestPdfExtractionIntegrity"
           - shard: deployment-scanning-and-new-tests
-            pytest_args: "tests --ignore=tests/test_visual_page_seals.py --ignore=tests/test_account_stateless.py --ignore=tests/test_corrupt_pdf.py --ignore=tests/test_network_privacy.py --ignore=tests/test_photo_verification.py --ignore=tests/test_auto_capture.py --ignore=tests/test_capture_performance.py --ignore=tests/test_scan_recovery_integration.py --ignore=tests/test_workshop_photos.py -k 'not (TestPlainTextSealAndVerify or TestMultiQrDocuments or TestPdfTextSealing or TestImageOnlyPdfs or TestPdfExtractionIntegrity)'"
+            pytest_args: "tests --ignore=tests/test_visual_page_seals.py --ignore=tests/test_account_stateless.py --ignore=tests/test_corrupt_pdf.py --ignore=tests/test_network_privacy.py --ignore=tests/test_photo_verification.py --ignore=tests/test_auto_capture.py --ignore=tests/test_capture_performance.py --ignore=tests/test_scan_recovery_integration.py --ignore=tests/test_workshop_photos.py --ignore=tests/test_sealing_ocr_acceptance.py -k 'not (TestPlainTextSealAndVerify or TestMultiQrDocuments or TestPdfTextSealing or TestImageOnlyPdfs or TestPdfExtractionIntegrity)'"
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
@@ -276,4 +308,13 @@ jobs:
       - name: Run E2E tests
         env:
           QRED_BASE_URL: "http://localhost:3000"
+          QRED_TEST_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts/sealing-ocr-browser
         run: pytest -v --tb=short --durations=10 ${{ matrix.pytest_args }}
+      - name: Retain browser sealing-to-OCR evidence
+        if: ${{ always() && matrix.shard == 'sealing-ocr-acceptance' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sealing-ocr-browser
+          path: test-artifacts/sealing-ocr-browser/
+          if-no-files-found: error
+          retention-days: 14

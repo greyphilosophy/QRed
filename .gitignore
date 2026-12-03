@@ -36,3 +36,4 @@ Thumbs.db
 # Testing
 .coverage/
 htmlcov/
+test-artifacts/

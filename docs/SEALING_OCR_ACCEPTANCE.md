@@ -1,0 +1,143 @@
+# Sealing through OCR acceptance
+
+Recovering all QR parts and authenticating their signature establishes that the
+signed reference survived. Acceptance also requires comparing that reference
+with the visible page and checking what the user must review.
+
+The existing browser test
+`test_real_stamped_pages_separate_markings_and_detect_edits` covers fresh sealing
+of large native text with automatic/footer layouts. It allows separate review
+items for QRed markings. The suites here add graphic lettering, the default
+watermark layout, and an explicit requirement that an unchanged supported page
+finish with **zero total review items**.
+
+## Required behavior
+
+| Case | Required result |
+| --- | --- |
+| Clear fictional page, freshly sealed | Graphic lettering is included in the signed text, all signed QR parts are optically recovered, the signature is valid, and the final review queue is empty. |
+| Illustrated fictional notice, freshly sealed | The same complete workflow succeeds with a pictogram, several rows of raster lettering, a separate title column, a dark banner, smaller body text, and an underlined contact address. |
+| Year changed from `2037` to `2032` | The original seal still authenticates; a review item identifies the changed digit at the year field. |
+| Banner changed from `Orientation Complete` to `Orientation Incomplete` | A review item identifies the change in the banner region. |
+| Signed safety-briefing line removed | A review item identifies the missing signed text at its original location. |
+| Text added outside signed lines | A review item identifies the added wording at its visible location. |
+| Two-page sheet workflow with an edited amount on page 2 | Page 1 stays clear; page 2 shows both the original and edited amount with a usable location preview. |
+
+An unrelated warning cannot satisfy a deliberate-edit test. The expected words
+and location must be present. Likewise, a valid signature alone cannot satisfy
+an unchanged-page test.
+
+## Production connections exercised
+
+`frontend/src/verifier/sealingOcr.acceptance.test.js` starts with the committed,
+unsealed PDFs in `tests/fixtures/sealing-ocr/`. It calls the production sealer,
+including real source OCR, then opens the delivered PDF through the production
+scanner. Recovered QR bytes must match the freshly created signed parts and
+authenticate with the published test key. The scanner's rendered page goes
+through the real OCR preparation and reader, page comparison, and review-item
+construction. The tests exercise both watermarks and separate seal sheets.
+
+The Node harness adapts canvas creation and PNG transport for the native
+Tesseract worker. It does not provide fake recognized words, a known QR layout,
+decoded payloads, a comparison verdict, or reference text as recognition hints.
+OCR pass images and observations are diagnostic output, not fixtures supplied
+to recognition.
+
+`tests/test_sealing_ocr_acceptance.py` performs the actual browser workflow:
+choose the fictional PDF, seal it with the default Watermarks option, download
+the result, reopen that result, and wait for automatic OCR. It checks the real
+review queue and a changed-digit control. Cached local resources are prepared
+before an offline network guard is enabled. No test-only application entry
+point supplies a verification result.
+
+Time-dependent signing uses a fixed date. Retry deadlines and browser timers
+continue to use real time. The heavy Node suite runs on one worker so parallel
+OCR jobs do not consume each other's cooperative retry budgets.
+
+## Focused regressions
+
+`frontend/src/pdf/sourceOcr.fragments.test.js` isolates source text assembly:
+
+- A tall, isolated graphic mark sharing an OCR line ID must not discard clear
+  neighboring lettering or become part of that lettering's signed geometry.
+- A genuine inline digit stays present; an uncertain inline negation is never
+  silently removed to manufacture a clearer phrase.
+- Native PDF text is not signed twice, and repeated graphic names retain their
+  separate locations.
+
+`frontend/src/verifier/photoOcrRetry.geometry.test.js` isolates retry planning:
+
+- An engine line ID alone cannot join distant columns or different baselines
+  into a single-line retry crop.
+- A broad residual crop cannot suppress a useful signed-line retry merely
+  because their empty padding overlaps.
+- Genuine complete lines and wide signed field rows remain intact; additions
+  outside signed rows remain reviewable.
+- A different low-confidence digit cannot be excused by a nearby recorded
+  source misreading.
+
+These cases use invented words and coordinates. They test behavior, rather than
+requiring a particular internal grouping algorithm.
+
+## Fixtures and provenance
+
+The fixture generator creates original fictional workshop notices and draws
+their raster logos from simple shapes and Liberation Sans lettering. The PDFs
+embed their body fonts. No private document, transcript, personal record, or
+copied logo is included. `manifest.json` records input hashes, expected graphic
+phrases, and the regions used for controlled edits.
+
+To regenerate the fixtures, install ReportLab, Pillow, PyMuPDF, and Liberation
+Sans, then run from the repository root:
+
+```sh
+python3 tests/fixtures/sealing-ocr/generate.py
+```
+
+Review both generated page previews and the manifest before committing a
+fixture change. CI reads the committed PDFs; it does not regenerate them with
+uncontrolled system fonts or library versions.
+
+## Running and inspecting failures
+
+From `frontend`, after `npm ci`:
+
+```sh
+npm test -- src/pdf/sourceOcr.fragments.test.js src/verifier/photoOcrRetry.geometry.test.js
+QRED_TEST_ARTIFACT_DIR=../test-artifacts/sealing-ocr-node npm test -- src/verifier/sealingOcr.acceptance.test.js --minWorkers=1 --maxWorkers=1
+npm run build
+```
+
+For the browser workflow, start the production preview and use the repository's
+Python/Playwright dependencies and installed Chromium:
+
+```sh
+# From frontend:
+npm exec vite preview -- --host 127.0.0.1 --port 3000
+# In another shell, from the repository root:
+QRED_BASE_URL=http://localhost:3000 QRED_TEST_ARTIFACT_DIR=test-artifacts/sealing-ocr-browser pytest -v tests/test_sealing_ocr_acceptance.py
+```
+
+CI gives the heavy Node suite its own job and the browser workflow its own E2E
+shard. Artifacts are uploaded on failure as well as success. Inspect the first
+failing stage: source OCR availability/coverage, sealing, exact QR recovery,
+authentication, verification OCR, localization, or final review queue. The
+artifacts retain the synthetic PDFs, OCR observations and review evidence so
+those failures are distinguishable.
+
+All acceptance assertions are ordinary required tests. Known application
+defects must remain visible failures; do not skip them, mark them expected to
+fail, accept a current nonzero review count, or reduce the fixture until the
+failure disappears. A test-only PR introducing unmet requirements remains a
+draft until the corresponding behavior is fixed and verified.
+
+## Scope of the result
+
+These tests do not add a confidence field to the signed format or change the
+policy for repeated source OCR errors. Comparable confidence alone is not
+evidence that two different observations represent the same wording. Existing
+source-reading, location, digit, negation, and addition safeguards still apply.
+
+Digital PDF and browser acceptance also do not establish physical print/photo
+reliability. Keep the camera and physical acceptance gates in
+`SCANNER_ACCEPTANCE.md` and `WATERMARK_READABILITY_REQUIREMENTS.md` separate.
