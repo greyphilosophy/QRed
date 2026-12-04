@@ -37,6 +37,8 @@ export function sealedPassage(difference, signedText = "") {
 }
 
 function reason(d) {
+  if (d.review === "sourceConsistent") return "Same OCR reading at sealing";
+  if (d.review === "missingObservation") return "Sealing-time reading not found";
   if (d.spacing) return "Word spacing";
   if (d.typography) return "Typography";
   if (d.review === "artwork") return "Lettering outside signed text";
@@ -55,7 +57,7 @@ function groupOverlappingExtras(source) {
   const differences = source.differences || [], byIndex = new Map((source.words || []).map(w => [w.sourceIndex, w]));
   const lines = new Map(), merged = new Map(), used = new Set();
   for (const difference of differences) {
-    if (difference.expected || !difference.observed || /\d/u.test(difference.observed) || !difference.wordIndices?.length) continue;
+    if (difference.review === "sourceConsistent" || difference.expected || !difference.observed || /\d/u.test(difference.observed) || !difference.wordIndices?.length) continue;
     const words = difference.wordIndices.map(i => byIndex.get(i)), line = words[0]?.lineId;
     if (line == null || words.some(w => !w?.bbox || w.lineId !== line || !(w.confidence < 50))) continue;
     if (!lines.has(line)) lines.set(line, []);
@@ -112,7 +114,17 @@ export function createReviewItems(comparison) {
     for (const [index, d] of groupOverlappingExtras(source).entries()) {
       (d.wordIndices || []).forEach(i => covered.add(i));
       add(`${prefix}-${index}`, d, source, { source: prefix,
-        notes: prefix === "original" ? ["The first reading found this. Check the original photo; contrast enhancement can hide pale marks."] : [],
+        ...(d.review === "sourceConsistent" ? { inspection: true, showSignedText: Boolean(d.expected),
+          readings: [
+            { label: "Before sealing", text: d.observations.map(o => o.text + " (" + o.before + "/100)").join(" ") },
+            { label: "Now", text: d.observations.map(o => o.text + " (" + o.now + "/100)").join(" ") },
+          ] } : d.review === "missingObservation" ? { inspection: true,
+          readings: [{ label: "Before sealing", text: d.sourceReading }, { label: "Now", text: "Not read" }] } : {}),
+        notes: d.review === "sourceConsistent"
+          ? ["OCR read the same characters in the same place before sealing. The image could not be confirmed pixel for pixel; check the wording here."]
+          : d.review === "missingObservation"
+            ? ["OCR saw a mark here before sealing. Check whether it is still visible."]
+          : prefix === "original" ? ["The first reading found this. Check the original photo; contrast enhancement can hide pale marks."] : [],
       });
     }
     for (const word of source.words || []) {

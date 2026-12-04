@@ -117,13 +117,13 @@ export async function alteredPdf(sealed, kind) {
   return pdf.save({ updateFieldAppearances: false });
 }
 
-export async function scanAndRead(sealed, kind = "unchanged") {
+export async function scanAndRead(sealed, kind = "unchanged", alteredBytes) {
   const directory = join(sealed.directory, kind);
   mkdirSync(directory, { recursive: true });
   const trace = startOcrTrace(directory, "verification");
   let reader;
   try {
-    const bytes = kind === "unchanged" ? sealed.sealedBytes : await alteredPdf(sealed, kind);
+    const bytes = alteredBytes ?? (kind === "unchanged" ? sealed.sealedBytes : await alteredPdf(sealed, kind));
     writeFileSync(join(directory, "input.pdf"), bytes);
     const file = new File([bytes], `${sealed.name}-${kind}.pdf`, { type: "application/pdf" });
     const observedSeals = [], frames = new Map();

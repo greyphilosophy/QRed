@@ -3,6 +3,7 @@ import { renderVisualReference } from "../pageEvidence.js";
 import { assignPhotoLines, compareLocatedPhotoText, enclosingBox, indicesInsidePhotoCrop, overlapsReferenceInk, signedPhotoLayout } from "./photoTextLayout.js";
 import { accountsForFirstReading, preferTextRetry } from "./photoOcrRetry.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
+import { applySealedOcr } from "./ocrBaselineComparison.js";
 import { insertObservedWords } from "./photoReadingOrder.js";
 import { insideNavigationPanel, navigationPanelOverlaps } from "./photoNavigationOverlap.js";
 
@@ -229,6 +230,7 @@ export function comparePageReading(expected, reading, dimensions, evidence, opti
       && box.x0 >= proof.x0 && box.y0 >= proof.y0 && box.x1 <= proof.x1 && box.y1 <= proof.y1;
   });
   qualifyPhotoReadings(comparison, layout, evidence?.visual, contrastAssisted || Boolean(originalReading), originalReading);
+  if (!contrastAssisted && !originalReading) applySealedOcr(comparison, words, reading.sealedOcr);
   const originalComparison = originalReading ? comparePageReading(expected,
     { words: reconcileOriginalReading(originalReading, resolvedCrops), codes, corners }, dimensions, evidence, options) : null;
   const navigationOverlaps = navigationPanelOverlaps(layout, codes, dimensions, options).map(finding => ({ ...finding,

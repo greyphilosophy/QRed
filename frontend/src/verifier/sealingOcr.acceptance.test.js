@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { extractPdfPageTexts } from "../pdf/readPdfText.js";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
+import { recognizedWords } from "../ocrEngine.js";
+import { comparePageReading } from "./photoReading.js";
+import { createReviewItems } from "./reviewFindings.js";
 import { fixtureManifest, fixtureTimestamp, overlapsEdit, scanAndRead, sealFixture } from "./testSupport/sealingOcrHarness.js";
 
 vi.mock("tesseract.js", async importOriginal => {
@@ -15,7 +20,7 @@ vi.mock("tesseract.js", async importOriginal => {
 // bless a nonzero review count, skip failures, or mark the entire pipeline xfail.
 const sealed = new Map(), unchanged = new Map();
 const getSealed = name => {
-  if (!sealed.has(name)) sealed.set(name, sealFixture(name, name === "clear" ? { pageScalingStrategy: "seal-sheets" } : {}));
+  if (!sealed.has(name)) sealed.set(name, sealFixture(name, name === "clear" || name === "identifier" ? { pageScalingStrategy: "seal-sheets" } : {}));
   return sealed.get(name);
 };
 const getUnchanged = name => {
@@ -58,6 +63,59 @@ function authenticatedRoundTrip(source, outcome) {
   expect(outcome.frame).toEqual({ width: 1224, height: 1584 });
   expect(outcome.reading.words.length).toBeGreaterThan(0);
 }
+
+async function editedIdentifier(source, kind) {
+  const f = source.fixture, edit = f.edits[kind];
+  const bytes = readFileSync(new URL(`../../../tests/fixtures/sealing-ocr/${f.editPdf}`, import.meta.url));
+  expect(createHash("sha256").update(bytes).digest("hex")).toBe(f.editSha256);
+  const atlas = await PDFDocument.load(bytes), pdf = await PDFDocument.load(source.sealedBytes, { updateMetadata: false });
+  const [left, y, width, height] = edit.box, top = f.pageHeight - y, bottom = top - height;
+  const panel = await pdf.embedPage(atlas.getPage(edit.page - 1), { left, right: left + width, bottom, top });
+  pdf.getPage(0).drawPage(panel, { x: left, y: bottom, width, height });
+  return scanAndRead(source, kind, await pdf.save({ updateFieldAppearances: false }));
+}
+
+it("verifies a repeated wrong email reading using authenticated source pixels, without correcting its transcript", async () => {
+  const source = await getSealed("identifier"), outcome = await getUnchanged("identifier");
+  authenticatedRoundTrip(source, outcome);
+  const wrong = "cquinnz@quarry.example", record = outcome.page.evidence.ocrBaseline?.words.find(w => w.text === wrong);
+  expect(record).toBeDefined();
+  expect(record.confidence).toBeLessThan(85);
+  const page = outcome.ocrTrace.flatMap(w => w.passes).find(p => p.width === outcome.frame.width && p.height === outcome.frame.height);
+  const first = recognizedWords({ blocks: page.blocks }, 1, page.height).find(w => w.text === wrong);
+  expect(first?.bbox).toEqual(record.bbox);
+  expect(first.confidence).toBeLessThan(85);
+  expect(outcome.page.content).toContain(source.fixture.email);
+  expect(outcome.reviews).toEqual([]);
+  expect(outcome.comparison.words.find(w => w.text === wrong)?.matchedSourcePixels).toBe(true);
+  // The same actual word, with no baseline proof and no closer transcription,
+  // still produces a located native-text discrepancy under legacy comparison.
+  const legacy = { ...outcome.reading }, v1 = { ...outcome.page.evidence };
+  delete legacy.sealedOcr; delete v1.ocrBaseline;
+  const old = createReviewItems(comparePageReading(outcome.page.content, legacy, outcome.frame, v1, { pageNumber: 1 }));
+  expect(old.some(r => r.difference.observed === wrong && r.difference.boxes?.some(b =>
+    overlapsEdit(b, { box: source.fixture.originalBox }, outcome.frame, source.fixture)))).toBe(true);
+}, 240000);
+
+it.each([
+  ["digit", /cquinn7|^7$/, /cquinn2|^2$/i], ["domain", /quarry/i, /quartz/i],
+  ["localPart", /cquinn7/i, /rquinn/i], ["alias", /cquinn7/i, /cquinnz/i],
+  ["removal", /cquinn7/i, /^$/], ["addition", /^$/, /VOID/i],
+])("locates the actual %s edit to a freshly sealed weak identifier", async (kind, expected, observed) => {
+  const source = await getSealed("identifier"), outcome = await editedIdentifier(source, kind);
+  authenticatedRoundTrip(source, outcome);
+  expect(outcome.comparison.status).not.toBe("matches");
+  const matches = outcome.reviews.filter(({ difference: d }) => expected.test(d.expected || "") && observed.test(d.observed || ""));
+  expect(matches.length, JSON.stringify(outcome.reviews)).toBeGreaterThan(0);
+  const affected = source.fixture.edits[kind];
+  const record = outcome.page.evidence.ocrBaseline.words.find(w => w.text === "cquinnz@quarry.example");
+  const original = record.bbox, centerY = (original.y0 + original.y1) / 2;
+  const originalRow = b => b.y0 <= centerY && b.y1 >= centerY && b.y1 - b.y0 < 2 * (original.y1 - original.y0)
+    && Math.min(original.x1, b.x1) - Math.max(original.x0, b.x0) > .95 * (original.x1 - original.x0);
+  expect(matches.some(({ difference: d }) => d.boxes?.some(b => overlapsEdit(b, affected, outcome.frame, source.fixture)
+    || (kind === "removal" && originalRow(b)))),
+    `The ${kind} finding must identify the changed email or, for a deleted word, its original signed row`).toBe(true);
+}, 240000);
 
 describe.each(["clear", "illustrated"])("fresh sealing to final review: %s fictional fixture", name => {
   it("uses real source OCR and optically recovers the newly signed record", async () => {

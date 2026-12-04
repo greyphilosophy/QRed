@@ -139,6 +139,48 @@ def make_pdf(path, illustrated):
     }
 
 
+def identifier_page(c, email):
+    c.setFillColor(white)
+    c.rect(0, 0, WIDTH, HEIGHT, fill=1, stroke=0)
+    draw_text(c, 32.184, 31, 'FICTIONAL WORKSHOP RECORD - OCR PROBE', 8)
+    for baseline, label, size, font in [
+        (110, 'Quarry Workshop', 22, 'FixtureBold'), (154, 'Equipment orientation record', 18, 'FixtureBold'),
+        (220, 'Year: 2037', 15, 'FixtureSans'), (252, 'Record: SAMPLE 482691', 15, 'FixtureSans'),
+        (284, 'Participant: MORGAN EXAMPLE', 15, 'FixtureSans'), (340, 'Orientation Complete', 17, 'FixtureBold'),
+        (404, 'Safety briefing completed.', 13, 'FixtureSans'), (438, 'Supervision is required for all equipment.', 12, 'FixtureSans'),
+        (492, 'All names and details on this page are fictional.', 11, 'FixtureSans'),
+        (526, 'Keep this notice with the sample record.', 11, 'FixtureSans'),
+    ]:
+        draw_text(c, 42, baseline, label, size, font)
+    for baseline, label in [
+        (640.6, 'Please keep this fictional training record for future workshop appointments.'),
+        (653.8, 'A coordinator can explain the sample schedule, registration and safety requirements.'),
+        (667.008, 'For questions regarding this fictional workshop record, please email '),
+    ]:
+        draw_text(c, 32.184, baseline, label, 10.999)
+    x, baseline, size = 364.5, 667.008, 8.5
+    blue = Color(0, 0, .8)
+    draw_text(c, x, baseline, email, size, color=blue)
+    width = pdfmetrics.stringWidth(email, 'FixtureSans', size)
+    c.setStrokeColor(blue); c.setLineWidth(.55)
+    c.line(x, HEIGHT-baseline-.5, x+width, HEIGHT-baseline-.5)
+    draw_text(c, 32.184, 680.2, 'This address is reserved for examples and does not belong to a real organization.', 10.999)
+    draw_text(c, 42, 727, 'Use the visible wording when checking this fictional document.', 10)
+    draw_text(c, 42, 760, 'Fictional test document', 9)
+    c.showPage()
+    return [x-1, baseline-size-1, width+2, size+4]
+
+
+def make_identifier_pdf(path, emails):
+    c = canvas.Canvas(str(path), pagesize=(WIDTH, HEIGHT), invariant=1, pageCompression=1)
+    c.setTitle('Fictional workshop record - underlined email OCR probe')
+    c.setAuthor('QRed fictional email probe generator')
+    c.setSubject('Wholly fictional original test data; no private document inputs')
+    boxes = [identifier_page(c, email) for email in emails]
+    c.save()
+    return boxes, hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 ROOT.mkdir(parents=True, exist_ok=True)
 fixtures={}
 for key, illustrated, name in [('clear',False,'QRed_Clear_Control.pdf'),('illustrated',True,'QRed_Illustrated_Notice.pdf')]:
@@ -146,6 +188,22 @@ for key, illustrated, name in [('clear',False,'QRed_Clear_Control.pdf'),('illust
     fixtures[key]=make_pdf(path,illustrated)
     with fitz.open(path) as doc:
         doc[0].get_pixmap(matrix=fitz.Matrix(1.5,1.5),alpha=False).save(ROOT/(path.stem+'-preview.png'))
+# Draw every edit independently with the same public font and underline.
+# The acceptance test copies only this panel onto the originally sealed PDF.
+identifier = 'cquinn7@quarry.example'
+edits = {'digit': 'cquinn2@quarry.example', 'domain': 'cquinn7@quartz.example',
+         'localPart': 'rquinn7@quarry.example', 'alias': 'cquinnz@quarry.example',
+         'removal': '', 'addition': identifier+' VOID'}
+original = ROOT/'QRed_Identifier_Control.pdf'
+atlas = ROOT/'QRed_Identifier_Edits.pdf'
+boxes, original_hash = make_identifier_pdf(original, [identifier]); original_box = boxes[0]
+edit_boxes, atlas_hash = make_identifier_pdf(atlas, list(edits.values()))
+fixtures['identifier'] = {'pdf': original.name, 'sha256': original_hash, 'pageWidth': WIDTH, 'pageHeight': HEIGHT,
+    'pageCount': 1, 'email': identifier, 'originalBox': original_box,
+    'editPdf': atlas.name, 'editSha256': atlas_hash,
+    'edits': {key: {'page': i+1, 'observed': value,
+                    'box': [original_box[0], original_box[1], max(original_box[2], edit_boxes[i][2]), original_box[3]]}
+              for i, (key, value) in enumerate(edits.items())}}
 manifest={'version':1,'provenance':'Entirely fictional; generated from this script and Liberation Sans. No private PDF, OCR transcript or pixels are used.','coordinateSystem':'PDF points from top-left, except baselineFromTop which is a top-relative text baseline.','fixtures':fixtures}
 (ROOT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 print(json.dumps(manifest,indent=2))

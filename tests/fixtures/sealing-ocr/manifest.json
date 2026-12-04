@@ -118,6 +118,84 @@
           24
         ]
       }
+    },
+    "identifier": {
+      "pdf": "QRed_Identifier_Control.pdf",
+      "sha256": "5d5cf02e840ebee86765cce7a6051cdc98ae2d22c8c21a5e55746d7cb93be040",
+      "pageWidth": 612,
+      "pageHeight": 792,
+      "pageCount": 1,
+      "email": "cquinn7@quarry.example",
+      "originalBox": [
+        363.5,
+        657.508,
+        98.986328125,
+        12.5
+      ],
+      "editPdf": "QRed_Identifier_Edits.pdf",
+      "editSha256": "6f74a18ecf8a254a853988f809ef4e8008fd54f61ad17434632951ed233705ae",
+      "edits": {
+        "digit": {
+          "page": 1,
+          "observed": "cquinn2@quarry.example",
+          "box": [
+            363.5,
+            657.508,
+            98.986328125,
+            12.5
+          ]
+        },
+        "domain": {
+          "page": 2,
+          "observed": "cquinn7@quartz.example",
+          "box": [
+            363.5,
+            657.508,
+            98.986328125,
+            12.5
+          ]
+        },
+        "localPart": {
+          "page": 3,
+          "observed": "rquinn7@quarry.example",
+          "box": [
+            363.5,
+            657.508,
+            98.986328125,
+            12.5
+          ]
+        },
+        "alias": {
+          "page": 4,
+          "observed": "cquinnz@quarry.example",
+          "box": [
+            363.5,
+            657.508,
+            98.986328125,
+            12.5
+          ]
+        },
+        "removal": {
+          "page": 5,
+          "observed": "",
+          "box": [
+            363.5,
+            657.508,
+            98.986328125,
+            12.5
+          ]
+        },
+        "addition": {
+          "page": 6,
+          "observed": "cquinn7@quarry.example VOID",
+          "box": [
+            363.5,
+            657.508,
+            122.12890625000001,
+            12.5
+          ]
+        }
+      }
     }
   }
 }

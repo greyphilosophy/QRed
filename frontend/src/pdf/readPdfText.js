@@ -170,6 +170,8 @@ export async function readPdfPagesWithEvidence(file, consume, { signal, onProgre
           try {
             const words = await reader.read(page, pdf.canvasFactory, signal);
             readings = addSourceReadings(text, validLines, words);
+            const ocrBaseline = await reader.readBaseline(page, pdf.canvasFactory, readings, signal);
+            if (ocrBaseline) readings.ocrBaseline = ocrBaseline;
           } catch (error) {
             signal?.throwIfAborted();
             // Keep a previously supported offline seal usable if the model

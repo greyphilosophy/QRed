@@ -9,13 +9,21 @@ marker. If the English reader cannot load, the stamp result identifies the pages
 sealed using only the embedded text and visual evidence.
 
 For each qualifying difference on a native text line, the seal carries the exact
-OCR reading and the signed position of the line. The verifier independently
+OCR reading and the signed position of the line. For format-1 records, the verifier independently
 reads the photo. When it locates the signed line and repeats that reading, it
 shows the wording for review and excludes it from the discrepancy count. Repeated
 numeric ambiguities appear under **Numbers to check**. A new substitution, added
 text, or the same wording in another position is compared normally. Old seals
 retain their original evidence. Documents, recognized text and positions stay
 in the browser. Account signing receives only the existing page commitments.
+
+Format 2 can also record individual observations from the same raster and OCR
+settings used to check an uploaded PDF. This includes words the reader saw in
+graphics even when their confidence was too low to add them to the signed text.
+Each observation has its own confidence, location, and digest of the original
+pixels there. A repeated machine reading can therefore be distinguished from
+one that first appeared during verification. Matching text and confidence alone
+cannot establish that a digit, letter, or graphic is unchanged.
 
 Source-reading exceptions require unambiguous word-to-line assignment and valid
 photo boxes with at least half of each box inside the projected signed line.
@@ -34,7 +42,8 @@ detected page boundary retains precedence.
 ## Budget and representation
 
 The planner measures the compressed or plaintext size of the page text, all
-recorded OCR readings and the full line boxes needed to locate those readings.
+recorded OCR readings, any captured format-2 baseline, and the full line boxes
+needed to locate those readings.
 These bytes determine how many QR codes the page needs. The default layout can
 put up to four codes on the original and append any remaining pieces on seal
 sheets. An original-page-only layout reports an error if the complete record
@@ -95,6 +104,46 @@ PDF text-line box. Blank records contain no text, positions, or visual data and
 cost seven body bytes. Nonblank records with empty text require a visual reference.
 Trailing bytes, unknown IDs, inconsistent counts, and oversized data are rejected.
 The uncompressed body shares the existing 8 MiB bound.
+
+## Binary body format 2: original OCR observations
+
+A record containing an OCR baseline uses body version `2` and sets bit 5 of
+the body flags. Both are required. The preceding fields, including any
+format-1 line readings, retain their original layout. A version-2 body must be
+nonblank and use mode 3. A page without a baseline still uses version 1, with
+identical bytes to older seals. Older readers reject version 2.
+
+The baseline is the final section. Its integers use the same low-group-first
+canonical varint encoding, limited here to three bytes. In order:
+
+| Field | Encoding |
+| --- | --- |
+| Profile | One byte, currently `1`: QRed's first English LSTM reading of the unfiltered PDF raster, using the verification sampler (up to 2×, 4,096 pixels per edge and 6 megapixels before rounding). |
+| Raster dimensions | Width and height, each a varint in pixels. |
+| Word count | Varint, 1–256. Observations retain their order. |
+| Word location | Five varints per word: canonical line number plus one (zero for a word outside signed lines), left, top, width, height. Boxes are positive, entirely inside the raster, and have integer, half-open edges. |
+| Confidence and wording | Confidence byte, 0–100, followed by the UTF-8 byte length as a varint and the NFC word. A word is 1–1,024 bytes, with no whitespace or control characters. Confidence is the recognizer's score, not a probability that the document matches. |
+| Original crop digest | Exactly 32 bytes of SHA-256 of the opaque original RGBA pixels in the witness rectangle described below, row-major, with no padding or resampling. The digest, wording, confidence and location are covered by the page signature. |
+
+The complete section is limited to 16 KiB and the sum of its crop areas to
+two million pixels. An exact word box may occur only once; identical text at
+different locations remains distinct. The baseline is sparse: it records
+disputed and unlisted observations, not a transcript of every word. An omitted
+baseline makes no claim about what the reader saw or did not see. The planner
+retains the whole block when sizing the signed record. Optional thumbnail
+detail cannot displace it. If the baseline itself would exceed the chosen
+layout's maximum capacity, the planner omits the whole block and recomputes
+the original record, preserving its canonical text and legacy line readings.
+Account signing reserves room for the account identity before making this
+decision.
+
+For an observation outside the signed rows, the witness is the exact original
+word box. For a word assigned to a row, the witness encloses both the word and
+that complete signed line box so a missing neighbor cannot be excused by the
+unchanged pixels of one word. Convert the stored mode-3 coordinates to raster
+pixels, round the left/top edges down and the right/bottom edges up, and clip
+to the frame. Each distinct witness is hashed once within the same two-million-
+pixel work limit. The seal contains no original crop pixels.
 
 ## Placement and verification
 

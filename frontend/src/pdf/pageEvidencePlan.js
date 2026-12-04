@@ -1,4 +1,5 @@
-import { encodePageEvidence, encodeVisualReference } from "../pageEvidence.js";
+import { encodePageEvidence, encodeVisualReference, PageEvidenceSizeError } from "../pageEvidence.js";
+import { MAX_ENCODED_IDENTITY_BYTES } from "../attestation.js";
 import { encodedBodyCandidates, selectBodyEncoding } from "../sealCompression.js";
 import { MAX_CHUNKS, sealEnvelopeOverhead, utf8 } from "../sealFormat.js";
 import { evidenceBodyBudget, MAX_PDF_SEALS, recordCapacity } from "../sealBudget.js";
@@ -9,7 +10,7 @@ export async function encodedBodyLength(bytes, strategy = "automatic") {
 }
 
 export async function planPageEvidence(page, { attested = false, multiple = false, encodingStrategy = "automatic", maxPageSeals = MAX_PDF_SEALS } = {}) {
-  const { text, width, height, lines, image, blank, ocrReadings } = page;
+  const { text, width, height, lines, image, blank, ocrReadings, ocrBaseline } = page;
   const record = { text, width, height, blank };
   if (blank) {
     const body = encodePageEvidence(record);
@@ -18,15 +19,30 @@ export async function planPageEvidence(page, { attested = false, multiple = fals
 
   // An exact source reading is usable only with its signed line box. Size
   // this complete record before deciding how many QR pieces the page needs.
-  if (ocrReadings?.length) {
+  if (ocrReadings?.length || ocrBaseline) {
     record.layout = { mode: 3, lines };
-    record.ocrReadings = ocrReadings;
+    if (ocrReadings?.length) record.ocrReadings = ocrReadings;
+    if (ocrBaseline) record.ocrBaseline = ocrBaseline;
   }
-  let chosen = record.layout ? encodePageEvidence(record) : null;
+  // The new observation set is advisory. If the entire set would make a
+  // previously usable layout overflow, replan exactly as for an older seal.
+  // Do not silently remove the older required line readings or individual
+  // baseline words. A malformed record or failed compression still fails.
+  const withoutBaseline = () => planPageEvidence({ ...page, ocrBaseline: undefined, ocrBaselineOmitted: "capacity" },
+    { attested, multiple, encodingStrategy, maxPageSeals });
+  let chosen;
+  try { chosen = record.layout ? encodePageEvidence(record) : null; }
+  catch (error) {
+    if (ocrBaseline && error instanceof PageEvidenceSizeError) return withoutBaseline();
+    throw error;
+  }
   const requiredBody = chosen ?? utf8.encode(text);
   const baseLength = await encodedBodyLength(requiredBody, encodingStrategy);
   const minimumHeader = sealEnvelopeOverhead({ attested, multiple });
-  if (baseLength + minimumHeader > recordCapacity(maxPageSeals, attested)) {
+  const capacity = recordCapacity(maxPageSeals, attested);
+  if (ocrBaseline && baseLength + minimumHeader + (attested ? MAX_ENCODED_IDENTITY_BYTES : 0) > capacity)
+    return withoutBaseline();
+  if (baseLength + minimumHeader > capacity) {
     const remedy = maxPageSeals < MAX_CHUNKS ? "Choose a layout with appended seal sheets." : "Split this page's content.";
     throw new Error(`PDF page ${page.pageNumber || 1} exceeds the ${maxPageSeals}-QR limit. ${remedy}`);
   }
@@ -35,7 +51,12 @@ export async function planPageEvidence(page, { attested = false, multiple = fals
   const budget = evidenceBodyBudget(baseLength, { attested, multiple, maxPageSeals });
   if (text && !budget) return { ...page, image: undefined, body: requiredBody, pageEvidence: chosen };
   const fits = async evidence => {
-    const bytes = encodePageEvidence(evidence);
+    let bytes;
+    try { bytes = encodePageEvidence(evidence); }
+    catch (error) {
+      if (error instanceof PageEvidenceSizeError) return null;
+      throw error;
+    }
     return await encodedBodyLength(bytes, encodingStrategy) <= budget ? bytes : null;
   };
   if (!chosen && text && lines.length && lines.length <= 65535) {
