@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { renderPdfPagePhoto } from "./pdfPagePhoto.js";
 import { usePdfPagePreview } from "./usePdfPagePreview.js";
+import { VerificationOutcome } from "./VerificationOutcome.jsx";
 import "./exactPdfVerification.css";
 
 // The Blob comes only from successful full-file verification. No source PDF,
@@ -11,13 +12,11 @@ export function ExactPdfVerification({ proof, renderPage = renderPdfPagePhoto })
   const { url, error } = usePdfPagePreview(proof.verifiedFile, pageNumber, renderPage);
   return <section className="exact-pdf-check" aria-label="PDF file verification" data-status="matched">
     <h2>Exact sealed PDF — unchanged</h2>
-    <p className="exact-pdf-success" role="status">This PDF matches the sealed file.</p>
-    <p>The complete PDF file and its signed page records are authenticated. No text recognition was needed.</p>
+    <VerificationOutcome kind="exact" />
     <dl className="exact-pdf-counts">
       <div><dt>Original pages</dt><dd>{proof.originalPages}</dd></div>
       <div><dt>Total PDF pages, including seal sheets</dt><dd>{proof.finalPages}</dd></div>
     </dl>
-    <p className="photo-note">This result applies to the opened PDF. A photograph, printout, or another file needs its own check.</p>
     <section aria-label="Authenticated PDF preview">
       <h3>Authenticated PDF</h3>
       {proof.finalPages > 1 && <div className="exact-pdf-navigation" role="group" aria-label="PDF pages">

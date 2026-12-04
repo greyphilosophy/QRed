@@ -10,6 +10,7 @@ import { createReviewItems, currentReview, reviewCounts } from "./reviewFindings
 import { ReadingViewer, ReviewReading } from "./ReviewReading.jsx";
 import { ImageZoom } from "./ImageZoom.jsx";
 import { ExactPdfVerification } from "./ExactPdfVerification.jsx";
+import { VerificationOutcome } from "./VerificationOutcome.jsx";
 import { pdfReceiptNotice } from "./pdfFileCheck.js";
 import { usePdfPagePreview } from "./usePdfPagePreview.js";
 import "./photoTextVerification.css";
@@ -174,10 +175,15 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
     ? collectionProgress.pagesCollected < collectionProgress.pagesTotal
     : validPages.reduce((max, result) => Math.max(max, result.page_count || 0), 0) > validPages.length;
   const needsMorePages = unscanned || results.some(result => result.status === "INCOMPLETE");
+  const unauthenticated = results.some(result => !["VALID", "INCOMPLETE"].includes(result.status));
+  const expectedPages = Math.max(validPages.length, Number(collectionProgress?.pagesTotal) || 0,
+    ...results.map(result => Number(result.page_count) || 0));
   const addPageActions = needsMorePages && <AddPageActions onScan={onScanMore} onChoose={onChooseMore}
     disabled={addingPage} scanning={scanning} />;
   return <section className="photo-check" aria-label="Document check">
     <h2>Document check</h2>
+    {!pages.length && unauthenticated && !scanning && !verifying && <VerificationOutcome kind="unauthenticated"
+      pagesAuthenticated={validPages.length} pagesExpected={expectedPages} />}
     {collectionProgress?.documentWarning && !verifying && <p className="photo-summary" role="alert">{collectionProgress.documentWarning}</p>}
     {captureNotice && <p role="status">{captureNotice}</p>}
     {snapshot.preparing && <p role="status">Preparing text recognition on this device…</p>}
@@ -193,7 +199,8 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
       {unscanned && <p className="photo-summary">Other pages have not been checked. You can review the pages captured so far.</p>}
       {showSummary && <ReviewSummary pages={pages} queues={queues} reviews={reviews} headingRef={summaryHeading}
         incomplete={unscanned || scanning || Boolean(collectionProgress?.documentWarning) || results.some(result => result.status !== "VALID" || result.signature_valid !== true)}
-        validCount={validPages.length} onSelect={openUnreviewed} onFinish={onFinish} addPageActions={addPageActions} />}
+        validCount={validPages.length} expectedPages={expectedPages} unauthenticated={unauthenticated}
+        onSelect={openUnreviewed} onFinish={onFinish} addPageActions={addPageActions} />}
       {!showSummary && !page && addPageActions}
       {page && !showSummary && <section className="photo-result" onPointerDown={() => { selectedByUser.current = true; }}
         onKeyDown={() => { selectedByUser.current = true; }} aria-label={`Review ${pageName(page.page)}`}>
@@ -287,19 +294,24 @@ function AddPageActions({ onScan, onChoose, disabled, scanning }) {
   </div>;
 }
 
-function ReviewSummary({ pages, queues, reviews, headingRef, incomplete, validCount, onSelect, onFinish, addPageActions }) {
+function ReviewSummary({ pages, queues, reviews, headingRef, incomplete, validCount, expectedPages, unauthenticated,
+  onSelect, onFinish, addPageActions }) {
   const rows = pages.map(page => ({ page, counts: reviewCounts(queues.get(page.id) || [], currentReview(reviews[page.id], page).decisions) }));
   const total = rows.reduce((all, row) => {
     for (const key of Object.keys(all)) all[key] += row.counts[key];
     return all;
   }, { total: 0, reviewed: 0, matches: 0, differs: 0, unsure: 0, pending: 0 });
   const unfinished = rows.filter(({ page }) => !page.comparison || ["error", "unreadable"].includes(page.state));
+  const outcome = unauthenticated ? "unauthenticated" : incomplete || unfinished.length ? "incomplete"
+    : total.pending ? null : total.unsure || total.differs ? "concerns" : "reviewed";
   const title = incomplete || unfinished.length ? "Document check incomplete" : total.pending ? "Review in progress"
     : !total.total ? "No flagged readings to review" : total.unsure ? "Review finished with unclear readings"
       : total.differs ? "Review finished — discrepancies recorded" : "All flagged readings reviewed";
   const next = rows.find(row => row.counts.pending) || rows.find(row => row.counts.unsure) || unfinished[0] || rows.find(row => row.counts.total);
   return <section className="review-summary" aria-label="Review summary">
     <h3 ref={headingRef} tabIndex={-1}>Review summary</h3>
+    {outcome && <VerificationOutcome kind={outcome} pagesAuthenticated={validCount}
+      pagesExpected={expectedPages} attentionCount={total.differs + total.unsure + total.pending} />}
     <p className="review-summary-status" role="status">{title}</p>
     <p><strong>Seal checks:</strong> {validCount} authenticated page{validCount === 1 ? "" : "s"}.</p>
     {incomplete && <p className="photo-note">Some pages or seals still need checking. This summary covers the available readings.</p>}
@@ -316,12 +328,13 @@ function ReviewSummary({ pages, queues, reviews, headingRef, incomplete, validCo
       </dl>
     </>}
     <div className="photo-actions">{next && <button type="button" onClick={() => onSelect(next.page)}>{total.pending || total.unsure || unfinished.length ? "Continue review" : "Revisit readings"}</button>}
-      {onFinish && <button type="button" className="photo-overview-link" onClick={onFinish}>Finish &amp; clear</button>}</div>
+      {onFinish && <button type="button" className="photo-overview-link" onClick={onFinish}>Check another document</button>}</div>
     <ul className="review-page-results">{rows.map(({ page, counts }) => <li key={page.id}>
       <button type="button" onClick={() => onSelect(page)}><strong>{pageName(page.page)}</strong><span>{counts.total
         ? `${counts.reviewed}/${counts.total} reviewed · ${counts.pending} undecided · ${counts.unsure} unclear`
         : stateLabel(page)}</span></button>
     </li>)}</ul>
+    {onFinish && <p className="photo-note">Checking another document clears this session and its review decisions.</p>}
     <p className="photo-note">These decisions are your observations, separate from seal authentication. Text recognition does not check every mark, image, or handwritten addition; inspect the whole page too.</p>
     {total.total > 0 && <p className="photo-note">Review decisions stay in this session. You can revisit and change them; a new photo needs a new review.</p>}
   </section>;
