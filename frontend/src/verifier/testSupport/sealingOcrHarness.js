@@ -117,7 +117,7 @@ export async function alteredPdf(sealed, kind) {
   return pdf.save({ updateFieldAppearances: false });
 }
 
-export async function scanAndRead(sealed, kind = "unchanged", alteredBytes) {
+export async function scanAndRead(sealed, kind = "unchanged", alteredBytes, { legacyComparison = false } = {}) {
   const directory = join(sealed.directory, kind);
   mkdirSync(directory, { recursive: true });
   const trace = startOcrTrace(directory, "verification");
@@ -163,10 +163,15 @@ export async function scanAndRead(sealed, kind = "unchanged", alteredBytes) {
       signal?.throwIfAborted();
       return { canvas: imageCanvas(image), codes, corners };
     });
+    // An explicit test arm exercises the real reader with exactly the legacy
+    // fields recovered from this page. Keep the authenticated page intact for
+    // all assertions; only the comparator's optional baseline is withheld.
+    const evidence = legacyComparison ? { ...page.evidence } : page.evidence;
+    if (legacyComparison) delete evidence.ocrBaseline;
     const reading = await reader.read(canvas, () => {}, {
-      text: page.content, evidence: page.evidence, pageNumber: page.page_number, pdfPage: true,
+      text: page.content, evidence, pageNumber: page.page_number, pdfPage: true,
     });
-    const comparison = comparePageReading(page.content, reading, canvas, page.evidence, { pageNumber: page.page_number });
+    const comparison = comparePageReading(page.content, reading, canvas, evidence, { pageNumber: page.page_number });
     const reviews = createReviewItems(comparison);
     const preservedPixels = digest(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data) === originalPixels;
     const outcome = { scan, observedSeals, page, reading, comparison, reviews, preservedPixels,

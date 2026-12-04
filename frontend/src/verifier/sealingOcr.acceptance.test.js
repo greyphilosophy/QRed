@@ -97,6 +97,22 @@ it("verifies a repeated wrong email reading using authenticated source pixels, w
     overlapsEdit(b, { box: source.fixture.originalBox }, outcome.frame, source.fixture)))).toBe(true);
 }, 240000);
 
+it("independently recovers a weak email from its original pixels when the reference has no OCR baseline", async () => {
+  const source = await getSealed("identifier");
+  const outcome = await scanAndRead(source, "legacy-identifier", source.sealedBytes, { legacyComparison: true });
+  authenticatedRoundTrip(source, outcome);
+  expect(outcome.reading.sealedOcr).toBeUndefined();
+  const [first, ...rest] = outcome.ocrTrace.flatMap(w => w.passes);
+  const pageWords = recognizedWords({ blocks: first.blocks }, 1, first.height);
+  expect(pageWords.some(w => w.text === "cquinnz@quarry.example" && w.confidence < 85)).toBe(true);
+  const crop = rest.find(p => p.width === 420 && p.height === 72);
+  expect(crop?.parameters).toMatchObject({ tessedit_pageseg_mode: "7", thresholding_kfactor: "0.2" });
+  expect(recognizedWords({ blocks: crop.blocks }, 2)).toEqual([expect.objectContaining({ text: source.fixture.email,
+    confidence: expect.any(Number) })]);
+  expect(outcome.reading.words.find(w => w.text === source.fixture.email)?.confidence).toBeGreaterThanOrEqual(85);
+  expect(outcome.reviews).toEqual([]);
+}, 240000);
+
 it.each([
   ["digit", /cquinn7|^7$/, /cquinn2|^2$/i], ["domain", /quarry/i, /quartz/i],
   ["localPart", /cquinn7/i, /rquinn/i], ["alias", /cquinn7/i, /cquinnz/i],
