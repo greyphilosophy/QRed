@@ -49,7 +49,9 @@ it("chooses the wire format with the fewest actual compressed bytes", async () =
   const v3Size = await encodedBodyLength(v3);
   const result = await planPageEvidence({ ...base, lines, image: fakeImage, ocrBaseline: source });
   expect(result.pageEvidence).toBeDefined();
-  expect(await encodedBodyLength(result.pageEvidence)).toBe(Math.min(v2Size, v3Size));
+  // The planner can subsequently use spare capacity for optional visual tiles.
+  // The wire version must be the smaller *required* compressed OCR record.
+  expect(v3Size).toBeLessThan(v2Size);
   expect(result.pageEvidence[0]).toBe(v3Size < v2Size ? 3 : 2);
   expect(decodePageEvidence(result.pageEvidence).ocrBaseline).toEqual(source);
   // This is a fictional test record, never customer document content.
