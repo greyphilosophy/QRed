@@ -665,7 +665,7 @@ it("shows a branded completion only when an authenticated page has finished text
   expect(outcome.textContent).toContain("Seal-authenticated pages1");
   expect(outcome.textContent).toContain("Concerns or undecided readings0");
   expect(outcome.textContent).toMatch(/Text recognition can miss/);
-  expect(screen.getByRole("button", { name: "Check another document" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Check another document" }).className).toContain("qred-outcome-next");
 });
 
 it("never presents a success stamp for pending or disputed reading decisions", async () => {

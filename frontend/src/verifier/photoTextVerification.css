@@ -178,3 +178,6 @@
   .photo-check .photo-review-header h3 .photo-note { font-size: .8rem; }
   .reading-viewer { width: calc(100% - 1rem); max-height: calc(100dvh - 1rem); }
 }
+
+/* Once the review is clean, the next document becomes the primary action. */
+.photo-check .qred-outcome-next { background: #1e4cbd; border: 1px solid #1e4cbd; color: #fff; font-weight: 700; }

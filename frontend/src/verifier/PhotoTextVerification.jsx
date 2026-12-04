@@ -302,12 +302,17 @@ function ReviewSummary({ pages, queues, reviews, headingRef, incomplete, validCo
     return all;
   }, { total: 0, reviewed: 0, matches: 0, differs: 0, unsure: 0, pending: 0 });
   const unfinished = rows.filter(({ page }) => !page.comparison || ["error", "unreadable"].includes(page.state));
-  const outcome = unauthenticated ? "unauthenticated" : incomplete || unfinished.length ? "incomplete"
+  // Unexpected unqueued OCR uncertainty must never produce a green finish.
+  const unreviewableFlags = rows.some(({ page, counts }) => !counts.total && ["differences", "uncertain"].includes(page.state));
+  const outcome = unauthenticated ? "unauthenticated" : incomplete || unfinished.length || unreviewableFlags ? "incomplete"
     : total.pending ? null : total.unsure || total.differs ? "concerns" : "reviewed";
-  const title = incomplete || unfinished.length ? "Document check incomplete" : total.pending ? "Review in progress"
+  const title = incomplete || unfinished.length || unreviewableFlags ? "Document check incomplete" : total.pending ? "Review in progress"
     : !total.total ? "No flagged readings to review" : total.unsure ? "Review finished with unclear readings"
       : total.differs ? "Review finished — discrepancies recorded" : "All flagged readings reviewed";
-  const next = rows.find(row => row.counts.pending) || rows.find(row => row.counts.unsure) || unfinished[0] || rows.find(row => row.counts.total);
+  const next = rows.find(row => row.counts.pending) || rows.find(row => row.counts.unsure) || unfinished[0]
+    || rows.find(row => !row.counts.total && ["differences", "uncertain"].includes(row.page.state))
+    || rows.find(row => row.counts.total);
+  const allClear = outcome === "reviewed";
   return <section className="review-summary" aria-label="Review summary">
     <h3 ref={headingRef} tabIndex={-1}>Review summary</h3>
     {outcome && <VerificationOutcome kind={outcome} pagesAuthenticated={validCount}
@@ -327,8 +332,10 @@ function ReviewSummary({ pages, queues, reviews, headingRef, incomplete, validCo
         <div><dt>No decision yet</dt><dd>{total.pending}</dd></div>
       </dl>
     </>}
-    <div className="photo-actions">{next && <button type="button" onClick={() => onSelect(next.page)}>{total.pending || total.unsure || unfinished.length ? "Continue review" : "Revisit readings"}</button>}
-      {onFinish && <button type="button" className="photo-overview-link" onClick={onFinish}>Check another document</button>}</div>
+    <div className="photo-actions">{next && <button type="button" className={allClear ? "photo-overview-link" : undefined}
+      onClick={() => onSelect(next.page)}>{total.pending || total.unsure || unfinished.length || unreviewableFlags ? "Continue review" : "Revisit readings"}</button>}
+      {onFinish && <button type="button" className={allClear ? "qred-outcome-next" : "photo-overview-link"}
+        onClick={onFinish}>Check another document</button>}</div>
     <ul className="review-page-results">{rows.map(({ page, counts }) => <li key={page.id}>
       <button type="button" onClick={() => onSelect(page)}><strong>{pageName(page.page)}</strong><span>{counts.total
         ? `${counts.reviewed}/${counts.total} reviewed · ${counts.pending} undecided · ${counts.unsure} unclear`
