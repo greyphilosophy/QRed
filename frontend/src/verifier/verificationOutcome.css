@@ -19,7 +19,7 @@
 .qred-outcome--incomplete { --outcome-accent: #475569; --outcome-surface: #f1f5f9; }
 .qred-outcome--unauthenticated { --outcome-accent: #991b1b; --outcome-surface: #fef2f2; }
 .qred-outcome-mark { width: 84px; height: 84px; position: relative; display: grid; place-items: center; }
-.qred-outcome-mark > img { width: 80px; height: 80px; }
+.qred-outcome-mark > .qred-outcome-logo { width: 80px; height: 80px; }
 .qred-outcome-symbol {
   position: absolute;
   right: -2px;
