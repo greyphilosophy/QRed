@@ -670,7 +670,7 @@ it("shows a branded completion only when an authenticated page has finished text
 
 it("never presents a success stamp for pending or disputed reading decisions", async () => {
   const signed = { ...page, page_count: 1 };
-  const view = render(<PhotoTextVerification results={[signed]}
+  render(<PhotoTextVerification results={[signed]}
     scanPhotos={[capture(1, "first", "Monday")]} />);
   await screen.findByRole("button", { name: "Printed text differs", exact: true });
   fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
