@@ -15,7 +15,7 @@ const COPY = {
     message: "The collected seals are authenticated, but your review recorded discrepancies or uncertain readings.",
   },
   incomplete: {
-    title: "Document check incomplete",
+    title: "More checks needed",
     message: "Some pages or readings still need checking. This is not an all-clear result.",
   },
   unauthenticated: {
