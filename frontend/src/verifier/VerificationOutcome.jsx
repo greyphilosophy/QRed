@@ -1,4 +1,3 @@
-import { QRedMark } from "../AppIcon.jsx";
 import "./verificationOutcome.css";
 
 const COPY = {
@@ -45,7 +44,14 @@ export function VerificationOutcome({
 
   return <section className={"qred-outcome qred-outcome--" + kind} data-outcome={kind} aria-label="Verification outcome">
     <div className="qred-outcome-mark" aria-hidden="true">
-      <QRedMark size={80} />
+      {/* Inline the existing QRed mark: the offline standalone verifier must not fetch an image. */}
+      <svg className="qred-outcome-logo" width="80" height="80" viewBox="0 0 64 64" focusable="false">
+        <g transform="rotate(-8 32 32)">
+          <path fill="#fff" d="M6 6h52v52H6z" />
+          <path fill="#1e4cbd" fillRule="evenodd" d="M8 8h48v48H8z M13 13h38v38H13z" />
+          <path fill="#1e4cbd" d="M18 18h28v28H18z" />
+        </g>
+      </svg>
       <span className="qred-outcome-symbol">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"
           strokeLinecap="round" strokeLinejoin="round" focusable="false">
