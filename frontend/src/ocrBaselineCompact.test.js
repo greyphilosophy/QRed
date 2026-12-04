@@ -1,10 +1,15 @@
+import { createHash } from "node:crypto";
+import { signAsync } from "@noble/ed25519";
 import { expect, it } from "vitest";
+import { attestationMessage, pageCommitment } from "./attestation.js";
+import { createDocumentBundle } from "./documentBundle.js";
+import { verifySealCollection } from "./sealCollection.js";
 import { encodeCompactOcrBaseline, decodeCompactOcrBaseline } from "./ocrBaselineCompact.js";
 import { decodePageEvidence, encodePageEvidence } from "./pageEvidence.js";
 import { encodedBodyLength, planPageEvidence } from "./pdf/pageEvidencePlan.js";
 import { computeKeyId, createQRedSeals } from "./qredSealer.js";
 import { verifyQRedSeals, decodeSeal } from "./qredVerifier.js";
-import { encodeEnvelope, sealString } from "./sealFormat.js";
+import { decodeBase64Url, encodeBase64Url, encodeEnvelope, sealString } from "./sealFormat.js";
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes";
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
@@ -119,4 +124,170 @@ it("authenticates all compact baseline fields, rejecting modified data under the
     const forged = sealString(encodeEnvelope(old, old.signature, changed, "plaintext"));
     expect((await verifyQRedSeals([forged], publicKey, { [id]: publicKey })).status).toBe("INVALID");
   }
+});
+
+
+it("authenticates compact-v3 OCR evidence through account-backed QRS4 signing", async () => {
+  const source = baseline(24);
+  const pageEvidence = encodePageEvidence({ ...base, ocrBaseline: source, ocrBaselineEncoding: 3 });
+  const key_id = await computeKeyId(publicKey);
+  const timestamp = "2026-12-04T12:00:00.000Z";
+  const identity = {
+    provider: "google", name_source: "google",
+    email: "fictional@example.test", name: "Fictional Issuer", subject: "test-issuer",
+  };
+  const metadata = {
+    version: "4", pdf: true, page_evidence: true, page_number: 1, page_count: 1,
+    key_id, timestamp, identity,
+  };
+  const signature = encodeBase64Url(await signAsync(
+    attestationMessage(metadata, await pageCommitment(metadata, pageEvidence)),
+    decodeBase64Url(privateKey),
+  ));
+  const seals = (await createQRedSeals({
+    content: base.text, pageEvidence, pageContext: { pageNumber: 1, pageCount: 1 },
+    attestation: { ...metadata, public_key: publicKey, signature }, encodingStrategy: "plaintext",
+  })).seals;
+  const authorities = { [key_id]: publicKey };
+  const verified = await verifyQRedSeals(seals, "", authorities);
+  expect(verified).toMatchObject({
+    status: "VALID", signature_valid: true, metadata_authenticated: true,
+    identity_authenticated: true, identity,
+    evidence: { ocrBaseline: source, ocrBaselineEncoding: 3 },
+  });
+  expect(seals).toHaveLength(1);
+  const original = decodeSeal(seals[0]);
+  const tamperedBaseline = {
+    ...source,
+    words: [{ ...source.words[0], text: "other-word" }, ...source.words.slice(1)],
+  };
+  const altered = encodePageEvidence({ ...base, ocrBaseline: tamperedBaseline, ocrBaselineEncoding: 3 });
+  const forged = sealString(encodeEnvelope(original, original.signature, altered, "plaintext"));
+  expect(await verifyQRedSeals([forged], "", authorities)).toMatchObject({
+    status: "INVALID", signature_valid: false, identity_authenticated: false,
+  });
+});
+
+function fictionalNoise(length, initial) {
+  const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+  let state = initial;
+  return Array.from({ length }, () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return alphabet[(state >>> 0) % alphabet.length];
+  }).join("");
+}
+
+it("recovers every signed compact-v3 page from a multipart appended document bundle", async () => {
+  const source = baseline(24), count = 2, root = "cb".repeat(32);
+  const records = [];
+  for (let index = 0; index < count; index++) {
+    const text = "FICTIONAL BUNDLE PAGE " + (index + 1) + " " + fictionalNoise(4200, index + 13);
+    const pageEvidence = encodePageEvidence({
+      ...base, text, ocrReadings: [], ocrBaseline: source, ocrBaselineEncoding: 3,
+    });
+    records.push(await createQRedSeals({
+      content: text, pageEvidence, privateKey, publicKey,
+      timestamp: "2026-12-04T12:00:00.000Z",
+      pageContext: { pageNumber: index + 1, pageCount: count, documentRoot: root },
+    }));
+  }
+  const bundle = await createDocumentBundle(records);
+  expect(bundle.seals.length).toBeGreaterThan(1);
+  const recovered = await verifyQRedSeals([...bundle.seals].reverse(), publicKey);
+  expect(recovered.status).toBe("VALID");
+  expect(recovered.document_bundle).toBe(true);
+  expect(recovered.pages.map(page => page.page_number)).toEqual([1, 2]);
+  for (const [index, page] of recovered.pages.entries()) {
+    const direct = await verifyQRedSeals(records[index].seals, publicKey);
+    expect(page).toMatchObject({
+      status: "VALID", signature_valid: true, metadata_authenticated: true,
+      page_number: index + 1, page_count: count,
+      page_hash: direct.page_hash,
+      evidence: { ocrBaseline: source, ocrBaselineEncoding: 3 },
+    });
+    expect(page.document_root).toBe(direct.document_root);
+  }
+  const collected = await verifySealCollection([...bundle.seals].reverse(), publicKey);
+  expect(collected.map(page => page.status)).toEqual(["VALID", "VALID"]);
+  expect((await verifyQRedSeals(bundle.seals.slice(1), publicKey)).status).toBe("INCOMPLETE");
+});
+
+it("round-trips negative position deltas, retaining exact original boxes", () => {
+  const words = [
+    { ...observation(0), bbox: { x0: 900, y0: 900, x1: 911, y1: 912 } },
+    { ...observation(1), bbox: { x0: 898, y0: 897, x1: 909, y1: 909 } },
+  ];
+  const source = { ...baseline(2), words };
+  const bytes = encodeCompactOcrBaseline(source, 1);
+  expect(decodeCompactOcrBaseline(bytes, 1)).toEqual(source);
+  let position = 1;
+  const readUint = () => {
+    let number = 0, multiplier = 1, next;
+    do {
+      next = bytes[position++];
+      number += (next & 127) * multiplier;
+      multiplier *= 128;
+    } while (next & 128);
+    return number;
+  };
+  for (let i = 0; i < 4; i++) readUint();
+  position += 32; // one full shared SHA-256 witness
+  const readWord = () => {
+    const locationCode = readUint(), x = readUint(), y = readUint();
+    readUint(); readUint(); // width and height
+    position++; // original confidence byte
+    position += readUint(); // original UTF-8 text
+    readUint(); // shared witness index
+    return { locationCode, x, y };
+  };
+  readWord();
+  const second = readWord();
+  expect(second.locationCode & 1).toBe(1);
+  expect([second.x, second.y]).toEqual([3, 5]); // Zigzag(-2), Zigzag(-3)
+  expect(position).toBe(bytes.length);
+});
+
+it("rejects out-of-range, duplicate, and noncanonical shared-witness references", () => {
+  const source = {
+    ...baseline(2),
+    words: [
+      observation(0),
+      { ...observation(1), inkHash: createHash("sha256").update("another fictional image region").digest("hex") },
+    ],
+  };
+  const bytes = encodeCompactOcrBaseline(source, 1);
+  expect(decodeCompactOcrBaseline(bytes, 1)).toEqual(source);
+  const invalidIndex = bytes.slice();
+  invalidIndex[invalidIndex.length - 1] = 2;
+  expect(() => decodeCompactOcrBaseline(invalidIndex, 1)).toThrow();
+  const noncanonicalIndex = Uint8Array.from([...bytes.subarray(0, bytes.length - 1), 0x81, 0x00]);
+  expect(() => decodeCompactOcrBaseline(noncanonicalIndex, 1)).toThrow();
+  // The two distinct SHA-256 values occupy offsets 7..38 and 39..70.
+  const duplicateWitness = bytes.slice();
+  duplicateWitness.set(duplicateWitness.subarray(7, 39), 39);
+  expect(() => decodeCompactOcrBaseline(duplicateWitness, 1)).toThrow();
+});
+
+it("never increases encoded cost for unrelated high-entropy OCR witnesses", async () => {
+  const source = {
+    ...baseline(7),
+    words: Array.from({ length: 7 }, (_, index) => ({
+      ...observation(index),
+      bbox: { x0: 12 + index * 12, y0: 40, x1: 18 + index * 12, y1: 47 },
+      inkHash: createHash("sha256").update("independent fictional pixels " + index).digest("hex"),
+    })),
+  };
+  const original = encodePageEvidence({ ...base, ocrBaseline: source });
+  const compact = encodePageEvidence({ ...base, ocrBaseline: source, ocrBaselineEncoding: 3 });
+  const oldSize = await encodedBodyLength(original);
+  const newSize = await encodedBodyLength(compact);
+  const result = await planPageEvidence({ ...base, lines, image: fakeImage, ocrBaseline: source });
+  expect(result.pageEvidence[0]).toBe(newSize < oldSize ? 3 : 2);
+  expect(decodePageEvidence(result.pageEvidence).ocrBaseline).toEqual(source);
+  console.log("OCR_UNIQUE_WITNESSES", JSON.stringify({
+    count: source.words.length, v2: oldSize, v3: newSize,
+    selected: result.pageEvidence[0],
+  }));
 });
