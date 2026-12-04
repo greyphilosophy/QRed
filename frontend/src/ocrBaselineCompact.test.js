@@ -238,7 +238,8 @@ it("round-trips negative position deltas, retaining exact original boxes", () =>
     const locationCode = readUint(), x = readUint(), y = readUint();
     readUint(); readUint(); // width and height
     position++; // original confidence byte
-    position += readUint(); // original UTF-8 text
+    const textLength = readUint();
+    position += textLength; // original UTF-8 text, after its length prefix
     readUint(); // shared witness index
     return { locationCode, x, y };
   };
