@@ -20,6 +20,7 @@ from browser_helpers import (
     BASE_URL,
     OfflineNetworkGuard,
     choose_layout,
+    copy_pdf_without_final_receipt,
     prepare_text_for_offline,
     show_file_inputs,
     show_seal_details,
@@ -259,7 +260,9 @@ def test_fresh_seal_to_browser_ocr(browser, tmp_path, layout, changed):
         assert fixture["year"]["expected"] in signed["content"]
         assert fixture["year"]["observed"] not in signed["content"]
 
-        opened = artifacts / "changed-year.pdf" if changed else sealed
+        opened = artifacts / "changed-year.pdf" if changed else artifacts / "ocr-control.pdf"
+        if not changed:
+            diagnostics["contentComparisonControl"] = copy_pdf_without_final_receipt(sealed, opened)
         diagnostics["outputPdf"] = _verification_pdf(sealed, opened, fixture, changed)
         assert diagnostics["outputPdf"]["width"] == fixture["pageWidth"]
         assert diagnostics["outputPdf"]["height"] == fixture["pageHeight"]

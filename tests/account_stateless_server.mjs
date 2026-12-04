@@ -60,6 +60,8 @@ const client = await compile({ platform: "browser", external: ["qrcode/lib/rende
   import { createQRedSeals } from "./src/qredSealer.js";
   import { encodePageEvidence } from "./src/pageEvidence.js";
   import { verifyQRedSeals } from "./src/qredVerifier.js";
+  import { PDFDocument } from "pdf-lib";
+  import { attachFinalPdfReceipt, inspectFinalPdfReceipt, verifyFinalPdfReceipt } from "./src/pdf/finalPdfReceipt.js";
   const trusted = ${JSON.stringify(trusted)};
   const contents = ["Synthetic private page one",
     encodePageEvidence({ width: 612, height: 792, visual: { codebook: 1, columns: 2, rows: 2, indices: new Uint8Array([0, 15, 7, 8]) } }),
@@ -67,8 +69,17 @@ const client = await compile({ platform: "browser", external: ["qrcode/lib/rende
   const pages = contents.map((content, i) => ({
     content, metadata: { pdf: true, ...(i ? { page_evidence: true } : {}), page_number: i + 1, page_count: 3, document_root: "d4".repeat(32) }
   }));
-  let seals, prepared;
+  let seals, prepared, finalPdf;
   window.verifyOffline = () => Promise.all(seals.map(seal => verifyQRedSeals(seal.seals, "", trusted)));
+  window.verifyFileOffline = async (altered = false) => {
+    const bytes = new Uint8Array(await finalPdf.arrayBuffer());
+    if (altered) bytes[20] ^= 1;
+    const proof = await verifyFinalPdfReceipt(inspectFinalPdfReceipt(bytes), {
+      authorities: trusted, verifiedPages: await window.verifyOffline(),
+    });
+    return { status: proof.status, mode: proof.mode, originalPages: proof.originalPages,
+      finalPages: proof.finalPages, hasAuthenticatedFile: Boolean(proof.verifiedFile) };
+  };
   const output = document.querySelector("output");
   const prepareButton = document.querySelector("button");
   const continueLink = document.createElement("a");
@@ -100,11 +111,25 @@ const client = await compile({ platform: "browser", external: ["qrcode/lib/rende
       window.__qredAmazonDirectOpen = true;
     }
     try {
-      const receipts = await attestPagesWithAccount(${JSON.stringify(provider)}, pages,
-        { preparedSession: session, trusted });
-      seals = await Promise.all(pages.map((page, index) => createQRedSeals({ content: index ? "" : page.content, pageEvidence: index ? page.content : null, attestation: receipts[index],
-        pageContext: { pageNumber: index + 1, pageCount: 3, documentRoot: page.metadata.document_root } })));
-      const results = await window.verifyOffline();
+      const results = await attestPagesWithAccount(${JSON.stringify(provider)}, pages,
+        { preparedSession: session, trusted,
+          complete: async (receipts, { finalizePdf }) => {
+            seals = await Promise.all(pages.map((page, index) => createQRedSeals({ content: index ? "" : page.content, pageEvidence: index ? page.content : null, attestation: receipts[index],
+              pageContext: { pageNumber: index + 1, pageCount: 3, documentRoot: page.metadata.document_root } })));
+            const results = await window.verifyOffline();
+            // This bridge covers the account-cookie and finalization protocol;
+            // production layout/optical recovery are exercised by UI tests.
+            const pdf = await PDFDocument.create();
+            pdf.addPage([612, 792]).drawText(contents[0]);
+            pdf.addPage([612, 792]).drawRectangle({x: 72, y: 72, width: 120, height: 120});
+            pdf.addPage([612, 792]);
+            finalPdf = await attachFinalPdfReceipt(await pdf.save(), {
+              publicKey: trusted[receipts[0].key_id], verifiedPages: results, signFinalPdf: finalizePdf,
+            });
+            if ((await window.verifyFileOffline()).status !== "matched") throw new Error("Final file proof failed");
+            return results;
+          },
+        });
       output.textContent = JSON.stringify(results);
       output.dataset.status = results.every(result => result.status === "VALID") ? "valid" : "invalid";
     } catch (error) { output.textContent = error.message; output.dataset.status = "error"; }

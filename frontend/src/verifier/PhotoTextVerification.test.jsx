@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { applyTextRetries } from "./photoOcrRetry.js";
 import { cropBounds } from "./ReviewReading.jsx";
 import { PhotoTextVerification } from "./PhotoTextVerification.jsx";
+import { createPageTextChecks } from "./pageTextChecks.js";
 
 const ocr = vi.hoisted(() => ({ prepare: vi.fn(), read: vi.fn(), dispose: vi.fn(), open: vi.fn() }));
 vi.mock("./photoOcr.js", () => ({ createPhotoOcrReader: () => ocr, openPagePhoto: ocr.open, photoPreviewUrl: vi.fn() }));
@@ -35,6 +36,41 @@ function readAllCards(container) {
   }
   return cards;
 }
+
+it("shows offline readiness only after the text reader and PDF resources finish without recognition", async () => {
+  let done;
+  const resources = new Promise(resolve => { done = resolve; });
+  const prepareOfflineResources = vi.fn(() => resources);
+  const checks = createPageTextChecks({ reader: ocr, prepareOfflineResources });
+  render(<PhotoTextVerification checks={checks} />);
+  await act(() => checks.prepare());
+  fireEvent.click(screen.getByText("Prepare for offline checking"));
+  const button = screen.getByRole("button", { name: "Prepare offline checking", exact: true });
+  expect(button.disabled).toBe(false);
+  fireEvent.click(button);
+  await waitFor(() => expect(prepareOfflineResources).toHaveBeenCalledOnce());
+  expect(button.disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Offline text checking ready" })).toBeNull();
+  await act(async () => { done(); await resources; });
+  expect((await screen.findByRole("button", { name: "Offline text checking ready" })).disabled).toBe(true);
+  expect(ocr.read).not.toHaveBeenCalled();
+  await act(() => checks.clear());
+  expect(screen.getByRole("button", { name: "Prepare offline checking", exact: true }).disabled).toBe(false);
+});
+
+it("keeps a failed PDF preload visible and lets the same offline action retry", async () => {
+  const prepareOfflineResources = vi.fn().mockRejectedValueOnce(new Error("PDF resources unavailable")).mockResolvedValue();
+  const checks = createPageTextChecks({ reader: ocr, prepareOfflineResources });
+  render(<PhotoTextVerification checks={checks} />);
+  fireEvent.click(screen.getByText("Prepare for offline checking"));
+  fireEvent.click(screen.getByRole("button", { name: "Prepare offline checking", exact: true }));
+  expect((await screen.findByRole("alert")).textContent).toContain("PDF resources unavailable");
+  const retry = screen.getByRole("button", { name: "Prepare offline checking", exact: true });
+  expect(retry.disabled).toBe(false); fireEvent.click(retry);
+  await screen.findByRole("button", { name: "Offline text checking ready" });
+  expect(screen.queryByRole("alert")).toBeNull(); expect(ocr.read).not.toHaveBeenCalled();
+  await act(() => checks.dispose());
+});
 
 it("presents unread ink as an original-photo inspection and keeps incomplete coverage visible", async () => {
   const signed = { ...page, page_count: 1 };

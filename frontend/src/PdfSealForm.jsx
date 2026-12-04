@@ -322,7 +322,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
       setMessage("Complete " + authProvider(id).label + " sign-in. Your PDF remains open in QRed.");
     void (async () => {
       try {
-        const receipts = await attestPagesWithAccount(id, prepared.prepared.pages, {
+        const result = await attestPagesWithAccount(id, prepared.prepared.pages, {
           popup: null, preparedSession: session, signal: request.controller.signal,
           onIdentity: identity => {
             if (activeRequest.current === request && !request.controller.signal.aborted) setSigningIdentity(identity);
@@ -330,21 +330,24 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           onStatus: status => {
             if (activeRequest.current === request && request.phase === "authenticating" && !request.controller.signal.aborted) setMessage(status);
           },
-        });
-        if (activeRequest.current !== request || request.controller.signal.aborted) return;
-        request.phase = "sealing";
-        setAuthenticating(false);
-        setCheckingAccount(false);
-        setMessage("");
-        setProgress({ stage: "signing" });
-        const result = await prepared.prepared.finish(receipts, {
-          signal: request.controller.signal,
-          onProgress: update => {
-            if (activeRequest.current === request && !request.controller.signal.aborted) setProgress(update);
+          complete: async (receipts, { finalizePdf }) => {
+            if (activeRequest.current !== request || request.controller.signal.aborted) throw new Error("Sealing cancelled");
+            request.phase = "sealing";
+            setAuthenticating(false);
+            setCheckingAccount(false);
+            setMessage("");
+            setProgress({ stage: "signing" });
+            return prepared.prepared.finish(receipts, {
+              signFinalPdf: finalizePdf,
+              signal: request.controller.signal,
+              onProgress: update => {
+                if (activeRequest.current === request && !request.controller.signal.aborted) setProgress(update);
+              },
+            });
           },
         });
-        const { blob, sealResult, flattenedFieldCount } = result;
         if (activeRequest.current !== request || request.controller.signal.aborted) return;
+        const { blob, sealResult, flattenedFieldCount } = result;
         const url = URL.createObjectURL(blob);
         const outputName = file.name.replace(/\.pdf$/i, "") + ".qred-sealed.pdf";
         try {
@@ -507,8 +510,8 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
       </button> : <details className="seal-help-details">
         <summary>About seals, privacy and page layouts</summary>
         <p>QRed reads the original PDF locally before sealing. It signs embedded text, lettering recognized in images, and each recorded OCR misreading with its line position. The default layout keeps readable watermarks and adds seal sheets when needed. Those sheets contain a backup of the whole signed document. Spare space can carry a small visual reference. Pages without readable text use a visual or blank reference. Seal-sheet layouts preserve supported form fields and seal their values at signing time. Other layouts flatten those fields.</p>
-        <p>Review the saved PDF before sharing. Fine visual details, including digits or faces, may not be preserved in the reference. A valid seal does not guarantee every visible detail is unchanged.</p>
-        <p>For account sealing, QRed receives SHA-256 page commitments and account details, but not your original PDF, extracted text, or private key. These commitments are unsalted: QRed's server could recognize repeated pages or test guesses about their contents. Your chosen provider receives the login request, not your document fingerprints.</p>
+        <p>Review the saved PDF before sharing. Fine visual details, including digits or faces, may not be preserved in the reference. A printed QR seal alone does not guarantee every visible detail is unchanged.</p>
+        <p>For account sealing, QRed receives SHA-256 page and finished-file fingerprints, file length, page counts, and account details, but not your PDF, extracted text, or private key. These commitments are unsalted: QRed's server could recognize repeated pages or files or test guesses about their contents. Your chosen provider receives the login request, not your document fingerprints.</p>
         <p>Account seals include the provider's name, profile name, email, account identifier and signing time, all readable by anyone with the seal. A profile name does not establish legal identity or signing authority. QRed does not independently verify Microsoft or Amazon email ownership. Finished seals can be checked offline.</p>
       </details>}
 
@@ -517,7 +520,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           ? <p className="sealing-method-selected">Sealing method: {method === "private-key" ? "Private key (offline)" : provider.label + " login"}</p>
           : <fieldset className="sealing-methods">
             <legend>Sign in to seal</legend>
-            <p className="seal-auth-copy">Sign-in sends page fingerprints to QRed. Your account name and email are readable in the seals.</p>
+            <p className="seal-auth-copy">Account sealing sends page and finished-file fingerprints to QRed. Your account name and email are readable in the seals.</p>
             {!file && <p className="seal-auth-copy">Choose a PDF to enable sign-in, or use a private key offline.</p>}
             <div className="sealing-method-grid">
               {Object.entries(AUTH_PROVIDERS).map(([id, account]) => {

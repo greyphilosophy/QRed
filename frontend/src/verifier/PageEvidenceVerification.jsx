@@ -2,6 +2,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { renderVisualReference } from "../pageEvidence.js";
 import { openPagePhoto, photoPreviewUrl } from "./photoOcr.js";
+import { renderPdfPagePhoto } from "./pdfPagePhoto.js";
 
 function EvidencePage({ page, captures, onRetake }) {
   const { evidence } = page;
@@ -19,7 +20,7 @@ function EvidencePage({ page, captures, onRetake }) {
     context.putImageData(pixels, 0, 0);
   }, [evidence.visual]);
   useEffect(() => {
-    if (firstCapture) loadPhoto(firstCapture.file, firstCapture.id);
+    if (firstCapture) loadPhoto(firstCapture);
     else {
       generation.current++;
       if (currentUrl.current) URL.revokeObjectURL(currentUrl.current);
@@ -36,10 +37,12 @@ function EvidencePage({ page, captures, onRetake }) {
       if (reference) reference.width = reference.height = 0;
     };
   }, []);
-  async function loadPhoto(file) {
+  async function loadPhoto(capture) {
     const token = ++generation.current;
     setError(""); setPhoto(null);
     try {
+      const file = capture.pdfFile ? await renderPdfPagePhoto(capture.pdfFile, capture.pdfPageNumber) : capture.file;
+      if (token !== generation.current) return;
       const image = await openPagePhoto(file);
       let url;
       try { url = await photoPreviewUrl(image); } finally { image.width = image.height = 0; }

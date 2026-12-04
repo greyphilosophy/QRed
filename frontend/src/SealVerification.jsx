@@ -4,32 +4,62 @@ import { readCameraPhotoFile, cameraCaptureFeedback } from "./qr/cameraPhoto.js"
 import { decodeSeal } from "./qredVerifier.js";
 import { isQRedEntryLink } from "./qr/qrPayload.js";
 import { readVerificationKeyFile } from "./signingKeys.js";
-import { createVerificationSession } from "./verifier/verificationSession.js";
+import { createVerificationSession, collectionProgressMessage } from "./verifier/verificationSession.js";
 import { createPageTextChecks } from "./verifier/pageTextChecks.js";
 import { PhotoTextVerification } from "./verifier/PhotoTextVerification.jsx";
 import { createScanPhotoCollection } from "./verifier/scanPhotos.js";
 import { PdfSealInput } from "./verifier/PdfSealInput.jsx";
 import { authProvider } from "./authProviders.js";
 import { PhotoScanProgress, usePhotoScanProgress } from "./qr/PhotoScanProgress.jsx";
+import { createPdfFileCheck } from "./verifier/pdfFileCheck.js";
 
 export function useSealVerification() {
   const [collection] = useState(createVerificationSession);
   const [textChecks] = useState(createPageTextChecks);
-  const [scanning, setScanning] = useState(false);
+  const [scanning, setScanningState] = useState(false);
   const snapshot = useSyncExternalStore(collection.subscribe, collection.getSnapshot);
-  const { seals } = snapshot;
-  const [publicKey, setPublicKey] = useState("");
+  const [publicKey, setPublicKeyState] = useState("");
+  const publicKeyRef = useRef("");
   const [notice, setNotice] = useState("");
   const [hasActivity, setHasActivity] = useState(false);
   const [scanImages, setScanImages] = useState({ photos: [], notice: "" });
   const [photoCollection] = useState(() => createScanPhotoCollection(setScanImages));
+  const captureEpoch = useRef(0);
+  const [sourceEpoch, setSourceEpoch] = useState(0);
+  const [pdfFileCheck] = useState(() => createPdfFileCheck({ getPublicKey: () => publicKeyRef.current,
+    onBegin: () => {
+      captureEpoch.current += 1; setSourceEpoch(captureEpoch.current);
+      textChecks.clear(); photoCollection.clear(); collection.reset();
+      setHasActivity(true); setNotice(""); setScanningState(false);
+    },
+    onComplete: ({ seals, results, images }) => {
+      photoCollection.adopt(images); photoCollection.bindResults(results);
+      collection.acceptVerified(seals, results);
+    },
+  }));
+  const pdfCheck = useSyncExternalStore(pdfFileCheck.subscribe, pdfFileCheck.getSnapshot);
+  const beginPhotoCheck = useCallback(() => {
+    if (pdfFileCheck.hasSource()) { pdfFileCheck.clear(); textChecks.clear(); }
+  }, [pdfFileCheck, textChecks]);
+  const setScanning = useCallback(value => {
+    if (value) beginPhotoCheck();
+    setScanningState(value);
+  }, [beginPhotoCheck]);
+  const setPublicKey = useCallback(value => {
+    const next = typeof value === "function" ? value(publicKeyRef.current) : value;
+    if (next === publicKeyRef.current) return;
+    publicKeyRef.current = next; setPublicKeyState(next);
+    if (pdfFileCheck.hasSource()) return pdfFileCheck.reverify();
+    textChecks.clear();
+    return collection.verify(next);
+  }, [collection, pdfFileCheck, textChecks]);
   useEffect(() => photoCollection.bindResults(snapshot.results), [photoCollection, snapshot.results]);
-  useEffect(() => () => { photoCollection.clear(); textChecks.dispose(); }, [photoCollection, textChecks]);
+  useEffect(() => () => { pdfFileCheck.dispose(); photoCollection.clear(); textChecks.dispose(); }, [pdfFileCheck, photoCollection, textChecks]);
   const clear = useCallback(() => {
-    textChecks.clear(); photoCollection.clear(); collection.clear();
+    pdfFileCheck.clear(); textChecks.clear(); photoCollection.clear(); collection.clear();
     setHasActivity(false);
     setNotice("Check cleared. Camera off."); setScanning(false);
-  }, [textChecks, photoCollection, collection]);
+  }, [pdfFileCheck, textChecks, photoCollection, collection, setScanning]);
   const markActivity = useCallback(() => {
     if (collection.getSnapshot().session === snapshot.session) setHasActivity(true);
   }, [collection, snapshot.session]);
@@ -52,10 +82,11 @@ export function useSealVerification() {
       .catch(() => {})
       .finally(() => clearTimeout(timer));
     return () => { cancelled = true; controller.abort(); clearTimeout(timer); };
-  }, []);
+  }, [setPublicKey]);
 
   const addSeal = useCallback((text, frame, { replaceImage = false, originalPage = false, documentId, pdfPage = false } = {}) => {
-    if (collection.getSnapshot().session !== snapshot.session) return;
+    if (collection.getSnapshot().session !== snapshot.session || captureEpoch.current !== sourceEpoch) return;
+    beginPhotoCheck();
     markActivity();
     if (isQRedEntryLink(text)) {
       setNotice("That code opens qred.org. Scan the pale watermark to read the document seal.");
@@ -67,19 +98,16 @@ export function useSealVerification() {
     }
     setNotice("");
     const captured = photoCollection.capture(text, frame, { replace: replaceImage, originalPage, documentId, pdfPage });
-    collection.add(text);
+    if (collection.add(text)) return Promise.all([captured, collection.verify(publicKeyRef.current)]);
     return captured;
-  }, [photoCollection, collection, snapshot.session, markActivity]);
-
-  useEffect(() => {
-    collection.verify(publicKey);
-    return () => collection.cancel();
-  }, [collection, seals, publicKey]);
+  }, [photoCollection, collection, snapshot.session, sourceEpoch, markActivity, beginPhotoCheck]);
 
   return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages,
-    scanning, setScanning, textChecks, clear, hasActivity, markActivity,
+    scanning, setScanning, textChecks, clear, hasActivity, markActivity, pdfFileCheck, pdfCheck, beginPhotoCheck, sourceEpoch,
     replacePhoto: (id, file) => {
-      if (collection.getSnapshot().session === snapshot.session) photoCollection.replacePage(id, file);
+      if (collection.getSnapshot().session === snapshot.session && captureEpoch.current === sourceEpoch) {
+        beginPhotoCheck(); photoCollection.replacePage(id, file);
+      }
     } };
 }
 
@@ -114,7 +142,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     photoProgress.clear();
     setReadingImage(false);
     return () => { imageRead.current += 1; imageScan.current?.abort(); };
-  }, [verification.session, photoProgress]);
+  }, [verification.session, verification.sourceEpoch, photoProgress]);
   const { seals, publicKey, setPublicKey, results, notice, setNotice, busy, addSeal } = verification;
   const hasLocalSeals = seals.some(seal => decodeSeal(seal)?.version === "3") || results.some(result => result.version === "3");
   useEffect(() => {
@@ -164,6 +192,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     const input = event.target;
     const file = input.files?.[0];
     if (!file) return;
+    verification.beginPhotoCheck();
     startFileActivity();
     input.value = "";
     imageScan.current?.abort();
@@ -227,6 +256,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     </div>}
     {notice && notice !== "Check cleared. Camera off." && <p role="status">{notice}</p>}
     <PhotoTextVerification active={active} publicKey={publicKey} results={results} seals={seals} session={verification.session} checks={verification.textChecks}
+      pdfCheck={verification.pdfCheck}
       scanPhotos={verification.scanImages?.photos} captureNotice={verification.scanImages?.notice}
       collectionProgress={verification.progress}
       onScanMore={onScanMore} onChooseMore={onChooseMore} addingPage={readingImage}
@@ -251,12 +281,13 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     <label htmlFor="qr-image">Choose QR image</label>
     <input id="qr-image" type="file" accept="image/*" onChange={readImage} />
     <input id="qr-scan-file" type="file" aria-label="Browse for a PDF, photo or scan ZIP" hidden onChange={readSelectedFile} />
-    <PdfSealInput onSeal={addSeal} session={verification.session} controlsRef={pdfControls} onActivity={startFileActivity}
+    <PdfSealInput check={verification.pdfFileCheck} session={verification.session} controlsRef={pdfControls} onActivity={startFileActivity}
       onStateChange={setPdfState} hideStatus />
     </details>
     <details className="verification-details"><summary>Seal details and recovered text</summary>
     <div aria-live="polite">
-      {verification.progress && <p className="collection-progress">{verification.progress.message}</p>}
+      {verification.progress && <p className="collection-progress">
+        {collectionProgressMessage(verification.progress, verification.pdfCheck?.proof)}</p>}
       {busy && <p role="status">Verifying…</p>}
       {results.map((result, index) => <article key={result.document_id || index} className="verification-result">
         <h3>{result.status === "VALID" ? "Seal authenticated" : result.status}</h3>

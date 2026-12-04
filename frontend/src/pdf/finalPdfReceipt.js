@@ -1,0 +1,206 @@
+import { signAsync, verifyAsync } from "@noble/ed25519";
+import { PDFDocument } from "pdf-lib";
+import { decodeFixedBase64, encodeIdentity } from "../attestation.js";
+import { bytesEqual, bytesToHex, concatenate, encodeBase64Url, sha256, utf8 } from "../sealFormat.js";
+import { decodeSigningKey, validateSigningKeyPair } from "../signingKeys.js";
+import trustedAuthorities from "../trustedAuthorities.json";
+import {
+  decodeFinalPdfReceipt, encodeFinalPdfReceipt, finalPdfReceiptHeader, finalPdfReceiptMessage,
+  finalPdfRecordRoot, FINAL_PDF_RECEIPT_BYTES, FINAL_PDF_RECEIPT_ENCODED_LENGTH,
+  FINAL_PDF_RECEIPT_PREFIX, MAX_FINAL_PDF_BASE_BYTES, MAX_FINAL_PDF_BYTES,
+} from "../finalPdfReceiptFormat.js";
+
+const TAIL_BYTES = 2048;
+const candidateStates = new WeakMap();
+const ascii = bytes => String.fromCharCode(...bytes);
+
+function byteInput(input) {
+  if (!ArrayBuffer.isView(input) || input.BYTES_PER_ELEMENT !== 1) throw new TypeError("PDF inspection requires a byte array");
+  return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+}
+
+function terminalComments(bytes, trailerIndex) {
+  const lowerBound = Math.max(0, trailerIndex - TAIL_BYTES), candidates = [];
+  let cursor = trailerIndex - 1;
+  while (cursor > lowerBound) {
+    let start = cursor - 1;
+    while (start >= lowerBound && bytes[start] !== 10) start--;
+    if (start < lowerBound) return { candidates, limited: true };
+    start++;
+    const line = ascii(bytes.subarray(start, cursor));
+    if (line.trim() && !/^[\t \f\0]*%/u.test(line)) break;
+    if (line.trimStart().startsWith("%QRED-FINAL-PDF")) candidates.push({ line, start, end: cursor });
+    cursor = start - 1;
+  }
+  return { candidates, limited: false };
+}
+
+function terminalProfile(bytes) {
+  const start = Math.max(0, bytes.length - TAIL_BYTES), tail = ascii(bytes.subarray(start));
+  const lastTrailer = tail.lastIndexOf("\nstartxref\n");
+  const comments = lastTrailer >= 0 ? terminalComments(bytes, start + lastTrailer + 1) : { candidates: [], limited: false };
+  const match = /\nstartxref\n([1-9][0-9]{0,15})\n%%EOF$/u.exec(tail);
+  // `$` may match before a final LF. Issued files have no bytes after %%EOF.
+  const supported = match && match.index + match[0].length === tail.length;
+  if (!supported) return { ...comments, supported: false };
+  const index = start + match.index + 1, offset = Number(match[1]);
+  const header = /^%PDF-(?:1\.[0-7]|2\.0)\n/u.test(ascii(bytes.subarray(0, 16)));
+  return { ...comments, index, offset,
+    supported: header && Number.isSafeInteger(offset) && offset > 0 && offset < index };
+}
+
+function receiptLine(receipt) {
+  return utf8.encode(FINAL_PDF_RECEIPT_PREFIX + encodeBase64Url(receipt) + "\n");
+}
+
+function embed(base, receipt) {
+  const terminal = terminalProfile(base);
+  if (!terminal.supported || terminal.candidates.length || terminal.limited) throw new Error("The finished PDF cannot carry an exact-file receipt");
+  return concatenate([base.subarray(0, terminal.index), receiptLine(receipt), base.subarray(terminal.index)]);
+}
+
+function inspection(status, fallbackFile, state = {}, details = {}) {
+  const result = Object.freeze({ status, fallbackFile, ...details });
+  candidateStates.set(result, { ...state, fallbackFile, result });
+  return result;
+}
+
+/** Copy before yielding. Candidate metadata is untrusted routing information. */
+export function inspectFinalPdfReceipt(input, { signal } = {}) {
+  signal?.throwIfAborted();
+  const source = byteInput(input);
+  // Even unsupported inputs retain their exact immutable upload for the normal
+  // PDF/content path. No stripped or repaired file is returned after failure.
+  const fallbackFile = new Blob([source], { type: "application/pdf" });
+  if (source.length < 32 || source.length > MAX_FINAL_PDF_BYTES) return inspection("unsupported", fallbackFile, {}, { reason: "PDF size is outside the exact-file profile", receiptPresent: false });
+  const original = Uint8Array.from(source);
+  const terminal = terminalProfile(original), present = terminal.candidates.length > 0;
+  if (!terminal.supported || terminal.limited) return inspection(present ? "invalid" : "unsupported", fallbackFile, {}, {
+    reason: present ? "The final PDF receipt or its terminal position changed" : "This PDF does not use the exact-file profile",
+    receiptPresent: present,
+  });
+  if (!present) return inspection("absent", fallbackFile, {}, { receiptPresent: false });
+  try {
+    if (terminal.candidates.length !== 1 || terminal.candidates[0].end !== terminal.index - 1) throw new Error("The final PDF receipt is displaced or duplicated");
+    const { line, start } = terminal.candidates[0];
+    if (!line.startsWith(FINAL_PDF_RECEIPT_PREFIX) || line.length !== FINAL_PDF_RECEIPT_PREFIX.length + FINAL_PDF_RECEIPT_ENCODED_LENGTH) throw new Error("The final PDF receipt is malformed or unsupported");
+    const receipt = decodeFixedBase64(line.slice(FINAL_PDF_RECEIPT_PREFIX.length), FINAL_PDF_RECEIPT_BYTES);
+    const fields = decodeFinalPdfReceipt(receipt);
+    const base = concatenate([original.subarray(0, start), original.subarray(terminal.index)]);
+    if (terminal.offset >= start || fields.pdfLength !== base.length || !bytesEqual(embed(base, receipt), original)) throw new Error("The PDF length or receipt placement changed");
+    const baseFile = new Blob([base], { type: "application/pdf" });
+    return inspection("candidate", fallbackFile, { baseFile, receipt, fields }, {
+      receiptPresent: true, mode: fields.mode, keyId: fields.keyId,
+      originalPages: fields.originalPages, finalPages: fields.finalPages,
+    });
+  } catch (error) {
+    return inspection("invalid", fallbackFile, {}, { reason: error.message, receiptPresent: true });
+  }
+}
+
+function authenticatedPages(pages, mode, keyId, count) {
+  if (!Array.isArray(pages) || !pages.length || pages.length !== count) throw new Error("Authenticated pages do not match this PDF receipt");
+  const first = pages[0], signatures = [], recordIds = [];
+  const identity = mode === 4 ? encodeBase64Url(encodeIdentity(first?.identity)) : null;
+  for (const [index, page] of pages.entries()) {
+    if (page.status !== "VALID" || page.signature_valid !== true || page.metadata_authenticated !== true ||
+        page.version !== String(mode) || page.pdf !== true || page.key_id !== keyId ||
+        page.page_number !== index + 1 || page.page_count !== count ||
+        typeof page.document_root !== "string" || !/^[0-9a-f]{32}(?:[0-9a-f]{32})?$/u.test(page.document_root) ||
+        mode === 3 && page.document_root.length !== 64 ||
+        page.document_root !== first.document_root || typeof page.timestamp !== "string" || page.timestamp !== first.timestamp ||
+        mode === 4 && (page.identity_authenticated !== true || encodeBase64Url(encodeIdentity(page.identity)) !== identity) ||
+        typeof page.record_id !== "string" || !page.record_id.startsWith("S-")) throw new Error("The page records are not one authenticated ordered document");
+    recordIds.push(page.record_id);
+    signatures.push(decodeFixedBase64(page.record_id.slice(2), 64));
+  }
+  return { signatures, recordIds, timestamp: first.timestamp, identity: first.identity ? { ...first.identity } : null };
+}
+
+function snapshotPages(pages) {
+  return Array.isArray(pages) ? pages.map(page => ({ ...page,
+    ...(page?.identity ? { identity: { ...page.identity } } : {}) })) : pages;
+}
+
+async function parsedPageCount(bytes) {
+  const pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
+  return pdf.getPageCount();
+}
+
+/** Only this function can turn an inspection into an exact-file verdict. */
+export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities = trustedAuthorities, verifiedPages, signal } = {}) {
+  signal?.throwIfAborted();
+  const state = candidateStates.get(candidate);
+  if (!state) throw new TypeError("Inspect this PDF before verifying its final receipt");
+  if (candidate.status !== "candidate") return state.result;
+  const fail = (status, reason) => Object.freeze({ status, reason, receiptPresent: true, fallbackFile: state.fallbackFile });
+  const { fields, baseFile } = state;
+  const trustedKey = fields.mode === 4 ? authorities?.[fields.keyId] : publicKey;
+  if (!trustedKey) return fail("untrusted", "No trusted key is available for this final PDF receipt");
+  let key;
+  try { key = decodeSigningKey(trustedKey, "public"); }
+  catch { return fail("untrusted", "The selected public key could not be read"); }
+  // Preserve the synchronous snapshot, but defer classifying failed page
+  // authentication until the selected key itself is known to match this file.
+  const suppliedPages = snapshotPages(verifiedPages);
+  try {
+    if (bytesToHex((await sha256(key)).subarray(0, 8)) !== fields.keyId) return fail("untrusted", "This PDF receipt does not use the selected trusted key");
+    signal?.throwIfAborted();
+    const pages = authenticatedPages(suppliedPages, fields.mode, fields.keyId, fields.originalPages);
+    const base = new Uint8Array(await baseFile.arrayBuffer());
+    const digest = await sha256(base);
+    if (!await verifyAsync(fields.signature, finalPdfReceiptMessage(fields.header, digest), key, { zip215: false })) return fail("invalid", "The final PDF signature does not verify");
+    signal?.throwIfAborted();
+    if (!bytesEqual(await finalPdfRecordRoot(pages.signatures), fields.recordRoot)) return fail("invalid", "The authenticated page records do not match this PDF receipt");
+    if (await parsedPageCount(base) !== fields.finalPages) return fail("invalid", "The PDF page count does not match its final receipt");
+    signal?.throwIfAborted();
+    return Object.freeze({ status: "matched", verifiedFile: baseFile,
+      sha256: bytesToHex(digest), mode: fields.mode, keyId: fields.keyId, pdfLength: fields.pdfLength,
+      originalPages: fields.originalPages, finalPages: fields.finalPages,
+      recordIds: Object.freeze(pages.recordIds), addedBytes: state.fallbackFile.size - fields.pdfLength });
+  } catch (error) {
+    signal?.throwIfAborted();
+    return fail("invalid", error.message);
+  }
+}
+
+/** Finalize only after all page rendering and backup-sheet decisions are done. */
+export async function attachFinalPdfReceipt(input, { privateKey, publicKey, verifiedPages, signFinalPdf, signal } = {}) {
+  signal?.throwIfAborted();
+  const source = byteInput(input);
+  if (source.length > MAX_FINAL_PDF_BASE_BYTES) throw new Error("The finished PDF exceeds the 128 MiB exact-file limit");
+  const base = Uint8Array.from(source);
+  const inspected = inspectFinalPdfReceipt(base, { signal });
+  if (inspected.status !== "absent") throw new Error("The finished PDF could not be prepared for exact-file verification");
+  const key = decodeSigningKey(publicKey, "public");
+  const suppliedPages = snapshotPages(verifiedPages), mode = Number(suppliedPages?.[0]?.version);
+  const keyId = bytesToHex((await sha256(key)).subarray(0, 8));
+  signal?.throwIfAborted();
+  const pages = authenticatedPages(suppliedPages, mode, keyId, suppliedPages?.length);
+  const originalPages = pages.signatures.length;
+  const finalPages = await parsedPageCount(base);
+  signal?.throwIfAborted();
+  const digest = await sha256(base);
+  signal?.throwIfAborted();
+  const header = finalPdfReceiptHeader({ mode, keyId, pdfLength: base.length, originalPages,
+    finalPages, recordRoot: await finalPdfRecordRoot(pages.signatures) });
+  signal?.throwIfAborted();
+  let signature;
+  if (mode === 4) {
+    if (typeof signFinalPdf !== "function") throw new Error("Account sealing requires final PDF attestation");
+    signal?.throwIfAborted();
+    const receipt = await signFinalPdf({ pdfDigest: encodeBase64Url(digest), pdfLength: base.length,
+      originalPages, finalPages });
+    if (receipt?.key_id !== keyId || receipt.timestamp !== pages.timestamp ||
+        !bytesEqual(encodeIdentity(receipt.identity), encodeIdentity(pages.identity))) throw new Error("Final PDF attestation changed the authenticated account or signing session");
+    signature = decodeFixedBase64(receipt.signature, 64);
+  } else if (mode === 3) {
+    const { privateBytes } = await validateSigningKeyPair({ privateKey, publicKey });
+    signal?.throwIfAborted();
+    signature = await signAsync(finalPdfReceiptMessage(header, digest), privateBytes);
+  } else throw new Error("Unsupported final PDF signing mode");
+  signal?.throwIfAborted();
+  if (!await verifyAsync(signature, finalPdfReceiptMessage(header, digest), key, { zip215: false })) throw new Error("The final PDF attestation does not match the completed document");
+  signal?.throwIfAborted();
+  return new Blob([embed(base, encodeFinalPdfReceipt(header, signature))], { type: "application/pdf" });
+}

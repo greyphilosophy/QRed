@@ -79,7 +79,7 @@ function App() {
     navigate("check");
     const details = app.current?.querySelector(".photo-check > details:last-of-type");
     if (details) details.open = true;
-    verification.textChecks.prepare().catch(() => {});
+    verification.textChecks.prepareOffline().catch(() => {});
   }
 
   return <main className={`homepage qred-app qred-view-${route}`} ref={app}>
@@ -143,7 +143,7 @@ function App() {
 
       {route === "camera" && <section data-qred-view="camera" className="qred-camera-view">
         <QrScanner key={verification.session} autoStart compact returnPayload collectSeals publicKey={verification.publicKey}
-          beforeScan={() => { verification.setNotice(""); return verification.textChecks.prepare(); }}
+          beforeScan={() => { verification.beginPhotoCheck(); verification.setNotice(""); return verification.textChecks.prepare(); }}
           onScanningChange={verification.setScanning} onChoosePhoto={choosePhoto}
           collectionProgress={verification.progress} onSealDetected={verification.addSeal}
           onClose={back} onReview={review}

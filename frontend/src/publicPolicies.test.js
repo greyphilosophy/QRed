@@ -27,7 +27,9 @@ describe("public QRed policy and security pages", () => {
     const html = readProjectFile("../public/privacy.html");
     expect(html).toContain("on the user's device");
     expect(html).toContain("SHA-256 page commitments");
-    expect(html).toContain("could recognize identical page commitments");
+    expect(html).toContain("SHA-256 fingerprint of the finished file");
+    expect(html).toContain("its byte length, and original and final page counts");
+    expect(html).toContain("could recognize repeated fingerprints or test guesses about known pages or files");
     expect(html).toContain("anybody who receives a copy");
     expect(html).toContain("hosting infrastructure");
   });

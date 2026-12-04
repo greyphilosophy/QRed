@@ -38,7 +38,10 @@ describe("loading PDF seals locally", () => {
     const { file, groups } = await fixture();
     const seals = [], progress = [];
     const summary = await scanPdfSeals(file, {
-      onSeal: (seal, image) => { seals.push(seal); expect(image.data.length).toBe(image.width * image.height * 4); },
+      onSeal: (seal, image, { pdfPageNumber }) => {
+        seals.push(seal); expect(image.data.length).toBe(image.width * image.height * 4);
+        expect(pdfPageNumber).toBe(groups.findIndex(group => group.seals.includes(seal)) + 1);
+      },
       onProgress: value => progress.push(value.pageNumber),
     });
     expect(seals).toHaveLength(groups.flatMap(group => group.seals).length);

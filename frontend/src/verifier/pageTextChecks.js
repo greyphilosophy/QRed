@@ -1,24 +1,31 @@
 import { createPhotoOcrReader, openPagePhoto } from "./photoOcr.js";
 import { comparePageReading } from "./photoReading.js";
+import { renderPdfPagePhoto } from "./pdfPagePhoto.js";
+import { prepareOfflineChecking } from "./prepareOfflineChecking.js";
 
 // One OCR worker, one page at a time. All document data belongs to this session;
-// nothing here uses a network, download, or persistent-storage API.
-export function createPageTextChecks({ reader = createPhotoOcrReader(), open = openPagePhoto,
+// explicit offline preparation loads and caches only public application assets.
+export function createPageTextChecks({ reader = createPhotoOcrReader(), open = openPagePhoto, renderPdf = renderPdfPagePhoto,
+  prepareOfflineResources = prepareOfflineChecking,
   createUrl = file => URL.createObjectURL(file), revokeUrl = url => URL.revokeObjectURL(url) } = {}) {
   const listeners = new Set(), records = new Map();
   let ready = false, error = "", job = null, paused = false, disposed = false;
-  let snapshot = { pages: [], ready, preparing: false, error };
+  let offlineReady = false, offlinePreparation = null, offlineError = "";
+  let snapshot = { pages: [], ready, preparing: false, error, offlineReady, offlinePreparing: false, offlineError };
   function publish() {
-    snapshot = { pages: [...records.values()], ready, preparing: job?.kind === "prepare", error };
+    snapshot = { pages: [...records.values()], ready, preparing: job?.kind === "prepare", error,
+      offlineReady, offlinePreparing: !!offlinePreparation, offlineError };
     listeners.forEach(listener => listener());
   }
   function release(record) {
     if (record.url) revokeUrl(record.url);
-    record.url = null; record.comparison = null; record.file = null; record.page = null; record.reference = "";
+    record.url = null; record.comparison = null; record.file = null; record.pdfFile = null; record.page = null; record.reference = "";
   }
   function cancelJob() {
     if (job?.canvas) job.canvas.width = job.canvas.height = 0;
-    job = null; ready = false; reader.dispose();
+    job?.abort?.abort();
+    offlinePreparation?.abort.abort();
+    job = null; ready = false; offlineReady = false; offlinePreparation = null; offlineError = ""; reader.dispose();
   }
   async function prepare() {
     if (disposed) throw new Error("This check has ended.");
@@ -42,29 +49,54 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
     publish();
     return current.promise;
   }
+  async function prepareOffline() {
+    if (disposed) throw new Error("This check has ended.");
+    if (offlineReady && ready) return;
+    if (offlinePreparation) return offlinePreparation.promise;
+    const current = { abort: new AbortController() };
+    offlinePreparation = current; offlineError = "";
+    current.promise = Promise.all([prepare(), Promise.resolve().then(() => prepareOfflineResources({ signal: current.abort.signal }))]).then(() => {
+      if (offlinePreparation !== current || disposed) throw new Error("This check has ended.");
+      offlineReady = true;
+    }).catch(cause => {
+      if (offlinePreparation !== current || disposed) throw cause;
+      offlineError = "Offline checking could not be prepared." + (cause?.message ? ` ${cause.message}` : "");
+      throw new Error(offlineError, { cause });
+    }).finally(() => {
+      current.abort.abort();
+      if (offlinePreparation === current) { offlinePreparation = null; publish(); }
+    });
+    publish();
+    return current.promise;
+  }
   function pump() {
     if (disposed || paused || job || error) return;
     const record = [...records.values()].find(item => item.state === "queued");
     if (!record) return;
     if (!ready) { prepare().catch(() => {}); return; }
-    const current = { kind: "read", record };
+    const current = { kind: "read", record, abort: new AbortController() };
     job = current; record.state = "reading"; record.progress = null; publish();
     const valid = () => job === current && records.get(record.id) === record && !disposed;
     (async () => {
       let canvas;
       try {
-        canvas = await open(record.file);
+        const file = record.pdfFile ? await renderPdf(record.pdfFile, record.pdfPageNumber, current.abort.signal) : record.file;
+        if (!valid()) return;
+        canvas = await open(file);
         if (!valid()) return;
         current.canvas = canvas;
         record.width = canvas.width; record.height = canvas.height;
-        record.url = createUrl(record.file); publish();
+        // PDF previews are rendered lazily by the selected page view. Keeping
+        // one PNG URL per completed PDF page would defeat the bounded queue.
+        if (!record.pdfFile) record.url = createUrl(file);
+        publish();
         const words = await reader.read(canvas, event => {
           if (!valid()) return;
           const progress = event.status === "recognizing text" && Number.isFinite(event.progress)
             && event.progress >= 0 && event.progress < 1 ? event.progress : null;
           if (record.progress === progress) return;
           record.progress = progress; publish();
-        }, { text: record.page.content, evidence: record.page.evidence, file: record.file, pageNumber: record.page.page_number,
+        }, { text: record.page.content, evidence: record.page.evidence, file, pageNumber: record.page.page_number,
           ...(record.pdfPage ? { pdfPage: true } : {}) });
         if (!valid()) return;
         record.comparison = comparePageReading(record.page.content, words, canvas, record.page.evidence, { pageNumber: record.page.page_number });
@@ -82,6 +114,7 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
     getSnapshot: () => snapshot,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     prepare,
+    prepareOffline,
     update(results, photos, { scanning = false, verifying = false } = {}) {
       if (disposed) return;
       paused = scanning || verifying;
@@ -101,6 +134,7 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
         if (job?.record === old && old) cancelJob();
         if (old) release(old);
         records.set(id, { id, page, reference, captureId: capture?.id, file: capture?.file,
+          pdfFile: capture?.pdfFile, pdfPageNumber: capture?.pdfPageNumber,
           pdfPage: capture?.pdfPage === true,
           state: capture ? "queued" : "missing", comparison: null, url: null });
       }
@@ -112,7 +146,7 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
     },
     retry(id) {
       const record = records.get(id);
-      if (record?.file && job?.record !== record) {
+      if ((record?.file || record?.pdfFile) && job?.record !== record) {
         if (record.url) revokeUrl(record.url);
         record.url = null; record.comparison = null; record.error = ""; record.state = "queued";
       }

@@ -1,5 +1,7 @@
 /* @vitest-environment jsdom */
 import { webcrypto } from "node:crypto";
+import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
+import { PDFDocument } from "pdf-lib";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { signAsync } from "@noble/ed25519";
@@ -14,6 +16,9 @@ import { scanPhotoInWorker } from "./qr/photoScanClient.js";
 import { scanPdfSeals } from "./verifier/scanPdf.js";
 import { readScanPhotoZip } from "./qr/scanPhotoArchive.js";
 import * as photoOcr from "./verifier/photoOcr.js";
+import * as pdfPhotos from "./verifier/pdfPagePhoto.js";
+import { attachFinalPdfReceipt } from "./pdf/finalPdfReceipt.js";
+import { verifySealCollection } from "./sealCollection.js";
 
 vi.mock("./trustedAuthorities.json", () => ({ default: { da522162396ab2d0: "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q" } }));
 
@@ -649,10 +654,10 @@ it.each([["download", "application/pdf"], ["SEALED.PDF", ""]])(
     const open = vi.spyOn(input, "click");
     fireEvent.click(screen.getByRole("button", { name: "File", exact: true }));
     expect(open).toHaveBeenCalledOnce();
-    const file = new File(["%PDF-1.4"], name, { type });
+    const file = new NodeFile(["%PDF-1.4"], name, { type });
     fireEvent.change(input, { target: { files: [file] } });
     await waitFor(() => expect(scanPdfSeals).toHaveBeenCalledOnce());
-    expect(scanPdfSeals).toHaveBeenCalledWith(file, expect.objectContaining({
+    expect(scanPdfSeals).toHaveBeenCalledWith(expect.objectContaining({ type: "application/pdf", size: file.size }), expect.objectContaining({
       signal: expect.any(AbortSignal), onSeal: expect.any(Function), onOriginalPage: expect.any(Function),
     }));
     expect(window.location.hash).toBe("#/check");
@@ -672,6 +677,7 @@ it("preserves PDF page bounds through file capture and text review, then clears 
     read: vi.fn().mockResolvedValue([{ text: content, confidence: 99, bbox: { x0: 1, y0: 1, x1: 19, y1: 10 } }]) };
   vi.spyOn(photoOcr, "createPhotoOcrReader").mockReturnValue(reader);
   vi.spyOn(photoOcr, "openPagePhoto").mockImplementation(async () => ({ width: 20, height: 30 }));
+  vi.spyOn(pdfPhotos, "renderPdfPagePhoto").mockResolvedValue(new Blob(["rendered page"], { type: "image/png" }));
   vi.stubGlobal("URL", class extends URL {
     static createObjectURL() { return "blob:pdf-page"; }
     static revokeObjectURL() {}
@@ -680,12 +686,12 @@ it("preserves PDF page bounds through file capture and text review, then clears 
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ putImageData() {}, fillRect() {}, drawImage() {} });
   vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(callback => callback(new Blob(["rendered page"], { type: "image/png" })));
   vi.mocked(scanPdfSeals).mockImplementation(async (_file, options) => {
-    await options.onSeal(seals[0], { width: 20, height: 30, data: new Uint8ClampedArray(20 * 30 * 4) });
+    await options.onSeal(seals[0], { width: 20, height: 30, data: new Uint8ClampedArray(20 * 30 * 4) }, { pdfPageNumber: 1 });
     return { sealCount: 1, pagesWithSeals: 1, pageCount: 1, missingPages: [], failedPages: [] };
   });
   renderFilesApp();
   fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
-    target: { files: [new File(["%PDF-1.4"], "page.pdf", { type: "application/pdf" })] },
+    target: { files: [new NodeFile(["%PDF-1.4"], "page.pdf", { type: "application/pdf" })] },
   });
   await screen.findByText("Found 1 QRed seal across 1 of 1 PDF pages.");
   selectKey(publicKey);
@@ -698,14 +704,84 @@ it("preserves PDF page bounds through file capture and text review, then clears 
   expect(reader.read.mock.calls[1][2].pdfPage).not.toBe(true);
 });
 
-it("resumes a PDF before its first seal and can stop reading without losing collected pieces", async () => {
+it("replaces a photo collection with an exact PDF, skips OCR, and revokes proof for a retake or empty replacement", async () => {
+  vi.stubGlobal("Blob", NodeBlob);
+  const reader = { prepare: vi.fn().mockResolvedValue(), dispose: vi.fn(), read: vi.fn().mockResolvedValue([
+    { text: "Friday", confidence: 99, bbox: { x0: 1, y0: 1, x1: 19, y1: 10 } },
+  ]) };
+  vi.spyOn(photoOcr, "createPhotoOcrReader").mockReturnValue(reader);
+  vi.spyOn(photoOcr, "openPagePhoto").mockResolvedValue({ width: 20, height: 30 });
+  vi.spyOn(pdfPhotos, "renderPdfPagePhoto").mockResolvedValue(new NodeBlob(["preview"], { type: "image/png" }));
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:exact-preview"; }
+    static revokeObjectURL() {}
+  });
+  const previous = await createQRedSeals({ content: "Previous photo", privateKey, publicKey });
+  const record = await createQRedSeals({ content: "Friday", privateKey, publicKey,
+    pageContext: { pageNumber: 1, pageCount: 1, documentRoot: "ab".repeat(32) } });
+  const pdf = await PDFDocument.create(); pdf.addPage([300, 400]).drawText("Friday");
+  const received = await attachFinalPdfReceipt(await pdf.save(), { privateKey, publicKey,
+    verifiedPages: await verifySealCollection(record.seals, publicKey) });
+  const file = new NodeFile([await received.arrayBuffer()], "exact.pdf", { type: "application/pdf" });
+  vi.mocked(scanPdfSeals).mockImplementation(async (_file, options) => {
+    await options.onSeal(record.seals[0], { width: 20, height: 30 }, { pdfPageNumber: 1 });
+    return { sealCount: 1, pagesWithSeals: 1, pageCount: 1, missingPages: [], failedPages: [] };
+  });
+  renderFilesApp(); selectKey(publicKey);
+  await screen.findByText(/Public key opened/);
+  await act(async () => verificationView.props.verification.addSeal(previous.seals[0]));
+  expect(verificationView.props.verification.results[0].content).toBe("Previous photo");
+  const oldCapture = verificationView.props.verification.addSeal;
+  const oldRetake = verificationView.props.verification.replacePhoto;
+  const input = screen.getByLabelText("Browse for a PDF, photo or scan ZIP");
+  fireEvent.change(input, { target: { files: [file] } });
+  expect(verificationView.props.verification.results).toEqual([]);
+  await screen.findByRole("heading", { name: "Exact sealed PDF — unchanged" });
+  await screen.findByAltText("Authenticated PDF page 1 of 1");
+  expect(screen.getAllByRole("button", { name: "Finish & clear", exact: true })).toHaveLength(1);
+  expect(verificationView.props.verification.progress.message).toBe("All QR seals collected.");
+  expect(document.querySelector(".collection-progress").textContent).toBe("All QR seals collected.");
+  expect(verificationView.props.verification.results.map(page => page.content)).toEqual(["Friday"]);
+  expect(reader.prepare).not.toHaveBeenCalled(); expect(reader.read).not.toHaveBeenCalled();
+  expect(document.querySelector(".photo-differences")).toBeNull();
+  await act(async () => {
+    await oldCapture(previous.seals[0], { width: 20, height: 30 });
+    oldRetake(decodeSeal(previous.seals[0]).document_id, new NodeBlob(["stale retake"]));
+  });
+  expect(screen.getByRole("heading", { name: "Exact sealed PDF — unchanged" })).toBeTruthy();
+  expect(verificationView.props.verification.results.map(page => page.content)).toEqual(["Friday"]);
+  await act(async () => verificationView.props.verification.replacePhoto(
+    verificationView.props.verification.results[0].document_id, new NodeBlob(["new camera pixels"])));
+  expect(screen.queryByRole("heading", { name: "Exact sealed PDF — unchanged" })).toBeNull();
+  expect(document.querySelector(".collection-progress").textContent).toBe("All QR seals collected.");
+  await waitFor(() => expect(reader.read).toHaveBeenCalledOnce());
+  reader.read.mockClear(); reader.prepare.mockClear();
+  fireEvent.change(input, { target: { files: [file] } });
+  await screen.findByRole("heading", { name: "Exact sealed PDF — unchanged" });
+  expect(reader.read).not.toHaveBeenCalled();
+  vi.mocked(scanPdfSeals).mockResolvedValueOnce({ sealCount: 0, pagesWithSeals: 0, pageCount: 1, missingPages: [1], failedPages: [] });
+  fireEvent.change(input, { target: { files: [new NodeFile(["%PDF-1.4"], "no-seals.pdf", { type: "application/pdf" })] } });
+  expect(screen.queryByRole("heading", { name: "Exact sealed PDF — unchanged" })).toBeNull();
+  await screen.findByText(/Found 0 QRed seals/);
+  expect(verificationView.props.verification.results).toEqual([]);
+  expect(verificationView.props.verification.scanImages.photos).toEqual([]);
+  fireEvent.change(input, { target: { files: [file] } });
+  await screen.findByRole("heading", { name: "Exact sealed PDF — unchanged" });
+  fireEvent.click(screen.getByRole("button", { name: "Finish & clear", exact: true }));
+  expect(verificationView.props.verification.pdfFileCheck.hasSource()).toBe(false);
+  expect(verificationView.props.verification.pdfCheck.proof).toBeNull();
+  expect(verificationView.props.verification.results).toEqual([]);
+  expect(verificationView.props.verification.textChecks.getSnapshot().pages).toEqual([]);
+});
+
+it("resumes a pending PDF and discards its buffered pieces when reading is stopped", async () => {
   const { seals } = await createQRedSeals({ content: "A".repeat(3000), encodingStrategy: "plaintext", privateKey, publicKey });
   expect(seals.length).toBeGreaterThan(1);
   let pending;
   vi.mocked(scanPdfSeals).mockImplementation((_file, options) => new Promise(resolve => { pending = { ...options, resolve }; }));
   renderFilesApp();
   fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
-    target: { files: [new File(["%PDF-1.4"], "slow.pdf", { type: "application/pdf" })] },
+    target: { files: [new NodeFile(["%PDF-1.4"], "slow.pdf", { type: "application/pdf" })] },
   });
   await waitFor(() => expect(pending).toBeTruthy());
   expect(verificationView.props.verification.seals).toEqual([]);
@@ -718,11 +794,11 @@ it("resumes a PDF before its first seal and can stop reading without losing coll
   await act(async () => pending.onSeal(seals[0]));
   fireEvent.click(stop);
   expect(pending.signal.aborted).toBe(true);
-  expect(verificationView.props.verification.seals).toEqual([seals[0]]);
+  expect(verificationView.props.verification.seals).toEqual([]);
   await expect(pending.onSeal(seals[1])).rejects.toMatchObject({ name: "AbortError" });
   await act(async () => pending.resolve({ sealCount: 2, pagesWithSeals: 1, pageCount: 1, missingPages: [], failedPages: [] }));
-  expect(screen.getByText("PDF reading stopped. Seals already found remain collected.")).toBeTruthy();
-  expect(verificationView.props.verification.seals).toEqual([seals[0]]);
+  expect(screen.getByText("PDF checking stopped. No results from this upload were retained.")).toBeTruthy();
+  expect(verificationView.props.verification.seals).toEqual([]);
   expect(screen.queryByRole("button", { name: "Stop reading PDF" })).toBeNull();
 });
 
@@ -731,7 +807,7 @@ it.each(["no seals", "read error"])("finishes an inactive PDF with %s without ch
   vi.mocked(scanPdfSeals).mockImplementation(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
   renderFilesApp();
   fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
-    target: { files: [new File(["%PDF-1.4"], "empty.pdf", { type: "application/pdf" })] },
+    target: { files: [new NodeFile(["%PDF-1.4"], "empty.pdf", { type: "application/pdf" })] },
   });
   await waitFor(() => expect(finish).toBeTypeOf("function"));
   fireEvent.click(screen.getByRole("button", { name: "About QRed" }));

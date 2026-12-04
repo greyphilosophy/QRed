@@ -503,7 +503,13 @@ def test_missing_ocr_resource_stops_before_camera_and_retries(browser):
         assert page.evaluate("window.__cameraRequests") == 0
         context.unroute("**/ocr/v1/eng.traineddata.gz")
         page.get_by_role("button", name="Retry camera", exact=True).click()
-        expect(page.get_by_role("button", name="Offline text checking ready", include_hidden=True)).to_have_count(1, timeout=60000)
+        # Camera retry only prepares OCR. It must reach camera access after the
+        # language data recovers, without claiming full offline readiness when
+        # this context deliberately blocks service workers.
+        page.wait_for_function("window.__cameraRequests === 1", timeout=60000)
+        expect(page.get_by_role("alert").filter(has_text="No test camera")).to_be_visible()
+        assert page.evaluate("window.__cameraRequests") == 1
+        expect(page.get_by_role("button", name="Offline text checking ready", include_hidden=True)).to_have_count(0)
     finally:
         context.close()
 
@@ -511,7 +517,7 @@ def test_missing_ocr_resource_stops_before_camera_and_retries(browser):
 def test_real_stamped_pages_separate_markings_and_detect_edits(browser, tmp_path, layout):
     """Use QRed's actual renderer: its pale background and navigation stamp matter."""
     from reportlab.pdfgen import canvas
-    from browser_helpers import stamp_and_save, show_file_inputs
+    from browser_helpers import copy_pdf_without_final_receipt, stamp_and_save, show_file_inputs
 
     source = io.BytesIO()
     pdf = canvas.Canvas(source, pagesize=(612, 792))
@@ -538,8 +544,12 @@ def test_real_stamped_pages_separate_markings_and_detect_edits(browser, tmp_path
         stamped, _ = stamp_and_save(page, {"name": "invoice.pdf", "mimeType": "application/pdf", "buffer": source.getvalue()}, tmp_path / "sealed.pdf")
 
         for variant in ["unchanged", "changed", "light addition"]:
-            opened = stamped
-            if variant != "unchanged":
+            if variant == "unchanged":
+                # Keep exercising OCR and navigation markings; an intact new
+                # download correctly takes the separate exact-file path.
+                opened = tmp_path / "unchanged-content-comparison.pdf"
+                copy_pdf_without_final_receipt(stamped, opened)
+            else:
                 opened = tmp_path / (variant.replace(" ", "-") + ".pdf")
                 mutation = """
                   import fs from 'node:fs';

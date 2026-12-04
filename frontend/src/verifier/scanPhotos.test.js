@@ -33,6 +33,18 @@ it("associates original scan images by page and seal, with no duplicate work", a
   ]);
 });
 
+it("keeps lazy PDF page associations when a later camera photo enters the bounded image collection", async () => {
+  const changed = vi.fn(), collection = createScanPhotoCollection(changed, async () => new Blob(["camera"]));
+  const pdfFile = new Blob(["PDF"]);
+  collection.adopt({ photos: Array.from({ length: 20 }, (_, index) => ({ id: index + 1, key: `page-${index}`,
+    documentId: `page-${index}`, pdfFile, pdfPageNumber: index + 1, pdfPage: true })) });
+  await collection.capture(others[0], frame);
+  expect(changed.mock.lastCall[0].photos.filter(photo => photo.pdfFile)).toHaveLength(20);
+  expect(changed.mock.lastCall[0].photos.filter(photo => photo.file)).toHaveLength(1);
+  expect(new Set(changed.mock.lastCall[0].photos.map(photo => photo.id)).size).toBe(21);
+  expect(changed.mock.lastCall[0].notice).toBe("");
+});
+
 it("drops late encodings after clearing without blocking a new scan of the same seal", async () => {
   const resolve = [], changed = vi.fn();
   const collection = createScanPhotoCollection(changed, () => new Promise(done => resolve.push(done)));

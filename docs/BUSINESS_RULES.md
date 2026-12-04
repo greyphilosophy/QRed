@@ -1,16 +1,15 @@
 # QRed Business Rules
 
-Current behavior after [PR #163](https://github.com/greyphilosophy/QRed/pull/163),
-merged November 1, 2026 (Pacific time). See [Compact seals v3](COMPACT_SEALS_V3.md),
-[account attestations](ACCOUNT_ATTESTATION.md), and [watermark recovery](WATERMARK_DECODING.md)
-for protocol details.
+See [Compact seals v3](COMPACT_SEALS_V3.md),
+[account attestations](ACCOUNT_ATTESTATION.md), [final PDF receipts](FINAL_PDF_RECEIPTS.md),
+and [watermark recovery](WATERMARK_DECODING.md) for protocol details.
 
 ## Scope and processing
 
 1. QRed embeds signed document evidence in printed QR seals so recipients can recover it and compare it with a document.
 2. PDF preparation, text extraction, QR generation, scanning and verification happen in the browser. No document-processing backend or app installation is required.
 3. Local-key sealing works offline after required resources load. Optional account sealing requires an online provider and QRed Worker attestation for each document.
-4. Account sealing sends deterministic, unsalted SHA-256 page commitments and account metadata to the Worker, not PDF bytes, filenames, extracted text or the raw document root. A party with access to requests could correlate commitments or test guesses about known contents.
+4. Account sealing sends deterministic, unsalted SHA-256 page commitments, a finished-file fingerprint, byte length, original/final page counts, and account metadata to the Worker, not PDF bytes, filenames, extracted text or the raw document root. A party with access to requests could correlate fingerprints or test guesses about known contents.
 5. Google, Microsoft and Amazon are independently configured. Document-bound sign-in sessions expire five minutes after creation; polling and retries do not extend that deadline.
 
 ## Evidence and signatures
@@ -22,6 +21,7 @@ for protocol details.
 5. Multipage seals include signed page position/count and a shared document root. These support grouping and detection of mixed documents; they do not prove every printed page is present until collection is complete.
 6. A key ID is eight SHA-256 digest bytes, displayed as 16 lowercase hexadecimal characters. Private keys are never included in seals.
 7. Local seals omit a freeform issuer name. Account seals include provider, profile name, email, provider-scoped account identifier and attestation time. Anyone with a copy can recover this evidence; compression and signing do not encrypt it.
+8. After all PDF rendering, new outputs receive a separate final-file signature binding the complete finished bytes and ordered page records. The printed v3/v4 records do not change. Account finalization derives the expected record binding from the original session and completes before cleanup within its existing five-minute deadline. Failure stops the download; it does not silently produce a receipt-free new output.
 
 ## QR transport and compatibility
 
@@ -41,7 +41,7 @@ for protocol details.
 5. Watermarks preserve original page dimensions. Footer fallback extends Letter to Legal or shrinks other page contents to reserve space; the UI reports affected pages.
 6. Never omit a chunk or silently create overflow pages. Footer and watermark-only layouts enforce the four-code limit per original. Preflight demonstrates recovery under tested conditions, not guaranteed printer/camera reliability.
 
-7. The default **Watermark with appended overflow** layout appends a compressed bundle of all signed pages if any seal cannot be placed readably on its original. **Append seal sheets** places the bundle on extra sheets without marking originals. Each appended code carries its piece index inside the QR; only the sheet is labeled. At most six codes share a sheet and fewer codes use larger squares. Adjacent codes share four-module quiet zones, with the bottom page margin providing the final row's quiet zone and no footer. All pieces are required, in any scan order. Individual page signatures remain authoritative. Only originals count toward signed page totals and account receipts. The signable form snapshot is validated while the output retains the original fields. In hybrid mode a readable watermark stays on the original even if its optional navigation instruction cannot fit. Every appendix sheet has the verifier address and navigation QR.
+7. The default **Watermark with appended overflow** layout appends a compressed bundle of all signed pages if any seal cannot be placed readably on its original. **Append seal sheets** places the bundle on extra sheets without marking originals. Each appended code carries its piece index inside the QR; only the sheet is labeled. At most six codes share a sheet and fewer codes use larger squares. Adjacent codes share four-module quiet zones, with the bottom page margin providing the final row's quiet zone and no footer. All pieces are required, in any scan order. Individual page signatures remain authoritative. Only originals count toward signed page-record totals and per-page account attestations; the final-file receipt covers every output page, including seal sheets. The signable form snapshot is validated while the output retains the original fields. In hybrid mode a readable watermark stays on the original even if its optional navigation instruction cannot fit. Every appendix sheet has the verifier address and navigation QR.
 
 ## Verification and trust
 
@@ -52,6 +52,8 @@ for protocol details.
 5. There is no public issuer-registration service or live revocation service. Offline copies cannot learn about changed trust keys until updated.
 6. Recipients compare signed text and visual references with the document. OCR and lossy images can miss changes; altering paper while leaving its QR intact does not itself invalidate the QR signature.
 7. Live scanning prefers the main rear camera at 1×, uses a page guide and bounded worker attempts, and leaves lengthy refinement to selected images or explicit photo capture. Photo recovery is cancellable. Hardware support varies by browser.
+8. **Exact sealed PDF — unchanged** requires a valid final-file receipt, the complete authenticated ordered page records from that upload, and the appropriate external trust. It uses the authenticated file for its preview and finishes without OCR or review items. This proves issued bytes and saved appearances, not source OCR correctness, truthful statements, or identical interactive behavior in every viewer.
+9. Opening a whole PDF starts a fresh document check while preserving the selected trusted key. File or photo replacement, key changes, cancellation, clearing and page disposal revoke previous file proof. Missing/unsupported receipts retain content comparison; invalid receipts never produce exact success. A content match cannot upgrade to an exact-file result. Removing a receipt is not always distinguishable from a legacy file.
 
 ## Security and disclosure boundaries
 

@@ -1,5 +1,6 @@
-import { encodeIdentity, MAX_ATTESTATION_PAGES, pageCommitment } from "./attestation.js";
+import { decodeFixedBase64, encodeIdentity, MAX_ATTESTATION_PAGES, pageCommitment } from "./attestation.js";
 import { encodeBase64Url } from "./sealFormat.js";
+import { finalPdfReceiptHeader } from "./finalPdfReceiptFormat.js";
 import { authProvider, allowedAuthorizationUrl } from "./authProviders.js";
 import trustedAuthorities from "./trustedAuthorities.json";
 import { ACCOUNT_SESSION_SECONDS } from "./accountAuthLimits.js";
@@ -78,7 +79,8 @@ export async function finishAccountSignIn(provider, session, { fetchImpl = apiFe
 }
 
 export async function attestPagesWithAccount(provider, pages, { popup, signal, onStatus = () => {},
-  onIdentity = () => {}, fetchImpl = apiFetch, trusted = trustedAuthorities, preparedSession = null } = {}) {
+  onIdentity = () => {}, fetchImpl = apiFetch, trusted = trustedAuthorities, preparedSession = null,
+  complete } = {}) {
   const label = ensurePages(provider, pages);
   // The UI may already have opened a branded preparation tab and navigated it
   // to this validated provider URL. Poll the server session rather than
@@ -86,9 +88,15 @@ export async function attestPagesWithAccount(provider, pages, { popup, signal, o
   if (!popup && !preparedSession) throw new Error("Allow the " + label + " sign-in window, then try again.");
   const authPath = "/api/auth/" + provider;
   let session = preparedSession;
-  let providerOpened = false, statusReady = false;
+  let providerOpened = false, statusReady = false, popupClosed = false, completionActive = false;
   const post = (path, body) => postJson(path, body, fetchImpl, signal, label);
+  const closePopup = () => {
+    if (popupClosed) return;
+    popupClosed = true;
+    try { popup?.close(); } catch { /* The provider may isolate the popup. */ }
+  };
   try {
+    if (complete !== undefined && typeof complete !== "function") throw new Error("Invalid account sealing completion");
     if (session) {
       if (session.provider !== provider || !Array.isArray(session.commitments) ||
           session.commitments.length !== pages.length ||
@@ -105,9 +113,13 @@ export async function attestPagesWithAccount(provider, pages, { popup, signal, o
       popup.location.href = session.authorize_url;
       providerOpened = true;
     }
-    const { commitments } = session;
+    const commitments = [...session.commitments];
     const credentials = { id: session.id, secret: session.secret };
     const deadline = session.startedAt + SESSION_MILLISECONDS;
+    const assertLive = () => {
+      if (signal?.aborted) throw new Error("Account sealing cancelled");
+      if (!Number.isFinite(deadline) || Date.now() >= deadline) throw new Error(label + " sign-in expired. Prepare the document again and retry.");
+    };
     let identity, timestamp;
     while (Date.now() < deadline) {
       if (signal?.aborted) throw new Error("Account sealing cancelled");
@@ -125,19 +137,48 @@ export async function attestPagesWithAccount(provider, pages, { popup, signal, o
     onStatus(label + " sign-in completed. Obtaining document attestations…");
     const receipts = [];
     for (let index = 0; index < pages.length; index += 1) {
+      assertLive();
       const receipt = await post("/api/attest/" + provider, { ...credentials, commitments, index });
+      assertLive();
       if (!trusted[receipt.key_id]) throw new Error("This QRed authority key is not trusted by this copy of the app. Reload QRed and try again.");
       if (JSON.stringify(receipt.identity) !== JSON.stringify(identity) ||
-          receipt.timestamp !== timestamp) throw new Error("Inconsistent document attestation");
+          receipt.timestamp !== timestamp || (receipts.length && receipt.key_id !== receipts[0].key_id)) throw new Error("Inconsistent document attestation");
       receipts.push({ ...receipt, public_key: trusted[receipt.key_id] });
     }
-    return receipts;
+    // Preserve the sign-in tab's previous success lifetime. Only the encrypted
+    // session remains open while local rendering and final-file signing finish.
+    closePopup();
+    if (!complete) return receipts;
+    completionActive = true;
+    const finalizePdf = async ({ pdfDigest, pdfLength, originalPages, finalPages } = {}) => {
+      if (!completionActive) throw new Error("Account sealing completion has ended");
+      assertLive();
+      if (originalPages !== commitments.length) throw new Error("Final PDF page count changed after sign-in");
+      decodeFixedBase64(pdfDigest, 32);
+      finalPdfReceiptHeader({ mode: 4, keyId: receipts[0].key_id, pdfLength,
+        originalPages, finalPages, recordRoot: new Uint8Array(32) });
+      const result = await post("/api/attest/" + provider + "/finalize", {
+        ...credentials, commitments, pdfDigest, pdfLength, originalPages, finalPages,
+      });
+      assertLive();
+      if (!completionActive) throw new Error("Account sealing completion has ended");
+      if (result.key_id !== receipts[0].key_id || result.timestamp !== timestamp ||
+          JSON.stringify(result.identity) !== JSON.stringify(identity)) throw new Error("Inconsistent final PDF attestation");
+      decodeFixedBase64(result.signature, 64);
+      // The PDF finisher independently verifies this signature against its own
+      // exact bytes and ordered authenticated page records before embedding it.
+      return { ...result, public_key: trusted[result.key_id] };
+    };
+    const result = await complete(receipts, { finalizePdf });
+    if (signal?.aborted) throw new Error("Account sealing cancelled");
+    return result;
   } finally {
+    completionActive = false;
     // Preserve a provider failure page so the user can read its sanitized
     // error, especially on phones where a tab may close otherwise. Only
     // close a verified login, cancellation or rejected/unopened flow.
     if (statusReady || signal?.aborted || !providerOpened) {
-      try { popup?.close(); } catch { /* The provider may isolate the popup. */ }
+      closePopup();
     }
     if (session) await finishAccountSignIn(provider, session, { fetchImpl });
   }
