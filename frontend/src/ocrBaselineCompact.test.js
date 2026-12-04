@@ -8,7 +8,8 @@ import { encodeEnvelope, sealString } from "./sealFormat.js";
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes";
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
-const hash = "ab".repeat(32);
+// Fixed SHA-256 of fictional test pixels; do not use an unrealistically compressible digest.
+const hash = "05f4753643e29a6d0761966ea1cc332b417066b7738d9732933d65be07689f42";
 const lines = [{ x: .2, y: .55, width: .5, height: .1 }];
 const base = {
   text: "FICTIONAL RECORD 2037",
