@@ -62,8 +62,22 @@ export async function planPageEvidence(page, { attested = false, multiple = fals
   const withoutBaseline = () => planPageEvidence({ ...page, ocrBaseline: undefined, ocrBaselineOmitted: "capacity" },
     { attested, multiple, encodingStrategy, maxPageSeals, compactWatermarks });
   let chosen;
-  try { chosen = record.layout ? encodePageEvidence(record) : null; }
-  catch (error) {
+  try {
+    chosen = record.layout ? encodePageEvidence(record) : null;
+    if (chosen && ocrBaseline) {
+      // zlib already compresses repeated SHA-256 bytes efficiently. A smaller
+      // raw representation alone is not a win: compare the actual compressed
+      // page bodies before choosing a new signed wire version.
+      let compact;
+      try { compact = encodePageEvidence({ ...record, ocrBaselineEncoding: 3 }); }
+      catch (error) { if (!(error instanceof RangeError)) throw error; }
+      if (compact && await encodedBodyLength(compact, encodingStrategy) <
+          await encodedBodyLength(chosen, encodingStrategy)) {
+        record.ocrBaselineEncoding = 3;
+        chosen = compact;
+      }
+    }
+  } catch (error) {
     if (ocrBaseline && error instanceof PageEvidenceSizeError) return withoutBaseline();
     throw error;
   }
