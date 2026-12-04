@@ -148,6 +148,47 @@ pixels, round the left/top edges down and the right/bottom edges up, and clip
 to the frame. Each distinct witness is hashed once within the same two-million-
 pixel work limit. The seal contains no original crop pixels.
 
+
+## Binary body format 3: compact OCR observations
+
+A compact baseline retains every logical field from format 2: the original
+recognition profile, raster dimensions, each disputed word, its confidence and
+pixel location, and its complete 32-byte signed image witness. It does not
+discard different OCR outcomes or weaken the pixel-match acceptance rule.
+
+The body header and flags are the same as format 2, except that the body version
+is `3`. The final baseline section encodes, in order:
+
+1. The same profile byte and canonical width, height, and observation count.
+2. A varint witness count (1–256) followed by the distinct 32-byte SHA-256
+   witnesses in order of first appearance.
+3. For each observation: a varint line/location code, two location varints,
+   width and height varints, confidence byte, length-prefixed NFC UTF-8 word,
+   and a varint index into that witness table.
+
+The line/location code equals twice the format-2 line reference plus a low
+bit. A clear low bit stores absolute `x0,y0`; a set bit stores signed
+zigzag deltas from the previous observation's `x0,y0` (initially `0,0`).
+The encoder uses deltas only when the two location varints are strictly
+shorter than absolute coordinates; ties use absolute coordinates. Width and
+height are unchanged. This saves location bytes without rounding or changing
+the matching rectangles. A canonical decoder rejects alternate dictionary
+orders, unused entries, nonminimal varints, and nonminimal location modes.
+
+The same 16 KiB baseline, 256-observation, and 2-million-pixel source-work
+limits remain in force. The decoder reconstructs the exact format-2 logical
+observations; signatures still authenticate every word, confidence, position,
+and original image hash. Older format-1 and format-2 seals remain readable.
+
+The planner compares *compressed* full page bodies, not merely uncompressed
+baseline sizes. It emits version 3 only if its actual chosen encoding is
+smaller than version 2; ties retain version 2. It then applies the existing
+QR capacity and readable-footer constraints. If the optional baseline cannot
+fit, the original v1 layout and its required line readings remain available.
+Legacy line readings are not deleted automatically: they originate from a
+different source OCR pass and can supply evidence when an optional baseline
+is omitted.
+
 ## Placement and verification
 
 **Watermark with appended overflow** is the default layout. Readable watermark
