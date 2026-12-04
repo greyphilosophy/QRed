@@ -41,10 +41,10 @@ detected page boundary retains precedence.
 
 ## Budget and representation
 
-The planner measures the compressed or plaintext size of the page text, all
-recorded OCR readings, any captured format-2 baseline, and the full line boxes
-needed to locate those readings.
-These bytes determine how many QR codes the page needs. The default layout can
+The planner measures the compressed or plaintext size of the page text, legacy
+OCR readings and the full line boxes needed to locate those readings.
+On layouts with seal sheets, the planner also reserves room for a captured
+format-2 baseline. The default layout can
 put up to four codes on the original and append any remaining pieces on seal
 sheets. An original-page-only layout reports an error if the complete record
 exceeds its four-code limit. The signer can choose a layout with seal sheets.
@@ -131,8 +131,11 @@ different locations remains distinct. The baseline is sparse: it records
 disputed and unlisted observations, not a transcript of every word. An omitted
 baseline makes no claim about what the reader saw or did not see. The planner
 retains the whole block when sizing the signed record. Optional thumbnail
-detail cannot displace it. If the baseline itself would exceed the chosen
-layout's maximum capacity, the planner omits the whole block and recomputes
+detail cannot displace it. Compact watermark layouts require the block to fit
+the existing QR allocation and preserve a readable fallback footer. That
+budget uses the actual page dimensions, caption, first-page navigation code,
+and the minimum printed QR module size of 0.9 points. If the baseline
+exceeds the applicable budget, the planner omits the whole block and recomputes
 the original record, preserving its canonical text and legacy line readings.
 Account signing reserves room for the account identity before making this
 decision.

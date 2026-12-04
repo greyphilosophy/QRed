@@ -39,9 +39,9 @@ function errorArtifact(directory, error) {
   writeJson(directory, "error.json", { name: error.name, message: error.message, stack: error.stack });
 }
 
-export async function sealFixture(name, options = {}) {
+export async function sealFixture(name, options = {}, artifactName = name) {
   const fixture = fixtureManifest.fixtures[name];
-  const directory = join(artifactDirectory, name);
+  const directory = join(artifactDirectory, artifactName);
   const bytes = readFileSync(join(fixtureDirectory, fixture.pdf));
   if (digest(bytes) !== fixture.sha256) throw new Error(`Fixture checksum changed: ${fixture.pdf}`);
   const file = new File([bytes], fixture.pdf, { type: "application/pdf" });
@@ -117,7 +117,7 @@ export async function alteredPdf(sealed, kind) {
   return pdf.save({ updateFieldAppearances: false });
 }
 
-export async function scanAndRead(sealed, kind = "unchanged", alteredBytes, { legacyComparison = false } = {}) {
+export async function scanAndRead(sealed, kind = "unchanged", alteredBytes) {
   const directory = join(sealed.directory, kind);
   mkdirSync(directory, { recursive: true });
   const trace = startOcrTrace(directory, "verification");
@@ -163,15 +163,10 @@ export async function scanAndRead(sealed, kind = "unchanged", alteredBytes, { le
       signal?.throwIfAborted();
       return { canvas: imageCanvas(image), codes, corners };
     });
-    // An explicit test arm exercises the real reader with exactly the legacy
-    // fields recovered from this page. Keep the authenticated page intact for
-    // all assertions; only the comparator's optional baseline is withheld.
-    const evidence = legacyComparison ? { ...page.evidence } : page.evidence;
-    if (legacyComparison) delete evidence.ocrBaseline;
     const reading = await reader.read(canvas, () => {}, {
-      text: page.content, evidence, pageNumber: page.page_number, pdfPage: true,
+      text: page.content, evidence: page.evidence, pageNumber: page.page_number, pdfPage: true,
     });
-    const comparison = comparePageReading(page.content, reading, canvas, evidence, { pageNumber: page.page_number });
+    const comparison = comparePageReading(page.content, reading, canvas, page.evidence, { pageNumber: page.page_number });
     const reviews = createReviewItems(comparison);
     const preservedPixels = digest(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data) === originalPixels;
     const outcome = { scan, observedSeals, page, reading, comparison, reviews, preservedPixels,

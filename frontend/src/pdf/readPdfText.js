@@ -113,7 +113,7 @@ export async function extractPdfPageTexts(file) {
 
 // Read one page at a time so a long PDF does not retain all its full-size
 // rasters. The consumer keeps only its compact signed evidence.
-export async function readPdfPagesWithEvidence(file, consume, { signal, onProgress } = {}) {
+export async function readPdfPagesWithEvidence(file, consume, { signal, onProgress, captureBaseline = true } = {}) {
   const { canonicalizeText } = await import("../qredSealer.js");
   const { createSourceOcr, addSourceReadings } = await import("./sourceOcr.js");
   const reader = createSourceOcr();
@@ -170,7 +170,7 @@ export async function readPdfPagesWithEvidence(file, consume, { signal, onProgre
           try {
             const words = await reader.read(page, pdf.canvasFactory, signal);
             readings = addSourceReadings(text, validLines, words);
-            const ocrBaseline = await reader.readBaseline(page, pdf.canvasFactory, readings, signal);
+            const ocrBaseline = captureBaseline && await reader.readBaseline(page, pdf.canvasFactory, readings, signal);
             if (ocrBaseline) readings.ocrBaseline = ocrBaseline;
           } catch (error) {
             signal?.throwIfAborted();

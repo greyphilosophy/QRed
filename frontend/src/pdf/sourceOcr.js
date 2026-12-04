@@ -4,7 +4,7 @@ import { splitOcrLine } from "../ocrLineGeometry.js";
 import { AnnotationMode } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { pdfOcrViewport } from "./pdfOcrViewport.js";
 import { buildSourceOcrBaseline } from "./sourceOcrBaseline.js";
-import { assignPhotoLines } from "../verifier/photoTextLayout.js";
+import { assignPhotoLines, MAX_PHOTO_LINE_HEIGHT } from "../verifier/photoTextLayout.js";
 import { OCR_REVIEW_THRESHOLD } from "../verifier/photoTextComparison.js";
 
 const compact = text => text.normalize("NFC").replace(/\s/gu, "");
@@ -72,7 +72,10 @@ export function createSourceOcr(workerFactory = createWorker) {
           y0: word.bbox.y0 / height, y1: word.bbox.y1 / height } })));
     },
     readBaseline(page, factory, readings, signal) {
-      if (!readings.lines.length || !readings.text.trim()) return;
+      // A long vertical text row on a rotated page cannot register with the
+      // verifier. Use the same limit after mode-3 height quantization.
+      if (!readings.lines.length || !readings.text.trim() || readings.lines.some(line =>
+        Math.round(line.height * 65535) / 65535 > MAX_PHOTO_LINE_HEIGHT)) return;
       return readRaster(page, factory, pdfOcrViewport(page), Math.ceil, signal,
         (words, context) => buildSourceOcrBaseline(readings, words, context, signal), true);
     },

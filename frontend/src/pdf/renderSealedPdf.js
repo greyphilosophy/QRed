@@ -3,7 +3,7 @@ import { MAX_PDF_SEALS } from "../sealBudget.js";
 import { createDocumentBundle } from "../documentBundle.js";
 import { createQRedQrSymbol, qredQrPngDataUrl } from "../qredQr.js";
 import { DEFAULT_PAGE_LAYOUT, resolvePageScalingStrategy, applyPageScaling, visiblePageGeometry } from "./pageScaling.js";
-import { planFooterLayout } from "./qrLayout.js";
+import { FOOTER_CAPTION, FOOTER_CAPTION_SIZE, MIN_FOOTER_MODULE_POINTS, planFooterLayout } from "./qrLayout.js";
 import { createEntryQrSymbol } from "./navigationQr.js";
 import { drawQrSymbol } from "./qrDrawing.js";
 import { appendSealSheets, usesSealSheets, usesWatermarks } from "./sealSheets.js";
@@ -129,23 +129,21 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       const qrImages = await Promise.all(qrValues.map(async (value) => pdf.embedPng(await qrPngBytes(value))));
       const { width, height } = visiblePageGeometry(page);
       const resolvedPageScalingStrategy = resolvePageScalingStrategy(tryWatermarks ? "automatic" : pageScalingStrategy, width, height);
-      const caption = "Verify at qred.org";
       const layout = planFooterLayout(width, qrImages.length, {
         legal: resolvedPageScalingStrategy === "legal-footer", navigation: pageIndex === 0,
-        captionWidth: font.widthOfTextAtSize(caption, 9),
       });
       // Four dense v40 symbols can fit mathematically in a three-inch footer
       // while becoming too small to photograph. Never silently emit such a
       // fallback if the original-page 2x2 watermarks failed their preflight.
       const minModulePoints = Math.min(...qrValues.map(value =>
         layout.qrSize / (createQRedQrSymbol(value).modules.size + 8)));
-      if (minModulePoints < 0.9) {
+      if (minModulePoints < MIN_FOOTER_MODULE_POINTS) {
         throw new Error(`PDF page ${pageIndex + 1} has too many dense QR seals for a readable footer. Choose a layout with appended seal sheets.`);
       }
       const { footerMargin, footerHeight } = layout;
       page = await applyPageScaling(pdf, pageIndex, page, resolvedPageScalingStrategy, footerHeight);
       page.drawRectangle({ x: footerMargin, y: footerMargin, width: layout.panelWidth, height: layout.panelHeight, color: rgb(1, 1, 1), opacity: 0.94 });
-      page.drawText(caption, { ...layout.caption, size: 9, font, color: rgb(0.05, 0.12, 0.22) });
+      page.drawText(FOOTER_CAPTION, { ...layout.caption, size: FOOTER_CAPTION_SIZE, font, color: rgb(0.05, 0.12, 0.22) });
       if (layout.entry) drawQrSymbol(page, createEntryQrSymbol(), layout.entry, 0);
       qrImages.forEach((image, index) => {
         const column = index % layout.columns;

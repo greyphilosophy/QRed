@@ -123,3 +123,22 @@ it("reserves the signed baseline and its row geometry before spending bytes on t
     { encodingStrategy: "plaintext", attested: true });
   expect(decodePageEvidence(boundary.pageEvidence)).toMatchObject({ visual: null, ocrBaseline: baseline });
 });
+
+it("keeps compact OCR evidence within the original QR allocation and the printed footer's module size", async () => {
+  const page = { ...record, width: 612, height: 792, hasPdfText: true, lines: record.layout.lines, ocrBaseline: baseline,
+    image: { width: 1, height: 1, data: Uint8ClampedArray.of(255, 255, 255, 255) } };
+  const compact = { encodingStrategy: "plaintext", compactWatermarks: true };
+  // The first record would go from one QR to four. The second stays in four
+  // pieces, but the first-page legal footer has only 124 points per symbol.
+  for (const textLength of [2790, 5810]) {
+    const input = { ...page, text: "x".repeat(textLength) };
+    const result = await planPageEvidence(input, compact);
+    const original = await planPageEvidence({ ...input, ocrBaseline: undefined }, compact);
+    expect(result.ocrBaselineOmitted).toBe("capacity");
+    expect(result.body).toEqual(original.body);
+    const sheets = await planPageEvidence(input, { encodingStrategy: "plaintext", maxPageSeals: 4096 });
+    expect(decodePageEvidence(sheets.body).ocrBaseline).toEqual(baseline);
+  }
+  const roomy = await planPageEvidence({ ...page, text: "x".repeat(3100) }, compact);
+  expect(decodePageEvidence(roomy.body).ocrBaseline).toEqual(baseline);
+});

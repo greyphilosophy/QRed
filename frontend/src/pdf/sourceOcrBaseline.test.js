@@ -45,6 +45,25 @@ it("hashes the full signed row and any protruding word, including ink outside di
   expect(ocrWitnessBox(exterior, decoded, 100, 100)).toEqual(exterior.bbox);
 });
 
+it("treats a wide banner word crossing signed text as an unresolved row reading", async () => {
+  const ctx = surface(), readings = { text: "Orientation Complete", lines: [{ x: .37, y: .2, width: .26, height: .2 }] };
+  // Both broad word boxes overlap the centered signed banner, although
+  // their centers fall on opposite sides of its text rectangle.
+  const left = word("Orientation", 8, 18, 51, 38, 96);
+  const right = word("Complete", 52, 18, 92, 38, 95);
+  const outside = word("/", 5, 42, 8, 55, 14);
+  const baseline = await buildSourceOcrBaseline(readings, [left, right, outside], ctx);
+  expect(baseline.words).toMatchObject([{ ...outside, line: null }]);
+});
+
+it("does not sign disputed lettering whose center belongs to two signed rows", async () => {
+  const readings = { text: "One\nTwo", lines: [
+    { x: .1, y: .1, width: .6, height: .1 }, { x: .1, y: .15, width: .6, height: .1 },
+  ] };
+  const ambiguous = word("Art", 22, 16, 34, 19, 66);
+  expect(await buildSourceOcrBaseline(readings, [ambiguous], surface())).toBeUndefined();
+});
+
 it("does not attach a block for matching text, a missing unobserved word, or an invalid partial block", async () => {
   const ctx = surface();
   expect(await buildSourceOcrBaseline(reading, [route, number, { ...digit, text: "7" }], ctx)).toBeUndefined();
@@ -94,6 +113,15 @@ it("uses one worker for primary and comparison reads and releases the raster on 
   expect(factory.destroy).toHaveBeenCalledTimes(2);
   expect(worker).toHaveBeenCalledTimes(1); expect(engine.terminate).toHaveBeenCalledTimes(1);
   expect(engine.recognize.mock.calls.map(call => call[1])).toEqual([{}, {}]);
+});
+
+it("skips the second render when a vertical row cannot register with the verifier", async () => {
+  const page = fakePage(612, 792, 90), worker = vi.fn(), factory = { create: vi.fn() };
+  const reader = createSourceOcr(worker);
+  const vertical = { text: "Rotated record", lines: [{ x: .4, y: .1, width: .02, height: .65 }] };
+  expect(await reader.readBaseline(page, factory, vertical)).toBeUndefined();
+  expect(factory.create).not.toHaveBeenCalled(); expect(worker).not.toHaveBeenCalled();
+  await reader.close();
 });
 
 it("keeps the successful primary read when optional capture fails", async () => {

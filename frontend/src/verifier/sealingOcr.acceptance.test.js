@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { recognizedWords } from "../ocrEngine.js";
+import * as sourceBaseline from "../pdf/sourceOcrBaseline.js";
 import { comparePageReading } from "./photoReading.js";
 import { createReviewItems } from "./reviewFindings.js";
 import { fixtureManifest, fixtureTimestamp, overlapsEdit, scanAndRead, sealFixture } from "./testSupport/sealingOcrHarness.js";
@@ -98,9 +99,16 @@ it("verifies a repeated wrong email reading using authenticated source pixels, w
 }, 240000);
 
 it("independently recovers a weak email from its original pixels when the reference has no OCR baseline", async () => {
-  const source = await getSealed("identifier");
-  const outcome = await scanAndRead(source, "legacy-identifier", source.sealedBytes, { legacyComparison: true });
+  // Simulate only the OPTIONAL evidence encoder declining this page (as it
+  // may on resource limits). Real source recognition still runs; the standard
+  // sealer emits and signs its ordinary v1 fallback, including its watermark.
+  const optional = vi.spyOn(sourceBaseline, "buildSourceOcrBaseline").mockResolvedValueOnce(undefined);
+  let source;
+  try { source = await sealFixture("identifier", { pageScalingStrategy: "watermark-sheets" }, "identifier-legacy"); }
+  finally { optional.mockRestore(); }
+  const outcome = await scanAndRead(source);
   authenticatedRoundTrip(source, outcome);
+  expect(outcome.page.evidence.ocrBaseline).toBeUndefined();
   expect(outcome.reading.sealedOcr).toBeUndefined();
   const [first, ...rest] = outcome.ocrTrace.flatMap(w => w.passes);
   const pageWords = recognizedWords({ blocks: first.blocks }, 1, first.height);
