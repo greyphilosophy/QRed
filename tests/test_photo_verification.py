@@ -472,7 +472,7 @@ def test_guided_pages_find_changed_word_and_clear_without_persistence(browser, s
                 expect(review.locator(".photo-summary")).to_contain_text(expected, timeout=60000)
 
         review.get_by_role("button", name="Review summary", exact=True).click()
-        page.get_by_role("region", name="Review summary", exact=True).get_by_role("button", name="Finish & clear", exact=True).click()
+        page.get_by_role("region", name="Review summary", exact=True).get_by_role("button", name="Check another document", exact=True).click()
         expect(page.locator(".photo-stage img")).to_have_count(0)
         expect(page.locator(".page-check-list button")).to_have_count(0)
         expect(page.locator(".verification-result")).to_have_count(0)
