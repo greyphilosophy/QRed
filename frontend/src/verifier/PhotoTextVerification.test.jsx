@@ -651,3 +651,55 @@ it("includes the photographed line without moving the selected word or unrelated
   expect(crop.top + crop.height).toBeLessThan(distant.y0);
   expect(selected).toEqual({ x0: 800, y0: 500, x1: 980, y1: 530 });
 });
+
+
+it("shows a branded completion only when an authenticated page has finished text checking", async () => {
+  const signed = { ...page, page_count: 1 };
+  const view = render(<PhotoTextVerification results={[signed]}
+    scanPhotos={[capture(1, "first", "Friday")]} onFinish={vi.fn()} />);
+  await waitFor(() => expect(view.container.querySelector(".photo-differences")?.dataset.count).toBe("0"));
+  fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
+  const outcome = screen.getByRole("region", { name: "Verification outcome" });
+  expect(outcome.dataset.outcome).toBe("reviewed");
+  expect(within(outcome).getByRole("heading", { name: "Document check complete" })).toBeTruthy();
+  expect(outcome.textContent).toContain("Seal-authenticated pages1");
+  expect(outcome.textContent).toContain("Concerns or undecided readings0");
+  expect(outcome.textContent).toMatch(/Text recognition can miss/);
+  expect(screen.getByRole("button", { name: "Check another document" }).className).toContain("qred-outcome-next");
+});
+
+it("never presents a success stamp for pending or disputed reading decisions", async () => {
+  const signed = { ...page, page_count: 1 };
+  render(<PhotoTextVerification results={[signed]}
+    scanPhotos={[capture(1, "first", "Monday")]} />);
+  await screen.findByRole("button", { name: "Printed text differs", exact: true });
+  fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
+  expect(screen.queryByRole("region", { name: "Verification outcome" })).toBeNull();
+  expect(screen.getByText("Review in progress")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Continue review" }));
+  fireEvent.click(screen.getByRole("button", { name: "Printed text differs", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
+  const outcome = screen.getByRole("region", { name: "Verification outcome" });
+  expect(outcome.dataset.outcome).toBe("concerns");
+  expect(outcome.textContent).toContain("concerns recorded");
+  expect(outcome.textContent).not.toContain("no discrepancies");
+});
+
+it("does not declare a partially photographed document complete", async () => {
+  const view = render(<PhotoTextVerification results={[page]}
+    scanPhotos={[capture(1, "first", "Friday")]} />);
+  await waitFor(() => expect(view.container.querySelector(".photo-differences")?.dataset.count).toBe("0"));
+  fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
+  const outcome = screen.getByRole("region", { name: "Verification outcome" });
+  expect(outcome.dataset.outcome).toBe("incomplete");
+  expect(outcome.textContent).toContain("1 / 2");
+  expect(outcome.textContent).not.toContain("All collected seals are authenticated");
+});
+
+it("gives an unauthenticated seal its own result without a success stamp", () => {
+  render(<PhotoTextVerification results={[{ ...page, status: "UNVERIFIED", signature_valid: false }]} />);
+  const outcome = screen.getByRole("region", { name: "Verification outcome" });
+  expect(outcome.dataset.outcome).toBe("unauthenticated");
+  expect(within(outcome).getByRole("heading", { name: "Seal not authenticated" })).toBeTruthy();
+  expect(ocr.read).not.toHaveBeenCalled();
+});

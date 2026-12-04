@@ -13,6 +13,8 @@ it("renders only the returned authenticated Blob, without OCR counts or a review
   const view = render(<ExactPdfVerification proof={proof(authenticated)} renderPage={renderPage} />);
   await screen.findByAltText("Authenticated PDF page 1 of 2");
   expect(screen.getByRole("region", { name: "PDF file verification" }).dataset.status).toBe("matched");
+  expect(screen.getByRole("region", { name: "Verification outcome" }).dataset.outcome).toBe("exact");
+  expect(screen.getByRole("heading", { name: "Exact PDF verified" })).toBeTruthy();
   expect(renderPage).toHaveBeenCalledWith(authenticated, 1, expect.any(AbortSignal));
   expect(document.querySelector(".photo-differences")).toBeNull();
   expect(screen.queryByText(/OCR matches/)).toBeNull();
