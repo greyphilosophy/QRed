@@ -25,8 +25,11 @@ const labels = {
   unreadable: "No text could be read — retake this page",
   error: "Text check could not finish — retry or retake",
 };
+const stateLabel = page => page.state === "matches" && page.comparison?.baselineMatchCount
+  ? "Text check matches the sealed page, including its original OCR readings" : labels[page.state];
 const pageStateMark = { matches: "✓", differences: "!", uncertain: "?", unreadable: "!", error: "!" };
 const wordLabels = { matched: "Matching text", different: "Different or extra text", uncertain: "Uncertain reading" };
+const wordLabel = word => word.matchedSourcePixels ? "Matches sealing-time OCR" : wordLabels[word.status];
 const pageName = page => page.pdf ? `Page ${page.page_number} of ${page.page_count}` : "Signed text";
 
 export function PhotoTextVerification({ session = 0, pdfCheck, ...props }) {
@@ -198,20 +201,20 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
           <h3 ref={heading} tabIndex={-1}>{pageName(page.page)} <span className="photo-note">· Seal: authenticated</span></h3>
           <nav aria-label="Page checks" className="page-check-list">
             {pages.length <= 5 ? pages.map(item => <button type="button" key={item.id}
-              className={`page-check-status ${item.state}`} title={labels[item.state]} aria-pressed={page.id === item.id}
-              aria-label={`${pageName(item.page)} · Seal authenticated · ${labels[item.state]}${pageProgress(item) ? ` · ${pageProgress(item)}` : ""}`}
+              className={`page-check-status ${item.state}`} title={stateLabel(item)} aria-pressed={page.id === item.id}
+              aria-label={`${pageName(item.page)} · Seal authenticated · ${stateLabel(item)}${pageProgress(item) ? ` · ${pageProgress(item)}` : ""}`}
               onClick={() => selectPage(item.id)}>{item.page.page_number ? `Page ${item.page.page_number}` : "Signed text"}
               <span aria-hidden="true" className="page-state-mark">{queues.get(item.id)?.length
                 ? pageProgress(item) : pageStateMark[item.state]}</span>
-              <span className="sr-only"> · {labels[item.state]}</span></button>)
+              <span className="sr-only"> · {stateLabel(item)}</span></button>)
               : <select aria-label="Choose a page to review" value={page.id} onChange={event => selectPage(event.target.value)}>
-                {pages.map(item => <option key={item.id} value={item.id} className={`page-check-status ${item.state}`}>{pageName(item.page)} · {pageProgress(item) || labels[item.state]}</option>)}
+                {pages.map(item => <option key={item.id} value={item.id} className={`page-check-status ${item.state}`}>{pageName(item.page)} · {pageProgress(item) || stateLabel(item)}</option>)}
               </select>}
           </nav>
         </div>
         {(!items.length || !["matches", "differences", "uncertain"].includes(page.state)) && <p className={`photo-summary ${page.state}`} role={page.state === "reading" ? "status" : undefined}>
           {page.state === "reading" ? photoProcessingMessage(page.progress) : <>{!["missing", "queued"].includes(page.state) &&
-            <span className="review-status-label">Printed text: </span>}{labels[page.state]}</>}</p>}
+            <span className="review-status-label">Printed text: </span>}{stateLabel(page)}</>}</p>}
         {page.state === "reading" && <progress max="1" value={page.progress ?? undefined} aria-label="Printed-text recognition" />}
         {page.error && <p role="alert">{page.error}</p>}
         {comparison && <>
@@ -317,7 +320,7 @@ function ReviewSummary({ pages, queues, reviews, headingRef, incomplete, validCo
     <ul className="review-page-results">{rows.map(({ page, counts }) => <li key={page.id}>
       <button type="button" onClick={() => onSelect(page)}><strong>{pageName(page.page)}</strong><span>{counts.total
         ? `${counts.reviewed}/${counts.total} reviewed · ${counts.pending} undecided · ${counts.unsure} unclear`
-        : labels[page.state]}</span></button>
+        : stateLabel(page)}</span></button>
     </li>)}</ul>
     <p className="photo-note">These decisions are your observations, separate from seal authentication. Text recognition does not check every mark, image, or handwritten addition; inspect the whole page too.</p>
     {total.total > 0 && <p className="photo-note">Review decisions stay in this session. You can revisit and change them; a new photo needs a new review.</p>}
@@ -375,7 +378,7 @@ function PagePhoto({ page, contentDifferences, decisions = [], finding, onFindin
         {visibleWords.map((word, index) => <rect key={index}
           className={`photo-word ${word.status === "matched" ? "matched" : tone(wordToFinding.get(word.sourceIndex))}${wordToFinding.get(word.sourceIndex) === finding ? " current-finding" : ""}`}
           x={word.bbox.x0} y={word.bbox.y0} width={word.bbox.x1 - word.bbox.x0} height={word.bbox.y1 - word.bbox.y0}
-          role="button" tabIndex={0} aria-label={`${wordLabels[word.status]}: ${word.text}`}
+          role="button" tabIndex={0} aria-label={`${wordLabel(word)}: ${word.text}`}
           onClick={clickTarget(() => selectWord(word))} onKeyDown={activate(() => selectWord(word))} />)}
         {/* A word and its review item share one hit target. Extra region
             targets are for locations without that clickable OCR word. */}
@@ -391,9 +394,10 @@ function PagePhoto({ page, contentDifferences, decisions = [], finding, onFindin
       <ImageZoom value={zoom} onChange={setZoom} label="Page zoom" />
     </div>}
     {contentDifferences.length > 0 && <p className="photo-note">Tap a marked area to review it. Zoom in for nearby readings.</p>}
-    {selectedWord && <p className="photo-selected" role="status">{wordLabels[selectedWord.status]}: <strong>{selectedWord.text}</strong></p>}
+    {selectedWord && <p className="photo-selected" role="status">{wordLabel(selectedWord)}: <strong>{selectedWord.text}</strong></p>}
     {comparison && <ul className="photo-legend" aria-label="Word counts">
       <li className="matched">OCR matches: {comparison.matchedCount}</li>
+      {comparison.baselineMatchCount > 0 && <li>Matched by sealing-time reading and identical image: {comparison.baselineMatchCount}</li>}
       <li className="different">OCR differences: {comparison.differentCount}</li>
       <li className="uncertain">OCR uncertain: {comparison.uncertainCount}</li>
     </ul>}

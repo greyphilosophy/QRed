@@ -11,8 +11,10 @@ import { selectProseReading } from "./photoProseRetry.js";
 import { dateReadingCanvas } from "./photoDateField.js";
 import { discoverUnobservedInk, prepareInkDiscovery } from "./inkDiscoveryClient.js";
 import { invertSolidFill, mergeArtifactRetries, solidFillRetries, uniformPunctuationArtifacts } from "./photoOcrArtifacts.js";
+import { observeSealedOcr } from "./ocrBaselineComparison.js";
 import { confirmNavigationInk } from "./photoNavigationInk.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
+import { completeIdentifierReading, identifierReadingCanvas } from "./photoIdentifierRetry.js";
 
 const MAX_EMPTY_CROP_RETRIES = 2;
 // Opt in only while real capture/device validation is pending. Discovery adds
@@ -95,6 +97,9 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
         });
         let [words] = await Promise.all([recognize(canvas), preparation]);
         if (controller.signal.aborted) throw new DOMException("Reading cancelled", "AbortError");
+        const sealedOcr = reference.evidence?.ocrBaseline
+          ? await observeSealedOcr(canvas, words, reference, prepared.corners, controller.signal) : undefined;
+        controller.signal.throwIfAborted();
         // The filtered copy is a last resort for empty segmentation. A noisy
         // original can also get one independent, stronger-threshold reading;
         // preserve its first reading and label the second pass's limitations.
@@ -212,7 +217,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
           { pageNumber: reference.pageNumber, signal: controller.signal });
         let retryReviews = [], resolvedCrops = [], retryDeadline, retryPixels = 0;
         if (reference.text?.trim() && (!contrastAssisted || originalReading)) {
-          const reading = { words, codes: prepared.codes, corners: prepared.corners };
+          const reading = { words, codes: prepared.codes, corners: prepared.corners, sealedOcr };
           const compareWords = nextWords => comparePageReading(reference.text, { ...reading, words: nextWords },
             canvas, reference.evidence, { pageNumber: reference.pageNumber });
           const comparison = compareWords(words);
@@ -257,6 +262,22 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                 if (performance.now() >= deadline || retries >= MAX_TEXT_RETRIES) break;
                 controller.signal.throwIfAborted();
                 const box = candidate.bbox, width = box.x1 - box.x0, height = box.y1 - box.y0;
+                if (candidate.identifierKind) {
+                  const crop = identifierReadingCanvas(canvas, box, Math.min(500000, TEXT_RETRY_PIXELS - pixels));
+                  if (!crop) continue;
+                  try {
+                    await current.setParameters({ thresholding_kfactor: "0.2" });
+                    if (performance.now() >= deadline) break;
+                    pixels += crop.canvas.width * crop.canvas.height;
+                    const read = await recognizeRetry(crop.canvas);
+                    const mapped = completeIdentifierReading(candidate, words[candidate.indices[0]], read, crop.project);
+                    if (mapped.length) replacements.push({ candidate, words: mapped });
+                  } finally {
+                    crop.canvas.width = crop.canvas.height = 0;
+                    if (worker === current) await current.setParameters({ thresholding_kfactor: "0.34" });
+                  }
+                  continue;
+                }
                 if (candidate.dateField) {
                   const detail = dateReadingCanvas(canvas, box, Math.min(500000, TEXT_RETRY_PIXELS - pixels));
                   if (!detail) continue;
@@ -413,7 +434,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
           }
         }
         return { words, codes: prepared.codes, corners: prepared.corners, contrastAssisted, retryReviews, originalReading,
-          ...(inkInspection ? { inkInspection } : {}),
+          ...(sealedOcr ? { sealedOcr } : {}), ...(inkInspection ? { inkInspection } : {}),
           ...(originalReading && resolvedCrops.length ? { resolvedCrops } : {}) };
       } finally {
         controller.abort();

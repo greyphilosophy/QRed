@@ -4,6 +4,7 @@ import { boundedPhotoTokens, comparePhotoText, MAX_PHOTO_TOKENS, OCR_REVIEW_THRE
 // Bound the work of assigning words to boxes. Pages with many short rows
 // can use their stored readings within the same registration work limit.
 const MAX_LAYOUT_PAIRS = 2_048_000;
+export const MAX_PHOTO_LINE_HEIGHT = .15;
 
 export function enclosingBox(boxes) {
   if (!boxes.length) return null;
@@ -56,7 +57,7 @@ function locateSignedLayout(text, evidence, corners, { width, height }, words) {
   const mapping = pageHomography(corners);
   if (!mapping) return null;
   if (evidence.layout.lines.some(box => !box || ![box.x, box.y, box.width, box.height].every(Number.isFinite)
-    || box.x < 0 || box.y < 0 || box.width <= 0 || box.height <= 0 || box.height > .15
+    || box.x < 0 || box.y < 0 || box.width <= 0 || box.height <= 0 || box.height > MAX_PHOTO_LINE_HEIGHT
     || box.x + box.width > 1.001 || box.y + box.height > 1.001)) return null;
   const adjustment = words.length ? printAdjustment(lines, evidence.layout.lines, words, mapping) : null;
   if (borderless && !adjustment) return null;

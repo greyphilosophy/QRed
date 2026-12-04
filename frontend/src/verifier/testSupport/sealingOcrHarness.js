@@ -39,9 +39,9 @@ function errorArtifact(directory, error) {
   writeJson(directory, "error.json", { name: error.name, message: error.message, stack: error.stack });
 }
 
-export async function sealFixture(name, options = {}) {
+export async function sealFixture(name, options = {}, artifactName = name) {
   const fixture = fixtureManifest.fixtures[name];
-  const directory = join(artifactDirectory, name);
+  const directory = join(artifactDirectory, artifactName);
   const bytes = readFileSync(join(fixtureDirectory, fixture.pdf));
   if (digest(bytes) !== fixture.sha256) throw new Error(`Fixture checksum changed: ${fixture.pdf}`);
   const file = new File([bytes], fixture.pdf, { type: "application/pdf" });
@@ -117,13 +117,13 @@ export async function alteredPdf(sealed, kind) {
   return pdf.save({ updateFieldAppearances: false });
 }
 
-export async function scanAndRead(sealed, kind = "unchanged") {
+export async function scanAndRead(sealed, kind = "unchanged", alteredBytes) {
   const directory = join(sealed.directory, kind);
   mkdirSync(directory, { recursive: true });
   const trace = startOcrTrace(directory, "verification");
   let reader;
   try {
-    const bytes = kind === "unchanged" ? sealed.sealedBytes : await alteredPdf(sealed, kind);
+    const bytes = alteredBytes ?? (kind === "unchanged" ? sealed.sealedBytes : await alteredPdf(sealed, kind));
     writeFileSync(join(directory, "input.pdf"), bytes);
     const file = new File([bytes], `${sealed.name}-${kind}.pdf`, { type: "application/pdf" });
     const observedSeals = [], frames = new Map();

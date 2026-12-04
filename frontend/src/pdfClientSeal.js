@@ -53,9 +53,13 @@ async function documentMerkleRoot(pageTexts) {
 async function preparePageSealing({ file, privateKey, publicKey, bootstrapUrl, encodingStrategy, attested, pageScalingStrategy, signal, onProgress }) {
   const { readPdfPagesWithEvidence } = await import("./pdf/readPdfText.js");
   const maxPageSeals = usesSealSheets(pageScalingStrategy) ? MAX_CHUNKS : MAX_PDF_SEALS;
+  // Explicit footer layouts resize or move the page content. The delivered
+  // PDF raster cannot register the original-pixel OCR evidence.
+  const captureBaseline = !["legal-footer", "shrink-footer"].includes(pageScalingStrategy);
   const plans = await readPdfPagesWithEvidence(file, page => planPageEvidence(page, {
     attested, multiple: page.pageCount > 1, encodingStrategy, maxPageSeals,
-  }), { signal, onProgress });
+    compactWatermarks: usesWatermarks(pageScalingStrategy) && !usesSealSheets(pageScalingStrategy),
+  }), { signal, onProgress, captureBaseline });
   signal?.throwIfAborted();
   const merkleRoot = await documentMerkleRoot(plans.map(page => page.body));
   const timestamp = new Date().toISOString();

@@ -4,6 +4,7 @@ import { planProseRetry } from "./photoProseRetry.js";
 import { disputedDateFields, isDateReading } from "./photoDateField.js";
 import { insertObservedWords, validObservedBox } from "./photoReadingOrder.js";
 import { splitOcrLine } from "../ocrLineGeometry.js";
+import { identifierRetry } from "./photoIdentifierRetry.js";
 
 export const MAX_TEXT_RETRIES = 12;
 export const TEXT_RETRY_PIXELS = 2_500_000;
@@ -52,6 +53,10 @@ export function planTextRetries(words, comparison, signedLines, { width, height 
     else if (/^:\s*\d/u.test(d.expected)) groups.push({ ...field, separatedValue: true });
   }
   const candidates = prose ? [prose] : [];
+  for (const group of groups) {
+    const identifier = identifierRetry(words, group, questioned, { width, height });
+    if (identifier) candidates.push(identifier);
+  }
   const cropContent = new Map();
   const missingBoxes = comparison.differences.filter(difference => difference.expected && !difference.observed)
     .flatMap(difference => difference.boxes || []);

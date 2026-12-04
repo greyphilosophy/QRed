@@ -1,9 +1,13 @@
 import { concatenate, MAX_SEAL_TEXT_BYTES, strictUtf8, utf8 } from "./sealFormat.js";
+import { decodeOcrBaseline, encodeOcrBaseline } from "./ocrBaseline.js";
 
-// Signed page-body format 1. Coordinates are relative to the original visible
+// Signed page-body formats 1 and 2. V2 adds a bounded original OCR baseline.
+// Records without that section retain their original format-1 wire bytes.
+// Layout coordinates are relative to the original visible
 // page, before footer scaling. The VQ codebook is fixed, built into QRed, and
 // identified in the payload; it is never trained on or fetched for a document.
 export const MAX_VISUAL_TILES = 4096;
+export class PageEvidenceSizeError extends RangeError {}
 export const TILE_SIZE = 4;
 export const CODEBOOK_ID = 1;
 export const CODEBOOK = (() => {
@@ -34,14 +38,18 @@ function dimension(value) {
 }
 function quantize(value, maximum) { return Math.round(Math.max(0, Math.min(1, value)) * maximum); }
 
-export function encodePageEvidence({ text = "", width, height, blank = false, layout = null, visual = null, ocrReadings = [] }) {
+export function encodePageEvidence({ text = "", width, height, blank = false, layout = null, visual = null,
+  ocrReadings = [], ocrBaseline = null }) {
   const textBytes = utf8.encode(text);
   const mode = layout?.mode || 0;
   if (textBytes.length > MAX_SEAL_TEXT_BYTES || ![0, 1, 2, 3].includes(mode)) throw new Error("Invalid page evidence");
   if (blank && (text || visual || mode) || !blank && !text.trim() && !visual) throw new Error("A nonblank page needs text or a visual reference");
   if (!Array.isArray(ocrReadings) || (ocrReadings.length && (mode !== 3 || ocrReadings.length > layout.lines.length)))
     throw new Error("Invalid source OCR readings");
-  const parts = [new Uint8Array([1, (blank ? 1 : 0) | (visual ? 2 : 0) | (mode << 2) | (ocrReadings.length ? 16 : 0)]),
+  const hasBaseline = ocrBaseline !== null;
+  if (hasBaseline && (blank || mode !== 3)) throw new Error("A source OCR baseline requires signed line boxes");
+  const parts = [new Uint8Array([hasBaseline ? 2 : 1,
+    (blank ? 1 : 0) | (visual ? 2 : 0) | (mode << 2) | (ocrReadings.length ? 16 : 0) | (hasBaseline ? 32 : 0)]),
     word(dimension(width)), word(dimension(height)), varint(textBytes.length), textBytes];
   if (mode) {
     const lines = layout.lines;
@@ -73,8 +81,9 @@ export function encodePageEvidence({ text = "", width, height, blank = false, la
       parts.push(varint(line - previous - 1), varint(encoded.length), encoded); previous = line;
     }
   }
+  if (hasBaseline) parts.push(encodeOcrBaseline(ocrBaseline, layout.lines.length));
   const bytes = concatenate(parts);
-  if (bytes.length > MAX_SEAL_TEXT_BYTES) throw new Error("Page evidence exceeds the 8 MiB limit");
+  if (bytes.length > MAX_SEAL_TEXT_BYTES) throw new PageEvidenceSizeError("Page evidence exceeds the 8 MiB limit");
   return bytes;
 }
 
@@ -96,10 +105,12 @@ export function decodePageEvidence(bytes) {
     }
     throw new Error("Invalid page length");
   };
-  if (byte() !== 1) throw new Error("Unsupported page evidence format");
+  const version = byte();
+  if (version !== 1 && version !== 2) throw new Error("Unsupported page evidence format");
   const flags = byte();
-  if (flags & ~31) throw new Error("Unsupported page evidence flags");
+  if (flags & ~63 || Boolean(flags & 32) !== (version === 2)) throw new Error("Unsupported page evidence flags");
   const blank = Boolean(flags & 1), mode = (flags >> 2) & 3;
+  if (version === 2 && (blank || mode !== 3)) throw new Error("A source OCR baseline requires signed line boxes");
   const width = uint16(), height = uint16();
   if (!width || !height) throw new Error("Invalid page dimensions");
   const text = strictUtf8.decode(read(uint()));
@@ -133,8 +144,10 @@ export function decodePageEvidence(bytes) {
       ocrReadings.push({ line, observed });
     }
   }
+  const ocrBaseline = version === 2 ? decodeOcrBaseline(read(bytes.length - offset), layout.lines.length) : null;
   if (offset !== bytes.length || blank && (text || layout || visual) || !blank && !text.trim() && !visual) throw new Error("Invalid page evidence");
-  return { text, width, height, blank, layout, visual, ...(ocrReadings.length ? { ocrReadings } : {}) };
+  return { text, width, height, blank, layout, visual, ...(ocrReadings.length ? { ocrReadings } : {}),
+    ...(ocrBaseline ? { ocrBaseline } : {}) };
 }
 
 // Area averaging preserves the overall ink/shade of a cell before VQ. Avoid

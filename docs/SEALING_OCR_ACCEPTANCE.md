@@ -219,10 +219,19 @@ the corresponding behavior is fixed and verified.
 
 ## Scope of the result
 
-These tests do not add a confidence field to the signed format or change the
-policy for repeated source OCR errors. Comparable confidence alone is not
-evidence that two different observations represent the same wording. Existing
-source-reading, location, digit, negation, and addition safeguards still apply.
+The original recognition pass still supplies native text and high-confidence
+artwork lettering. A separate pre-stamp reading uses the same raster profile
+as PDF verification. For disputed tokens, the v2 page body authenticates the
+OCR text, score, location and an exact SHA-256 image witness. The witness
+covers the whole signed row and word, or the word box for unlisted artwork.
+Only a unique repeat in the original verification pass with identical pixels
+can resolve a discrepancy. Signed wording is never sent to the recognizer.
+A repeat with different pixels is labeled “Same OCR reading at sealing”;
+this includes the case where a visible edit actually spells the original OCR
+mistake. Both confidence scores remain visible. The older format, additions,
+missing words, conflicts between reads and navigation overlap checks keep
+their existing behavior. Registered photographs can identify a repeated
+observation, but never qualify for an exact PDF-raster witness.
 
 Digital PDF and browser acceptance also do not establish physical print/photo
 reliability. Keep the camera and physical acceptance gates in

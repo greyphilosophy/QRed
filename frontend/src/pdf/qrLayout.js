@@ -1,7 +1,13 @@
+import { StandardFontEmbedder, StandardFonts } from "pdf-lib";
 import { ENTRY_QR_SIZE } from "./navigationQr.js";
 import { LEGAL_FOOTER_HEIGHT } from "./pageScaling.js";
 
 export const QR_SIZE = 177;
+export const MIN_FOOTER_MODULE_POINTS = 0.9;
+export const FOOTER_CAPTION = "Verify at qred.org";
+export const FOOTER_CAPTION_SIZE = 9;
+const footerCaptionWidth = StandardFontEmbedder.for(StandardFonts.Helvetica)
+  .widthOfTextAtSize(FOOTER_CAPTION, FOOTER_CAPTION_SIZE);
 const QR_GAP = 10;
 const PANEL_MARGIN = 18;
 const PANEL_PADDING = 10;
@@ -58,7 +64,7 @@ export function planQrStampLayoutForFooterBand(pageWidth, qrCount, { footerBandH
 
 // Keep the first-page navigation code in the footer. Use an empty grid cell
 // or the existing caption column before reserving a narrow separate column.
-export function planFooterLayout(pageWidth, qrCount, { legal = false, navigation = false, captionWidth } = {}) {
+export function planFooterLayout(pageWidth, qrCount, { legal = false, navigation = false, captionWidth = footerCaptionWidth } = {}) {
   const footerMargin = legal ? 0 : PANEL_MARGIN;
   const gap = 12;
   let reservedRightWidth = 0;

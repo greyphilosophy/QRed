@@ -48,7 +48,7 @@ export function boundedPhotoTokens(expectedText, words) {
   if (typeof expectedText !== "string" || !Array.isArray(words)) throw new Error("No text available for comparison.");
   if (expectedText.length > MAX_TEXT_LENGTH || words.length > MAX_PHOTO_TOKENS
       || words.reduce((sum, word) => sum + String(word.text || "").length, 0) > MAX_TEXT_LENGTH) {
-    throw new Error("This page has too much text for photo comparison. Compare its recovered text manually.");
+    throw new RangeError("This page has too much text for photo comparison. Compare its recovered text manually.");
   }
   const expected = expectedText.normalize("NFC");
   const reference = tokenize(expected);
@@ -57,7 +57,7 @@ export function boundedPhotoTokens(expectedText, words) {
   const columns = observed.length + 1;
   if (reference.length > MAX_PHOTO_TOKENS || observed.length > MAX_PHOTO_TOKENS
       || (reference.length + 1) * columns > MAX_ALIGNMENT_CELLS) {
-    throw new Error("This page has too much text for photo comparison. Compare its recovered text manually.");
+    throw new RangeError("This page has too much text for photo comparison. Compare its recovered text manually.");
   }
   return { expected, reference, observed };
 }

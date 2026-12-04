@@ -1,15 +1,42 @@
-import { encodePageEvidence, encodeVisualReference } from "../pageEvidence.js";
+import { encodePageEvidence, encodeVisualReference, PageEvidenceSizeError } from "../pageEvidence.js";
+import { MAX_ENCODED_IDENTITY_BYTES } from "../attestation.js";
 import { encodedBodyCandidates, selectBodyEncoding } from "../sealCompression.js";
-import { MAX_CHUNKS, sealEnvelopeOverhead, utf8 } from "../sealFormat.js";
-import { evidenceBodyBudget, MAX_PDF_SEALS, recordCapacity } from "../sealBudget.js";
+import { chunkHeaderBytes, MAX_CHUNKS, sealEnvelopeOverhead, utf8 } from "../sealFormat.js";
+import { evidenceBodyBudget, MAX_PDF_SEALS, recordCapacity, recordQrCount } from "../sealBudget.js";
+import { qredPayloadCapacity } from "../qredQr.js";
+import { isLetterSizedPage } from "./pageScaling.js";
+import { MIN_FOOTER_MODULE_POINTS, planFooterLayout } from "./qrLayout.js";
 export { evidenceBodyBudget } from "../sealBudget.js";
 
 export async function encodedBodyLength(bytes, strategy = "automatic") {
   return selectBodyEncoding(await encodedBodyCandidates(bytes, strategy), strategy).payload_bytes;
 }
 
-export async function planPageEvidence(page, { attested = false, multiple = false, encodingStrategy = "automatic", maxPageSeals = MAX_PDF_SEALS } = {}) {
-  const { text, width, height, lines, image, blank, ocrReadings } = page;
+function readableFooterCapacity(page, count, version) {
+  // Watermark-eligible multipart pages use four balanced carriers even if
+  // the record could fit two or three transport chunks.
+  const printed = page.hasPdfText && count > 1 ? Math.max(4, count) : count;
+  let layout;
+  try {
+    layout = planFooterLayout(page.width, printed, {
+      legal: isLetterSizedPage(page.width, page.height), navigation: (page.pageNumber ?? 1) === 1,
+    });
+  } catch {
+    // A small page can still take a watermark when it has no usable footer.
+    // Keep that existing placement opportunity with its original record.
+    return 0;
+  }
+  // A version-v symbol spans 17 + 4v modules with an additional 4 quiet
+  // modules on each side. The printed footer uses the smallest fitting QR.
+  const maxVersion = Math.min(40, Math.floor((layout.qrSize / MIN_FOOTER_MODULE_POINTS - 25) / 4));
+  if (maxVersion < 1) return 0;
+  const payload = qredPayloadCapacity(maxVersion);
+  return printed === 1 ? payload : printed * (payload - chunkHeaderBytes(version));
+}
+
+export async function planPageEvidence(page, { attested = false, multiple = false, encodingStrategy = "automatic",
+  maxPageSeals = MAX_PDF_SEALS, compactWatermarks = false } = {}) {
+  const { text, width, height, lines, image, blank, ocrReadings, ocrBaseline } = page;
   const record = { text, width, height, blank };
   if (blank) {
     const body = encodePageEvidence(record);
@@ -22,20 +49,57 @@ export async function planPageEvidence(page, { attested = false, multiple = fals
     record.layout = { mode: 3, lines };
     record.ocrReadings = ocrReadings;
   }
-  let chosen = record.layout ? encodePageEvidence(record) : null;
+  const originalRequired = ocrBaseline && compactWatermarks
+    ? (record.layout ? encodePageEvidence(record) : utf8.encode(text)) : null;
+  if (ocrBaseline) {
+    record.layout = { mode: 3, lines };
+    record.ocrBaseline = ocrBaseline;
+  }
+  // The new observation set is advisory. If the entire set would make a
+  // previously usable layout overflow, replan exactly as for an older seal.
+  // Do not silently remove the older required line readings or individual
+  // baseline words. A malformed record or failed compression still fails.
+  const withoutBaseline = () => planPageEvidence({ ...page, ocrBaseline: undefined, ocrBaselineOmitted: "capacity" },
+    { attested, multiple, encodingStrategy, maxPageSeals, compactWatermarks });
+  let chosen;
+  try { chosen = record.layout ? encodePageEvidence(record) : null; }
+  catch (error) {
+    if (ocrBaseline && error instanceof PageEvidenceSizeError) return withoutBaseline();
+    throw error;
+  }
   const requiredBody = chosen ?? utf8.encode(text);
   const baseLength = await encodedBodyLength(requiredBody, encodingStrategy);
   const minimumHeader = sealEnvelopeOverhead({ attested, multiple });
-  if (baseLength + minimumHeader > recordCapacity(maxPageSeals, attested)) {
+  const capacity = recordCapacity(maxPageSeals, attested);
+  if (ocrBaseline && baseLength + minimumHeader + (attested ? MAX_ENCODED_IDENTITY_BYTES : 0) > capacity)
+    return withoutBaseline();
+  if (baseLength + minimumHeader > capacity) {
     const remedy = maxPageSeals < MAX_CHUNKS ? "Choose a layout with appended seal sheets." : "Split this page's content.";
     throw new Error(`PDF page ${page.pageNumber || 1} exceeds the ${maxPageSeals}-QR limit. ${remedy}`);
   }
   // Zero means an unknown signer identity could cross a size boundary.
   // It restricts optional additions and never removes required bytes.
-  const budget = evidenceBodyBudget(baseLength, { attested, multiple, maxPageSeals });
+  const budgetOptions = { attested, multiple, maxPageSeals };
+  let budget = evidenceBodyBudget(baseLength, budgetOptions);
+  if (originalRequired) {
+    // An advisory observation must fit both the old QR allocation and the
+    // readable fallback if this page fails its rendered watermark check.
+    const originalLength = await encodedBodyLength(originalRequired, encodingStrategy);
+    const version = attested ? "4" : "3";
+    const count = recordQrCount(baseLength + minimumHeader, version);
+    const maximumHeader = minimumHeader + (attested ? MAX_ENCODED_IDENTITY_BYTES : 0);
+    budget = Math.min(budget, evidenceBodyBudget(originalLength, budgetOptions),
+      readableFooterCapacity(page, count, version) - maximumHeader);
+    if (baseLength > budget) return withoutBaseline();
+  }
   if (text && !budget) return { ...page, image: undefined, body: requiredBody, pageEvidence: chosen };
   const fits = async evidence => {
-    const bytes = encodePageEvidence(evidence);
+    let bytes;
+    try { bytes = encodePageEvidence(evidence); }
+    catch (error) {
+      if (error instanceof PageEvidenceSizeError) return null;
+      throw error;
+    }
     return await encodedBodyLength(bytes, encodingStrategy) <= budget ? bytes : null;
   };
   if (!chosen && text && lines.length && lines.length <= 65535) {
