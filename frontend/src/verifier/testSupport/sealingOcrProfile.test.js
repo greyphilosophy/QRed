@@ -50,3 +50,18 @@ it("profiles only allowlisted phase timings without leaking OCR results", async 
     expect(() => profile.timeSync("PRIVATE STAGE", () => 1)).toThrow("Unknown OCR profile stage");
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
+
+it("records only fixed optical scan stages without pixel or document metadata", () => {
+  const profile = createSealingOcrProfiler("test-artifacts/fictional", "verification");
+  profile.recordStage("pdf-page-render", 23.4);
+  profile.recordStage("pdf-page-aligned-recovery", 12.6);
+  profile.recordStage("pdf-original-raster-cache-hit", 0);
+  const report = profile.snapshot({ workers: [] });
+  expect(report.phases).toEqual([
+    { stage: "pdf-page-render", milliseconds: 23 },
+    { stage: "pdf-page-aligned-recovery", milliseconds: 13 },
+    { stage: "pdf-original-raster-cache-hit", milliseconds: 0 },
+  ]);
+  expect(() => profile.recordStage("private-page-text", 1)).toThrow("Unknown OCR profile stage");
+  expect(() => profile.recordStage("pdf-page-render", NaN)).toThrow("Invalid optical scan timing");
+});
