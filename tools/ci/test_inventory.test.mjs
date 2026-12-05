@@ -31,7 +31,7 @@ function validateInventory(inventory, paths) {
   const known = new Set(paths);
   const registered = new Set();
   const covered = new Set();
-  if (inventory.schema !== 1 || !inventory.suites ||
+  if (inventory.schema !== 2 || !inventory.suites ||
       Object.keys(inventory.suites).sort().join(",") !== [...runners].sort().join(",") ||
       !Array.isArray(inventory.nonSuites) || !Array.isArray(inventory.standaloneChecks)) {
     fail("Unrecognized test inventory schema or runner groups");
@@ -66,7 +66,52 @@ function validateInventory(inventory, paths) {
   }
   const missing = [...known].filter(path => runnerFor(path) && !covered.has(path)).sort();
   if (missing.length) fail("Unlisted test files:\n" + missing.join("\n"));
+  validateClassifications(inventory);
   return Object.fromEntries(runners.map(runner => [runner, inventory.suites[runner].length]));
+}
+
+
+// File-level annotations are independent of CI's fast/heavy selections.
+// A suite can cover several features or levels; known extra resources are
+// additive to runner prerequisites, not a complete dependency lockfile.
+function validateClassifications(inventory) {
+  const dimensions = ["features", "levels", "resources"];
+  const taxonomy = inventory.taxonomy;
+  const entries = inventory.classifications;
+  assert.ok(taxonomy && entries && typeof entries === "object" && !Array.isArray(entries),
+    "Missing test classification catalog");
+  assert.deepEqual(Object.keys(taxonomy).sort(), dimensions);
+  for (const dimension of dimensions) {
+    const tags = taxonomy[dimension];
+    assert.ok(Array.isArray(tags) && tags.length > 0 &&
+      tags.every(tag => typeof tag === "string" && /^[a-z][a-z0-9-]*$/.test(tag)),
+    "Invalid taxonomy for " + dimension);
+    assert.deepEqual(tags, [...new Set(tags)].sort(), "Duplicate or unsorted taxonomy: " + dimension);
+  }
+  const required = Object.values(inventory.suites).flat().concat(inventory.standaloneChecks.map(entry => entry.path)).sort();
+  assert.deepEqual(Object.keys(entries).sort(), required, "Missing or stale test classifications");
+  for (const path of required) {
+    const classification = entries[path];
+    assert.ok(classification && typeof classification === "object" && !Array.isArray(classification),
+      "Invalid classification: " + path);
+    assert.deepEqual(Object.keys(classification).sort(), dimensions, "Unexpected dimensions: " + path);
+    for (const dimension of dimensions) {
+      const tags = classification[dimension];
+      assert.ok(Array.isArray(tags) && tags.length > 0, "Missing " + dimension + ": " + path);
+      assert.ok(tags.every(tag => taxonomy[dimension].includes(tag)), "Unknown " + dimension + " tag: " + path);
+      assert.deepEqual(tags, [...new Set(tags)].sort(), "Duplicate or unsorted " + dimension + ": " + path);
+    }
+    const { resources, levels } = classification;
+    const runner = runnerFor(path);
+    if (runner === "vitest" || runner === "node-test") assert.ok(resources.includes("node"), "Missing Node resource: " + path);
+    if (runner === "pytest" || runner === "python-unittest") assert.ok(resources.includes("python"), "Missing Python resource: " + path);
+    if (runner === "pytest") {
+      assert.ok(levels.includes("e2e") && resources.includes("chromium") && resources.includes("built-app"), "Missing browser prerequisites: " + path);
+    }
+    const standalone = inventory.standaloneChecks.find(entry => entry.path === path);
+    if (standalone?.mode === "physical") assert.ok(levels.includes("physical") && resources.includes("physical-equipment"), "Missing physical prerequisites: " + path);
+    if (levels.includes("physical")) assert.equal(standalone?.mode, "physical", "Physical acceptance must be a separately listed manual protocol: " + path);
+  }
 }
 
 const inventory = JSON.parse(readFileSync(join(root, "tests/inventory.json"), "utf8"));
@@ -78,7 +123,7 @@ test("test inventory covers every conventionally named suite in the checkout", t
 
 function example() {
   return {
-    schema: 1,
+    schema: 2,
     suites: {
       vitest: ["frontend/src/example.test.js"],
       pytest: ["tests/test_example.py"],
@@ -87,6 +132,18 @@ function example() {
     },
     nonSuites: [{ path: "tests/test_template.mjs", reason: "Substitution template" }],
     standaloneChecks: [{ path: "tools/replay.py", mode: "manual", purpose: "Local replay" }],
+    taxonomy: {
+      features: ["tooling"],
+      levels: ["e2e", "integration", "unit"],
+      resources: ["built-app", "chromium", "node", "python"],
+    },
+    classifications: {
+      "frontend/src/example.test.js": { features: ["tooling"], levels: ["unit"], resources: ["node"] },
+      "tests/test_example.py": { features: ["tooling"], levels: ["e2e"], resources: ["built-app", "chromium", "python"] },
+      "tools/example.test.mjs": { features: ["tooling"], levels: ["unit"], resources: ["node"] },
+      "tools/ci/test_example.py": { features: ["tooling"], levels: ["unit"], resources: ["python"] },
+      "tools/replay.py": { features: ["tooling"], levels: ["integration"], resources: ["python"] },
+    },
   };
 }
 const examplePaths = Object.values(example().suites).flat().concat("tests/test_template.mjs", "tools/replay.py");
@@ -126,5 +183,23 @@ test("requires existing, separate standalone checks and rejects invalid schema",
   const invalid = example();
   invalid.standaloneChecks[0].mode = "unknown";
   assert.throws(() => validateInventory(invalid, examplePaths), /Invalid standalone check/);
-  assert.throws(() => validateInventory({ ...example(), schema: 2 }, examplePaths), /Unrecognized test inventory/);
+  assert.throws(() => validateInventory({ ...example(), schema: 3 }, examplePaths), /Unrecognized test inventory/);
+});
+
+test("classification guards reject missing, stale, unknown, duplicate and empty labels", () => {
+  const path = "frontend/src/example.test.js";
+  const missing = example(); delete missing.classifications[path];
+  assert.throws(() => validateInventory(missing, examplePaths), /Missing or stale test classifications/);
+  const stale = example(); stale.classifications["obsolete.test.js"] = stale.classifications[path];
+  assert.throws(() => validateInventory(stale, examplePaths), /Missing or stale test classifications/);
+  const unknown = example(); unknown.classifications[path].features = ["typo"];
+  assert.throws(() => validateInventory(unknown, examplePaths), /Unknown features tag/);
+  const duplicate = example(); duplicate.classifications[path].levels = ["unit", "unit"];
+  assert.throws(() => validateInventory(duplicate, examplePaths), /Duplicate or unsorted levels/);
+  const empty = example(); empty.classifications[path].resources = [];
+  assert.throws(() => validateInventory(empty, examplePaths), /Missing resources/);
+  const browser = example(); browser.classifications["tests/test_example.py"].resources = ["python"];
+  assert.throws(() => validateInventory(browser, examplePaths), /Missing browser prerequisites/);
+  const physical = example(); physical.standaloneChecks[0].mode = "physical";
+  assert.throws(() => validateInventory(physical, examplePaths), /Missing physical prerequisites/);
 });

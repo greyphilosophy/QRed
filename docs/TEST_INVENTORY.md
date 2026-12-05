@@ -11,8 +11,8 @@ change selectors, change test assertions, or alter product code.
 - `suites`: sorted repository-relative paths, grouped by the actual runner:
   Vitest (frontend, Worker, frontend scripts), pytest (browser tests),
   Node's built-in test runner (repository checks), and Python unittest (tooling).
-  A file can contain several different levels or features and many test cases;
-  this inventory does not yet claim test-level classification.
+  A file can contain several different levels or features and many test cases.
+  Classifications describe the file, not every assertion within it.
 - `nonSuites`: explicit, explained exceptions for test-like filenames that are
   templates, not independently runnable test suites.
 - `standaloneChecks`: known nonstandard smoke checks, diagnostics, benchmarks,
@@ -21,6 +21,43 @@ change selectors, change test assertions, or alter product code.
   These entries are maintained explicitly; the validator checks their paths
   and metadata, not whether every possible diagnostic script is listed.
 
+- `taxonomy`: controlled vocabulary for feature, level, and resource labels.
+- `classifications`: one entry keyed by each runnable suite or standalone check's
+  exact path, with nonempty, unique, sorted arrays `features`, `levels`,
+  `resources`. Harness templates are intentionally not classified as tests.
+
+## Classification policy
+
+Features are product capabilities or cross-cutting concerns: for example OCR,
+watermarks, security, privacy, offline use, and performance. Tag multiple
+features when the suite protects more than one workflow. Use the vocabulary in
+the inventory, not arbitrary synonyms.
+
+Levels describe the strongest *kind of evidence* a file contains, not CI cost:
+unit (focused behavior, possibly mocked), integration (real component handoffs),
+acceptance (business/verification requirements using meaningful controls),
+e2e (actual browser workflows), performance (measurement/resource checks), and
+physical (real printer and phone protocol). Mixed files may have multiple labels.
+An experiment can contain mandatory integration regressions; classifying it
+does not remove it from CI.
+
+Resources are known execution prerequisites and notable capabilities, not an
+exhaustive dependency declaration or a prediction of duration. Node/Python,
+Chromium, built-app and Git denote runtime/environment needs. OCR-model is for
+known real OCR execution, not every file tagged OCR; native-canvas, pdf-raster,
+Poppler and large-raster describe known extra needs. Public-network, external-corpus,
+local-photos and physical-equipment distinguish special standalone runs.
+A missing optional resource label does **not** prove a suite can run without it;
+initial labels are a conservative file-level map based on structure and selected
+source review. Validate requirements in actual execution before using labels
+to select or provision runners. Existing CI scheduling is unchanged.
+
+For a read-only discovery example from the root:
+
+```sh
+node --input-type=module -e 'import fs from "node:fs"; const i=JSON.parse(fs.readFileSync("tests/inventory.json","utf8")); console.log(Object.entries(i.classifications).filter(([,c])=>c.features.includes("ocr") && c.levels.includes("acceptance")).map(([p])=>p).join("\\n"))'
+```
+
 The [regression lab](REGRESSION_LAB.md) remains the source for named failure
 scenarios, fixture provenance, and expected outcomes. Existing CI and local
 test selection remain authoritative for execution in this phase.
@@ -28,7 +65,8 @@ test selection remain authoritative for execution in this phase.
 ## Maintain the inventory
 
 When adding, moving, or deleting a test, update its corresponding entry in
-`tests/inventory.json` in the same PR. Keep each runner group sorted. Run:
+`tests/inventory.json` in the same PR. Keep each runner group sorted and add/remove/update the corresponding
+classification. Run:
 
 ```sh
 make test-inventory
