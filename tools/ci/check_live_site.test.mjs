@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { inspectSite } from "./check_live_site.mjs";
+
+const sha = "a".repeat(40);
+const htmlHeaders = { "content-type": "text/html", "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY", "referrer-policy": "no-referrer" };
+const titles = { "/": "QRed — Check or Seal Documents", "/verify.htm": "QRed — Scan and Check a Document",
+  "/security.html": "Security & Architecture", "/privacy.html": "Privacy | QRed",
+  "/terms.html": "Terms | QRed", "/data-deletion.html": "Data Deletion | QRed",
+  "/test.html": "QR Photo Analyzer" };
+
+function mockSite(overrides = {}) {
+  return async href => {
+    const path = new URL(href).pathname;
+    if (overrides[path]) return overrides[path];
+    if (path === "/security") {
+      return new Response(null, { status: 301, headers: { location: "/security.html" } });
+    }
+    if (path === "/manifest.json") {
+      return new Response(JSON.stringify({ icons: [{ purpose: "maskable" }] }));
+    }
+    if (path === "/build-info.json") return new Response(JSON.stringify({ commit: sha }));
+    if (path === "/qred-unknown-404-smoke-20261204") {
+      return new Response("Page not found", { status: 404 });
+    }
+    return new Response((titles[path] || "unknown") +
+      '<meta name="description"><noscript>JavaScript required</noscript><meta name="robots" content="noindex">',
+      { headers: htmlHeaders });
+  };
+}
+
+test("passes healthy edge routes and a matching build revision", async () => {
+  const report = await inspectSite({ origin: "https://qred.example", fetcher: mockSite(), expectedSha: sha });
+  assert.deepEqual(report.failures, []);
+  assert.equal(report.ok, true);
+  assert.equal(report.passed.find(result => result.path === "/security").chain.length, 2);
+});
+
+test("rejects HTTP downgrade at any redirect hop", async () => {
+  const downgrade = new Response(null, { status: 302,
+    headers: { location: "http://qred.example/security.html" } });
+  const report = await inspectSite({ origin: "https://qred.example",
+    fetcher: mockSite({ "/security": downgrade }) });
+  assert.equal(report.ok, false);
+  assert.ok(report.failures.some(error => error.includes("HTTP downgrade")));
+});
+
+test("rejects SPA 200 on an unknown path and a missing security header", async () => {
+  const errors = {
+    "/qred-unknown-404-smoke-20261204": new Response("QRed — Check or Seal Documents"),
+    "/": new Response("QRed — Check or Seal Documents", { headers: { "content-type": "text/html" } }),
+  };
+  const report = await inspectSite({ origin: "https://qred.example", fetcher: mockSite(errors) });
+  assert.ok(report.failures.some(error => error.includes("expected HTTP 404")));
+  assert.ok(report.failures.some(error => error.includes("Missing x-content-type-options")));
+});
+
+test("rejects a deployment SHA mismatch", async () => {
+  const report = await inspectSite({ origin: "https://qred.example",
+    fetcher: mockSite(), expectedSha: "b".repeat(40) });
+  assert.ok(report.failures.some(error => error.includes("Deployed commit differs")));
+});
