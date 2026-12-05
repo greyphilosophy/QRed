@@ -31,6 +31,8 @@ jobs:
         run: node --test tests/regression-lab/catalog.test.mjs
       - name: Verify frontend fast/heavy test ownership
         run: node --test tools/ci/verify_frontend_split.test.mjs
+      - name: Verify disjoint and exhaustive OCR fixture selectors
+        run: node --test tools/ci/verify_ocr_shards.test.mjs
       - name: Lint frontend
         working-directory: frontend
         run: npm run lint
@@ -171,10 +173,22 @@ jobs:
         working-directory: frontend
         run: npm test -- src/qr/watermarkReadability.acceptance.test.js
 
+  # Each independently sealed synthetic fixture group uses one real OCR
+  # worker, retaining its cooperative elapsed-time retries and all assertions.
   sealing-ocr-acceptance:
-    name: Fresh sealing through final OCR review
+    name: OCR acceptance (${{ matrix.group }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: identifier
+            pattern: "(wrong email reading|weak email|weak identifier)"
+          - group: illustrated
+            pattern: "^(?!.*(wrong email reading|weak email|weak identifier)).*illustrated"
+          - group: clear-and-other
+            pattern: "^(?!.*(wrong email reading|weak email|weak identifier|illustrated)).*$"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -185,21 +199,32 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
-      # Keep OCR retries on a single worker: their cooperative deadline uses
-      # real time. Existing product failures remain ordinary failing tests.
-      - name: Seal fictional PDFs, recover their seals, and compare visible text
+      - name: Independently seal, scan, OCR and review fictional fixtures
         working-directory: frontend
         env:
           QRED_TEST_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts/sealing-ocr-node
-        run: npm test -- src/verifier/sealingOcr.acceptance.test.js --minWorkers=1 --maxWorkers=1
-      - name: Retain sealing and OCR evidence
+        run: npm test -- src/verifier/sealingOcr.acceptance.test.js --minWorkers=1 --maxWorkers=1 --testNamePattern="${{ matrix.pattern }}"
+      - name: Retain sealing and OCR evidence per fixture group
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sealing-ocr-acceptance
+          name: sealing-ocr-acceptance-${{ matrix.group }}
           path: test-artifacts/sealing-ocr-node/
           if-no-files-found: error
           retention-days: 14
+
+  # Preserve the former required status-check name: every fixture shard must
+  # pass, including the independent tamper and missing-OCR evidence tests.
+  sealing-ocr-acceptance-gate:
+    name: Fresh sealing through final OCR review
+    if: always()
+    needs: sealing-ocr-acceptance
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every acceptance shard to pass
+        env:
+          OCR_MATRIX_RESULT: ${{ needs.sealing-ocr-acceptance.result }}
+        run: test "$OCR_MATRIX_RESULT" = success
 
   print-ready-watermark-samples:
     name: Prepare verified print-ready watermark PDFs

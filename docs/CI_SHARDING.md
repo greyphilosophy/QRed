@@ -9,7 +9,7 @@ source of truth for selection is `.github/workflows/ci.yml`.
 - `frontend-fast-tests` runs the unchanged `npm run test:fast` test-file selection across two Vitest shards (`1/2` and `2/2`). Heavy PDF/QR tests remain in their own required jobs. No intra-runner worker limit was raised.
 - Three browser shards split the former 36-test photo job: demanding printed/guided verification cases, the remaining photo cases, and camera capture/performance.
 - Two browser shards separately exercise the original sealing-OCR and exact-file verification acceptance tests.
-- The separate timing-sensitive `sealing-ocr-acceptance` Vitest job retains one worker and its existing negative controls.
+- The sealing/OCR acceptance suite runs in three isolated fixture-specific jobs, **each with one real OCR worker** and all original negative controls. An aggregate gate preserves the required `Fresh sealing through final OCR review` check; the complementary selector catches future test names and an ownership guard checks the existing 18 cases.
 
 ## Test completeness
 
