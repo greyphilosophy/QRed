@@ -15,7 +15,7 @@ From a prepared checkout (see [DEVELOPMENT.md](DEVELOPMENT.md)):
     make reproduce CASE=ocr-acceptance
     make reproduce CASE=exact-pdf
 
-Each run creates a new, uniquely named gitignored directory under `test-artifacts/regression-lab/<case>/<run-id>/`, so evidence from earlier runs remains available without contaminating the current result. No prior test output is deleted. with `summary.json`, `stdout.log`, `stderr.log` and optionally generated test artifacts. The summary contains only case metadata, fixture path, code revision, result, duration and log filenames. It **does not claim a run passed until the actual underlying test exits successfully**. No uploads or service calls are made by the lab.
+Each run creates a new, uniquely named gitignored directory under `test-artifacts/regression-lab/<case>/<run-id>/`, so evidence from earlier runs remains available without contaminating the current result. No prior test output is deleted. Each directory contains `summary.json`, `stdout.log`, `stderr.log`, and optionally generated test artifacts. The summary contains only case metadata, fixture path, code revision, result, duration and log filenames. It **does not claim a run passed until the actual underlying test exits successfully**. No uploads or service calls are made by the lab.
 
 The catalog is intentionally constrained to fictional public fixtures; do not add a real user's document or a live private key. Inspect stdout/stderr and image artifacts manually before sharing; build/test tools can include system paths or generated document content. The lab is for local and CI reproducibility, not a replacement for measuring physical printer/phone success rates.
 
