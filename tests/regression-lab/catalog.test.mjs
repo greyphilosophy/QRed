@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,5 +27,15 @@ test("regression catalog only runs maintained, fictional and known existing test
     const target = entry.kind === "unit" ? resolve(root, "frontend", testPath) : resolve(root, testPath);
     assert.ok(statSync(target).isFile(), "missing maintained test: " + target);
     for (const arg of entry.args.slice(1)) assert.match(arg, /^--(?:minWorkers|maxWorkers)=1$/);
+  }
+});
+
+
+test("regression runner refuses unknown and unsafe names without touching fixtures", () => {
+  for (const caseName of ["..", "../private", "unknown_case"]) {
+    const result = spawnSync(process.execPath, ["tools/regression-lab.mjs", caseName],
+      { cwd: root, encoding: "utf8", timeout: 15000 });
+    assert.equal(result.status, 2, "unsafe case should be rejected: " + caseName);
+    assert.match(result.stderr, /Use: make reproduce CASE=/);
   }
 });
