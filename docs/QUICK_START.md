@@ -1,5 +1,7 @@
 # QRed development quick start
 
+For agent-safe editing rules, architecture, and test selection, see [AGENTS.md](../AGENTS.md) and [architecture](ARCHITECTURE.md).
+
 QRed seals PDFs and verifies their contents in the browser. Optional Google,
 Microsoft and Amazon account attestations use the Cloudflare Worker in
 `frontend/worker/`. The private-key
@@ -15,8 +17,8 @@ npm ci
 npm start
 ```
 
-Open the Vite URL, choose **Stamp PDF**, generate or open a signing key, and
-choose a PDF. **Stamp and save PDF** downloads the sealed document. Both the
+Open the Vite URL, choose **Seal PDF**, generate or open a signing key, and
+choose a PDF. **Seal and save PDF** downloads the sealed document. Both the
 homepage and `/verify.htm` can read seals from PDFs, QR images, or the camera.
 Private-key seals need the issuer's public key file to verify the signature.
 

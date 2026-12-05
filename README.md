@@ -26,6 +26,10 @@ values in the downloaded copy. Missing fonts or character maps stop sealing
 instead of signing only the readable portion of a page. Checkbox/radio marks
 remain visible graphics and are not authenticated by the text signature.
 
+# Developer orientation
+
+Coding agents and contributors should begin with [AGENTS.md](AGENTS.md), the [architecture map](docs/ARCHITECTURE.md), and [development quick start](docs/QUICK_START.md). Historical drafts in the repository are not authoritative for QR transport or OCR verification.
+
 # Quick Start
 
 ## Run the demo

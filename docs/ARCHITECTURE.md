@@ -1,0 +1,51 @@
+# QRed architecture and authoritative references
+
+This is a contributor-oriented map of the **current** implementation. It is not a replacement for the linked byte-level format documents.
+
+## Core workflows
+
+### Seal a PDF
+
+`PdfSealForm.jsx` → `pdfClientSeal.js` → `pdf/readPdfText.js` and `pdf/sourceOcr.js` → signed page-body evidence (including OCR baseline where supported) → `qredSealer.js` / `sealFormat.js` → `pdf/renderSealedPdf.js` → the saved, sealed PDF.
+
+Text and graphics are not interchangeable: source OCR can capture visible lettering in graphics that PDF text extraction alone misses. A generated seal must survive the actual rendered-pixel readability check or use a documented fallback. QRed markings intentionally inserted during sealing must not be treated as additions or allowed to hide original text.
+
+### Verify a saved PDF or photographed paper
+
+`QrScanner.jsx` and `verifier/scanPdf.js` → `qr/photoScanClient.js` / `qr/decodePhoto.js` / `qr/pageAlignedScan.js` → `sealCollection.js` / `qredVerifier.js` → authenticated reference → `verifier/photoOcr.js` / `verifier/photoReading.js` / `verifier/reviewFindings.js` → human review only when needed.
+
+A matching exact saved PDF may use the authenticated receipt path described in [FINAL_PDF_RECEIPTS.md](FINAL_PDF_RECEIPTS.md) without OCR review. An altered copy cannot inherit that fast-path result. Physical prints are compared to fresh original-pixel OCR; a valid signature only authenticates the reference, not the photographed ink.
+
+### Optional account attestation
+
+`frontend/worker/` implements Google/Microsoft/Amazon account attestations. The browser handles the PDF and page evidence; the Worker receives constrained commitments, not full pages, document text, or photos. Private-key signing works without the Worker.
+
+## Current protocol contracts
+
+| Area | Authoritative document |
+| --- | --- |
+| Signed records, compression, chunk bounds, signatures | [COMPACT_SEALS_V3.md](COMPACT_SEALS_V3.md) |
+| Signed page evidence, text/visual references, membership | [PAGE_REFERENCES.md](PAGE_REFERENCES.md) |
+| Separate appended page bundles | [DOCUMENT_BUNDLES_V5.md](DOCUMENT_BUNDLES_V5.md) |
+| Exact-file receipt checks | [FINAL_PDF_RECEIPTS.md](FINAL_PDF_RECEIPTS.md) |
+| Optical recovery and print acceptance | [WATERMARK_DECODING.md](WATERMARK_DECODING.md), [WATERMARK_READABILITY_REQUIREMENTS.md](WATERMARK_READABILITY_REQUIREMENTS.md) |
+| Independent sealing-time/verification OCR | [SEALING_OCR_ACCEPTANCE.md](SEALING_OCR_ACCEPTANCE.md) |
+| Cryptographic/account trust and privacy | [ACCOUNT_ATTESTATION.md](ACCOUNT_ATTESTATION.md), [LICENSING_AND_COMPATIBILITY.md](LICENSING_AND_COMPATIBILITY.md) |
+
+**Important retired design:** ordinary QRed payloads now use QR binary byte segments. A separate navigation QR opens qred.org; readable fallback instructions are permitted. Hidden data after a QR terminator or URL-in-padding is *not* part of the current carrier. Rectangular pale watermark geometry remains experimental independently of binary QR message formatting.
+
+## Testing boundaries
+
+| Change | Minimum proof |
+| --- | --- |
+| Signed binary record, compression or bundle | encoder/decoder tests + wrong-key or corrupt-chunk rejection |
+| OCR extraction, baseline, alignment or review | real independent source-pixel recognition, unchanged acceptance, edited-digit/banner/missing-text cases |
+| Camera or QR decoding | original photo/pixel tests, worker handoff, correct session lifetime, wrong-key/incomplete-chunk negative control |
+| PDF rendering or watermark placement | final raster recovery, fallback test, printable artifact where practical |
+| UI/offline workflow | both verifier routes, browser interaction and offline network guard |
+
+A recovered QR is not a passing verification result. A synthetic render is not physical print/camera proof. See [SCANNER_INTEGRATION_COVERAGE.md](SCANNER_INTEGRATION_COVERAGE.md), [SEALING_OCR_ACCEPTANCE.md](SEALING_OCR_ACCEPTANCE.md), and [fixtures README](../tests/fixtures/README.md).
+
+## Documentation policy
+
+`SPECIFICATION.md` and `TECHNICAL_SPECIFICATION.md` are stable entry-point indexes. `REQUIREMENTS.md` states product goals rather than byte-level protocol rules. `KANBAN.md` is historical. When code or tests conflict with this map, investigate and repair the map and/or code; do not silently rewrite format behavior.

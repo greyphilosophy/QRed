@@ -1,5 +1,7 @@
 # QRed Mobile Optimization — Kanban
 
+> **Historical planning snapshot, not the current roadmap.** Verify every item against current code, the latest PRs, and [architecture](docs/ARCHITECTURE.md) before implementing it. The app now includes offline service-worker support; do not treat unchecked items below as evidence a feature is missing.
+
 ## Done ✅
 - ~~[ ] ROI cropping (center 50%)~~ — committed e767c51
 - ~~[ ] Adaptive frame rate throttle~~ — committed 05ab942
