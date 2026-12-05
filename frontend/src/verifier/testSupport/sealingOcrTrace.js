@@ -31,10 +31,10 @@ export async function finishOcrTrace(trace) {
 // A pass-through observer, not an OCR substitute. Both sealing and verification
 // use the installed Tesseract worker and English model. No answers, confidence
 // values, segmentation or deadlines are changed by this diagnostic wrapper.
-export function observeWorker(worker) {
+export function observeWorker(worker, startupMs) {
   const trace = active;
   if (!trace) return worker;
-  const record = { parameters: [], passes: [] };
+  const record = { parameters: [], passes: [], startupMs: Number.isFinite(startupMs) ? Math.round(startupMs) : null };
   const workerNumber = trace.workers.push(record);
   let parameters = {};
   const setParameters = worker.setParameters.bind(worker);
@@ -74,5 +74,13 @@ export function observeWorker(worker) {
     trace.terminations.push(stopped);
     return stopped;
   };
+  return worker;
+}
+
+// The Node harness supplies one PNG buffer to both the observer and Tesseract;
+// decoding a canvas twice would waste CPU without adding test coverage.
+export function adaptCanvasOcrWorker(worker) {
+  const recognize = worker.recognize.bind(worker);
+  worker.recognize = (input, options, output) => recognize(Buffer.isBuffer(input) ? input : input.toBuffer("image/png"), options, output);
   return worker;
 }

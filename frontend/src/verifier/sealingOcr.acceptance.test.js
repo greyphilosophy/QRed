@@ -10,9 +10,14 @@ import { createReviewItems } from "./reviewFindings.js";
 import { fixtureManifest, fixtureTimestamp, overlapsEdit, scanAndRead, sealFixture } from "./testSupport/sealingOcrHarness.js";
 
 vi.mock("tesseract.js", async importOriginal => {
+  const { performance } = await import("node:perf_hooks");
   const actual = await importOriginal();
   const { observeWorker } = await import("./testSupport/sealingOcrTrace.js");
-  return { ...actual, createWorker: async (...args) => observeWorker(await actual.createWorker(...args)) };
+  return { ...actual, createWorker: async (...args) => {
+    const started = performance.now();
+    const worker = await actual.createWorker(...args);
+    return observeWorker(worker, performance.now() - started);
+  } };
 });
 
 // Bounded real-OCR scenarios. Share only the fresh sealed originals;
