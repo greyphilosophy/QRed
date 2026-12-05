@@ -16,7 +16,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github/workflows/ci.yml'
-NODE_ID = re.compile(r'^tests/(?:[A-Za-z0-9_.-]+/)*test_[A-Za-z0-9_]+\.py::.+
+NODE_ID = re.compile(r'^tests/(?:[A-Za-z0-9_.-]+/)*test_[A-Za-z0-9_]+\.py::.+$')
 SHARD_ENTRY = re.compile(
     r'^          - shard: ([A-Za-z0-9-]+)\s*\n'
     r'            pytest_args: "([^"\n]+)"\s*$' , re.MULTILINE
