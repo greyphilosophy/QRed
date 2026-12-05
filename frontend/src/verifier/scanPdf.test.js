@@ -131,7 +131,13 @@ describe("legacy QR recovery without redundant full-image copies", () => {
     // first callback necessarily comes from the legacy path.
     const { file, groups } = await fixture({ includeOrdinary: false });
     await withPdfDocument(file, async pdf => {
-      const image = await renderPdfPage(pdf, 1, 2, { reference: true });
+      const rendered = await renderPdfPage(pdf, 1, 2, { reference: true });
+      // Node's native canvas may allocate non-transferable backing memory.
+      // Use an independently allocated JS buffer to model a browser frame
+      // that can actually be detached; keep the real raster for overwrite.
+      const image = operation === "transfer"
+        ? { ...rendered, data: new Uint8ClampedArray(rendered.data) }
+        : rendered;
       const observed = [];
       const result = await scanPdfPage(image, {
         pageAligned: false,
