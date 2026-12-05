@@ -3,7 +3,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { inventory, plan, selectSuites, parseFilters, vitestBatches } from "./test-selection.mjs";
+import { inventory, plan, selectSuites, parseFilters, vitestBatches } from "./selection.mjs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 

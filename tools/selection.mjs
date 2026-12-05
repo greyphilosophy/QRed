@@ -86,7 +86,7 @@ function runCi(kind, args) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const [mode, kind, ...args] = process.argv.slice(2);
-    if (mode !== "ci") throw Error("Usage: test-selection.mjs ci fast|heavy|ocr|watermark|e2e [partition]");
+    if (mode !== "ci") throw Error("Usage: selection.mjs ci fast|heavy|ocr|watermark|e2e [partition]");
     runCi(kind, args);
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

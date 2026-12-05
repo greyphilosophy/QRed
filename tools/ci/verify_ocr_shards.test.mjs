@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { plan } from "../test-selection.mjs";
+import { plan } from "../selection.mjs";
 
 const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 const source = readFileSync(new URL("../../frontend/src/verifier/sealingOcr.acceptance.test.js", import.meta.url), "utf8");
@@ -12,7 +12,7 @@ function selectedGroups(yaml) {
   const values = Object.entries(plan.ocr.groups);
   assert.deepEqual(values.map(item => item[0]), ["identifier", "illustrated-and-edits", "clear-and-other"]);
   assert.deepEqual(plan.ocr.workerArgs, ["--minWorkers=1", "--maxWorkers=1"]);
-  assert.ok(body.includes("node ../tools/test-selection.mjs ci ocr"));
+  assert.ok(body.includes("node ../tools/selection.mjs ci ocr"));
   const gate = yaml.split("  sealing-ocr-acceptance-gate:\n")[1]?.split(/\n  [\w-]+:\n/)[0] || "";
   assert.match(gate, /name: Fresh sealing through final OCR review/);
   assert.match(gate, /needs: sealing-ocr-acceptance/);

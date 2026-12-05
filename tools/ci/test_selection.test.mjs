@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { root, inventory, plan, selectSuites, parseFilters, fastFiles, vitestBatches, ciArgs } from "../test-selection.mjs";
+import { root, inventory, plan, selectSuites, parseFilters, fastFiles, vitestBatches, ciArgs } from "../selection.mjs";
 const workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
 
 test("every inventory suite can be selected and filters combine with AND", () => {
@@ -46,8 +46,8 @@ test("CI retains named partitions and invokes the shared selection plan", () => 
   assert.deepEqual(matrixNames("frontend-heavy-tests", "shard"), Object.keys(plan.heavy));
   assert.deepEqual(matrixNames("sealing-ocr-acceptance", "group"), Object.keys(plan.ocr.groups));
   assert.deepEqual(matrixNames("e2e-tests", "shard"), Object.keys(plan.e2e));
-  for (const kind of ["heavy", "ocr", "watermark"]) assert.ok(workflow.includes("node ../tools/test-selection.mjs ci " + kind));
-  assert.ok(workflow.includes("node tools/test-selection.mjs ci e2e"));
+  for (const kind of ["heavy", "ocr", "watermark"]) assert.ok(workflow.includes("node ../tools/selection.mjs ci " + kind));
+  assert.ok(workflow.includes("node tools/selection.mjs ci e2e"));
   assert.deepEqual(plan.fastShards, ["1/2", "2/2"]);
   assert.match(workflow, /npm run test:fast -- --shard=/);
   for (const name of Object.keys(plan.e2e)) assert.deepEqual(ciArgs("e2e", [name]).args, plan.e2e[name]);

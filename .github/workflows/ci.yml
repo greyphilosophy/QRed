@@ -181,7 +181,7 @@ jobs:
         run: npm ci
       - name: Verify rectangular, page-aligned, signed photo recovery
         working-directory: frontend
-        run: node ../tools/test-selection.mjs ci watermark
+        run: node ../tools/selection.mjs ci watermark
 
   sealing-ocr-acceptance:
     name: OCR acceptance (${{ matrix.group }})
@@ -205,7 +205,7 @@ jobs:
         working-directory: frontend
         env:
           QRED_TEST_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts/sealing-ocr-node
-        run: node ../tools/test-selection.mjs ci ocr "${{ matrix.group }}"
+        run: node ../tools/selection.mjs ci ocr "${{ matrix.group }}"
       - name: Retain sealing and OCR evidence per fixture group
         if: always()
         uses: actions/upload-artifact@v4
@@ -284,7 +284,7 @@ jobs:
         working-directory: frontend
         env:
           QRED_TEST_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts
-        run: node ../tools/test-selection.mjs ci heavy "${{ matrix.shard }}"
+        run: node ../tools/selection.mjs ci heavy "${{ matrix.shard }}"
       - name: Upload synthetic render failure evidence
         if: failure()
         uses: actions/upload-artifact@v4
@@ -360,7 +360,7 @@ jobs:
           QRED_BASE_URL: "http://localhost:3000"
           QRED_TEST_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts/sealing-ocr-browser
           QRED_SCANNER_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts/scanner-workflow
-        run: node tools/test-selection.mjs ci e2e "${{ matrix.shard }}"
+        run: node tools/selection.mjs ci e2e "${{ matrix.shard }}"
       - name: Retain browser sealing-to-OCR evidence
         if: ${{ always() && matrix.shard == 'sealing-ocr-browser' }}
         uses: actions/upload-artifact@v4
