@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+const data = JSON.parse(readFileSync(new URL("./cases.json", import.meta.url), "utf8"));
+
+test("regression catalog only runs maintained, fictional and known existing tests", () => {
+  assert.equal(data.schema, 1);
+  assert.ok(Array.isArray(data.cases) && data.cases.length >= 5);
+  const names = new Set();
+  for (const entry of data.cases) {
+    assert.match(entry.id, /^[a-z0-9-]+$/);
+    assert.ok(!names.has(entry.id), "duplicate case name");
+    names.add(entry.id);
+    assert.ok(["unit", "browser"].includes(entry.kind));
+    assert.ok(Array.isArray(entry.args) && entry.args.length);
+    assert.match(entry.expected, /\S/);
+    assert.match(entry.provenance, /fictional/);
+    assert.match(entry.fixture, /^tests\/fixtures\/[A-Za-z0-9/_-]+$/);
+    assert.ok(statSync(resolve(root, entry.fixture)).isDirectory());
+    const testPath = entry.args[0];
+    assert.match(testPath, entry.kind === "unit" ? /^src\/[A-Za-z0-9/_.-]+\.test\.js$/ : /^tests\/test_[A-Za-z0-9_]+\.py$/);
+    const target = entry.kind === "unit" ? resolve(root, "frontend", testPath) : resolve(root, testPath);
+    assert.ok(statSync(target).isFile(), "missing maintained test: " + target);
+    for (const arg of entry.args.slice(1)) assert.match(arg, /^--(?:minWorkers|maxWorkers)=1$/);
+  }
+});

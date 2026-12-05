@@ -34,7 +34,7 @@ test-scanner:
 
 # Example: make reproduce CASE=black-banner
 reproduce:
-	node tools/qred-dev.mjs reproduce "$(CASE)"
+	node tools/regression-lab.mjs "$(CASE)"
 
 clean:
 	find . -type d -name '__pycache__' -exec rm -rf {} +
