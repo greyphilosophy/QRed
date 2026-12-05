@@ -1,0 +1,89 @@
+"""Offline photo-file checking and missing OCR resource recovery."""
+
+import io
+import json
+import os
+import re
+import zipfile
+import pytest
+from playwright.sync_api import expect
+from browser_helpers import start_camera, browse_files, OfflineNetworkGuard, wait_for_offline_resources
+from photo_verification_helpers import (
+    PUBLIC_KEY,
+    ROOT,
+    dated_form_photos,
+    prepare_reader,
+)
+
+
+@pytest.mark.parametrize("path", ["/", "/verify.htm"])
+@pytest.mark.parametrize("legacy", [False, True], ids=["single-photo", "older-burst"])
+def test_browse_files_reads_one_original_offline(browser, dated_form_photos, path, legacy):
+    first = dated_form_photos["original"]["buffer"]
+    archive = io.BytesIO()
+    compression = zipfile.ZIP_DEFLATED if legacy else zipfile.ZIP_STORED
+    with zipfile.ZipFile(archive, "w", compression) as saved:
+        if legacy:
+            saved.write(ROOT / "tests" / "qr_test_plain.png", "exposure-02.png")
+        saved.writestr("exposure-01.jpg", first)
+    context = browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 360, "height": 800},
+                                  service_workers="allow")
+    try:
+        base = os.environ.get("QRED_BASE_URL", "http://localhost:3000")
+        guard = OfflineNetworkGuard(context, base)
+        context.route("**/api/keys/default", lambda route: route.fulfill(json={"public_key": PUBLIC_KEY}))
+        page = context.new_page()
+        page.goto(base + path, wait_until="networkidle")
+        if path == "/verify.htm":
+            page.locator("#publicKeyFileInput").set_input_files({
+                "name": "key.txt", "mimeType": "text/plain", "buffer": PUBLIC_KEY.encode()})
+        prepare_reader(page)
+        wait_for_offline_resources(page, photo=True)
+        guard.block()
+        page.evaluate("""() => {
+            window.scanHasExtras = [];
+            window.Worker = class extends Worker {
+                postMessage(data, ...args) {
+                    if (data.image && !data.prepareReading) scanHasExtras.push("burst" in data);
+                    return super.postMessage(data, ...args);
+                }
+            };
+        }""")
+        for data in [b"incomplete", archive.getvalue()]:
+            with page.expect_file_chooser() as picked:
+                browse_files(page)
+            chooser = picked.value
+            assert chooser.element.evaluate("e => !e.accept && !e.multiple && !e.hasAttribute('capture')")
+            chooser.set_files({"name": "QRed-scan-photo.ZIP", "mimeType": "application/octet-stream", "buffer": data})
+            if data == b"incomplete":
+                expect(page.get_by_text("This ZIP could not be opened.", exact=False)).to_be_visible()
+        review = page.get_by_role("region", name="Review Page 1 of 1", exact=True)
+        expect(review.get_by_role("heading", name=re.compile("Seal: authenticated"))).to_be_visible(timeout=30000)
+        assert page.evaluate("scanHasExtras") == [False]
+        guard.assert_quiet()
+    finally:
+        context.close()
+
+
+def test_missing_ocr_resource_stops_before_camera_and_retries(browser):
+    context = browser.new_context(service_workers="block")
+    try:
+        page = context.new_page()
+        base_url = os.environ.get("QRED_BASE_URL", "http://localhost:3000")
+        context.route("**/ocr/v1/eng.traineddata.gz", lambda route: route.fulfill(status=404, body="Unavailable"))
+        page.goto(base_url, wait_until="networkidle")
+        page.evaluate("() => { window.__cameraRequests = 0; navigator.mediaDevices.getUserMedia = async () => { window.__cameraRequests++; throw Error('No test camera'); }; }")
+        start_camera(page)
+        expect(page.get_by_role("alert").filter(has_text="could not load")).to_be_visible(timeout=20000)
+        assert page.evaluate("window.__cameraRequests") == 0
+        context.unroute("**/ocr/v1/eng.traineddata.gz")
+        page.get_by_role("button", name="Retry camera", exact=True).click()
+        # Camera retry only prepares OCR. It must reach camera access after the
+        # language data recovers, without claiming full offline readiness when
+        # this context deliberately blocks service workers.
+        page.wait_for_function("window.__cameraRequests === 1", timeout=60000)
+        expect(page.get_by_role("alert").filter(has_text="No test camera")).to_be_visible()
+        assert page.evaluate("window.__cameraRequests") == 1
+        expect(page.get_by_role("button", name="Offline text checking ready", include_hidden=True)).to_have_count(0)
+    finally:
+        context.close()

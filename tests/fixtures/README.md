@@ -9,8 +9,8 @@ skipping coverage. Run the suites with the commands in the project README.
 | Check | Required coverage |
 | --- | --- |
 | Read, stamp, render, and scan a PDF | `frontend/src/pdfClientSeal.test.js` seals the bundled `ascii85-text.pdf`, renders its saved footer with Poppler, recovers the signed text, and verifies its signature. This replaces the downloaded sample and temporary Playwright installation. |
-| Show recovered text in the photo analyzer | `tests/test_qred_deployment.py::TestPdfTextSealing::test_zlib_reduces_a_page_to_one_seal_and_verifies_printed_pixels` opens a rendered current-format seal in the real analyzer and checks its text and unverified-signature label. The old QRED1 display test is retired. |
-| Reseal a sealed PDF | `tests/test_qred_deployment.py::TestExistingSealCompatibility::test_seal_reseal_compatibility` creates, seals, reseals, and verifies its own document. It replaces the optional `/tmp` sample test. |
+| Show recovered text in the photo analyzer | `tests/test_pdf_sealing.py::TestPdfTextSealing::test_zlib_reduces_a_page_to_one_seal_and_verifies_printed_pixels` opens a rendered current-format seal in the real analyzer and checks its text and unverified-signature label. The old QRED1 display test is retired. |
+| Reseal a sealed PDF | `tests/test_pdf_sealing.py::TestExistingSealCompatibility::test_seal_reseal_compatibility` creates, seals, reseals, and verifies its own document. It replaces the optional `/tmp` sample test. |
 | Read JPEG QR pixels | `frontend/src/QrScanner.photo.test.js` always reads the committed blurred JPEG and verifies a signed synthetic PDF render after JPEG compression at qualities 85 and 50. |
 
 ## JPEG provenance and limits

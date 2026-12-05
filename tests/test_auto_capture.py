@@ -13,7 +13,7 @@ from browser_helpers import start_camera
 from browser_helpers import (BASE_URL, NATIVE_PHOTO_CAMERA_SCRIPT, OfflineNetworkGuard,
                              assert_document_preview_not_decoded, observe_document_scan_requests,
                              wait_for_offline_resources)
-from test_photo_verification import sealed_text, camera_paper, TEXT, PUBLIC_KEY, persistent_state, prepare_reader
+from photo_verification_helpers import sealed_text, camera_paper, TEXT, PUBLIC_KEY, persistent_state, prepare_reader
 
 CAPTURED_NOTICE = "Photo captured. You can move your phone."
 
