@@ -3,13 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Check a document's signed QRed seal using your camera or PDF, or seal your own PDF. Document contents stay on your device." />
+    <link rel="canonical" href="https://qred.org/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="QRed" />
+    <meta property="og:title" content="QRed — Check or Seal Documents" />
+    <meta property="og:description" content="Check signed document seals from a printed page or PDF, without uploading your document." />
+    <meta property="og:url" content="https://qred.org/" />
+    <meta name="twitter:card" content="summary" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/qred-mark.svg" />
     <link rel="apple-touch-icon" href="/qred-mark.png" />
     <meta name="theme-color" content="#152942" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <title>QRed — Document Verifier</title>
+    <title>QRed — Check or Seal Documents</title>
     <style>
       :root {
         --color-primary: #3b82f6;
@@ -538,6 +546,7 @@
     </style>
   </head>
   <body>
+    <noscript><p style="padding:1.5rem;max-width:40rem;margin:auto">QRed needs JavaScript to check or seal documents locally. For an explanation of privacy and trust boundaries, read the <a href="/security.html">security and architecture page</a>.</p></noscript>
     <div id="root"></div>
     <script type="module" src="src/index.js"></script>
   </body>
