@@ -14,11 +14,12 @@ describe("QRed public assets and routing", () => {
     expect(html).not.toContain('<div id="root"');
   });
 
-  it("redirects security and verifier aliases without an HTTP destination", () => {
+  it("keeps the relative verifier alias and lets Cloudflare canonicalize Security", () => {
     const redirects = read("../public/_redirects");
-    expect(redirects).toMatch(/^\/security \/security\.html 301$/m);
+    // A custom rule here can oppose Cloudflare’s extensionless HTML routing.
+    expect(redirects).not.toMatch(/^[ \t]*\/security(?:\.html|\/)?[ \t]+/m);
     expect(redirects).toMatch(/^\/verify \/verify\.htm 301$/m);
-    expect(redirects).not.toMatch(/^\/(?:security|verify)\b[^\n]*\bhttp:\/\//m);
+    expect(redirects).not.toMatch(/^\/verify\b[^\n]*\bhttp:\/\//m);
   });
 
   it("ships defensive response headers and a nonindexed public diagnostic", () => {

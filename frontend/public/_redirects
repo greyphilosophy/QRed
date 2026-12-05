@@ -1,4 +1,2 @@
-# Canonical paths remain relative so HTTPS stays HTTPS.
-/security /security.html 301
-/security/ /security.html 301
+# Keep the verifier alias relative. Cloudflare canonicalizes /security.html to /security.
 /verify /verify.htm 301
