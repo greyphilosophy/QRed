@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { createPdfOriginalRasterCache } from "./pdfOriginalRasterCache.js";
+
+describe("ephemeral PDF raster reuse", () => {
+  const frame = size => ({ data: new Uint8ClampedArray(size), width: 1, height: size / 4 });
+
+  it("holds at most two bounded originals and reuses the identical pixels", () => {
+    const cache = createPdfOriginalRasterCache({ maxBytes: 100, maxPages: 2 });
+    const a = frame(40), b = frame(40), c = frame(40);
+    expect(cache.remember(1, a)).toBe(true);
+    expect(cache.remember(2, b)).toBe(true);
+    expect(cache.get(1)).toBe(a);
+    expect(cache.remember(3, c)).toBe(true);
+    expect(cache.get(1)).toBeUndefined();
+    expect(cache.get(2)).toBe(b);
+    expect(cache.get(3)).toBe(c);
+    expect(cache.pages).toBe(2);
+    expect(cache.bytes).toBe(80);
+  });
+
+  it("does not cache oversized, invalid or evicted page rasters", () => {
+    const cache = createPdfOriginalRasterCache({ maxBytes: 80, maxPages: 2 });
+    const a = frame(56), large = frame(100), b = frame(48);
+    a.data[0] = 77;
+    expect(cache.remember(1, a)).toBe(true);
+    expect(cache.remember(2, large)).toBe(false);
+    expect(cache.get(1).data[0]).toBe(77);
+    expect(cache.remember(2, b)).toBe(true);
+    expect(cache.get(1)).toBeUndefined();
+    expect(cache.bytes).toBe(48);
+    expect(cache.remember(-1, b)).toBe(false);
+    expect(cache.remember(4, { data: new Uint8Array() })).toBe(false);
+    expect(() => createPdfOriginalRasterCache({ maxBytes: 0 })).toThrow();
+  });
+});
