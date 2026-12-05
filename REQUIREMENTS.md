@@ -36,9 +36,9 @@ G4. Self-Contained Verification
 
 The information required to validate the certified contents shall be carried by the document itself.
 
-G5. Open Standard
+G5. Publicly Documented Format
 
-The format shall be publicly documented and implementable by independent parties.
+The format shall be publicly documented and implementable by independent parties. This goal does not change the reference implementation's source-available, noncommercial [license](docs/LICENSING_AND_COMPATIBILITY.md).
 
 G6. Multi-Page Support
 
@@ -70,11 +70,11 @@ The canonical representation shall be digitally signed by the issuing authority.
 
 FR4. Seal Generation
 
-The signed payload shall be encoded into one or more machine-readable seals. In automatic mode, implementations shall evaluate plaintext and zlib candidates carried as scanner-safe hidden payloads, using gzip as a fallback when zlib is unavailable. Only reversible candidates are selectable; automatic mode shall minimize QR count, with ties preferring fewer encoded payload bytes, then plaintext. Explicit strategies may request plaintext, zlib, or gzip.
+The signed payload shall be encoded as ordinary QR binary byte segments, not hidden padding data. The implementation may compare plaintext and reversible compression candidates, selecting the representation that fits readable printed seals. Payload QR symbols are distinct from the navigation QR. See [compact records](docs/COMPACT_SEALS_V3.md), [bundle transport](docs/DOCUMENT_BUNDLES_V5.md), and [QR compatibility](docs/LICENSING_AND_COMPATIBILITY.md) for current format rules.
 
 FR5. Bootstrap Seal
 
-The document shall contain a bootstrap seal that directs recipients to a verification application.
+The document shall provide a safe way to reach the verification application, ordinarily through a separate navigation QR and, when necessary, a readable text instruction.
 
 FR6. Payload Reconstruction
 

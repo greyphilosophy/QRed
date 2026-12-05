@@ -1,125 +1,18 @@
-# QRed Technical Specification
+# QRed technical specifications — current entry point
 
-**Status:** Draft\
-**Version:** 1.0
+> **Current reference index (December 2026).** The former v1 draft at this path described an obsolete hidden-payload carrier. Do not implement that carrier. This file is a navigation index, **not** a complete normative protocol definition.
 
-## 1. Overview
+QRed is an experimental, publicly documented document-sealing format and source-available reference implementation, not a standards-body certification. The repository's [license](docs/LICENSING_AND_COMPATIBILITY.md) restricts commercial use.
 
-This document describes the current reference implementation of the QRed
-document verification format.
+## Format and trust contracts
 
-Unlike the Business Requirements document, this specification defines
-the concrete algorithms, formats, encodings, and interoperability rules
-necessary to produce compatible QRed implementations.
+- **Compact signed records:** [docs/COMPACT_SEALS_V3.md](docs/COMPACT_SEALS_V3.md). QRS3/QRS4 records use Ed25519 signatures, signed metadata, canonical page text and/or binary page evidence, bounded decompression, and standard binary QR byte segments.
+- **Evidence and page membership:** [docs/PAGE_REFERENCES.md](docs/PAGE_REFERENCES.md), [docs/FINAL_PDF_RECEIPTS.md](docs/FINAL_PDF_RECEIPTS.md). Distinguish signed page evidence from exact-file receipt checks.
+- **Appended multi-page bundles:** [docs/DOCUMENT_BUNDLES_V5.md](docs/DOCUMENT_BUNDLES_V5.md). QRED5 transports compressed signed page records on separate seal sheets, with digest-checked reassembly.
+- **Printed geometry and optical recovery:** [docs/WATERMARK_READABILITY_REQUIREMENTS.md](docs/WATERMARK_READABILITY_REQUIREMENTS.md) and [docs/WATERMARK_DECODING.md](docs/WATERMARK_DECODING.md). Rectangular pale watermarks are an experimental recovery method, distinct from the standard binary QR payload.
+- **OCR and discrepancy acceptance:** [docs/SEALING_OCR_ACCEPTANCE.md](docs/SEALING_OCR_ACCEPTANCE.md). The verifier recognizes visible source pixels independently, then compares the reading with signed evidence. An authentic seal alone is not proof that the photographed text matches.
+- **Key identity and account-attested signing:** [docs/ACCOUNT_ATTESTATION.md](docs/ACCOUNT_ATTESTATION.md), [docs/LICENSING_AND_COMPATIBILITY.md](docs/LICENSING_AND_COMPATIBILITY.md). A key ID is not an identity certificate, and the signer's clock is not a trusted timestamp.
 
-Normative language follows RFC 2119 ("MUST", "SHOULD", "MAY").
+## Implementation and tests
 
-## 2. Canonicalization
-
-Before signing, document contents MUST be converted into deterministic
-canonical text.
-
-1.  Normalize line endings to LF (`\n`).
-2.  Remove trailing whitespace from every line.
-3.  Collapse consecutive blank lines into a single blank line.
-4.  Remove leading blank lines.
-5.  Remove trailing blank lines.
-
-The resulting canonical text is the only representation used for digital
-signatures.
-
-## 3. Signature Algorithm
-
--   Ed25519
--   SHA-256 where required
--   UTF-8 canonical text
-
-Signatures are computed over restored canonical text.
-
-## 4. Payload Formats
-
-### Scanner-safe hidden payload
-
-Ordinary QR scanners see only:
-
-    QRED.ORG
-
-Ordinary camera apps pass only that visible URL to the browser. QRed-aware readers recover the signed payload bytes only by scanning the QR image itself.
-
-### Plaintext, zlib, and gzip
-
-The browser supports uncompressed canonical text and zlib/gzip-compressed UTF-8 text.
-All restore exactly the signed canonical text before verification.
-
-## 5. Encoding Strategy
-
-Automatic mode minimizes QR count, then total encoded payload bytes, with
-plaintext winning an exact tie. It compares plaintext with zlib, falling back to
-gzip if zlib is unavailable. An explicit API selection can force plaintext, zlib,
-or gzip. Reported savings measure payload bytes, not the number of QR codes.
-
-## 6. Compressed Transport
-
-Compress canonical page text once. Store the signed millisecond timestamp,
-8-byte key ID, full signature, and conditional multipage context in a compact
-binary `QRS3` record. Split the whole record into `QRC3` chunks only if needed.
-Each chunk carries a 32-byte record digest and two-byte index/count. Issuer
-names, URLs, and redundant page-hash text are omitted.
-
-See [COMPACT_SEALS_V3.md](docs/COMPACT_SEALS_V3.md) for the complete wire format,
-signed message, reassembly rules, bounds, and compatibility. Text generation
-and decompression are limited to 8 MiB per page.
-
-## 7. Chunking
-
-Multipart records have a 40-byte header per QR. Missing chunks produce
-`INCOMPLETE`; mixed sets, conflicting duplicates, and digest mismatches fail.
-Single-QR records require no extra grouping identifier. Balance multiple QRs
-when doing so reduces the largest grid without increasing their count.
-
-## 8. Verification
-
-Verification reconstructs the payload, decompresses zlib/gzip when selected, restores
-canonical text, verifies the signature, and reports one of:
-
--   VALID
--   INVALID
--   INCOMPLETE
--   ERROR
--   UNVERIFIED (no trusted public key supplied)
-
-## 9. Scanner
-
-The scanner recognizes arbitrary QR codes, scanner-safe QRed payloads with hidden signed data, compressed payloads, and malformed QRed payloads. Hidden signed data is not supplied by a normal camera URL handoff; the QRed scanner must read the QR image.
-
-Unknown QR codes remain viewable.
-
-## 10. Key IDs
-
-Key IDs are the first 16 lowercase hexadecimal characters of the SHA-256
-digest of the Ed25519 public key bytes.
-
-## 11. PDF Sealing
-
-Reject non-PDFs and empty PDFs. Preserve all seals. Append overflow
-pages when necessary. Page-level sealing may include page SHA-256
-digests and a document Merkle root.
-
-## 12. Deployment
-
-Production verifier URL:
-
-    https://qred.org/
-
-Payload QR codes:
-
-    visible scan result: QRED.ORG
-    hidden data: signed payload bytes recoverable only from the QR image
-
-The verifier should operate entirely within the browser after payload
-acquisition.
-
-## 13. Extensibility
-
-Future payload versions, compression formats, and signature algorithms
-may be added while preserving interoperability whenever practical.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module map and [AGENTS.md](AGENTS.md) for edit/test rules. The live code and the referenced format documents take precedence over historical drafts. If a document contradicts a passing protocol fixture, investigate and update the documentation **without** silently changing the wire format.
