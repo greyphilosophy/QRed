@@ -85,7 +85,7 @@ function regionPixels(pixels, width, region) {
   return data;
 }
 
-export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligned = true, onTiming } = {}) {
+export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligned = true, onTiming, testSkipLegacyQr = false } = {}) {
   const seals = new Set();
   let footerRegions = [];
   const fullSealSheet = () => {
@@ -129,6 +129,15 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
         (aligned.length === 4 || aligned.length === 1 && decodeSeal(aligned[0].seal)?.total_chunks === 1)) {
       return { seals: [...seals], limited: false };
     }
+  }
+  // The committed, fictional sealing/OCR acceptance suite verifies the real
+  // footer and page-aligned paths, then independently recognizes source pixels.
+  // Repeating the historical generic QR fallback there adds no OCR coverage.
+  // This opt-out is deliberately inert in production and other test callers;
+  // dedicated browser/QR regressions still exercise the complete fallback.
+  if (import.meta.env.MODE === "test" && testSkipLegacyQr === true) {
+    onTiming?.({ stage: "pdf-test-only-legacy-qr-skipped", milliseconds: 0 });
+    return { seals: [...seals], limited: false };
   }
   // Never clone and subdivide the full 12–48 MP original merely because the
   // page-aligned scan was incomplete. The legacy fallback operates on its own
@@ -179,7 +188,7 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
   }
 }
 
-export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, onProgress = () => {}, signal, onTiming } = {}) {
+export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, onProgress = () => {}, signal, onTiming, testSkipLegacyQr = false } = {}) {
   signal?.throwIfAborted();
   const { withPdfDocument, renderPdfPage } = await import("../pdf/readPdfText.js");
   signal?.throwIfAborted();
@@ -214,7 +223,7 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, on
         try {
           const image = await pageImage(number);
           signal?.throwIfAborted();
-          const result = await measureAsyncStage(onTiming, "pdf-optical-page-scan", () => scanPdfPage(image, { signal, onTiming, onSeal: async (seal, frame) => {
+          const result = await measureAsyncStage(onTiming, "pdf-optical-page-scan", () => scanPdfPage(image, { signal, onTiming, testSkipLegacyQr, onSeal: async (seal, frame) => {
             if (seen.has(seal)) return;
             seen.add(seal);
             const decoded = decodeSeal(seal);

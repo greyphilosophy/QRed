@@ -9,3 +9,23 @@ Some PDFs contain appended QRed seal sheets after otherwise unsealed original pa
 Crucially, this PR does **not** omit a single optical decode attempt, relax QR authentication, modify original-page OCR, change any deadline, or trust metadata instead of printed pixels. It first introduces observability and a narrow, independent optimization. Regression coverage includes the byte/page memory limits and a real appended-sheet round trip with full-resolution source-image recovery; other existing watermark, black-banner, unaltered/altered content, privacy and incomplete-sheet gates remain mandatory.
 
 Use measured post-PR stage distributions to decide whether the next optimization should target page-aligned, footer-symbol, or legacy QR recovery. Performance claims require complete successful CI runs; eliminating redundant rendering alone may not materially change a suite dominated by QR recovery.
+## Focused OCR-test acceleration
+
+The fictional sealing-to-OCR acceptance harness now opts out of the expensive
+historical **generic QR-region fallback** after attempting the real footer and
+page-aligned recovery paths. This bypass is guarded by Vite's test mode and is
+inert in the production build; default document verification still tries every
+legacy recovery method unchanged.
+
+The existing PDF scanner tests continue running the generic QR fallback and
+assert its use on conventional off-center QR seals. A new negative-control test
+shows that the accelerated OCR-only scan intentionally does **not** recover
+those conventional codes. All 18 OCR acceptance assertions must still pass,
+including independent real-pixel OCR and detection of deliberately changed
+documents; their seals are recovered optically and authenticated, never supplied
+from signed-text hints.
+
+The artifact profile records `pdf-test-only-legacy-qr-skipped` as an explicit
+fixed-name event to distinguish focused OCR tests from full scanner coverage.
+Do not use the bypass in other browser or scanner suites. No production scan
+option or user-visible verification behavior is changed.

@@ -134,6 +134,10 @@ export async function scanAndRead(sealed, kind = "unchanged", alteredBytes) {
     const file = new File([bytes], `${sealed.name}-${kind}.pdf`, { type: "application/pdf" });
     const observedSeals = [], frames = new Map();
     const scan = await profile.time("optical-pdf-scan", () => scanPdfSeals(file, {
+      // OCR acceptance tests already retain separate full legacy QR regressions.
+      // No signed seal strings, expected words or QR locations feed this scan.
+      // All actual seals must still be recovered optically and authenticated.
+      testSkipLegacyQr: true,
       onSeal(seal, frame) {
         observedSeals.push(seal);
         if (frame) frames.set(decodeSeal(seal).document_id, frame);
