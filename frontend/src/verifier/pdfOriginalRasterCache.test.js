@@ -9,11 +9,13 @@ describe("ephemeral PDF raster reuse", () => {
     const a = frame(40), b = frame(40), c = frame(40);
     expect(cache.remember(1, a)).toBe(true);
     expect(cache.remember(2, b)).toBe(true);
-    expect(cache.get(1)).toBe(a);
+    expect(cache.get(1)).toEqual(a);
+    expect(cache.get(1)).not.toBe(a);
+    expect(cache.get(1).data).not.toBe(a.data);
     expect(cache.remember(3, c)).toBe(true);
     expect(cache.get(1)).toBeUndefined();
-    expect(cache.get(2)).toBe(b);
-    expect(cache.get(3)).toBe(c);
+    expect(cache.get(2)).toEqual(b);
+    expect(cache.get(3)).toEqual(c);
     expect(cache.pages).toBe(2);
     expect(cache.bytes).toBe(80);
   });
@@ -24,6 +26,9 @@ describe("ephemeral PDF raster reuse", () => {
     a.data[0] = 77;
     expect(cache.remember(1, a)).toBe(true);
     expect(cache.remember(2, large)).toBe(false);
+    expect(cache.get(1).data[0]).toBe(77);
+    const copy = cache.get(1);
+    copy.data[0] = 1;
     expect(cache.get(1).data[0]).toBe(77);
     expect(cache.remember(2, b)).toBe(true);
     expect(cache.get(1)).toBeUndefined();
