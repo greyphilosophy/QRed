@@ -2,7 +2,7 @@ import { PDFDocument, degrees } from "pdf-lib";
 import QRCode from "qrcode";
 import { describe, expect, it } from "vitest";
 import { createQRedSeals } from "../qredSealer.js";
-import { qrPngBytes } from "../pdfClientSeal.js";
+import { qrPngBytes, sealPdfInBrowser } from "../pdfClientSeal.js";
 import { verifySealCollection } from "../sealCollection.js";
 import { pdfScanSummary, scanPdfSeals } from "./scanPdf.js";
 
@@ -66,4 +66,31 @@ describe("loading PDF seals locally", () => {
   it("rejects a malformed PDF without returning a verification result", async () => {
     await expect(scanPdfSeals(new File(["not a PDF"], "broken.pdf"))).rejects.toThrow();
   });
+});
+
+describe("full-resolution original raster reuse after real appended seal recovery", () => {
+  it("keeps authenticated source pixels while avoiding a second render", async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([612, 792]).drawText("Fictional original page for an appended seal sheet", { x: 40, y: 710 });
+    const original = new File([await pdf.save()], "synthetic-original.pdf", { type: "application/pdf" });
+    const result = await sealPdfInBrowser({ file: original, privateKey, publicKey,
+      pageScalingStrategy: "seal-sheets" });
+    expect(result.sheetCount).toBeGreaterThan(0);
+    const timing = [], observed = [];
+    const scan = await scanPdfSeals(result.blob, {
+      onTiming: event => timing.push(event),
+      onOriginalPage: (_seal, image, { pdfPageNumber }) => {
+        expect(image.data.length).toBe(image.width * image.height * 4);
+        observed.push(pdfPageNumber);
+      },
+    });
+    expect(scan.failedPages).toEqual([]);
+    expect(scan.originalPages).toEqual([1]);
+    expect(observed).toEqual([1]);
+    expect(timing.filter(item => item.stage === "pdf-original-raster-cache-hit")).toHaveLength(1);
+    expect(timing.filter(item => item.stage === "pdf-page-render")).toHaveLength(scan.pageCount);
+    expect(timing.filter(item => item.stage === "pdf-optical-page-scan")).toHaveLength(scan.pageCount);
+    expect(timing.every(item => Number.isFinite(item.milliseconds) && item.milliseconds >= 0)).toBe(true);
+    expect(timing.some(item => item.stage === "pdf-page-aligned-recovery")).toBe(true);
+  }, 120000);
 });
