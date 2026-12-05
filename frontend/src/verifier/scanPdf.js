@@ -193,9 +193,10 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, on
       let firstSheet = Infinity;
       const summary = { pageCount: pdf.numPages, pagesWithSeals: 0, sealCount: 0, missingPages: [], failedPages: [] };
       async function pageImage(number) {
+        const cacheStarted = onTiming ? performance.now() : null;
         const cached = originalRasters?.get(number);
         if (cached) {
-          onTiming?.({ stage: "pdf-original-raster-cache-hit", milliseconds: 0 });
+          if (cacheStarted !== null) onTiming({ stage: "pdf-original-raster-cache-hit", milliseconds: Math.max(0, Math.round(performance.now() - cacheStarted)) });
           return cached;
         }
         return measureAsyncStage(onTiming, "pdf-page-render", async () => {
