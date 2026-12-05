@@ -1,7 +1,7 @@
 # CI sharding and coverage
 
 QRed CI balances slow browser/OCR tests across separate isolated GitHub runners. The main
-source of truth for selection is `.github/workflows/ci.yml`.
+source of truth for selection is [`tests/selection.json`](../tests/selection.json) and the [test inventory](TEST_INVENTORY.md). The workflow retains its job names and runner topology; the shared runner owns argument arrays.
 
 ## Changes in this optimization
 

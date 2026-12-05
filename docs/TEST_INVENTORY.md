@@ -50,7 +50,17 @@ Opt-in reports can have additional prerequisites (for example Git for the
 experimental QR benchmark reports). A missing optional resource label does **not** prove a suite can run without it;
 initial labels are a conservative file-level map based on structure and selected
 source review. Validate requirements in actual execution before using labels
-to select or provision runners. Existing CI scheduling is unchanged.
+to select or provision runners. Existing CI runner topology is unchanged; execution selectors live in the shared [selection plan](../tests/selection.json).
+
+Use the developer runner to discover and execute matching automated suites.
+Filters combine with AND; the list is file-level, not individual assertions.
+Manual, scheduled, and physical standalone checks are never executed by a filter.
+
+```sh
+make list-tests FEATURE=ocr LEVEL=acceptance
+make test FEATURE=ocr LEVEL=acceptance
+make test RESOURCE=ocr-model
+```
 
 For a read-only discovery example from the root:
 
@@ -59,8 +69,7 @@ node --input-type=module -e 'import fs from "node:fs"; const i=JSON.parse(fs.rea
 ```
 
 The [regression lab](REGRESSION_LAB.md) remains the source for named failure
-scenarios, fixture provenance, and expected outcomes. Existing CI and local
-test selection remain authoritative for execution in this phase.
+scenarios, fixture provenance, and expected outcomes. The shared selection plan defines named CI partitions and the focused local profiles. Feature-based local selection reads the inventory directly.
 
 ## Maintain the inventory
 

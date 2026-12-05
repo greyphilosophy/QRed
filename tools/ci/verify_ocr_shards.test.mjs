@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { plan } from "../test-selection.mjs";
 
 const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 const source = readFileSync(new URL("../../frontend/src/verifier/sealingOcr.acceptance.test.js", import.meta.url), "utf8");
@@ -8,16 +9,16 @@ const source = readFileSync(new URL("../../frontend/src/verifier/sealingOcr.acce
 function selectedGroups(yaml) {
   const body = yaml.split("  sealing-ocr-acceptance:\n")[1]?.split("\n  sealing-ocr-acceptance-gate:\n")[0];
   assert.ok(body, "OCR acceptance matrix and aggregate job must both exist");
-  const values = [...body.matchAll(/^          - group: ([\w-]+)\n            pattern: "([^"\n]+)"$/gm)];
-  assert.deepEqual(values.map(item => item[1]), ["identifier", "illustrated-and-edits", "clear-and-other"]);
-  assert.match(body, /--minWorkers=1 --maxWorkers=1/);
-  assert.match(body, /--testNamePattern=/);
+  const values = Object.entries(plan.ocr.groups);
+  assert.deepEqual(values.map(item => item[0]), ["identifier", "illustrated-and-edits", "clear-and-other"]);
+  assert.deepEqual(plan.ocr.workerArgs, ["--minWorkers=1", "--maxWorkers=1"]);
+  assert.ok(body.includes("node ../tools/test-selection.mjs ci ocr"));
   const gate = yaml.split("  sealing-ocr-acceptance-gate:\n")[1]?.split(/\n  [\w-]+:\n/)[0] || "";
   assert.match(gate, /name: Fresh sealing through final OCR review/);
   assert.match(gate, /needs: sealing-ocr-acceptance/);
   assert.match(gate, /if: always\(\)/);
   assert.match(gate, /test "\$OCR_MATRIX_RESULT" = success/);
-  return values.map(item => ({ group: item[1], matcher: new RegExp(item[2]) }));
+  return values.map(item => ({ group: item[0], matcher: new RegExp(item[1]) }));
 }
 
 function owner(groups, title) {

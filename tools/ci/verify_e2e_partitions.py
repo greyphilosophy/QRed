@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Ensure every collected pytest browser case is assigned to one CI shard.
 
-The CI matrix remains the source of truth. This guard collects real test node IDs
+The shared selection plan is the source of truth. This guard collects real test node IDs
 with the same pytest selectors/-k arguments, rather than guessing from names.
 Any new test is included by its existing catch-all or fails the guard.
 """
 
 from collections import Counter
+import json
 import os
 from pathlib import Path
 import re
@@ -16,31 +17,29 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github/workflows/ci.yml'
+SELECTION = ROOT / 'tests/selection.json'
 NODE_ID = re.compile(r'^tests/(?:[A-Za-z0-9_.-]+/)*test_[A-Za-z0-9_]+\.py::.+$')
-SHARD_ENTRY = re.compile(
-    r'^          - shard: ([A-Za-z0-9-]+)\s*\n'
-    r'            pytest_args: "([^"\n]+)"\s*$' , re.MULTILINE
-)
-
-def matrix_entries(workflow_text: str) -> dict[str, list[str]]:
-    """Read only the e2e-tests matrix, failing closed on unexpected formatting."""
+def matrix_entries(workflow_text: str, selection: dict) -> dict[str, list[str]]:
+    """Validate name-only workflow matrix against the actual selector arrays."""
     marker = '\n  e2e-tests:\n'
     if marker not in workflow_text:
         raise ValueError('Missing e2e-tests workflow job')
-    job = workflow_text.split(marker, 1)[1]
-    # The e2e job currently appears last. Stop at the next job if moved.
-    job = re.split(r'^  [a-zA-Z][a-zA-Z0-9_-]*:\s*$', job, 1, flags=re.MULTILINE)[0]
-    entries = SHARD_ENTRY.findall(job)
-    if not entries or len(entries) != job.count('          - shard: '):
-        raise ValueError('Unrecognized e2e matrix entry: update validator alongside CI')
-    selected = {}
-    for name, args in entries:
-        if name in selected:
-            raise ValueError(f'Duplicate shard: {name}')
-        selected[name] = shlex.split(args)
+    job = workflow_text.split(marker, 1)[1].split('\n    steps:\n', 1)[0]
+    match = re.search(r'^        shard: \[([^\]]+)\]$', job, re.MULTILINE)
+    if not match:
+        raise ValueError('Missing name-only E2E matrix')
+    names = [name.strip() for name in match.group(1).split(',')]
+    if len(names) != len(set(names)) or any(not re.fullmatch(r'[a-z0-9-]+', name) for name in names):
+        raise ValueError('Duplicate or invalid shard name')
+    selected = selection.get('e2e')
+    if selection.get('schema') != 1 or not isinstance(selected, dict) or names != list(selected):
+        raise ValueError('E2E workflow and test selection differ')
     if not {'photo-intensive', 'photo-other', 'camera-capture',
             'sealing-ocr-browser', 'exact-pdf-browser'} <= selected.keys():
         raise ValueError('Missing required split browser shards')
+    for name, args in selected.items():
+        if not isinstance(args, list) or not args or any(not isinstance(arg, str) or not arg for arg in args):
+            raise ValueError('Invalid pytest selector for ' + name)
     return selected
 
 
@@ -80,7 +79,7 @@ def verify_coverage(all_nodes: list[str], by_shard: dict[str, list[str]]) -> Non
 
 
 def main() -> None:
-    matrix = matrix_entries(WORKFLOW.read_text(encoding='utf-8'))
+    matrix = matrix_entries(WORKFLOW.read_text(encoding='utf-8'), json.loads(SELECTION.read_text(encoding='utf-8')))
     all_nodes = collect_pytest(['tests'])
     by_shard = {}
     for name, args in matrix.items():

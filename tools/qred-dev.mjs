@@ -2,7 +2,8 @@
 // Local-only test runner for QRed. Never sends documents or diagnostics anywhere.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { inventory, plan, selectSuites, parseFilters, vitestBatches } from "./test-selection.mjs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -65,7 +66,24 @@ function run(executable, args, cwd = root, env = process.env) {
 function lint() { run(npm, ["run", "lint", "--prefix", "frontend"]); }
 function unit(args = []) { run(npm, ["test", "--prefix", "frontend", "--", ...args]); }
 function build() { run(npm, ["run", "build", "--prefix", "frontend"]); }
-function fast() { lint(); run(npm, ["run", "test:fast", "--prefix", "frontend"]); }
+function repositoryChecks(paths = inventory.suites["node-test"]) {
+  if (paths.length) run(process.execPath, ["--test", ...paths]);
+}
+function pythonChecks(paths) {
+  for (const path of paths) run(py, ["-m", "unittest", "discover", "-s", dirname(path), "-p", basename(path)]);
+}
+function fast() { lint(); repositoryChecks(); run(npm, ["run", "test:fast", "--prefix", "frontend"]); }
+async function runSelected(selected) {
+  if (!Object.values(selected).flat().length) throw Error("No automated suites match the filters");
+  repositoryChecks(selected["node-test"]);
+  pythonChecks(selected["python-unittest"]);
+  for (const args of vitestBatches(selected.vitest)) unit(args);
+  if (selected.pytest.length) { build(); await browser(selected.pytest); }
+}
+async function profile(name) {
+  const selected = plan.profiles[name];
+  unit(selected.vitest); build(); await browser(selected.pytest);
+}
 
 async function browser(args) {
   if (!existsSync(join(frontend, "build", "index.html"))) build();
@@ -99,15 +117,26 @@ async function main() {
   switch (command) {
     case "doctor": process.exitCode = doctor(); return;
     case "fast": fast(); return;
-    case "full": lint(); unit(); build(); await browser([]); return;
-    case "ocr":
-      unit(["src/verifier/sealingOcr.acceptance.test.js", "--minWorkers=1", "--maxWorkers=1"]);
-      build(); await browser(["tests/test_sealing_ocr_acceptance.py", "tests/test_exact_pdf_verification.py"]); return;
-    case "scanner":
-      unit(["src/qr/decodePhoto.integration.test.js", "src/qr/blackBanner.integration.test.js",
-        "src/qr/watermarkReadability.acceptance.test.js", "src/qr/pageAlignedRecovery.test.js"]);
-      build(); await browser(["tests/test_scan_recovery_integration.py", "tests/test_workshop_photos.py",
-        "tests/test_scanner_workflow.py"]); return;
+    case "full":
+      lint();
+      run(py, ["tools/ci/verify_e2e_partitions.py"]);
+      await runSelected(selectSuites()); return;
+    case "ocr": await profile("ocr"); return;
+    case "scanner": await profile("scanner"); return;
+    case "list":
+    case "select": {
+      const filters = parseFilters(process.argv.slice(3));
+      const selected = selectSuites(filters);
+      if (command === "list") {
+        for (const [runner, paths] of Object.entries(selected)) {
+          console.log(runner + ": " + paths.length);
+          for (const path of paths) console.log("  " + path);
+        }
+        return;
+      }
+      if (!Object.keys(filters).length) throw Error("Specify FEATURE, LEVEL or RESOURCE; use check-full for all automated suites.");
+      await runSelected(selected); return;
+    }
     case "reproduce": {
       const selected = TEST_CASES[caseName];
       if (!selected) throw new Error("Unknown or missing CASE '" + caseName + "'. Choose: " + Object.keys(TEST_CASES).join(", "));
@@ -116,7 +145,7 @@ async function main() {
       return;
     }
     default:
-      console.log("Usage: node tools/qred-dev.mjs doctor|fast|full|ocr|scanner|reproduce <case>");
+      console.log("Usage: node tools/qred-dev.mjs doctor|fast|full|ocr|scanner|reproduce <case>|list|select [--feature NAME --level NAME --resource NAME]");
       console.log("Reproduction cases: " + Object.keys(TEST_CASES).join(", "));
   }
 }

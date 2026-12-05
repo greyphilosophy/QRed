@@ -29,6 +29,8 @@ jobs:
         run: npm ci
       - name: Validate repository test inventory
         run: node --test tools/ci/test_inventory.test.mjs
+      - name: Validate shared test selection
+        run: node --test tools/ci/test_selection.test.mjs
       - name: Validate reproducible regression catalog
         run: node --test tests/regression-lab/catalog.test.mjs
       - name: Verify frontend fast/heavy test ownership
@@ -179,7 +181,7 @@ jobs:
         run: npm ci
       - name: Verify rectangular, page-aligned, signed photo recovery
         working-directory: frontend
-        run: npm test -- src/qr/watermarkReadability.acceptance.test.js
+        run: node ../tools/test-selection.mjs ci watermark
 
   sealing-ocr-acceptance:
     name: OCR acceptance (${{ matrix.group }})
@@ -188,15 +190,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Move three measured ~18s identifier edit cases to the shorter
-          # illustrated shard. The three selectors still partition all titles.
-          - group: identifier
-            pattern: "^(?!.*locates the actual (alias|removal|addition) edit to a freshly sealed weak identifier).*(wrong email reading|weak email|weak identifier)"
-          - group: illustrated-and-edits
-            pattern: "locates the actual (alias|removal|addition) edit to a freshly sealed weak identifier|^(?!.*(wrong email reading|weak email|weak identifier)).*illustrated"
-          - group: clear-and-other
-            pattern: "^(?!.*(wrong email reading|weak email|weak identifier|illustrated)).*$"
+        group: [identifier, illustrated-and-edits, clear-and-other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -211,7 +205,7 @@ jobs:
         working-directory: frontend
         env:
           QRED_TEST_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts/sealing-ocr-node
-        run: npm test -- src/verifier/sealingOcr.acceptance.test.js --minWorkers=1 --maxWorkers=1 --testNamePattern="${{ matrix.pattern }}"
+        run: node ../tools/test-selection.mjs ci ocr "${{ matrix.group }}"
       - name: Retain sealing and OCR evidence per fixture group
         if: always()
         uses: actions/upload-artifact@v4
@@ -266,21 +260,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - shard: watermark-layout
-            test_args: "src/pdfWatermark.test.js -t 'analyzes logos|defaults to watermarks'"
-          - shard: watermark-render
-            # Catch every case not assigned to the layout/footer shards, so
-            # renamed or newly added watermark tests cannot silently disappear.
-            test_args: "src/pdfWatermark.test.js -t '^(?!.*(analyzes logos|defaults to watermarks|Automatic uses a readable footer)).*$'"
-          - shard: watermark-footer
-            test_args: "src/pdfWatermark.test.js -t 'Automatic uses a readable footer'"
-          - shard: pdf-and-scanning
-            test_args: "src/pdfClientSeal.test.js src/pdfInputIntegrity.test.js src/pdfVisualEvidence.test.js src/qr/scanQrImage.test.js src/verifier/scanPdf.test.js src/pdf/navigationRestoration.test.js"
-          - shard: high-res-photo
-            test_args: "src/verifier/highResScan.test.js"
-          - shard: seal-sheets
-            test_args: "src/pdf/sealSheets.test.js"
+        shard: [watermark-layout, watermark-render, watermark-footer, pdf-and-scanning, high-res-photo, seal-sheets]
     steps:
       - uses: actions/checkout@v4
       - name: Set up Node
@@ -304,7 +284,7 @@ jobs:
         working-directory: frontend
         env:
           QRED_TEST_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts
-        run: npm test -- ${{ matrix.test_args }}
+        run: node ../tools/test-selection.mjs ci heavy "${{ matrix.shard }}"
       - name: Upload synthetic render failure evidence
         if: failure()
         uses: actions/upload-artifact@v4
@@ -323,39 +303,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - shard: pdf-home
-            pytest_args: "tests/test_visual_page_seals.py::test_load_pdf_seals_on_both_verifiers_offline[chromium-/]"
-          - shard: pdf-standalone
-            pytest_args: "tests/test_visual_page_seals.py::test_load_pdf_seals_on_both_verifiers_offline[chromium-/verify.htm]"
-          - shard: printed-visual-other
-            pytest_args: "tests/test_visual_page_seals.py -k 'not test_load_pdf_seals_on_both_verifiers_offline'"
-          - shard: auth-and-corrupt
-            pytest_args: "tests/test_account_stateless.py tests/test_corrupt_pdf.py"
-          # Reuse this existing browser runner for the four independently
-          # authenticated guided-review scenarios instead of spawning another.
-          - shard: network-privacy
-            pytest_args: "tests/test_network_privacy.py tests/test_photo_verification.py::test_guided_pages_find_changed_word_and_clear_without_persistence"
-          # Independent browser processes keep OCR timeouts deterministic.
-          # Expensive legal-footer cases remain isolated; guided review moves to the lighter photo shard.
-          - shard: photo-intensive
-            pytest_args: "tests/test_photo_verification.py -k 'test_real_stamped_pages_separate_markings_and_detect_edits'"
-          - shard: photo-other
-            pytest_args: "tests/test_photo_verification.py -k 'not (test_real_stamped_pages_separate_markings_and_detect_edits or test_guided_pages_find_changed_word_and_clear_without_persistence)'"
-          - shard: camera-capture
-            pytest_args: "tests/test_auto_capture.py tests/test_capture_performance.py"
-          - shard: scanner-integration
-            pytest_args: "tests/test_scan_recovery_integration.py tests/test_workshop_photos.py"
-          - shard: scanner-workflow
-            pytest_args: "tests/test_scanner_workflow.py"
-          - shard: sealing-ocr-browser
-            pytest_args: "tests/test_sealing_ocr_acceptance.py"
-          - shard: exact-pdf-browser
-            pytest_args: "tests/test_exact_pdf_verification.py"
-          - shard: deployment-document
-            pytest_args: "tests/test_qred_deployment.py::TestPlainTextSealAndVerify tests/test_qred_deployment.py::TestMultiQrDocuments tests/test_qred_deployment.py::TestPdfTextSealing tests/test_qred_deployment.py::TestImageOnlyPdfs tests/test_qred_deployment.py::TestPdfExtractionIntegrity tests/test_qred_deployment.py::TestCameraFrameScanning tests/test_qred_deployment.py::TestContinuousSealScanning tests/test_qred_deployment.py::TestExistingSealCompatibility tests/test_qred_deployment.py::TestRenderedQrImageUploads"
-          - shard: deployment-scanning-and-new-tests
-            pytest_args: "tests --ignore=tests/test_visual_page_seals.py --ignore=tests/test_account_stateless.py --ignore=tests/test_corrupt_pdf.py --ignore=tests/test_network_privacy.py --ignore=tests/test_photo_verification.py --ignore=tests/test_auto_capture.py --ignore=tests/test_capture_performance.py --ignore=tests/test_scan_recovery_integration.py --ignore=tests/test_workshop_photos.py --ignore=tests/test_scanner_workflow.py --ignore=tests/test_sealing_ocr_acceptance.py --ignore=tests/test_exact_pdf_verification.py -k 'not (TestPlainTextSealAndVerify or TestMultiQrDocuments or TestPdfTextSealing or TestImageOnlyPdfs or TestPdfExtractionIntegrity or TestCameraFrameScanning or TestContinuousSealScanning or TestExistingSealCompatibility or TestRenderedQrImageUploads)'"
+        shard: [pdf-home, pdf-standalone, printed-visual-other, auth-and-corrupt, network-privacy, photo-intensive, photo-other, camera-capture, scanner-integration, scanner-workflow, sealing-ocr-browser, exact-pdf-browser, deployment-document, deployment-scanning-and-new-tests]
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
@@ -412,7 +360,7 @@ jobs:
           QRED_BASE_URL: "http://localhost:3000"
           QRED_TEST_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts/sealing-ocr-browser
           QRED_SCANNER_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts/scanner-workflow
-        run: pytest -v --tb=short --durations=10 ${{ matrix.pytest_args }}
+        run: node tools/test-selection.mjs ci e2e "${{ matrix.shard }}"
       - name: Retain browser sealing-to-OCR evidence
         if: ${{ always() && matrix.shard == 'sealing-ocr-browser' }}
         uses: actions/upload-artifact@v4

@@ -14,10 +14,12 @@ QRed's frontend is in `frontend/` and browser tests are in `tests/`. Run the fol
 | Command | Actual coverage |
 | --- | --- |
 | `make test-inventory` | Validate the [central test inventory and classifications](TEST_INVENTORY.md) without installing frontend or browser dependencies. |
-| `make check-fast` | Frontend ESLint + `npm run test:fast` (same quick Vitest selection as CI). |
-| `make check-full` | ESLint, **all** Vitest tests, production build, all browser pytest tests against a temporary preview at 127.0.0.1:3000. |
+| `make check-fast` | Frontend ESLint, repository Node guards, and the same fast Vitest selection as CI. |
+| `make check-full` | ESLint, browser collection coverage, all inventoried Node/Python guards and Vitest suites (isolated OCR), a fresh build, and all browser pytest files. CI additionally exercises dedicated standalone gates. |
 | `make test-ocr` | Real sealing-to-OCR Vitest acceptance (single worker), browser sealing/OCR and receipt acceptance. |
 | `make test-scanner` | QR/pixel recovery unit and acceptance, plus scanner worker, workshop and workflow browser tests. |
+| `make list-tests FEATURE=ocr LEVEL=acceptance` | List matching automated files without executing them; filters are optional. |
+| `make test FEATURE=ocr LEVEL=acceptance` | Run matching automated files with their actual runners; build/serve the app if browser cases match. Require at least one filter. |
 | `make reproduce CASE=<name>` | One allowlisted real regression, not a canned success. Run without a case to list choices. |
 
 The runner tears down its preview even on failed checks. Stop another process using port 3000 before browser tests. Local full checks are a comprehensive pass, but Actions additionally isolates expensive shards and runs a browser smoke workflow; those remain required on PRs.
