@@ -75,3 +75,16 @@ They share download, cache-readiness, and network-observation helpers in
 
 See the [README](../README.md) for the seal format, privacy model, and Cloudflare
 Pages deployment instructions.
+
+## Unified developer commands
+
+After installing the pinned Node, Python, browser and Poppler dependencies described in [development checks](DEVELOPMENT.md), run from the repository root:
+
+    make doctor
+    make check-fast
+    make check-full
+    make test-ocr
+    make test-scanner
+    make reproduce CASE=black-banner
+
+The fast command shares its Vitest selection with CI. The full and focused browser commands launch a disposable local Vite preview and then run real pytest/Playwright tests. No command uploads documents or turns on telemetry.

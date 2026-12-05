@@ -28,7 +28,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Test frontend and rendered PDF seals
         working-directory: frontend
-        run: npm test -- --exclude '**/{pdfWatermark,pdfClientSeal,pdfInputIntegrity,pdfVisualEvidence,sealSheets,scanQrImage,scanPdf,highResScan,watermarkReadability.acceptance,sealingOcr.acceptance}.test.js'
+        run: npm run test:fast
       - name: Build frontend
         working-directory: frontend
         run: npm run build:pages
