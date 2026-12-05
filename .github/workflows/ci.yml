@@ -183,10 +183,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Move three measured ~18s identifier edit cases to the shorter
+          # illustrated shard. The three selectors still partition all titles.
           - group: identifier
-            pattern: "(wrong email reading|weak email|weak identifier)"
-          - group: illustrated
-            pattern: "^(?!.*(wrong email reading|weak email|weak identifier)).*illustrated"
+            pattern: "^(?!.*locates the actual (alias|removal|addition) edit to a freshly sealed weak identifier).*(wrong email reading|weak email|weak identifier)"
+          - group: illustrated-and-edits
+            pattern: "locates the actual (alias|removal|addition) edit to a freshly sealed weak identifier|^(?!.*(wrong email reading|weak email|weak identifier)).*illustrated"
           - group: clear-and-other
             pattern: "^(?!.*(wrong email reading|weak email|weak identifier|illustrated)).*$"
     steps:

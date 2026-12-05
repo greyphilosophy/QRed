@@ -9,7 +9,7 @@ function selectedGroups(yaml) {
   const body = yaml.split("  sealing-ocr-acceptance:\n")[1]?.split("\n  sealing-ocr-acceptance-gate:\n")[0];
   assert.ok(body, "OCR acceptance matrix and aggregate job must both exist");
   const values = [...body.matchAll(/^          - group: ([\w-]+)\n            pattern: "([^"\n]+)"$/gm)];
-  assert.deepEqual(values.map(item => item[1]), ["identifier", "illustrated", "clear-and-other"]);
+  assert.deepEqual(values.map(item => item[1]), ["identifier", "illustrated-and-edits", "clear-and-other"]);
   assert.match(body, /--minWorkers=1 --maxWorkers=1/);
   assert.match(body, /--testNamePattern=/);
   const gate = yaml.split("  sealing-ocr-acceptance-gate:\n")[1]?.split(/\n  [\w-]+:\n/)[0] || "";
@@ -32,17 +32,18 @@ test("18 real OCR cases are distributed exactly once across independent fixture 
     ["verifies a repeated wrong email reading using authenticated source pixels, without correcting its transcript", "identifier"],
     ["independently recovers a weak email from its original pixels when the reference has no OCR baseline", "identifier"],
     ...["digit", "domain", "localPart", "alias", "removal", "addition"].map(kind => [
-      "locates the actual " + kind + " edit to a freshly sealed weak identifier", "identifier",
+      "locates the actual " + kind + " edit to a freshly sealed weak identifier",
+      ["alias", "removal", "addition"].includes(kind) ? "illustrated-and-edits" : "identifier",
     ]),
     ...["clear", "illustrated"].flatMap(name => [
       ["fresh sealing to final review: " + name + " fictional fixture uses real source OCR and optically recovers the newly signed record",
-        name === "clear" ? "clear-and-other" : "illustrated"],
+        name === "clear" ? "clear-and-other" : "illustrated-and-edits"],
       ["fresh sealing to final review: " + name + " fictional fixture requires no review when the delivered document is unchanged",
-        name === "clear" ? "clear-and-other" : "illustrated"],
+        name === "clear" ? "clear-and-other" : "illustrated-and-edits"],
     ]),
     ...[["year", "illustrated"], ["banner", "illustrated"], ["removedLine", "clear"], ["addition", "clear"]]
       .map(([kind, name]) => ["locates a " + kind + " alteration after authenticating the original " + name + " seal",
-        name === "illustrated" ? "illustrated" : "clear-and-other"]),
+        name === "illustrated" ? "illustrated-and-edits" : "clear-and-other"]),
     ["requires no review for the production navigation panel placed in verified clear source space", "clear-and-other"],
     ["finds the authenticated year hidden by a copied QRed navigation panel", "clear-and-other"],
   ];
@@ -52,13 +53,14 @@ test("18 real OCR cases are distributed exactly once across independent fixture 
     assert.equal(owner(groups, title), expected, title);
     totals[expected]++;
   }
-  assert.deepEqual(totals, { identifier: 8, illustrated: 4, "clear-and-other": 6 });
+  assert.deepEqual(totals, { identifier: 5, "illustrated-and-edits": 7, "clear-and-other": 6 });
   assert.match(source, /describe\.each\(\["clear", "illustrated"\]\)/);
 });
 
 test("future test titles, including overlapping group labels, are exhaustively partitioned", () => {
   const groups = selectedGroups(workflow);
-  const words = ["a future regression", "wrong email reading", "weak email", "weak identifier", "illustrated", "navigation panel"];
+  const words = ["a future regression", "wrong email reading", "weak email", "weak identifier", "illustrated", "navigation panel",
+    "locates the actual alias edit to a freshly sealed weak identifier"];
   for (let mask = 0; mask < (1 << words.length); mask++) {
     owner(groups, words.filter((_, index) => mask & (1 << index)).join(" ") || "new acceptance regression");
   }
