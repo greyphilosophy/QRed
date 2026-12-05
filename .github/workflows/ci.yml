@@ -31,6 +31,8 @@ jobs:
         run: node --test tests/regression-lab/catalog.test.mjs
       - name: Verify frontend fast/heavy test ownership
         run: node --test tools/ci/verify_frontend_split.test.mjs
+      - name: Validate deployed-site HTTP smoke negative controls
+        run: node --test tools/ci/check_live_site.test.mjs
       - name: Lint frontend
         working-directory: frontend
         run: npm run lint
