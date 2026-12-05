@@ -7,8 +7,7 @@ const STAGES = new Set(["seal-and-source-ocr", "authenticate-seal", "optical-pdf
   "authenticate-scanned", "independent-page-ocr", "compare-signed-evidence", "create-review-items",
   "pdf-page-render", "pdf-original-raster-cache-hit", "pdf-optical-page-scan",
   "pdf-footer-region-detection", "pdf-footer-symbol-decoding",
-  "pdf-page-aligned-recovery", "pdf-legacy-qr-recovery",
-  "pdf-test-only-legacy-qr-skipped"]);
+  "pdf-page-aligned-recovery", "pdf-legacy-qr-recovery"]);
 export function createSealingOcrProfiler(directory, mode) {
   if (!["sealing", "verification"].includes(mode)) throw new Error("Unknown OCR profiling mode");
   const phases = [];

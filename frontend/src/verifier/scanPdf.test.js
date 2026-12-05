@@ -36,9 +36,8 @@ async function fixture() {
 describe("loading PDF seals locally", () => {
   it("reads every visible QR part across pages, skips unrelated codes, deduplicates, and reports an unsealed page", async () => {
     const { file, groups } = await fixture();
-    const seals = [], progress = [], timing = [];
+    const seals = [], progress = [];
     const summary = await scanPdfSeals(file, {
-      onTiming: entry => timing.push(entry),
       onSeal: (seal, image, { pdfPageNumber }) => {
         seals.push(seal); expect(image.data.length).toBe(image.width * image.height * 4);
         expect(pdfPageNumber).toBe(groups.findIndex(group => group.seals.includes(seal)) + 1);
@@ -49,8 +48,6 @@ describe("loading PDF seals locally", () => {
     expect(new Set(seals)).toEqual(new Set(groups.flatMap(group => group.seals)));
     expect(summary).toEqual({ pageCount: 3, pagesWithSeals: 2, sealCount: seals.length, missingPages: [3], failedPages: [] });
     expect(progress).toEqual([1, 2, 3]);
-    expect(timing.some(item => item.stage === "pdf-legacy-qr-recovery")).toBe(true);
-    expect(timing.some(item => item.stage === "pdf-test-only-legacy-qr-skipped")).toBe(false);
     const results = await verifySealCollection(seals, publicKey);
     expect(results.map(result => [result.status, result.page_number])).toEqual([["VALID", 1], ["VALID", 2]]);
     expect(pdfScanSummary(summary)).toContain("No readable seal on PDF page(s): 3.");
@@ -96,21 +93,4 @@ describe("full-resolution original raster reuse after real appended seal recover
     expect(timing.every(item => Number.isFinite(item.milliseconds) && item.milliseconds >= 0)).toBe(true);
     expect(timing.some(item => item.stage === "pdf-page-aligned-recovery")).toBe(true);
   }, 120000);
-});
-
-describe("test-only QR fallback bypass", () => {
-  it("avoids historical generic scanning in fictional OCR cases, not ordinary PDF verification", async () => {
-    const { file, groups } = await fixture();
-    const timing = [];
-    const result = await scanPdfSeals(file, {
-      testSkipLegacyQr: true,
-      onTiming: entry => timing.push(entry),
-    });
-    expect(timing.some(item => item.stage === "pdf-test-only-legacy-qr-skipped")).toBe(true);
-    expect(timing.some(item => item.stage === "pdf-legacy-qr-recovery")).toBe(false);
-    // This test PDF uses small off-center conventional QR codes. It is
-    // deliberately NOT suitable for the accelerated OCR-only scanner.
-    // The existing full scanner test above must keep recovering those codes.
-    expect(result.sealCount).toBeLessThan(groups.flatMap(group => group.seals).length);
-  }, 30000);
 });
