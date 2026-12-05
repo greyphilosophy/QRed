@@ -1,10 +1,12 @@
 import { PDFDocument, degrees } from "pdf-lib";
+import { Buffer } from "node:buffer";
 import QRCode from "qrcode";
 import { describe, expect, it } from "vitest";
 import { createQRedSeals } from "../qredSealer.js";
 import { qrPngBytes, sealPdfInBrowser } from "../pdfClientSeal.js";
 import { verifySealCollection } from "../sealCollection.js";
-import { pdfScanSummary, scanPdfSeals } from "./scanPdf.js";
+import { renderPdfPage, withPdfDocument } from "../pdf/readPdfText.js";
+import { pdfScanSummary, regionIsPureWhiteRgb, scanPdfPage, scanPdfSeals } from "./scanPdf.js";
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes";
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
@@ -93,4 +95,44 @@ describe("full-resolution original raster reuse after real appended seal recover
     expect(timing.every(item => Number.isFinite(item.milliseconds) && item.milliseconds >= 0)).toBe(true);
     expect(timing.some(item => item.stage === "pdf-page-aligned-recovery")).toBe(true);
   }, 120000);
+});
+
+describe("legacy QR recovery without redundant full-image copies", () => {
+  it("preserves the exact old blank-region criteria, ignoring alpha but not faint ink", () => {
+    const width = 8, height = 6, rgba = new Uint8ClampedArray(width * height * 4).fill(255);
+    const region = { x: 2, y: 1, width: 4, height: 4 };
+    const reference = () => {
+      const pixels = [];
+      for (let y = region.y; y < region.y + region.height; y++)
+        for (let x = region.x; x < region.x + region.width; x++) {
+          const start = (y * width + x) * 4;
+          for (let c = 0; c < 4; c++) pixels.push(rgba[start + c]);
+        }
+      return pixels.every((value, index) => index % 4 === 3 || value === 255);
+    };
+    const check = () => expect(regionIsPureWhiteRgb(rgba, width, region)).toBe(reference());
+    check();
+    rgba[(2 * width + 3) * 4 + 3] = 0;
+    check(); // Alpha alone is not printed ink.
+    rgba[(2 * width + 3) * 4 + 0] = 254;
+    check(); // Even one near-white printed channel cannot be skipped.
+    rgba[(2 * width + 3) * 4 + 0] = 255;
+    rgba[(0 * width + 0) * 4 + 2] = 0;
+    check(); // Ink outside a crop must not affect the crop.
+    rgba[(4 * width + 5) * 4 + 2] = 0;
+    check();
+  });
+
+  it("returns original, unmodified rendered pixels after independently recovering a printed QR", async () => {
+    const { file, groups } = await fixture();
+    await withPdfDocument(file, async pdf => {
+      const image = await renderPdfPage(pdf, 1, 2, { reference: true });
+      const original = Buffer.from(image.data);
+      const timing = [];
+      const result = await scanPdfPage(image, { onTiming: phase => timing.push(phase) });
+      expect(result.seals.some(seal => groups[0].seals.includes(seal))).toBe(true);
+      expect(Buffer.from(image.data).equals(original)).toBe(true);
+      expect(timing.some(phase => phase.stage === "pdf-legacy-qr-recovery")).toBe(true);
+    });
+  }, 90000);
 });
