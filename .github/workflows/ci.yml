@@ -7,6 +7,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Supersede outdated PR commits without ever canceling a main push.
+concurrency:
+  group: qred-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   frontend-build:
     name: Frontend lint and production build
@@ -24,6 +29,8 @@ jobs:
         run: npm ci
       - name: Validate reproducible regression catalog
         run: node --test tests/regression-lab/catalog.test.mjs
+      - name: Verify frontend fast/heavy test ownership
+        run: node --test tools/ci/verify_frontend_split.test.mjs
       - name: Lint frontend
         working-directory: frontend
         run: npm run lint
@@ -236,7 +243,7 @@ jobs:
           - shard: watermark-footer
             test_args: "src/pdfWatermark.test.js -t 'Automatic uses a readable footer'"
           - shard: pdf-and-scanning
-            test_args: "src/pdfClientSeal.test.js src/pdfInputIntegrity.test.js src/pdfVisualEvidence.test.js src/qr/scanQrImage.test.js src/verifier/scanPdf.test.js"
+            test_args: "src/pdfClientSeal.test.js src/pdfInputIntegrity.test.js src/pdfVisualEvidence.test.js src/qr/scanQrImage.test.js src/verifier/scanPdf.test.js src/pdf/navigationRestoration.test.js"
           - shard: high-res-photo
             test_args: "src/verifier/highResScan.test.js"
           - shard: seal-sheets
@@ -295,11 +302,11 @@ jobs:
           - shard: network-privacy
             pytest_args: "tests/test_network_privacy.py"
           # Independent browser processes keep OCR timeouts deterministic.
-          # The expensive legal-footer and guided-review cases are isolated.
+          # Expensive legal-footer cases remain isolated; guided review moves to the lighter photo shard.
           - shard: photo-intensive
-            pytest_args: "tests/test_photo_verification.py -k 'test_real_stamped_pages_separate_markings_and_detect_edits or test_guided_pages_find_changed_word_and_clear_without_persistence'"
+            pytest_args: "tests/test_photo_verification.py -k 'test_real_stamped_pages_separate_markings_and_detect_edits'"
           - shard: photo-other
-            pytest_args: "tests/test_photo_verification.py -k 'not (test_real_stamped_pages_separate_markings_and_detect_edits or test_guided_pages_find_changed_word_and_clear_without_persistence)'"
+            pytest_args: "tests/test_photo_verification.py -k 'not test_real_stamped_pages_separate_markings_and_detect_edits'"
           - shard: camera-capture
             pytest_args: "tests/test_auto_capture.py tests/test_capture_performance.py"
           - shard: scanner-integration
@@ -311,9 +318,9 @@ jobs:
           - shard: exact-pdf-browser
             pytest_args: "tests/test_exact_pdf_verification.py"
           - shard: deployment-document
-            pytest_args: "tests/test_qred_deployment.py::TestPlainTextSealAndVerify tests/test_qred_deployment.py::TestMultiQrDocuments tests/test_qred_deployment.py::TestPdfTextSealing tests/test_qred_deployment.py::TestImageOnlyPdfs tests/test_qred_deployment.py::TestPdfExtractionIntegrity"
+            pytest_args: "tests/test_qred_deployment.py::TestPlainTextSealAndVerify tests/test_qred_deployment.py::TestMultiQrDocuments tests/test_qred_deployment.py::TestPdfTextSealing tests/test_qred_deployment.py::TestImageOnlyPdfs tests/test_qred_deployment.py::TestPdfExtractionIntegrity tests/test_qred_deployment.py::TestCameraFrameScanning tests/test_qred_deployment.py::TestContinuousSealScanning tests/test_qred_deployment.py::TestExistingSealCompatibility tests/test_qred_deployment.py::TestRenderedQrImageUploads"
           - shard: deployment-scanning-and-new-tests
-            pytest_args: "tests --ignore=tests/test_visual_page_seals.py --ignore=tests/test_account_stateless.py --ignore=tests/test_corrupt_pdf.py --ignore=tests/test_network_privacy.py --ignore=tests/test_photo_verification.py --ignore=tests/test_auto_capture.py --ignore=tests/test_capture_performance.py --ignore=tests/test_scan_recovery_integration.py --ignore=tests/test_workshop_photos.py --ignore=tests/test_scanner_workflow.py --ignore=tests/test_sealing_ocr_acceptance.py --ignore=tests/test_exact_pdf_verification.py -k 'not (TestPlainTextSealAndVerify or TestMultiQrDocuments or TestPdfTextSealing or TestImageOnlyPdfs or TestPdfExtractionIntegrity)'"
+            pytest_args: "tests --ignore=tests/test_visual_page_seals.py --ignore=tests/test_account_stateless.py --ignore=tests/test_corrupt_pdf.py --ignore=tests/test_network_privacy.py --ignore=tests/test_photo_verification.py --ignore=tests/test_auto_capture.py --ignore=tests/test_capture_performance.py --ignore=tests/test_scan_recovery_integration.py --ignore=tests/test_workshop_photos.py --ignore=tests/test_scanner_workflow.py --ignore=tests/test_sealing_ocr_acceptance.py --ignore=tests/test_exact_pdf_verification.py -k 'not (TestPlainTextSealAndVerify or TestMultiQrDocuments or TestPdfTextSealing or TestImageOnlyPdfs or TestPdfExtractionIntegrity or TestCameraFrameScanning or TestContinuousSealScanning or TestExistingSealCompatibility or TestRenderedQrImageUploads)'"
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python

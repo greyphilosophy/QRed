@@ -14,7 +14,7 @@
     "test:ci": "vitest run --passWithNoTests",
     "build:worker": "npm run build",
     "build:pages": "npm run build && node scripts/buildPagesWorker.mjs",
-    "test:fast": "vitest run --exclude '**/{pdfWatermark,pdfClientSeal,pdfInputIntegrity,pdfVisualEvidence,sealSheets,scanQrImage,scanPdf,highResScan,watermarkReadability.acceptance,sealingOcr.acceptance}.test.js'"
+    "test:fast": "vitest run --exclude '**/{pdfWatermark,pdfClientSeal,pdfInputIntegrity,pdfVisualEvidence,sealSheets,scanQrImage,scanPdf,highResScan,watermarkReadability.acceptance,sealingOcr.acceptance,navigationRestoration}.test.js'"
   },
   "dependencies": {
     "@noble/ed25519": "^3.1.0",
