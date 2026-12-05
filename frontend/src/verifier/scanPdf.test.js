@@ -11,7 +11,7 @@ import { pdfScanSummary, regionIsPureWhiteRgb, scanPdfPage, scanPdfSeals } from 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes";
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
 
-async function fixture() {
+async function fixture({ includeOrdinary = true } = {}) {
   const groups = await Promise.all(["Example multipart content. ".repeat(120), "Second page"].map((content, index) =>
     createQRedSeals({ content, privateKey, publicKey, encodingStrategy: "plaintext",
       timestamp: "2026-10-24T12:00:00Z",
@@ -25,8 +25,10 @@ async function fixture() {
       const image = await pdf.embedPng(await qrPngBytes(values[part]));
       page.drawImage(image, { x: 30 + part * 270, y: 40, width: 250, height: 250 });
     }
-    page.drawImage(await pdf.embedPng(await QRCode.toBuffer(index ? "https://qred.org/" : "https://example.org/ordinary")),
-      { x: 420, y: 600, width: 100, height: 100 });
+    if (includeOrdinary) {
+      page.drawImage(await pdf.embedPng(await QRCode.toBuffer(index ? "https://qred.org/" : "https://example.org/ordinary")),
+        { x: 420, y: 600, width: 100, height: 100 });
+    }
     if (index === 1) { page.setCropBox(12, 12, 588, 768); page.setRotation(degrees(90)); }
   }
   pdf.addPage([300, 300]);
@@ -122,6 +124,36 @@ describe("legacy QR recovery without redundant full-image copies", () => {
     rgba[(4 * width + 5) * 4 + 2] = 0;
     check();
   });
+
+  it.each(["overwrite", "transfer"])("recovers every legacy QR part when the first seal callback can %s the source pixels", async operation => {
+    // Only QRed seals: an unrelated code must not trigger an earlier copy
+    // that would hide the regression. Disable page-aligned recovery so the
+    // first callback necessarily comes from the legacy path.
+    const { file, groups } = await fixture({ includeOrdinary: false });
+    await withPdfDocument(file, async pdf => {
+      const image = await renderPdfPage(pdf, 1, 2, { reference: true });
+      const observed = [];
+      const result = await scanPdfPage(image, {
+        pageAligned: false,
+        async onSeal(seal, frame) {
+          observed.push(seal);
+          if (observed.length !== 1) return;
+          expect(frame).toBe(image);
+          await Promise.resolve();
+          if (operation === "overwrite") {
+            frame.data.fill(255);
+          } else {
+            structuredClone(frame.data, { transfer: [frame.data.buffer] });
+            expect(frame.data.byteLength).toBe(0);
+          }
+        },
+      });
+      expect(observed).toHaveLength(groups[0].seals.length);
+      expect(new Set(observed)).toEqual(new Set(groups[0].seals));
+      expect(new Set(result.seals)).toEqual(new Set(groups[0].seals));
+      expect(result.limited).toBe(false);
+    });
+  }, 90000);
 
   it("returns original, unmodified rendered pixels after independently recovering a printed QR", async () => {
     const { file, groups } = await fixture();

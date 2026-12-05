@@ -151,7 +151,8 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
   const legacy = boundedLegacyRaster(image);
   // Most legacy misses never locate a code, so avoid cloning the entire page
   // until the first recovered QR must be masked in a mutable working buffer.
-  // The original page pixels are never changed by this path.
+  // Take ownership before exposing the original frame to a callback, which
+  // may mutate its pixels or transfer its backing buffer to a worker.
   let pixels = legacy.data;
   let ownsPixels = legacy !== image;
   // Keep optical candidates for deeper recovery after a partial preflight.
@@ -174,6 +175,12 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
       const code = scanQrImage(data, region.width, region.height);
       if (!code) break;
       codes++;
+      // Preserve the pixels needed to recover subsequent codes before an
+      // awaited onSeal callback can modify or detach the original raster.
+      if (!ownsPixels) {
+        pixels = new Uint8ClampedArray(pixels);
+        ownsPixels = true;
+      }
       const payload = qredPayloadFromPhotoScanResult(data, region.width, region.height, code);
       if (decodeSeal(payload) && !seals.has(payload)) {
         seals.add(payload);
@@ -183,10 +190,6 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
       }
       // Navigation and unrelated QR codes are skipped too, so they cannot hide
       // another seal elsewhere on the page. Bound work on hostile input.
-      if (!ownsPixels) {
-        pixels = new Uint8ClampedArray(pixels);
-        ownsPixels = true;
-      }
       if (!maskQrCode(pixels, legacy.width, legacy.height, code, region)) return { seals: [...seals], limited: true };
       // Removing an isolated code can make the remaining full-page geometry
       // readable. Revisit it before trying more small views.
