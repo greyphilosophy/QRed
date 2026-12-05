@@ -2,7 +2,7 @@
 // Run a pinned fictional regression, retaining a local test evidence manifest.
 // Never uploads results and never accepts arbitrary paths/commands.
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
@@ -11,13 +11,14 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const catalog = JSON.parse(readFileSync(new URL("../tests/regression-lab/cases.json", import.meta.url), "utf8"));
 const id = process.argv[2] || "";
 const selected = catalog.cases.find(entry => entry.id === id);
-if (!selected) {
+if (!/^[a-z0-9-]+$/.test(id) || !selected) {
   console.error("Use: make reproduce CASE=<name>. Available: " + catalog.cases.map(c => c.id).join(", "));
   process.exit(2);
 }
-// A new attempt must not inherit stale images or logs from an older run.
-const dir = join(root, "test-artifacts", "regression-lab", id);
-rmSync(dir, { recursive: true, force: true });
+// Unique per-run directory prevents stale outputs without deleting history.
+const runId = new Date().toISOString().replace(/[:.]/g, "-") + "-" + process.pid;
+const relativeDir = join("test-artifacts", "regression-lab", id, runId);
+const dir = join(root, relativeDir);
 mkdirSync(join(dir, "generated"), { recursive: true });
 const outFile = openSync(join(dir, "stdout.log"), "w");
 const errFile = openSync(join(dir, "stderr.log"), "w");
@@ -25,7 +26,7 @@ const startedAt = new Date().toISOString();
 const start = performance.now();
 const args = ["tools/qred-dev.mjs", "reproduce", id];
 console.log("Reproducing " + id + " from the committed fictional fixture catalog.");
-console.log("Local evidence directory: test-artifacts/regression-lab/" + id);
+console.log("Local evidence directory: " + relativeDir);
 const child = spawn(process.execPath, args, {
   cwd: root,
   env: { ...process.env, QRED_TEST_ARTIFACT_DIR: join(dir, "generated") },
@@ -47,6 +48,6 @@ child.on("close", (code, signal) => {
     evidence: ["stdout.log", "stderr.log", "generated/"]
   };
   writeFileSync(join(dir, "summary.json"), JSON.stringify(report, null, 2) + "\n");
-  console.log("\nLocal reproduction " + report.result + ": test-artifacts/regression-lab/" + id + "/summary.json");
+  console.log("\nLocal reproduction " + report.result + ": " + join(relativeDir, "summary.json"));
   if (report.result !== "pass") process.exitCode = code || 1;
 });
