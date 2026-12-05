@@ -76,6 +76,19 @@ function boundedLegacyRaster(image) {
   return { data: pixels, width: w, height: h };
 }
 
+// Equivalent to checking every cropped RGBA pixel for white RGB, but avoids
+// allocating entire blank region buffers. Alpha is intentionally ignored.
+export function regionIsPureWhiteRgb(pixels, width, region) {
+  for (let y = region.y; y < region.y + region.height; y++) {
+    const start = (y * width + region.x) * 4;
+    const end = start + region.width * 4;
+    for (let offset = start; offset < end; offset += 4) {
+      if (pixels[offset] !== 255 || pixels[offset + 1] !== 255 || pixels[offset + 2] !== 255) return false;
+    }
+  }
+  return true;
+}
+
 function regionPixels(pixels, width, region) {
   const data = new Uint8ClampedArray(region.width * region.height * 4);
   for (let row = 0; row < region.height; row++) {
@@ -136,7 +149,11 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
   const legacyStarted = onTiming ? performance.now() : null;
   try {
   const legacy = boundedLegacyRaster(image);
-  const pixels = legacy === image ? new Uint8ClampedArray(image.data) : legacy.data;
+  // Most legacy misses never locate a code, so avoid cloning the entire page
+  // until the first recovered QR must be masked in a mutable working buffer.
+  // The original page pixels are never changed by this path.
+  let pixels = legacy.data;
+  let ownsPixels = legacy !== image;
   // Keep optical candidates for deeper recovery after a partial preflight.
   // Generic half-page crops can bisect a shared quiet zone between dense codes.
   const sheetRegions = [...seals].some(seal => decodeSeal(seal)?.seal_sheet) ? footerRegions : [];
@@ -152,8 +169,8 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
     while (codes < MAX_CODES_PER_PAGE) {
       await yieldToBrowser();
       signal?.throwIfAborted();
+      if (regionIsPureWhiteRgb(pixels, legacy.width, region)) break;
       const data = regionPixels(pixels, legacy.width, region);
-      if (data.every((value, index) => index % 4 === 3 || value === 255)) break;
       const code = scanQrImage(data, region.width, region.height);
       if (!code) break;
       codes++;
@@ -166,6 +183,10 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
       }
       // Navigation and unrelated QR codes are skipped too, so they cannot hide
       // another seal elsewhere on the page. Bound work on hostile input.
+      if (!ownsPixels) {
+        pixels = new Uint8ClampedArray(pixels);
+        ownsPixels = true;
+      }
       if (!maskQrCode(pixels, legacy.width, legacy.height, code, region)) return { seals: [...seals], limited: true };
       // Removing an isolated code can make the remaining full-page geometry
       // readable. Revisit it before trying more small views.
