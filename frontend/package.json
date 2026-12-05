@@ -8,7 +8,7 @@
     "prestart": "patch-package --error-on-fail && node scripts/preparePdfAssets.mjs && node scripts/prepareOcrAssets.mjs",
     "start": "vite",
     "prebuild": "patch-package --error-on-fail && node scripts/preparePdfAssets.mjs && node scripts/prepareOcrAssets.mjs",
-    "build": "vite build && cp build/verifier.html build/verify.htm",
+    "build": "vite build && cp build/verifier.html build/verify.htm && node scripts/writeBuildInfo.mjs",
     "test": "vitest run",
     "lint": "eslint src/ --ext .jsx,.tsx",
     "test:ci": "vitest run --passWithNoTests",
