@@ -112,7 +112,7 @@ class TestCameraFrameScanning:
         assert page.evaluate("__syntheticStillRequests[0]") == {
             "fillLightMode": "off", "imageWidth": width * 3, "imageHeight": height * 3,
         }
-        _open_verification_key(page, TestRenderedQrImageUploads.PUBLIC_KEY)
+        _open_verification_key(page, DEMO_PUBLIC_KEY)
         show_seal_details(page)
         expect(page.get_by_role("heading", name="Seal authenticated", exact=True)).to_be_visible()
         expect(page.locator(".verification-result pre")).to_contain_text("Approved total: $123.45")
