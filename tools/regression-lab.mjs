@@ -2,7 +2,7 @@
 // Run a pinned fictional regression, retaining a local test evidence manifest.
 // Never uploads results and never accepts arbitrary paths/commands.
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
@@ -15,7 +15,9 @@ if (!selected) {
   console.error("Use: make reproduce CASE=<name>. Available: " + catalog.cases.map(c => c.id).join(", "));
   process.exit(2);
 }
+// A new attempt must not inherit stale images or logs from an older run.
 const dir = join(root, "test-artifacts", "regression-lab", id);
+rmSync(dir, { recursive: true, force: true });
 mkdirSync(join(dir, "generated"), { recursive: true });
 const outFile = openSync(join(dir, "stdout.log"), "w");
 const errFile = openSync(join(dir, "stderr.log"), "w");
