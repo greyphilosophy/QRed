@@ -21,6 +21,8 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
+      - name: Validate reproducible regression catalog
+        run: node --test tests/regression-lab/catalog.test.mjs
       - name: Lint frontend
         working-directory: frontend
         run: npm run lint

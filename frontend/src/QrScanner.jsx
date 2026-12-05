@@ -11,6 +11,7 @@ import { observePageScanGuide } from "./qr/pageScanGuide.js";
 import { CameraCaptureNotice, PhotoScanProgress, usePhotoScanProgress } from "./qr/PhotoScanProgress.jsx";
 import { readCameraFrame, canCaptureCameraPhoto, captureCameraPhoto, readCameraPhotoFile, cameraFrameDiagnostic, cameraCaptureFeedback, cameraPhotoFailure, cameraCaptureContext, downloadCameraPhoto } from "./qr/cameraPhoto.js";
 import { QRedMark } from "./AppIcon.jsx";
+import { createScanDiagnosticReport, downloadScanDiagnosticReport, scanDiagnosticModeEnabled } from "./qr/scanDiagnosticReport.js";
 import "./qrScanner.css";
 import "./qr/cameraLight.css";
 
@@ -27,6 +28,9 @@ export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSeal
   collectSeals = false, collectionProgress, beforeScan, onScanningChange, onChoosePhoto, completionNotice = "", controlsRef,
   autoStart = false, compact = false, onClose, onReview }) {
   const [mode, setMode] = useState("idle"); // "idle" | "scanning" | "result"
+  const developerDiagnostics = scanDiagnosticModeEnabled();
+  const diagnosticReportRef = useRef(null);
+  if (developerDiagnostics && !diagnosticReportRef.current) diagnosticReportRef.current = createScanDiagnosticReport();
   const [scannedText, setScannedText] = useState(null);
   const [captureRequest, setCaptureRequest] = useState(0);
   const [scanTarget, setScanTarget] = useState("page");
@@ -176,6 +180,10 @@ export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSeal
     onChoosePhoto && !offerFileFallback ? React.createElement("button", {
       className: "ar-button ar-button-secondary", type: "button", onClick: () => chooseSavedPhoto(true),
     }, "Browse files") : null,
+    developerDiagnostics ? React.createElement("button", {
+      className: "ar-button ar-button-secondary", type: "button",
+      onClick: () => downloadScanDiagnosticReport(diagnosticReportRef.current),
+    }, "Download scan diagnostics") : null,
     compact && mode !== "scanning" && onClose ? React.createElement("button", {
       className: "ar-button ar-button-secondary", type: "button", onClick: closeScanner,
     }, "Close") : null
@@ -202,6 +210,7 @@ export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSeal
         sealOnly: collectSeals && scanTarget === "seal",
         scanTarget: collectSeals ? scanTarget : null,
         onScanTargetChange: setScanTarget,
+        diagnosticReport: developerDiagnostics ? diagnosticReportRef.current : null,
       }),
       collectionProgress ? React.createElement("p", { className: "ar-collection-progress", role: "status", "aria-live": "polite" }, collectionProgress.message) : null,
       controls
@@ -284,7 +293,7 @@ export function decodeCanvasFrame(video, canvas, options = {}) {
   return qrFrameAction(image, code, options);
 }
 
-function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadingPhoto, returnPayload, publicKey, autoCapture, sealOnly = false, scanTarget, onScanTargetChange }) {
+function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadingPhoto, returnPayload, publicKey, autoCapture, sealOnly = false, scanTarget, onScanTargetChange, diagnosticReport }) {
   const publicKeyRef = useRef(publicKey);
   publicKeyRef.current = publicKey;
   const progress = usePhotoScanProgress();
@@ -344,16 +353,17 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
         setFeedback(null);
         onReadingPhoto(true);
       },
-      onStage: stage => activeProgress?.stage(stage),
+      onStage: stage => { activeProgress?.stage(stage); diagnosticReport?.recordStage(stage); },
       onResult: action => {
         if (processingCapture) activeProgress?.stop();
         if (processingCapture) { processingCapture = false; onReadingPhoto(false); }
         handleScanActionRef.current(action);
       },
-      onError: error => { activeProgress?.stop(); processingCapture = false; onReadingPhoto(false); camera.stop(); setError(error.message); onCameraFailed(true); },
+      onError: error => { diagnosticReport?.recordError("scan-worker"); activeProgress?.stop(); processingCapture = false; onReadingPhoto(false); camera.stop(); setError(error.message); onCameraFailed(true); },
     });
 
     handleScanActionRef.current = (scanAction) => {
+      diagnosticReport?.recordResult(scanAction);
       scanAction = cameraCaptureFeedback(scanAction, captureDiagnostic);
       if (scanAction.status === "found-multiple") {
         captureReported = true;
@@ -443,7 +453,7 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
         let action;
         if (image) {
           attemptProgress.photoReady();
-          action = await scanPhotoInWorker(image, { returnPayload, publicKey: publicKeyRef.current, sealOnly, signal: controller.signal, onStage: attemptProgress.stage });
+          action = await scanPhotoInWorker(image, { returnPayload, publicKey: publicKeyRef.current, sealOnly, signal: controller.signal, onStage: stage => { attemptProgress.stage(stage); diagnosticReport?.recordStage(stage); } });
           if (!current()) return;
         } else {
           action = cameraPhotoFailure(captureDiagnostic);
@@ -453,6 +463,7 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
         handleScanActionRef.current(action);
       } catch (error) {
         if (!current() || error.name === "AbortError") return;
+        diagnosticReport?.recordError("capture");
         if (nativeBlob) setFailedPhoto(nativeBlob);
         pendingManualCaptureRef.current = false;
         pendingManualCaptureStartedAtRef.current = null;
@@ -513,6 +524,7 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
       },
       onFrame: scanFrame,
       onError: (error, stage) => {
+        diagnosticReport?.recordError("camera");
         // A previously captured photo can finish even if reopening the
         // preview fails after a tab switch. Keep its canvas mounted.
         if (!processingCapture) liveScan.stop();
@@ -543,7 +555,7 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
       if (capturedCanvas) capturedCanvas.width = capturedCanvas.height = 0;
       stopGuide();
     };
-  }, [onScan, returnPayload, onReadingPhoto, onCameraFailed, autoCapture, sealOnly, progress]);
+  }, [onScan, returnPayload, onReadingPhoto, onCameraFailed, autoCapture, sealOnly, progress, diagnosticReport]);
 
   useEffect(() => {
     if (captureRequest > 0) photoActionRef.current();

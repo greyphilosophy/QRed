@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "description": "Public fictional regressions. Expected outcomes are independently asserted by linked tests, not supplied to recognition.",
+  "cases": [
+    {
+      "id": "black-banner",
+      "kind": "unit",
+      "args": [
+        "src/qr/blackBanner.integration.test.js"
+      ],
+      "fixture": "tests/fixtures/black-banner",
+      "expected": "Recover signed seals across a dark banner; reject invalid authentication.",
+      "provenance": "fictional synthetic render"
+    },
+    {
+      "id": "curved-photo",
+      "kind": "unit",
+      "args": [
+        "src/qr/decodePhoto.integration.test.js"
+      ],
+      "fixture": "tests/fixtures/workshop",
+      "expected": "Recover a curved page through the actual decoder handoff without changing source pixels.",
+      "provenance": "fictional controlled camera/pixel regression"
+    },
+    {
+      "id": "pale-watermark",
+      "kind": "unit",
+      "args": [
+        "src/qr/watermarkReadability.acceptance.test.js"
+      ],
+      "fixture": "tests/fixtures/watermark-ecc",
+      "expected": "Recover a page-aligned pale watermark under acceptance transforms.",
+      "provenance": "fictional synthetic render"
+    },
+    {
+      "id": "ocr-acceptance",
+      "kind": "unit",
+      "args": [
+        "src/verifier/sealingOcr.acceptance.test.js",
+        "--minWorkers=1",
+        "--maxWorkers=1"
+      ],
+      "fixture": "tests/fixtures/sealing-ocr",
+      "expected": "Unchanged page produces no review items; modified text has a located difference; Tesseract reads original pixels independently.",
+      "provenance": "fictional generated PDFs and original-pixel OCR"
+    },
+    {
+      "id": "exact-pdf",
+      "kind": "browser",
+      "args": [
+        "tests/test_exact_pdf_verification.py"
+      ],
+      "fixture": "tests/fixtures/sealing-ocr",
+      "expected": "Intact same-file receipt skips OCR; altered PDF revokes the fast path and locates changed text.",
+      "provenance": "fictional PDFs in real Chromium"
+    },
+    {
+      "id": "scanner-handoff",
+      "kind": "browser",
+      "args": [
+        "tests/test_scan_recovery_integration.py"
+      ],
+      "fixture": "tests/fixtures/workshop",
+      "expected": "Real worker checkpoint and chunk handoff complete authentication; missing checkpoint stays incomplete.",
+      "provenance": "fictional captured-pixel fixtures"
+    }
+  ]
+}

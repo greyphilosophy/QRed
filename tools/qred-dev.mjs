@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Local-only test runner for QRed. Never sends documents or diagnostics anywhere.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -11,14 +11,11 @@ const frontend = join(root, "frontend");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const command = process.argv[2] || "help";
 const caseName = process.argv[3] || "";
-const TEST_CASES = Object.freeze({
-  "black-banner": { kind: "unit", args: ["src/qr/blackBanner.integration.test.js"] },
-  "curved-photo": { kind: "unit", args: ["src/qr/decodePhoto.integration.test.js"] },
-  "pale-watermark": { kind: "unit", args: ["src/qr/watermarkReadability.acceptance.test.js"] },
-  "ocr-acceptance": { kind: "unit", args: ["src/verifier/sealingOcr.acceptance.test.js", "--minWorkers=1", "--maxWorkers=1"] },
-  "exact-pdf": { kind: "browser", args: ["tests/test_exact_pdf_verification.py"] },
-  "scanner-handoff": { kind: "browser", args: ["tests/test_scan_recovery_integration.py"] },
-});
+// Single, validated allowlist shared with the regression artifact runner.
+const catalog = JSON.parse(readFileSync(new URL("../tests/regression-lab/cases.json", import.meta.url), "utf8"));
+const TEST_CASES = Object.freeze(Object.fromEntries(catalog.cases.map(({ id, kind, args }) =>
+  [id, { kind, args }])));
+
 
 function checkProgram(executable, args = ["--version"]) {
   const result = spawnSync(executable, args, { cwd: root, encoding: "utf8", timeout: 15000 });
