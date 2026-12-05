@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "fastShards": [
+    "1/2",
+    "2/2"
+  ],
+  "heavy": {
+    "watermark-layout": [
+      "src/pdfWatermark.test.js",
+      "-t",
+      "analyzes logos|defaults to watermarks"
+    ],
+    "watermark-render": [
+      "src/pdfWatermark.test.js",
+      "-t",
+      "^(?!.*(analyzes logos|defaults to watermarks|Automatic uses a readable footer)).*$"
+    ],
+    "watermark-footer": [
+      "src/pdfWatermark.test.js",
+      "-t",
+      "Automatic uses a readable footer"
+    ],
+    "pdf-and-scanning": [
+      "src/pdfClientSeal.test.js",
+      "src/pdfInputIntegrity.test.js",
+      "src/pdfVisualEvidence.test.js",
+      "src/qr/scanQrImage.test.js",
+      "src/verifier/scanPdf.test.js",
+      "src/pdf/navigationRestoration.test.js"
+    ],
+    "high-res-photo": [
+      "src/verifier/highResScan.test.js"
+    ],
+    "seal-sheets": [
+      "src/pdf/sealSheets.test.js"
+    ]
+  },
+  "watermark": [
+    "src/qr/watermarkReadability.acceptance.test.js"
+  ],
+  "ocr": {
+    "file": "src/verifier/sealingOcr.acceptance.test.js",
+    "workerArgs": [
+      "--minWorkers=1",
+      "--maxWorkers=1"
+    ],
+    "groups": {
+      "identifier": "^(?!.*locates the actual (alias|removal|addition) edit to a freshly sealed weak identifier).*(wrong email reading|weak email|weak identifier)",
+      "illustrated-and-edits": "locates the actual (alias|removal|addition) edit to a freshly sealed weak identifier|^(?!.*(wrong email reading|weak email|weak identifier)).*illustrated",
+      "clear-and-other": "^(?!.*(wrong email reading|weak email|weak identifier|illustrated)).*$"
+    }
+  },
+  "e2e": {
+    "pdf-home": [
+      "tests/test_visual_page_seals.py::test_load_pdf_seals_on_both_verifiers_offline[chromium-/]"
+    ],
+    "pdf-standalone": [
+      "tests/test_visual_page_seals.py::test_load_pdf_seals_on_both_verifiers_offline[chromium-/verify.htm]"
+    ],
+    "printed-visual-other": [
+      "tests/test_visual_page_seals.py",
+      "-k",
+      "not test_load_pdf_seals_on_both_verifiers_offline"
+    ],
+    "auth-and-corrupt": [
+      "tests/test_account_stateless.py",
+      "tests/test_corrupt_pdf.py"
+    ],
+    "network-privacy": [
+      "tests/test_network_privacy.py",
+      "tests/test_photo_verification.py::test_guided_pages_find_changed_word_and_clear_without_persistence"
+    ],
+    "photo-intensive": [
+      "tests/test_photo_verification.py",
+      "-k",
+      "test_real_stamped_pages_separate_markings_and_detect_edits"
+    ],
+    "photo-other": [
+      "tests/test_photo_verification.py",
+      "-k",
+      "not (test_real_stamped_pages_separate_markings_and_detect_edits or test_guided_pages_find_changed_word_and_clear_without_persistence)"
+    ],
+    "camera-capture": [
+      "tests/test_auto_capture.py",
+      "tests/test_capture_performance.py"
+    ],
+    "scanner-integration": [
+      "tests/test_scan_recovery_integration.py",
+      "tests/test_workshop_photos.py"
+    ],
+    "scanner-workflow": [
+      "tests/test_scanner_workflow.py"
+    ],
+    "sealing-ocr-browser": [
+      "tests/test_sealing_ocr_acceptance.py"
+    ],
+    "exact-pdf-browser": [
+      "tests/test_exact_pdf_verification.py"
+    ],
+    "deployment-document": [
+      "tests/test_qred_deployment.py::TestPlainTextSealAndVerify",
+      "tests/test_qred_deployment.py::TestMultiQrDocuments",
+      "tests/test_qred_deployment.py::TestPdfTextSealing",
+      "tests/test_qred_deployment.py::TestImageOnlyPdfs",
+      "tests/test_qred_deployment.py::TestPdfExtractionIntegrity",
+      "tests/test_qred_deployment.py::TestCameraFrameScanning",
+      "tests/test_qred_deployment.py::TestContinuousSealScanning",
+      "tests/test_qred_deployment.py::TestExistingSealCompatibility",
+      "tests/test_qred_deployment.py::TestRenderedQrImageUploads"
+    ],
+    "deployment-scanning-and-new-tests": [
+      "tests",
+      "--ignore=tests/test_visual_page_seals.py",
+      "--ignore=tests/test_account_stateless.py",
+      "--ignore=tests/test_corrupt_pdf.py",
+      "--ignore=tests/test_network_privacy.py",
+      "--ignore=tests/test_photo_verification.py",
+      "--ignore=tests/test_auto_capture.py",
+      "--ignore=tests/test_capture_performance.py",
+      "--ignore=tests/test_scan_recovery_integration.py",
+      "--ignore=tests/test_workshop_photos.py",
+      "--ignore=tests/test_scanner_workflow.py",
+      "--ignore=tests/test_sealing_ocr_acceptance.py",
+      "--ignore=tests/test_exact_pdf_verification.py",
+      "-k",
+      "not (TestPlainTextSealAndVerify or TestMultiQrDocuments or TestPdfTextSealing or TestImageOnlyPdfs or TestPdfExtractionIntegrity or TestCameraFrameScanning or TestContinuousSealScanning or TestExistingSealCompatibility or TestRenderedQrImageUploads)"
+    ]
+  },
+  "profiles": {
+    "ocr": {
+      "vitest": [
+        "src/verifier/sealingOcr.acceptance.test.js",
+        "--minWorkers=1",
+        "--maxWorkers=1"
+      ],
+      "pytest": [
+        "tests/test_sealing_ocr_acceptance.py",
+        "tests/test_exact_pdf_verification.py"
+      ]
+    },
+    "scanner": {
+      "vitest": [
+        "src/qr/decodePhoto.integration.test.js",
+        "src/qr/blackBanner.integration.test.js",
+        "src/qr/watermarkReadability.acceptance.test.js",
+        "src/qr/pageAlignedRecovery.test.js"
+      ],
+      "pytest": [
+        "tests/test_scan_recovery_integration.py",
+        "tests/test_workshop_photos.py",
+        "tests/test_scanner_workflow.py"
+      ]
+    }
+  }
+}

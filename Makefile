@@ -1,4 +1,4 @@
-.PHONY: install install-frontend run tests demo build clean lint doctor check-fast check-full test-ocr test-scanner reproduce test-inventory
+.PHONY: install install-frontend run tests demo build clean lint doctor check-fast check-full test-ocr test-scanner reproduce test-inventory test list-tests
 
 # Frontend (previous entry points preserved)
 install install-frontend:
@@ -34,6 +34,13 @@ test-ocr:
 
 test-scanner:
 	node tools/qred-dev.mjs scanner
+
+# Feature/level/resource filters combine with AND; no standalone checks run.
+test:
+	node tools/qred-dev.mjs select --feature "$(FEATURE)" --level "$(LEVEL)" --resource "$(RESOURCE)"
+
+list-tests:
+	node tools/qred-dev.mjs list --feature "$(FEATURE)" --level "$(LEVEL)" --resource "$(RESOURCE)"
 
 # Example: make reproduce CASE=black-banner
 reproduce:

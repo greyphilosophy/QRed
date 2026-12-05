@@ -31,13 +31,19 @@ class E2ECoverageGuardTests(unittest.TestCase):
 
     def test_parser_rejects_missing_or_duplicate_entries(self):
         with self.assertRaises(ValueError):
-            matrix_entries('name: CI\n')
-        duplicate = ('\n  e2e-tests:\n          - shard: photo-intensive\n'
-                     '            pytest_args: "tests/test_photo_verification.py"\n'
-                     '          - shard: photo-intensive\n'
-                     '            pytest_args: "tests/test_photo_verification.py"\n')
-        with self.assertRaises(ValueError):
-            matrix_entries(duplicate)
+            matrix_entries('name: CI\n', {})
+        duplicate = '\n  e2e-tests:\n        shard: [photo-intensive, photo-intensive]\n    steps:\n'
+        with self.assertRaisesRegex(ValueError, 'Duplicate'):
+            matrix_entries(duplicate, {})
+
+    def test_parser_uses_shared_args_and_rejects_workflow_drift(self):
+        names = ['photo-intensive', 'photo-other', 'camera-capture',
+                 'sealing-ocr-browser', 'exact-pdf-browser']
+        selection = {'schema': 1, 'e2e': {name: ['tests', '-k', name] for name in names}}
+        workflow = '\n  e2e-tests:\n        shard: [' + ', '.join(names) + ']\n    steps:\n'
+        self.assertEqual(matrix_entries(workflow, selection), selection['e2e'])
+        with self.assertRaisesRegex(ValueError, 'differ'):
+            matrix_entries(workflow.replace('photo-other, ', ''), selection)
 
 
 if __name__ == '__main__':
