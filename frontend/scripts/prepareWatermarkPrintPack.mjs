@@ -193,7 +193,7 @@ writeFileSync(join(out, "demo-public-key.txt"), signing.publicKey + "\n");
 writeFileSync(join(out, "PRINT-AND-PHOTO-INSTRUCTIONS.pdf"), await makeInstructions());
 writeFileSync(join(out, "DIGITAL-TEST-RESULTS.json"), JSON.stringify(report, null, 2) + "\n");
 writeFileSync(join(out, "PHYSICAL-RESULTS.csv"),
-  "attempt_id,build_sha,site_url,sample,case,path,printer_model,printer_dpi,print_scale,phone_browser,lighting,surface,angle_or_curve,acquisition,seal_recovered,authenticated,visible_verdict,alteration_localized,elapsed_ms,notes\\n");
+  "attempt_id,build_sha,site_url,sample,case,path,printer_model,printer_dpi,print_scale,phone_browser,lighting,surface,angle_or_curve,acquisition,seal_recovered,authenticated,visible_verdict,alteration_localized,elapsed_ms,notes\n");
 writeFileSync(join(out, "START-HERE.txt"), [
   "QRed experimental page-filling watermarks: physical print/camera handoff",
   "",
