@@ -1,0 +1,37 @@
+name: QRed deployed-site smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Optional expected full deployment commit SHA
+        required: false
+        type: string
+  schedule:
+    - cron: "17 15 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  live-site:
+    name: Live HTTPS redirects, headers and routes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate smoke negative controls
+        run: node --test tools/ci/check_live_site.test.mjs
+      - name: Probe the deployed Cloudflare site
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${EXPECTED_SHA:-}" ]]; then
+            node tools/ci/check_live_site.mjs --site https://qred.org --expected-sha "$EXPECTED_SHA"
+          else
+            node tools/ci/check_live_site.mjs --site https://qred.org
+          fi
