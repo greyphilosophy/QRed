@@ -27,6 +27,8 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
+      - name: Validate repository test inventory
+        run: node --test tools/ci/test_inventory.test.mjs
       - name: Validate reproducible regression catalog
         run: node --test tests/regression-lab/catalog.test.mjs
       - name: Verify frontend fast/heavy test ownership
