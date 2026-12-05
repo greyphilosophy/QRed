@@ -7,9 +7,9 @@ source of truth for selection is `.github/workflows/ci.yml`.
 
 - `frontend-build` performs lint, regression catalog validation, and the production build.
 - `frontend-fast-tests` runs the unchanged `npm run test:fast` test-file selection across two Vitest shards (`1/2` and `2/2`). Heavy PDF/QR tests remain in their own required jobs. No intra-runner worker limit was raised.
-- Three browser shards split the former 36-test photo job: demanding printed/guided verification cases, the remaining photo cases, and camera capture/performance.
+- The photo suite keeps the expensive freshly stamped legal-footer cases isolated, moves the four guided offline-review cases to the existing network-privacy runner, and keeps the other photo/camera cases in separate jobs. This reuses an existing runner rather than adding a shard.
 - Two browser shards separately exercise the original sealing-OCR and exact-file verification acceptance tests.
-- The separate timing-sensitive `sealing-ocr-acceptance` Vitest job retains one worker and its existing negative controls.
+- The sealing/OCR acceptance suite runs in three isolated, workload-balanced jobs, **each with one real OCR worker** and all original negative controls. An aggregate gate preserves the required `Fresh sealing through final OCR review` check; the complementary selector catches future test names and an ownership guard checks the existing 18 cases.
 
 ## Test completeness
 
@@ -40,3 +40,11 @@ timeout requirements to achieve a faster CI number.
 Prior successful examples:
 https://github.com/greyphilosophy/QRed/actions/runs/47400815342
 https://github.com/greyphilosophy/QRed/actions/runs/47473902730
+
+## Second-pass photo balance (Dec 5)
+
+The four guided verification scenarios were approximately 18–20 seconds each in the previous 18-case `photo-other` job; the remainder of that job has 14 cases. Reuse the network-privacy runner to shorten the critical path without removing a single test. Its explicit pytest selectors include the entire network suite and only the guided photo test; `photo-other` excludes that test while `photo-intensive` still selects freshly stamped photo cases. The collection checker asserts every parameterized browser test remains assigned once. The main CI workflow's deployed-site smoke negative controls are preserved while merging this earlier PR against newer `main`.
+
+## OCR shard rebalance (Dec 5)
+
+The successful run [47565163217](https://github.com/greyphilosophy/QRed/actions/runs/47565163217) reported Vitest durations of 140.38 s (8 identifier cases), 20.07 s (4 illustrated cases), and 86.61 s (6 clear/other cases). The alias, removal, and addition identifier edits each consumed roughly 18 seconds. Move only those three cases into the illustrated-and-edits job, keeping the same three single-worker runners, required aggregate gate, and all 18 tests. The guard now expects 5/7/6 cases and checks overlapping title classifications. The estimated longest test-execution duration falls from ~140 s to ~87 s on the prior run's timings; this is a prediction, not a measured wall-clock improvement. Validate the new distribution and full CI before merging.
