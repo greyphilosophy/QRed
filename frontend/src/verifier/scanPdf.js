@@ -5,6 +5,7 @@ import { scanPageAlignedImage } from "../qr/pageAlignedScan.js";
 import { footerQrRegions, scanFooterSeals } from "../qr/footerSealScan.js";
 import { qredPayloadFromScanResult } from "../qr/qrPayload.js";
 import { SEALS_PER_SHEET } from "../pdf/sealSheetLayout.js";
+import { createPdfOriginalRasterCache } from "./pdfOriginalRasterCache.js";
 
 const MAX_CODES_PER_PAGE = 64;
 // An original 48 MP photo may remain in memory for trustworthy module
@@ -12,6 +13,22 @@ const MAX_CODES_PER_PAGE = 64;
 // otherwise that older path repeatedly allocates full-size image copies.
 const MAX_LEGACY_SCAN_PIXELS = 8_000_000;
 const yieldToBrowser = () => new Promise(resolve => setTimeout(resolve, 0));
+
+// Optional fixed-name timings for diagnostics; never emit text, page numbers,
+// QR payloads, keys or pixels. No reporting occurs unless a caller opts in.
+function measureStage(onTiming, stage, task) {
+  if (!onTiming) return task();
+  const start = performance.now();
+  try { return task(); }
+  finally { onTiming({ stage, milliseconds: Math.max(0, Math.round(performance.now() - start)) }); }
+}
+
+async function measureAsyncStage(onTiming, stage, task) {
+  if (!onTiming) return task();
+  const start = performance.now();
+  try { return await task(); }
+  finally { onTiming({ stage, milliseconds: Math.max(0, Math.round(performance.now() - start)) }); }
+}
 
 
 function scanRegions(width, height) {
@@ -59,6 +76,19 @@ function boundedLegacyRaster(image) {
   return { data: pixels, width: w, height: h };
 }
 
+// Equivalent to checking every cropped RGBA pixel for white RGB, but avoids
+// allocating entire blank region buffers. Alpha is intentionally ignored.
+export function regionIsPureWhiteRgb(pixels, width, region) {
+  for (let y = region.y; y < region.y + region.height; y++) {
+    const start = (y * width + region.x) * 4;
+    const end = start + region.width * 4;
+    for (let offset = start; offset < end; offset += 4) {
+      if (pixels[offset] !== 255 || pixels[offset + 1] !== 255 || pixels[offset + 2] !== 255) return false;
+    }
+  }
+  return true;
+}
+
 function regionPixels(pixels, width, region) {
   const data = new Uint8ClampedArray(region.width * region.height * 4);
   for (let row = 0; row < region.height; row++) {
@@ -68,7 +98,7 @@ function regionPixels(pixels, width, region) {
   return data;
 }
 
-export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligned = true } = {}) {
+export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligned = true, onTiming } = {}) {
   const seals = new Set();
   let footerRegions = [];
   const fullSealSheet = () => {
@@ -80,9 +110,9 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
   // A whole-sheet locator can cross two dense adjacent symbols. Isolate dark
   // QR regions before masking any of the original pixels in the legacy pass.
   if (image.bounds || !pageAligned) {
-    footerRegions = footerQrRegions(image, { shouldContinue: () => !signal?.aborted, maxAreaFraction: .8 });
-    const candidates = scanFooterSeals(image, { shouldContinue: () => !signal?.aborted,
-      regions: footerRegions });
+    footerRegions = measureStage(onTiming, "pdf-footer-region-detection", () => footerQrRegions(image, { shouldContinue: () => !signal?.aborted, maxAreaFraction: .8 }));
+    const candidates = measureStage(onTiming, "pdf-footer-symbol-decoding", () => scanFooterSeals(image, { shouldContinue: () => !signal?.aborted,
+      regions: footerRegions }));
     for (const code of candidates) {
       const seal = qredPayloadFromScanResult(code);
       if (!decodeSeal(seal)?.seal_sheet || seals.has(seal)) continue;
@@ -99,7 +129,7 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
   // provided pixels; the original PDF's layout is never required.
   if (pageAligned) {
     signal?.throwIfAborted();
-    const aligned = scanPageAlignedImage(image, { deep: !image.bounds });
+    const aligned = measureStage(onTiming, "pdf-page-aligned-recovery", () => scanPageAlignedImage(image, { deep: !image.bounds }));
     for (const { seal } of aligned) {
       if (!decodeSeal(seal) || seals.has(seal)) continue;
       seals.add(seal);
@@ -116,8 +146,15 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
   // Never clone and subdivide the full 12–48 MP original merely because the
   // page-aligned scan was incomplete. The legacy fallback operates on its own
   // bounded copy; collected seals still retain the ORIGINAL page photograph.
+  const legacyStarted = onTiming ? performance.now() : null;
+  try {
   const legacy = boundedLegacyRaster(image);
-  const pixels = legacy === image ? new Uint8ClampedArray(image.data) : legacy.data;
+  // Most legacy misses never locate a code, so avoid cloning the entire page
+  // until the first recovered QR must be masked in a mutable working buffer.
+  // Take ownership before exposing the original frame to a callback, which
+  // may mutate its pixels or transfer its backing buffer to a worker.
+  let pixels = legacy.data;
+  let ownsPixels = legacy !== image;
   // Keep optical candidates for deeper recovery after a partial preflight.
   // Generic half-page crops can bisect a shared quiet zone between dense codes.
   const sheetRegions = [...seals].some(seal => decodeSeal(seal)?.seal_sheet) ? footerRegions : [];
@@ -133,11 +170,17 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
     while (codes < MAX_CODES_PER_PAGE) {
       await yieldToBrowser();
       signal?.throwIfAborted();
+      if (regionIsPureWhiteRgb(pixels, legacy.width, region)) break;
       const data = regionPixels(pixels, legacy.width, region);
-      if (data.every((value, index) => index % 4 === 3 || value === 255)) break;
       const code = scanQrImage(data, region.width, region.height);
       if (!code) break;
       codes++;
+      // Preserve the pixels needed to recover subsequent codes before an
+      // awaited onSeal callback can modify or detach the original raster.
+      if (!ownsPixels) {
+        pixels = new Uint8ClampedArray(pixels);
+        ownsPixels = true;
+      }
       const payload = qredPayloadFromPhotoScanResult(data, region.width, region.height, code);
       if (decodeSeal(payload) && !seals.has(payload)) {
         seals.add(payload);
@@ -155,9 +198,12 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
     if (codes === MAX_CODES_PER_PAGE) return { seals: [...seals], limited: true };
   }
   return { seals: [...seals], limited: false };
+  } finally {
+    if (legacyStarted !== null) onTiming({ stage: "pdf-legacy-qr-recovery", milliseconds: Math.max(0, Math.round(performance.now() - legacyStarted)) });
+  }
 }
 
-export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, onProgress = () => {}, signal } = {}) {
+export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, onProgress = () => {}, signal, onTiming } = {}) {
   signal?.throwIfAborted();
   const { withPdfDocument, renderPdfPage } = await import("../pdf/readPdfText.js");
   signal?.throwIfAborted();
@@ -165,14 +211,25 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, on
     return await withPdfDocument(file, async pdf => {
       const seen = new Set();
       const sheetRecords = new Map();
+      // Only retain at most two otherwise-unsealed pages, within a 16 MiB
+      // budget, and only when the caller needs appended-sheet originals.
+      const originalRasters = onOriginalPage ? createPdfOriginalRasterCache() : null;
       let firstSheet = Infinity;
       const summary = { pageCount: pdf.numPages, pagesWithSeals: 0, sealCount: 0, missingPages: [], failedPages: [] };
       async function pageImage(number) {
-        const page = await pdf.getPage(number);
-        const viewport = page.getViewport({ scale: 1 });
-        const scale = Math.min(2, 8192 / Math.max(viewport.width, viewport.height),
-          Math.sqrt(11_900_000 / (viewport.width * viewport.height)));
-        return renderPdfPage(pdf, number, scale, { reference: true });
+        const cacheStarted = onTiming ? performance.now() : null;
+        const cached = originalRasters?.get(number);
+        if (cached) {
+          if (cacheStarted !== null) onTiming({ stage: "pdf-original-raster-cache-hit", milliseconds: Math.max(0, Math.round(performance.now() - cacheStarted)) });
+          return cached;
+        }
+        return measureAsyncStage(onTiming, "pdf-page-render", async () => {
+          const page = await pdf.getPage(number);
+          const viewport = page.getViewport({ scale: 1 });
+          const scale = Math.min(2, 8192 / Math.max(viewport.width, viewport.height),
+            Math.sqrt(11_900_000 / (viewport.width * viewport.height)));
+          return renderPdfPage(pdf, number, scale, { reference: true });
+        });
       }
       for (let number = 1; number <= pdf.numPages; number++) {
         signal?.throwIfAborted();
@@ -181,7 +238,7 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, on
         try {
           const image = await pageImage(number);
           signal?.throwIfAborted();
-          const result = await scanPdfPage(image, { signal, onSeal: async (seal, frame) => {
+          const result = await measureAsyncStage(onTiming, "pdf-optical-page-scan", () => scanPdfPage(image, { signal, onTiming, onSeal: async (seal, frame) => {
             if (seen.has(seal)) return;
             seen.add(seal);
             const decoded = decodeSeal(seal);
@@ -193,7 +250,10 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, on
             } else {
               await onSeal(seal, frame, { pdfPageNumber: number });
             }
-          } });
+          } }));
+          // A no-seal page has not been handed to any seal callback: its
+          // original pixels are safe to retain until the appended sheet is read.
+          if (originalRasters && !result.seals.length && !result.limited) originalRasters.remember(number, image);
           if (result.seals.length) summary.pagesWithSeals++;
           else summary.missingPages.push(number);
           if (result.limited) summary.failedPages.push({ pageNumber: number, message: "QR scan limit reached" });

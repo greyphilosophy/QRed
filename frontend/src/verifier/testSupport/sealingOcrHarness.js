@@ -139,6 +139,7 @@ export async function scanAndRead(sealed, kind = "unchanged", alteredBytes) {
         if (frame) frames.set(decodeSeal(seal).document_id, frame);
       },
       onOriginalPage(_seal, frame, { documentId }) { frames.set(documentId, frame); },
+      onTiming({ stage, milliseconds }) { profile.recordStage(stage, milliseconds); },
     }));
     // Authentication and frame association use only optical scanner outputs.
     // In-memory seals returned by the sealer are assertions, never inputs here.
