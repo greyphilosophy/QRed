@@ -20,7 +20,6 @@ change selectors, change test assertions, or alter product code.
   A listed manual/physical check is not evidence that it has been executed.
   These entries are maintained explicitly; the validator checks their paths
   and metadata, not whether every possible diagnostic script is listed.
-
 - `taxonomy`: controlled vocabulary for feature, level, and resource labels.
 - `classifications`: one entry keyed by each runnable suite or standalone check's
   exact path, with nonempty, unique, sorted arrays `features`, `levels`,
@@ -47,7 +46,8 @@ Chromium, built-app and Git denote runtime/environment needs. OCR-model is for
 known real OCR execution, not every file tagged OCR; native-canvas, pdf-raster,
 Poppler and large-raster describe known extra needs. Public-network, external-corpus,
 local-photos and physical-equipment distinguish special standalone runs.
-A missing optional resource label does **not** prove a suite can run without it;
+Opt-in reports can have additional prerequisites (for example Git for the
+experimental QR benchmark reports). A missing optional resource label does **not** prove a suite can run without it;
 initial labels are a conservative file-level map based on structure and selected
 source review. Validate requirements in actual execution before using labels
 to select or provision runners. Existing CI scheduling is unchanged.
@@ -55,7 +55,7 @@ to select or provision runners. Existing CI scheduling is unchanged.
 For a read-only discovery example from the root:
 
 ```sh
-node --input-type=module -e 'import fs from "node:fs"; const i=JSON.parse(fs.readFileSync("tests/inventory.json","utf8")); console.log(Object.entries(i.classifications).filter(([,c])=>c.features.includes("ocr") && c.levels.includes("acceptance")).map(([p])=>p).join("\\n"))'
+node --input-type=module -e 'import fs from "node:fs"; const i=JSON.parse(fs.readFileSync("tests/inventory.json","utf8")); console.log(Object.entries(i.classifications).filter(([,c])=>c.features.includes("ocr") && c.levels.includes("acceptance")).map(([p])=>p).join("\n"))'
 ```
 
 The [regression lab](REGRESSION_LAB.md) remains the source for named failure
