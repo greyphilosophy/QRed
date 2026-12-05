@@ -1,7 +1,6 @@
-.PHONY: install install-frontend run tests demo build clean lint
+.PHONY: install install-frontend run tests demo build clean lint doctor check-fast check-full test-ocr test-scanner reproduce
 
-# ---- Frontend ----
-
+# Frontend (previous entry points preserved)
 install install-frontend:
 	cd frontend && npm ci
 
@@ -16,6 +15,26 @@ run:
 
 tests:
 	cd frontend && npm test
+
+# Development checks use shared selections with CI.
+doctor:
+	node tools/qred-dev.mjs doctor
+
+check-fast:
+	node tools/qred-dev.mjs fast
+
+check-full:
+	node tools/qred-dev.mjs full
+
+test-ocr:
+	node tools/qred-dev.mjs ocr
+
+test-scanner:
+	node tools/qred-dev.mjs scanner
+
+# Example: make reproduce CASE=black-banner
+reproduce:
+	node tools/qred-dev.mjs reproduce "$(CASE)"
 
 clean:
 	find . -type d -name '__pycache__' -exec rm -rf {} +

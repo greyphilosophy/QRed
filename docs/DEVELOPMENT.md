@@ -1,0 +1,26 @@
+# Reproducible local development checks
+
+QRed's frontend is in `frontend/` and browser tests are in `tests/`. Run the following from the repository root on Linux/macOS (or an equivalent Make shell).
+
+## Install once
+
+- Node.js **24**, Python **3.12**, npm, Make and Poppler (`pdftoppm` and `pdftotext`).
+- Run `npm ci --prefix frontend`.
+- Create and activate a Python virtual environment, then run `python -m pip install -r requirements.txt` and `python -m playwright install chromium`.
+- Run `make doctor` to check dependencies. Override the Python interpreter with `QRED_PYTHON` if needed; doctor never installs anything.
+
+## Commands
+
+| Command | Actual coverage |
+| --- | --- |
+| `make check-fast` | Frontend ESLint + `npm run test:fast` (same quick Vitest selection as CI). |
+| `make check-full` | ESLint, **all** Vitest tests, production build, all browser pytest tests against a temporary preview at 127.0.0.1:3000. |
+| `make test-ocr` | Real sealing-to-OCR Vitest acceptance (single worker), browser sealing/OCR and receipt acceptance. |
+| `make test-scanner` | QR/pixel recovery unit and acceptance, plus scanner worker, workshop and workflow browser tests. |
+| `make reproduce CASE=<name>` | One allowlisted real regression, not a canned success. Run without a case to list choices. |
+
+The runner tears down its preview even on failed checks. Stop another process using port 3000 before browser tests. Local full checks are a comprehensive pass, but Actions additionally isolates expensive shards and runs a browser smoke workflow; those remain required on PRs.
+
+Named cases: `black-banner`, `curved-photo`, `pale-watermark`, `ocr-acceptance`, `exact-pdf`, `scanner-handoff`.
+
+Never weaken a failing acceptance assertion or replace real OCR/QR inputs with mocked outcomes. See [AGENTS.md](../AGENTS.md), [scanner integration coverage](SCANNER_INTEGRATION_COVERAGE.md) and [OCR acceptance](SEALING_OCR_ACCEPTANCE.md). Test outputs under `test-artifacts/` are gitignored, but inspect any artifacts before sharing.
