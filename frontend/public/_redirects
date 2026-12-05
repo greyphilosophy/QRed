@@ -1,0 +1,4 @@
+# Canonical paths remain relative so HTTPS stays HTTPS.
+/security /security.html 301
+/security/ /security.html 301
+/verify /verify.htm 301

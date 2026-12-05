@@ -115,7 +115,7 @@ async function makeInstructions() {
     ["6. Include ALL FOUR paper corners in every unedited phone photograph.", 10, false],
     ["7. Take one overhead photo and one mildly angled photo of each sample.", 10, false],
     ["8. Turn off filters; keep the original JPG/HEIC, including EXIF if present.", 10, false],
-    ["9. Use the QRed PR preview to verify each complete-page photograph.", 10, false],
+    ["9. Verify against the exact candidate build; record its URL and SHA.", 10, false],
     ["10. For sample C, require all 4 signed QR parts, not just one.", 10, false],
     ["C is an optical capacity test: its source text is intentionally very faint.", 9, false],
     ["", 8, false],
@@ -192,6 +192,8 @@ for (const [name, kind, expectedCount] of samples) {
 writeFileSync(join(out, "demo-public-key.txt"), signing.publicKey + "\n");
 writeFileSync(join(out, "PRINT-AND-PHOTO-INSTRUCTIONS.pdf"), await makeInstructions());
 writeFileSync(join(out, "DIGITAL-TEST-RESULTS.json"), JSON.stringify(report, null, 2) + "\n");
+writeFileSync(join(out, "PHYSICAL-RESULTS.csv"),
+  "attempt_id,build_sha,site_url,sample,case,path,printer_model,printer_dpi,print_scale,phone_browser,lighting,surface,angle_or_curve,acquisition,seal_recovered,authenticated,visible_verdict,alteration_localized,elapsed_ms,notes\n");
 writeFileSync(join(out, "START-HERE.txt"), [
   "QRed experimental page-filling watermarks: physical print/camera handoff",
   "",
@@ -205,10 +207,12 @@ writeFileSync(join(out, "START-HERE.txt"), [
   "Start at 300 DPI (normal quality), then also try 150/600 DPI if supported.",
   "Photograph each printed sheet against both dark and pale surfaces.",
   "Include all four corners; take overhead and off-axis photos; do not edit.",
-  "Use the QRed PR preview to verify the photos: ",
-  "https://feature-module-aware-color-and-quad-watermarks-qred.greyphilosophy.workers.dev",
+  "Use the exact candidate QRed build for verification; record its URL/SHA.",
+  "Never reuse an old feature-preview deployment.",
   "For local v3 test seals, use demo-public-key.txt (this key is NOT an identity).",
-  "Share the original photos, printer make/model/DPI, phone model and results.",
+  "Record every attempt in PHYSICAL-RESULTS.csv, including failures.",
+  "Keep original camera files local; share only approved fictional material.",
+  "Protocol: docs/PHYSICAL_PRINT_BENCHMARK.md",
   "",
   "These are generated synthetic samples, not personal or official documents.",
   "DIGITAL-TEST-RESULTS.json records the exact observed digital signed scans.",

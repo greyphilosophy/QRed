@@ -3,7 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>QRed — QR Photo Analyzer</title>
+<title>QRed — QR Photo Analyzer (Diagnostic)</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="Technical QR photo diagnostic for testing QRed; not a substitute for authenticated document verification.">
 <style>
   :root {
     --bg: #0f172a;
@@ -223,7 +225,7 @@
 </header>
 <main>
   <label class="upload-zone" id="uploadZone" for="fileInput">
-    <div class="icon">\uD83D\uDCF7</div>
+    <div class="icon" aria-hidden="true">📷</div>
     <p>Click to select photos or drag &amp; drop</p>
     <p class="hint">JPG, PNG, WEBP — single or multiple files</p>
     <span class="upload-button">Choose photos</span>
@@ -234,10 +236,13 @@
   <div id="results" class="results"></div>
 </main>
 
-<footer>QRed — Tamper-Evident Document Sealing <span class="app-version" id="appVersion">v1.0.11</span></footer>
+<footer>QRed — Tamper-Evident Document Sealing <span class="app-version" id="appVersion">Build information loading</span></footer>
 
 <script type="module">
 import { createTestAnalyzerController, qredDisplayTextFromScannedPayload, qredTextFromPhotoScanResult, qredTextFromScanResult } from "./src/testAnalyzer.js";
+import { version as appVersion } from "./package.json";
+const buildId = import.meta.env.QRED_BUILD_ID;
+document.getElementById("appVersion").textContent = "v" + appVersion + (buildId ? " · " + buildId.slice(0, 8) : "");
 
 const uploadZone = document.getElementById('uploadZone');
 const fileInput = document.getElementById('fileInput');

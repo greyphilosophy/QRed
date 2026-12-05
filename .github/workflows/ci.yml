@@ -33,6 +33,8 @@ jobs:
         run: node --test tools/ci/verify_frontend_split.test.mjs
       - name: Verify disjoint and exhaustive OCR fixture selectors
         run: node --test tools/ci/verify_ocr_shards.test.mjs
+      - name: Validate deployed-site HTTP smoke negative controls
+        run: node --test tools/ci/check_live_site.test.mjs
       - name: Lint frontend
         working-directory: frontend
         run: npm run lint
@@ -173,8 +175,6 @@ jobs:
         working-directory: frontend
         run: npm test -- src/qr/watermarkReadability.acceptance.test.js
 
-  # Each independently sealed synthetic fixture group uses one real OCR
-  # worker, retaining its cooperative elapsed-time retries and all assertions.
   sealing-ocr-acceptance:
     name: OCR acceptance (${{ matrix.group }})
     runs-on: ubuntu-latest
@@ -324,14 +324,16 @@ jobs:
             pytest_args: "tests/test_visual_page_seals.py -k 'not test_load_pdf_seals_on_both_verifiers_offline'"
           - shard: auth-and-corrupt
             pytest_args: "tests/test_account_stateless.py tests/test_corrupt_pdf.py"
+          # Reuse this existing browser runner for the four independently
+          # authenticated guided-review scenarios instead of spawning another.
           - shard: network-privacy
-            pytest_args: "tests/test_network_privacy.py"
+            pytest_args: "tests/test_network_privacy.py tests/test_photo_verification.py::test_guided_pages_find_changed_word_and_clear_without_persistence"
           # Independent browser processes keep OCR timeouts deterministic.
           # Expensive legal-footer cases remain isolated; guided review moves to the lighter photo shard.
           - shard: photo-intensive
             pytest_args: "tests/test_photo_verification.py -k 'test_real_stamped_pages_separate_markings_and_detect_edits'"
           - shard: photo-other
-            pytest_args: "tests/test_photo_verification.py -k 'not test_real_stamped_pages_separate_markings_and_detect_edits'"
+            pytest_args: "tests/test_photo_verification.py -k 'not (test_real_stamped_pages_separate_markings_and_detect_edits or test_guided_pages_find_changed_word_and_clear_without_persistence)'"
           - shard: camera-capture
             pytest_args: "tests/test_auto_capture.py tests/test_capture_performance.py"
           - shard: scanner-integration

@@ -1,0 +1,113 @@
+// Probe actual Cloudflare routing; Vite preview alone cannot detect edge redirects.
+// Usage: node tools/ci/check_live_site.mjs [--site https://qred.org] [--expected-sha COMMIT]
+import { pathToFileURL } from "node:url";
+
+const redirects = new Set([301, 302, 303, 307, 308]);
+const sitePages = [
+  ["/", "QRed — Check or Seal Documents"],
+  ["/verify.htm", "QRed — Scan and Check a Document"],
+  ["/security.html", "Security & Architecture"],
+  ["/privacy.html", "| QRed"],
+  ["/terms.html", "| QRed"],
+  ["/data-deletion.html", "| QRed"],
+  ["/test.html", "QR Photo Analyzer"],
+];
+export async function inspectSite({ origin = "https://qred.org", fetcher = fetch, expectedSha } = {}) {
+  const base = new URL(origin);
+  if (base.protocol !== "https:" || base.pathname !== "/") throw Error("Expected an HTTPS origin");
+  const passed = [], failures = [];
+  async function follow(path) {
+    let url = new URL(path, base);
+    const chain = [], seen = new Set();
+    for (let i = 0; i < 7; i++) {
+      if (url.protocol !== "https:") throw Error("HTTP downgrade at " + url.href);
+      if (url.origin !== base.origin) throw Error("Cross-origin redirect to " + url.href);
+      if (seen.has(url.href)) throw Error("Redirect loop");
+      seen.add(url.href);
+      const response = await fetcher(url.href, {
+        redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(15000),
+      });
+      chain.push({ url: url.pathname, status: response.status });
+      if (redirects.has(response.status)) {
+        const location = response.headers.get("location");
+        if (!location) throw Error("Redirect missing Location");
+        url = new URL(location, url);
+        continue;
+      }
+      return { status: response.status, headers: response.headers,
+        body: await response.text(), chain };
+    }
+    throw Error("Excessive redirects");
+  }
+  async function check(path, verify) {
+    try {
+      const result = await follow(path);
+      verify(result);
+      passed.push({ path, finalStatus: result.status, chain: result.chain });
+    } catch (error) {
+      failures.push(path + ": " + (error?.message || String(error)));
+    }
+  }
+  function status(result, expected) {
+    if (result.status !== expected) throw Error("expected HTTP " + expected + ", got " + result.status);
+  }
+  for (const [path, title] of sitePages) {
+    await check(path, r => {
+      status(r, 200);
+      if (!r.body.includes(title)) throw Error("Page title missing (stale deployment?)");
+      if (!r.headers.get("content-type")?.includes("text/html")) throw Error("Expected HTML");
+      for (const [header, value] of [
+        ["x-content-type-options", "nosniff"],
+        ["x-frame-options", "deny"],
+        ["referrer-policy", "no-referrer"],
+      ]) {
+        if (r.headers.get(header)?.toLowerCase() !== value) throw Error("Missing " + header);
+      }
+      if ((path === "/" || path === "/verify.htm") && (
+        !r.body.includes('name="description"') || !r.body.includes("<noscript>")
+      )) throw Error("Missing metadata or JavaScript-disabled guidance");
+      if (path === "/test.html" && (!r.body.includes("noindex") || r.body.includes("v1.0.11"))) {
+        throw Error("Public diagnostic metadata is stale");
+      }
+    });
+  }
+  await check("/security", r => {
+    status(r, 200);
+    if (!r.body.includes("Security & Architecture")) throw Error("Alias didn't reach security page");
+    if (r.chain.at(-1).url !== "/security.html") throw Error("Unexpected security alias destination");
+  });
+  await check("/manifest.json", r => {
+    status(r, 200);
+    const manifest = JSON.parse(r.body);
+    if (manifest.orientation) throw Error("PWA is orientation locked");
+    if (!manifest.icons?.some(icon => icon.purpose === "maskable")) throw Error("No maskable icon");
+  });
+  await check("/build-info.json", r => {
+    status(r, 200);
+    const { commit } = JSON.parse(r.body);
+    if (!/^[0-9a-f]{40}$/.test(commit)) throw Error("Missing build commit SHA");
+    if (expectedSha && expectedSha !== commit) throw Error("Deployed commit differs from expected SHA");
+    passed.push({ buildCommit: commit });
+  });
+  await check("/qred-unknown-404-smoke-20261204", r => {
+    status(r, 404);
+    if (!r.body.includes("Page not found")) throw Error("Missing 404 page");
+  });
+  return { passed, failures, ok: !failures.length };
+}
+function flag(name) {
+  const index = process.argv.indexOf(name);
+  return index === -1 ? undefined : process.argv[index + 1];
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const report = await inspectSite({ origin: flag("--site") || "https://qred.org",
+      expectedSha: flag("--expected-sha") });
+    for (const entry of report.passed) console.log("PASS", JSON.stringify(entry));
+    for (const failure of report.failures) console.error("FAIL", failure);
+    if (!report.ok) process.exitCode = 1;
+  } catch (error) {
+    console.error("FAIL", error?.message || String(error));
+    process.exitCode = 1;
+  }
+}
