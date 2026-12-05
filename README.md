@@ -30,6 +30,10 @@ remain visible graphics and are not authenticated by the text signature.
 
 Coding agents and contributors should begin with [AGENTS.md](AGENTS.md), the [architecture map](docs/ARCHITECTURE.md), and [development quick start](docs/QUICK_START.md). Historical drafts in the repository are not authoritative for QR transport or OCR verification.
 
+For release checks, use [live Cloudflare deployment smoke tests](docs/LIVE_DEPLOYMENT_CHECKS.md)
+and the separate [physical print/phone benchmark](docs/PHYSICAL_PRINT_BENCHMARK.md).
+A green synthetic CI run does not establish physical print/camera reliability.
+
 # Quick Start
 
 ## Run the demo
