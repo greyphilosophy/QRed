@@ -1,12 +1,15 @@
 {
-  "name": "QRed — Document Verifier",
+  "name": "QRed — Check or Seal Documents",
   "short_name": "QRed",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f8fafc",
   "theme_color": "#152942",
-  "icons": [{ "src": "/qred-mark.png", "sizes": "192x192", "type": "image/png" }],
-  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "/qred-mark.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/qred-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/qred-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
   "categories": ["utilities"],
-  "description": "Scan and verify QRed document seals with your camera"
+  "description": "Check signed document seals with your camera or PDF, and seal PDFs locally."
 }

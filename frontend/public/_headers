@@ -1,0 +1,12 @@
+# Static assets only; Cloudflare Worker API responses set their own headers.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: geolocation=(), microphone=(), payment=()
+
+/test.html
+  X-Robots-Tag: noindex, nofollow
+
+/build-info.json
+  Cache-Control: no-store

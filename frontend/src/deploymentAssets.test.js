@@ -1,0 +1,48 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+
+describe("QRed public assets and routing", () => {
+  it("serves a genuine 404 instead of the app shell for unknown paths", () => {
+    for (const config of ["../../wrangler.jsonc", "../wrangler.jsonc"]) {
+      expect(read(config)).toContain('"not_found_handling": "404-page"');
+    }
+    const html = read("../public/404.html");
+    expect(html).toContain("Page not found");
+    expect(html).toContain('href="/verify.htm"');
+    expect(html).not.toContain('<div id="root"');
+  });
+
+  it("redirects security and verifier aliases without an HTTP destination", () => {
+    const redirects = read("../public/_redirects");
+    expect(redirects).toMatch(/^\/security \/security\.html 301$/m);
+    expect(redirects).toMatch(/^\/verify \/verify\.htm 301$/m);
+    expect(redirects).not.toMatch(/^\/(?:security|verify)\b[^\n]*\bhttp:\/\//m);
+  });
+
+  it("ships defensive response headers and a nonindexed public diagnostic", () => {
+    const headers = read("../public/_headers");
+    expect(headers).toContain("X-Content-Type-Options: nosniff");
+    expect(headers).toContain("X-Frame-Options: DENY");
+    expect(headers).toContain("Referrer-Policy: no-referrer");
+    expect(headers).toContain("/test.html");
+    expect(read("../test.html")).toContain('content="noindex,nofollow"');
+  });
+
+  it("offers distinct page titles, descriptions, accessible JS fallback and PWA icons", () => {
+    const home = read("../index.html"), verify = read("../verifier.html");
+    expect(home).toContain("<title>QRed — Check or Seal Documents</title>");
+    expect(verify).toContain("<title>QRed — Scan and Check a Document</title>");
+    for (const page of [home, verify]) {
+      expect(page).toMatch(/name="description"/);
+      expect(page).toMatch(/property="og:title"/);
+      expect(page).toMatch(/<noscript>/);
+    }
+    const manifest = JSON.parse(read("../public/manifest.json"));
+    expect(manifest.orientation).toBeUndefined();
+    expect(manifest.icons.some(icon => icon.purpose === "maskable")).toBe(true);
+    expect(manifest.icons.some(icon => icon.sizes === "any")).toBe(true);
+    for (const icon of manifest.icons) expect(read("../public/" + icon.src.slice(1)).length).toBeGreaterThan(0);
+  });
+});
