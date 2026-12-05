@@ -6,7 +6,9 @@ const redirects = new Set([301, 302, 303, 307, 308]);
 const sitePages = [
   ["/", "QRed — Check or Seal Documents"],
   ["/verify.htm", "QRed — Scan and Check a Document"],
+  ["/security", "Security & Architecture"],
   ["/security.html", "Security & Architecture"],
+  ["/security/", "Security & Architecture"],
   ["/privacy.html", "| QRed"],
   ["/terms.html", "| QRed"],
   ["/data-deletion.html", "| QRed"],
@@ -54,6 +56,9 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
   for (const [path, title] of sitePages) {
     await check(path, r => {
       status(r, 200);
+      if (path.startsWith("/security") && r.chain.at(-1).url !== "/security") {
+        throw Error("Unexpected security page destination");
+      }
       if (!r.body.includes(title)) throw Error("Page title missing (stale deployment?)");
       if (!r.headers.get("content-type")?.includes("text/html")) throw Error("Expected HTML");
       for (const [header, value] of [
@@ -71,11 +76,6 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
       }
     });
   }
-  await check("/security", r => {
-    status(r, 200);
-    if (!r.body.includes("Security & Architecture")) throw Error("Alias didn't reach security page");
-    if (r.chain.at(-1).url !== "/security.html") throw Error("Unexpected security alias destination");
-  });
   await check("/manifest.json", r => {
     status(r, 200);
     const manifest = JSON.parse(r.body);
@@ -84,6 +84,10 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
   });
   await check("/build-info.json", r => {
     status(r, 200);
+    if (!r.headers.get("content-type")?.includes("application/json")) throw Error("Expected JSON");
+    if (!r.headers.get("cache-control")?.split(",").some(value => value.trim().toLowerCase() === "no-store")) {
+      throw Error("Build metadata must not be cached");
+    }
     const { commit } = JSON.parse(r.body);
     if (!/^[0-9a-f]{40}$/.test(commit)) throw Error("Missing build commit SHA");
     if (expectedSha && expectedSha !== commit) throw Error("Deployed commit differs from expected SHA");

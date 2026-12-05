@@ -39,6 +39,10 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build:pages
+      - name: Verify deployed build metadata is in the asset directory
+        working-directory: frontend
+        run: |
+          node -e 'const assert = require("node:assert/strict"); assert.deepEqual(require("./build/build-info.json"), { commit: process.env.GITHUB_SHA });'
 
   # Shard only the existing fast test selection. Vitest shards by test file;
   # keeping both partitions is exhaustive without splitting timeout-sensitive suites.

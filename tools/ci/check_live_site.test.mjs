@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { inspectSite } from "./check_live_site.mjs";
 
@@ -6,7 +11,7 @@ const sha = "a".repeat(40);
 const htmlHeaders = { "content-type": "text/html", "x-content-type-options": "nosniff",
   "x-frame-options": "DENY", "referrer-policy": "no-referrer" };
 const titles = { "/": "QRed — Check or Seal Documents", "/verify.htm": "QRed — Scan and Check a Document",
-  "/security.html": "Security & Architecture", "/privacy.html": "Privacy | QRed",
+  "/security": "Security & Architecture", "/privacy.html": "Privacy | QRed",
   "/terms.html": "Terms | QRed", "/data-deletion.html": "Data Deletion | QRed",
   "/test.html": "QR Photo Analyzer" };
 
@@ -14,13 +19,13 @@ function mockSite(overrides = {}) {
   return async href => {
     const path = new URL(href).pathname;
     if (overrides[path]) return overrides[path];
-    if (path === "/security") {
-      return new Response(null, { status: 301, headers: { location: "/security.html" } });
+    if (path === "/security.html" || path === "/security/") {
+      return new Response(null, { status: 307, headers: { location: "/security" } });
     }
     if (path === "/manifest.json") {
       return new Response(JSON.stringify({ icons: [{ purpose: "maskable" }] }));
     }
-    if (path === "/build-info.json") return new Response(JSON.stringify({ commit: sha }));
+    if (path === "/build-info.json") return Response.json({ commit: sha }, { headers: { "cache-control": "no-store" } });
     if (path === "/qred-unknown-404-smoke-20261204") {
       return new Response("Page not found", { status: 404 });
     }
@@ -34,7 +39,12 @@ test("passes healthy edge routes and a matching build revision", async () => {
   const report = await inspectSite({ origin: "https://qred.example", fetcher: mockSite(), expectedSha: sha });
   assert.deepEqual(report.failures, []);
   assert.equal(report.ok, true);
-  assert.equal(report.passed.find(result => result.path === "/security").chain.length, 2);
+  assert.equal(report.passed.find(result => result.path === "/security").chain.length, 1);
+  for (const alias of ["/security.html", "/security/"]) {
+    assert.deepEqual(report.passed.find(result => result.path === alias).chain, [
+      { url: alias, status: 307 }, { url: "/security", status: 200 },
+    ]);
+  }
 });
 
 test("rejects HTTP downgrade at any redirect hop", async () => {
@@ -60,4 +70,38 @@ test("rejects a deployment SHA mismatch", async () => {
   const report = await inspectSite({ origin: "https://qred.example",
     fetcher: mockSite(), expectedSha: "b".repeat(40) });
   assert.ok(report.failures.some(error => error.includes("Deployed commit differs")));
+});
+
+test("rejects the deployed security loop from a redirect opposing Cloudflare's", async () => {
+  const report = await inspectSite({ origin: "https://qred.example", fetcher: mockSite({
+    "/security": new Response(null, { status: 301, headers: { location: "/security.html" } }),
+  }) });
+  assert.ok(report.failures.includes("/security: Redirect loop"));
+  assert.ok(report.failures.includes("/security.html: Redirect loop"));
+});
+
+test("rejects build metadata missing from the deployed static assets", async () => {
+  const report = await inspectSite({ origin: "https://qred.example", fetcher: mockSite({
+    "/build-info.json": new Response("Page not found", { status: 404 }),
+  }) });
+  assert.ok(report.failures.includes("/build-info.json: expected HTTP 200, got 404"));
+});
+
+test("writes only the Cloudflare Workers or Pages revision into the static build", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "qred-build-info-"));
+  const script = fileURLToPath(new URL("../../frontend/scripts/writeBuildInfo.mjs", import.meta.url));
+  try {
+    mkdirSync(join(cwd, "build"));
+    const pagesSha = "b".repeat(40);
+    const env = { ...process.env, WORKERS_CI_COMMIT_SHA: sha, CF_PAGES_COMMIT_SHA: pagesSha,
+      GITHUB_SHA: "c".repeat(40) };
+    const readResult = () => JSON.parse(readFileSync(join(cwd, "build/build-info.json"), "utf8"));
+    execFileSync(process.execPath, [script], { cwd, env });
+    assert.deepEqual(readResult(), { commit: sha });
+    delete env.WORKERS_CI_COMMIT_SHA;
+    execFileSync(process.execPath, [script], { cwd, env });
+    assert.deepEqual(readResult(), { commit: pagesSha });
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
