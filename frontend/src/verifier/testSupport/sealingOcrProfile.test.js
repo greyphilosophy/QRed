@@ -10,9 +10,10 @@ it("encodes a source canvas only once before actual independent recognition", as
   const directory = mkdtempSync(join(tmpdir(), "qred-ocr-transport-"));
   try {
     const trace = startOcrTrace(directory, "verification");
+    const recognize = vi.fn(async () => ({ data: { text: "Fictional text", confidence: 99, blocks: [] } }));
     const raw = {
       setParameters: vi.fn(async () => {}),
-      recognize: vi.fn(async () => ({ data: { text: "Fictional text", confidence: 99, blocks: [] } })),
+      recognize,
       terminate: vi.fn(async () => {}),
     };
     const bytes = Buffer.alloc(24); bytes.writeUInt32BE(120, 16); bytes.writeUInt32BE(60, 20);
@@ -20,7 +21,8 @@ it("encodes a source canvas only once before actual independent recognition", as
     const worker = adaptCanvasOcrWorker(observeWorker(raw, 4.7));
     await worker.recognize(input, {}, {});
     expect(input.toBuffer).toHaveBeenCalledOnce();
-    expect(raw.recognize).toHaveBeenCalledWith(bytes, {}, {});
+    // observeWorker wraps raw.recognize; assert against the original spy.
+    expect(recognize).toHaveBeenCalledWith(bytes, {}, {});
     expect(trace.workers).toHaveLength(1);
     expect(trace.workers[0].startupMs).toBe(5);
     expect(trace.workers[0].passes[0]).toMatchObject({ width: 120, height: 60, text: "Fictional text" });
