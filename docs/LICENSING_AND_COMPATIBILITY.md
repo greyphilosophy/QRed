@@ -72,3 +72,24 @@ encryption behavior, or dependency licensing. Review actual granted claims and
 the current implementation before making claims about permission or clearance.
 Record code and deployment status separately; a merged change does not prove
 that every deployed or saved offline copy has updated.
+
+## Distribution evidence (maintenance)
+
+The normal CI production-build job retains a separate `bundle-package-evidence`
+artifact (14 days). It records lockfile package locations, versions and counts
+from Vite's main browser output chunks and the esbuild Pages Worker output
+metadata, not just packages installed for development. To collect locally from
+`frontend/`, run `QRED_BUNDLE_EVIDENCE=1 npm run build:pages` (POSIX shell).
+Reports are written outside the web build, under
+`test-artifacts/bundle-evidence/` at the repository root. Normal builds do not
+enable this reporting.
+
+These reports conservatively identify output-associated inputs, including
+potentially zero-byte contributions. They do not establish legal obligations
+or prove absence of a package: separate Vite worker builds, copied OCR/PDF.js
+assets, generated or virtual inputs, injected/vendored code and Cloudflare's
+separate Workers build need independent review. Unclassified input counts are
+explicit; raw module IDs and machine paths are not retained. Match the reports
+with the production asset inventory and npm notice evidence for the same
+revision before making redistribution decisions. See
+[issue #312](https://github.com/greyphilosophy/QRed/issues/312).

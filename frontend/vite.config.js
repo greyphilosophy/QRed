@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { execFileSync } from "node:child_process";
+import { browserBundleEvidence, evidenceEnabled } from "./scripts/bundleEvidence.mjs";
 
 // Cloudflare/GitHub builds expose the source revision; local builds use Git.
 let buildId = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA;
@@ -11,7 +12,7 @@ if (!buildId) {
 }
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), ...(evidenceEnabled ? [browserBundleEvidence()] : [])],
   define: { "import.meta.env.QRED_BUILD_ID": JSON.stringify(buildId) },
   // Rendered PDF/QR tests are CPU-heavy; avoid oversubscribing small CI runners.
   test: { maxWorkers: 2, api: false, browser: { enabled: false } },
