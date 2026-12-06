@@ -5,26 +5,34 @@ cd frontend
 npm run build:pages
 ```
 
-The build outputs static assets to `frontend/build/` and bundles the Worker into `frontend/build/_worker.js`. Deploy the `build` directory as a Cloudflare Pages project.
+The build outputs static assets to `frontend/build/` and bundles the Worker into `frontend/build/_worker.js`. This is the Pages-compatible build; it does not deploy anything. See the Workers and Pages options below.
 
 
 ## Production deployment for qred.org
 
-The production verifier is expected to be served by Cloudflare Pages at `https://qred.org/verify.htm`. The repository root now includes Cloudflare Pages config and npm build scripts so Cloudflare can publish the frontend even when the project is connected from the repository root. Do not use GoDaddy URL forwarding as the primary production mechanism: forwarding can change the browser-visible URL, introduce redirect dependencies, and does not prove that `/verify.htm` is being served directly by the Cloudflare Pages deployment with Cloudflare-managed TLS.
+The repository's two checked-in Wrangler configurations target **Cloudflare Workers with static assets**, not Pages. GitHub's Cloudflare integration also reports Workers branch previews. This is repository and preview evidence, not confirmation of the active production dashboard settings or deployed revision. The production verifier is expected at `https://qred.org/verify.htm`.
 
-## Cloudflare Pages build settings
+### Workers with static assets (checked-in configuration)
 
-Configure the Cloudflare Pages project with these settings:
+Use the Wrangler configuration matching the configured project root; paths are relative to that configuration file.
 
-| Setting | Value |
-| --- | --- |
-| Project root / root directory | `frontend` |
-| Build command | `npm ci && npm run build:pages` |
-| Build output directory | `build` |
-| Deploy command, if the Cloudflare UI requires one | `npm ci && npm run build:pages` |
-| Production URL expectation | `https://qred.org/verify.htm` |
+| Project root | Config | Worker entry | Static assets directory | Build |
+| --- | --- | --- | --- | --- |
+| Repository root | `wrangler.jsonc` | `./frontend/worker/index.js` | `./frontend/build` | `npm run build` (root shim installs frontend dependencies and runs its Pages-compatible build) |
+| `frontend` | `frontend/wrangler.jsonc` | `./worker/index.js` | `./build` | `npm ci && npm run build:worker` (Wrangler also defines the build command) |
 
-Use `npm ci && npm run build:pages` after setting the project root to `frontend`, where `package.json` and `package-lock.json` live. The `build:pages` script builds the static frontend and bundles the Worker and dependencies into `build/_worker.js`, which is required for Cloudflare Pages to run the `/api/*` Worker routes in production. If Cloudflare runs from the repository root, use the root `npm run build` script and publish `frontend/build`; the root `wrangler.jsonc` declares that Pages output directory. If the UI requires manual settings instead, use `cd frontend && npm ci && npm run build:pages` and set the build output directory to `frontend/build`.
+The Worker configuration supplies the `ASSETS` binding, sends `/api/*` to the Worker first, and uses `404-page` handling for missing assets. The root config does not declare `pages_build_output_dir`. The root npm build is only a build command, not a deploy command. Confirm the actual project root, build settings, deploy command, custom domain and production branch in the Cloudflare dashboard before changing them. Do not switch deployment types or manually publish merely to follow this guide.
+
+### Alternative: Cloudflare Pages
+
+For a deliberately configured Pages project, the frontend build supports the Pages advanced-mode Worker bundle:
+
+| Project root | Build command | Build output directory |
+| --- | --- | --- |
+| `frontend` | `npm ci && npm run build:pages` | `build` |
+| Repository root | `npm run build` | `frontend/build` |
+
+The Pages build creates `_worker.js` in the static output for the API routes. Configure the Pages output directory explicitly in the Pages project; neither checked-in Wrangler configuration is a Pages configuration. A successful local build does not itself publish any files.
 
 The frontend supports Cloudflare Pages or Workers with static assets. `frontend/worker/index.js` serves the public-key API and optional account authentication/attestation endpoints. PDF processing and QR generation stay in the browser. Local signatures use user-held keys; Account attestations use a separate QRed authority secret in the Worker. The server never returns that secret or receives user private keys. Each account provider remains disabled until its [configuration](ACCOUNT_ATTESTATION.md) is complete.
 
@@ -37,7 +45,9 @@ Optional Worker variables for a custom public key are:
 
 Local signers generate a pair in the browser or open their private key file. Account signers authenticate with a configured provider instead; the Worker signs using its dedicated authority secret.
 
-## Cloudflare Pages custom domains
+## Cloudflare custom domains
+
+For a Workers deployment, use the Worker's custom domain settings. The following Pages-specific steps apply only if you intentionally use a Pages project.
 
 1. Open the Cloudflare Pages project that builds and deploys the QRed verifier.
 2. Add `qred.org` as a Pages custom domain. This is the required apex production hostname.
@@ -77,7 +87,7 @@ A quick HTTP check for the required verifier route is:
 curl -I https://qred.org/verify.htm
 ```
 
-The response should resolve directly on `https://qred.org/verify.htm`, present a valid TLS certificate, and return a successful HTTP status from the Cloudflare Pages deployment. If `www.qred.org` is enabled, also verify the intended `www` behavior, for example:
+The response should resolve directly on `https://qred.org/verify.htm`, present a valid TLS certificate, and return a successful HTTP status from the intended Cloudflare deployment. If `www.qred.org` is enabled, also verify the intended `www` behavior, for example:
 
 ```bash
 curl -I https://www.qred.org/verify.htm
@@ -88,4 +98,4 @@ curl -I https://www.qred.org/verify.htm
 QRed payload QR codes encode only the binary seal record in a standard byte segment, with ordinary terminator and padding bytes. They do not contain a bootstrap URL or data hidden after the terminator. The navigation QR opens `https://qred.org/` from the first footer, a readable watermark, or an appended seal sheet. The `/verify.htm` path remains a human-facing verifier route. Retired padding-format QR images must be re-sealed; deploy the stamper and all verifier routes together and refresh saved offline copies.
 
 # Motivation
-Use [live deployment checks](LIVE_DEPLOYMENT_CHECKS.md) and actual provider login trials separately. A green local build is not deployment evidence.
+Use [live deployment checks](LIVE_DEPLOYMENT_CHECKS.md) with the intended full commit SHA and actual provider login trials separately. A green local build or successful branch preview is not production deployment evidence.
