@@ -37,7 +37,6 @@
       "kind": "unit",
       "args": [
         "src/verifier/sealingOcr.acceptance.test.js",
-        "--minWorkers=1",
         "--maxWorkers=1"
       ],
       "fixture": "tests/fixtures/sealing-ocr",

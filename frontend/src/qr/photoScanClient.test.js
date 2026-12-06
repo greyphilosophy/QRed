@@ -3,10 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createLiveScanWorker, scanPhotoInWorker, preparePhotoReadingInWorker } from "./photoScanClient.js";
 import { PHOTO_SCAN_BUDGET_MS } from "./photoScanBudget.js";
 
-let worker;
+let worker, nextWorkers;
 beforeEach(() => {
   worker = { postMessage: vi.fn(), terminate: vi.fn() };
-  vi.stubGlobal("Worker", vi.fn(function () { return worker; }));
+  nextWorkers = [];
+  // Constructor-safe across Vitest versions. Queue distinct workers rather
+  // than using mockReturnValueOnce on a function invoked through new.
+  vi.stubGlobal("Worker", vi.fn(function () { return nextWorkers.shift() ?? worker; }));
 });
 afterEach(() => vi.unstubAllGlobals());
 const image = () => ({ data: new Uint8ClampedArray(24), width: 2, height: 3 });
@@ -183,7 +186,7 @@ it("keeps one live frame in flight without queuing older frames, and reuses the 
 
 it("discards a live result on reset, then starts a fresh worker without reviving the old frame", () => {
   const first = worker, second = { postMessage: vi.fn(), terminate: vi.fn() };
-  Worker.mockReturnValueOnce(first).mockReturnValueOnce(second);
+  nextWorkers.push(first, second);
   const onResult = vi.fn(), onError = vi.fn();
   const live = createLiveScanWorker({ onResult, onError });
   live.scan(image());
@@ -330,7 +333,7 @@ it("keeps concurrent photo deadlines and partials independent", async () => {
   vi.useFakeTimers();
   try {
     const first = worker, second = { postMessage: vi.fn(), terminate: vi.fn() };
-    Worker.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    nextWorkers.push(first, second);
     const one = scanPhotoInWorker(image());
     first.onmessage({ data: { progress: { status: "found-multiple", texts: ["first"] } } });
     vi.advanceTimersByTime(4000);
@@ -395,7 +398,7 @@ it("bounds a captured live photo, preserves chunks, and requires reset before re
     expect(onResult).toHaveBeenCalledTimes(1);
     live.reset();
     const second = { postMessage: vi.fn(), terminate: vi.fn() };
-    Worker.mockReturnValueOnce(second);
+    nextWorkers.push(second);
     expect(live.scan(image())).toBe(true);
     second.onmessage({ data: { captured: true, quality: { ready: true } } });
     second.onmessage({ data: { action: { status: "found", text: "fresh" } } });
@@ -466,7 +469,7 @@ it("keeps stage diagnostics local to each photo request", async () => {
   vi.useFakeTimers();
   try {
     const first = worker, second = { postMessage: vi.fn(), terminate: vi.fn() };
-    Worker.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    nextWorkers.push(first, second);
     const one = scanPhotoInWorker(image()), two = scanPhotoInWorker(image());
     first.onmessage({ data: { scanStage: { stage: "footer", elapsedMs: 100 } } });
     vi.advanceTimersByTime(PHOTO_SCAN_BUDGET_MS);
@@ -487,7 +490,7 @@ it("clears a live scan's stage metadata on reset", () => {
     expect(onResult.mock.calls[0][0].scanDiagnostic).toEqual({ stage: "footer", elapsedMs: 500 });
     live.reset();
     worker = { postMessage: vi.fn(), terminate: vi.fn() };
-    Worker.mockReturnValueOnce(worker);
+    nextWorkers.push(worker);
     live.scan(image());
     worker.onmessage({ data: { captured: true } });
     vi.advanceTimersByTime(PHOTO_SCAN_BUDGET_MS);

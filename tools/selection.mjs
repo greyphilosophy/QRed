@@ -79,7 +79,7 @@ export function validateExecutionPlan(data = inventory, selection = plan) {
   if (!selection.watermark.length || !selection.watermark.every(isVitestFile)) throw Error("Invalid watermark gate selection");
   for (const file of selection.watermark) requireFile(file, "watermark");
   requireFile(selection.ocr.file, "ocr");
-  if (JSON.stringify(selection.ocr.workerArgs) !== JSON.stringify(["--minWorkers=1", "--maxWorkers=1"])) throw Error("OCR acceptance must retain one worker");
+  if (JSON.stringify(selection.ocr.workerArgs) !== JSON.stringify(["--maxWorkers=1"])) throw Error("OCR acceptance must retain one worker");
   for (const pattern of Object.values(selection.ocr.groups)) {
     if (typeof pattern !== "string" || !pattern.trim()) throw Error("Empty OCR shard pattern");
     new RegExp(pattern);

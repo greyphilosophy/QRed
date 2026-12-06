@@ -41,7 +41,6 @@
   "ocr": {
     "file": "src/verifier/sealingOcr.acceptance.test.js",
     "workerArgs": [
-      "--minWorkers=1",
       "--maxWorkers=1"
     ],
     "groups": {
@@ -128,7 +127,6 @@
     "ocr": {
       "vitest": [
         "src/verifier/sealingOcr.acceptance.test.js",
-        "--minWorkers=1",
         "--maxWorkers=1"
       ],
       "pytest": [

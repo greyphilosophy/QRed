@@ -77,15 +77,15 @@ secrets under the repo, especially not in Vite's public directory; its static
 serving rules differ. These settings mitigate exposure, not the upstream bugs.
 
 The audit workflow records package-specific JSON reports for root, production
-and full frontend scopes. A separate candidate experiment requests patched
-Vite 6.4.6, Vitest 3.2.6 and esbuild 0.25.12, retaining the compatible React
-plugin 4.7.0 and current runtime dependency constraints. npm must actually
-resolve the candidate; the exact generated lockfile, its patch and audit
-reports are artifacts, not committed changes. No production deployment or
-automatic dependency adoption occurs. Verify candidate smoke tests, review
-transitive dependency changes and remaining advisories, then commit the actual
-resolved lockfile and run the entire CI suite before merging an upgrade.
-
-### Second candidate (audit-driven major upgrade)
-
-The first Vite 6 / Vitest 3 experiment passed 2,068 fast tests but still reported three critical findings. The follow-up candidate requests the audit-recommended Vite 8.4.1, Vitest 5.1.2 and esbuild 0.28.2 with a resolved compatible React plugin. It runs non-forced lockfile-only audit remediation, preserves direct and locked runtime dependency identities, and tests the replacement worker option with unchanged maxWorkers limits and original test selectors. This is experimental until the generated candidate and all gates are reviewed. PDF.js is handled separately in PR #302.
+and full frontend scopes. See the dependency-security PR for the measured
+candidate history. The first Vite 6 / Vitest 3 candidate passed 2,068 fast
+tests but left three critical findings. The second candidate, resolved by
+npm in [run 47611481527](https://github.com/greyphilosophy/QRed/actions/runs/47611481527),
+used Vite 8.4.1, Vitest 5.1.2,
+esbuild 0.28.2 and compatible transitive fixes.
+It preserved the resolved production dependency graph and reported only the
+separately addressed PDF.js advisory. The exact generated manifest and lockfile
+are committed after verifying their SHA-256 digests against the runner.
+Vitest no longer accepts minWorkers; the existing maxWorkers=1 limits and
+test selectors are retained. Worker-constructor mocks use explicit queues,
+preserving the original assertions. Full normal CI remains the adoption gate.

@@ -14,7 +14,7 @@ export default defineConfig({
   plugins: [react()],
   define: { "import.meta.env.QRED_BUILD_ID": JSON.stringify(buildId) },
   // Rendered PDF/QR tests are CPU-heavy; avoid oversubscribing small CI runners.
-  test: { minWorkers: 1, maxWorkers: 2, api: false, browser: { enabled: false } },
+  test: { maxWorkers: 2, api: false, browser: { enabled: false } },
   // Development tools are not hardened network services. Do not expose them
   // to a LAN or place real signing keys in the project/public directory.
   server: {
