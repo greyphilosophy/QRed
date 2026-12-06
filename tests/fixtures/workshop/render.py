@@ -68,7 +68,7 @@ def build(output):
     output = Path(output).resolve()
     photos = output / "photos"
     photos.mkdir(exist_ok=True, parents=True)
-    subprocess.run(["node", "node_modules/vite-node/vite-node.mjs",
+    subprocess.run(["node", "scripts/runViteScript.mjs",
                     "scripts/generateWorkshopFixtures.mjs", str(output)], cwd=FRONTEND, check=True)
     expected = json.loads((HERE / "expected.json").read_text())
     if json.loads((output / "expected.json").read_text()) != expected:
