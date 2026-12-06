@@ -1,0 +1,57 @@
+name: Investigate real OCR crop across canvas versions
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pdfjs-crop-investigation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'security/pdfjs-upgrade'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+      - name: Instrument the existing real OCR regression without changing its assertions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("frontend/src/verifier/photoOcr.emptyCrop.test.js")
+          s = p.read_text()
+          old = "      calls.push({ inputHash, parameters: params, text: result.data.text });"
+          assert s.count(old) == 1
+          s = s.replace(old, old + """
+                if (entry.variant === "unchanged" && params.tessedit_pageseg_mode === "7") {
+                  console.log("QRED_CROP_TRACE " + JSON.stringify({inputHash, parameters: params, width: input.width, height: input.height, text: result.data.text}));
+                  if (params.thresholding_kfactor === "0.34" && !result.data.text.trim()) {
+                    const encoded = input.toBuffer("image/png");
+                    console.log("QRED_EMPTY_CROP " + JSON.stringify({sha256: hash(encoded), pixelSha256: inputHash, png: encoded.toString("base64")}));
+                  }
+                }""")
+          p.write_text(s)
+          PY
+      - name: Run existing regression using original locked native canvas
+        working-directory: frontend
+        run: |
+          git show 79603640f6b21be60c79fc6148d9c020ecac430b:frontend/package.json > package.json
+          git show 79603640f6b21be60c79fc6148d9c020ecac430b:frontend/package-lock.json > package-lock.json
+          npm ci --no-audit
+          node -p 'require("@napi-rs/canvas/package.json").version'
+          npm test -- src/verifier/photoOcr.emptyCrop.test.js --minWorkers=1 --maxWorkers=1
+      - name: Compare upgraded native canvas with the same input and assertions
+        if: success() || failure()
+        working-directory: frontend
+        run: |
+          git restore -- package.json package-lock.json
+          npm ci --no-audit
+          node -p 'require("@napi-rs/canvas/package.json").version'
+          npm test -- src/verifier/photoOcr.emptyCrop.test.js --minWorkers=1 --maxWorkers=1
