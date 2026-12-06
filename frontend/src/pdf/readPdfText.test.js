@@ -21,6 +21,8 @@ it("renders alphabetic standard-font glyphs from bundled font data in Node", asy
   // numbers. It must use PDF.js's bundled font programs, not system fonts.
   expect(getDocument).toHaveBeenLastCalledWith(expect.objectContaining({
     useSystemFonts: false,
+    isEvalSupported: false,
+    stopAtErrors: true,
     standardFontDataUrl: expect.stringMatching(/\/standard_fonts\/$/),
   }));
   let darkPixels = 0;
@@ -55,4 +57,28 @@ it.each([
     const originalMarker = (30 * planning.width + 30) * 4;
     expect(Array.from(planning.data.slice(originalMarker, originalMarker + 4))).toEqual([255, 0, 0, 255]);
   });
+});
+
+it("renders text from a synthetic PDF containing a document script without executing the action", async () => {
+  const source = await PDFDocument.create();
+  const font = await source.embedFont(StandardFonts.Helvetica);
+  source.addPage([240, 100]).drawText("QRed script canary", { x: 20, y: 40, size: 18, font });
+  // This is a benign document action, not an exploit reproduction.
+  source.addJavaScript("QRedSyntheticAction", "globalThis.__qredPdfScriptCanary = true;");
+  const bytes = await source.save({ useObjectStreams: false });
+  expect(new TextDecoder().decode(bytes)).toContain("/JavaScript");
+  const file = new File([bytes], "script-canary.pdf", { type: "application/pdf" });
+  try {
+    await withPdfDocument(file, async pdf => {
+      const page = await pdf.getPage(1);
+      const content = await page.getTextContent();
+      expect(content.items.map(item => item.str ?? "").join("")).toContain("QRed script canary");
+      const image = await renderPdfPage(pdf, 1);
+      expect(image.data.some((value, i) => i % 4 !== 3 && value < 128)).toBe(true);
+    });
+    expect(getDocument).toHaveBeenLastCalledWith(expect.objectContaining({ isEvalSupported: false, stopAtErrors: true }));
+    expect(globalThis.__qredPdfScriptCanary).toBeUndefined();
+  } finally {
+    delete globalThis.__qredPdfScriptCanary;
+  }
 });

@@ -31,21 +31,15 @@ jobs:
           node-version-file: ".node-version"
       - name: Root shim lockfile
         run: |
-          flags=()
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then flags+=(--report-only); fi
-          node tools/ci/npm-audit-report.mjs root test-artifacts/dependency-audit/root.json "${flags[@]}"
+          node tools/ci/npm-audit-report.mjs root test-artifacts/dependency-audit/root.json
       - name: Frontend production dependency advisories
         if: success() || failure()
         run: |
-          flags=()
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then flags+=(--report-only); fi
-          node tools/ci/npm-audit-report.mjs production test-artifacts/dependency-audit/production.json "${flags[@]}"
+          node tools/ci/npm-audit-report.mjs production test-artifacts/dependency-audit/production.json
       - name: All frontend dependencies including build and test tools
         if: success() || failure()
         run: |
-          flags=()
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then flags+=(--report-only); fi
-          node tools/ci/npm-audit-report.mjs frontend test-artifacts/dependency-audit/frontend.json "${flags[@]}"
+          node tools/ci/npm-audit-report.mjs frontend test-artifacts/dependency-audit/frontend.json
       - name: Preserve advisory reports
         if: always() && !cancelled()
         uses: actions/upload-artifact@v4

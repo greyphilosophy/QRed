@@ -40,6 +40,24 @@ jobs:
         run: |
           node -e 'const assert = require("node:assert/strict"); assert.deepEqual(require("./build/build-info.json"), { commit: process.env.GITHUB_SHA });'
 
+      - name: Verify local dev server denies a synthetic private-key export
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          key=qred-ed25519-private-key-canary.txt
+          printf '%s\n' 'SYNTHETIC-TEST-NOT-A-KEY' > "$key"
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4177 --strictPort > /tmp/qred-vite-canary.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f "$key"' EXIT
+          ready=0
+          for attempt in $(seq 1 40); do
+            if curl -fsS -o /dev/null http://127.0.0.1:4177/; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:4177/$key")
+          case "$status" in 403|404) ;; *) echo "Canary not blocked: $status"; exit 1 ;; esac
+
   # Shard only the existing fast test selection. Vitest shards by test file;
   # keeping both partitions is exhaustive without splitting timeout-sensitive suites.
   frontend-fast-tests:

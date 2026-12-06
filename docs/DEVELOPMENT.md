@@ -53,8 +53,8 @@ receives syntax checks. These are not a full unused-code or type analysis.
 
 The [dependency advisory workflow](../.github/workflows/dependency-audit.yml)
 runs weekly, on demand and for PRs changing dependency/security configuration,
-outside the required PR matrix. PR audits currently report existing findings
-without accepting them as fixed; malformed or unavailable reports fail. It uses lockfile-only
+outside the normal PR matrix. PRs, scheduled runs and manual audits use the
+same high/critical failure threshold; malformed or unavailable reports fail. It uses lockfile-only
 npm audits without install scripts and checks the root and frontend scopes
 (including a separate production-dependency view). High/critical findings
 fail that workflow; they are not automatically accepted or fixed. A finding
@@ -69,8 +69,8 @@ Known development-server advisories include Vite
 [GHSA-p4f5-76q4-ffq7](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7),
 Vitest [GHSA-5xrq-8626-4rwp](https://github.com/advisories/GHSA-5xrq-8626-4rwp)
 and esbuild [GHSA-67mh-4wv8-2f99](https://github.com/advisories/GHSA-67mh-4wv8-2f99).
-These ranges include the existing locked versions; they do not establish a
-vulnerable deployed QRed asset. Never expose Vite or Vitest servers to the LAN
+These advisories applied to the prior locked development tools; that does not
+establish that a deployed QRed asset was vulnerable. Never expose Vite or Vitest servers to the LAN
 or internet, including via CLI overrides, tunnels or port forwarding. Local
 server defaults bind to loopback, disable optional Vitest API/browser servers
 and add deny patterns for key exports and local secret files. Never put real
@@ -90,3 +90,10 @@ are committed after verifying their SHA-256 digests against the runner.
 Vitest no longer accepts minWorkers; the existing maxWorkers=1 limits and
 test selectors are retained. Worker-constructor mocks use explicit queues,
 preserving the original assertions. Full normal CI remains the adoption gate.
+
+The combined upgrade includes PDF.js 6.5.438 and the resolved native canvas
+1.2.1 packages from the separately validated PDF.js security change. The
+combined lockfile reconciles only those package entries with the npm-generated
+development-tool candidate. Full CI must install and test the combined graph;
+only a fresh combined audit establishes its advisory count. Existing offline
+copies must reconnect and update to receive the PDF.js fix.
