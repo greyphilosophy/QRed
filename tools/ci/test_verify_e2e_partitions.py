@@ -1,9 +1,35 @@
 import unittest
+from unittest.mock import patch
 
-from verify_e2e_partitions import NODE_ID, matrix_entries, verify_coverage
+from repository_checks import select_files, run_file
+
+from verify_e2e_partitions import NODE_ID, matrix_entries, verify_coverage, verify_inventory_collection
 
 
 class E2ECoverageGuardTests(unittest.TestCase):
+    def test_repository_python_selection_and_empty_collection(self):
+        known = ['tools/ci/test_verify_e2e_partitions.py']
+        self.assertEqual(select_files(known, []), known)
+        self.assertEqual(select_files(known, known), known)
+        for requested in [['unknown.py'], known + known]:
+            with self.assertRaisesRegex(ValueError, 'Invalid repository Python test selection'):
+                select_files(known, requested)
+        with patch('repository_checks.unittest.TestLoader') as loader:
+            loader.return_value.discover.return_value.countTestCases.return_value = 0
+            with self.assertRaisesRegex(ValueError, 'No unittest cases collected'):
+                run_file(known[0])
+
+    def test_inventory_matches_collected_files(self):
+        verify_inventory_collection(
+            ['tests/test_one.py::test_a', 'tests/test_one.py::test_b[param]', 'tests/test_two.py::test_c'],
+            ['tests/test_one.py', 'tests/test_two.py'])
+        with self.assertRaisesRegex(ValueError, 'missing=tests/test_two.py'):
+            verify_inventory_collection(['tests/test_one.py::test_a'], ['tests/test_one.py', 'tests/test_two.py'])
+        with self.assertRaisesRegex(ValueError, 'unknown=tests/test_other.py'):
+            verify_inventory_collection(['tests/test_one.py::test_a', 'tests/test_other.py::test_b'], ['tests/test_one.py'])
+        with self.assertRaisesRegex(ValueError, 'duplicated'):
+            verify_inventory_collection(['tests/test_one.py::test_a'], ['tests/test_one.py', 'tests/test_one.py'])
+
     def test_disjoint_complete_assignment_passes(self):
         verify_coverage(['a', 'b', 'c'], {'one': ['a'], 'two': ['b', 'c']})
 

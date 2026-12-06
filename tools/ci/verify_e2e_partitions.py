@@ -18,6 +18,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github/workflows/ci.yml'
 SELECTION = ROOT / 'tests/selection.json'
+INVENTORY = ROOT / 'tests/inventory.json'
 NODE_ID = re.compile(r'^tests/(?:[A-Za-z0-9_.-]+/)*test_[A-Za-z0-9_]+\.py::.+$')
 def matrix_entries(workflow_text: str, selection: dict) -> dict[str, list[str]]:
     """Validate name-only workflow matrix against the actual selector arrays."""
@@ -60,6 +61,18 @@ def collect_pytest(args: list[str]) -> list[str]:
     return nodes
 
 
+def verify_inventory_collection(all_nodes: list[str], expected_files: list[str]) -> None:
+    """Require every inventoried browser file to collect and vice versa."""
+    if not expected_files or len(expected_files) != len(set(expected_files)):
+        raise ValueError('Empty or duplicated browser inventory')
+    collected = {node.split('::', 1)[0] for node in all_nodes}
+    missing = sorted(set(expected_files) - collected)
+    unknown = sorted(collected - set(expected_files))
+    if missing or unknown:
+        raise ValueError('Browser inventory/collection mismatch: missing='
+                         + ', '.join(missing) + '; unknown=' + ', '.join(unknown))
+
+
 def verify_coverage(all_nodes: list[str], by_shard: dict[str, list[str]]) -> None:
     universe = set(all_nodes)
     if len(universe) != len(all_nodes):
@@ -81,6 +94,8 @@ def verify_coverage(all_nodes: list[str], by_shard: dict[str, list[str]]) -> Non
 def main() -> None:
     matrix = matrix_entries(WORKFLOW.read_text(encoding='utf-8'), json.loads(SELECTION.read_text(encoding='utf-8')))
     all_nodes = collect_pytest(['tests'])
+    inventory = json.loads(INVENTORY.read_text(encoding='utf-8'))
+    verify_inventory_collection(all_nodes, inventory['suites']['pytest'])
     by_shard = {}
     for name, args in matrix.items():
         by_shard[name] = collect_pytest(args)

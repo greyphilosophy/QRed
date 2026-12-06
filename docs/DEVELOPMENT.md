@@ -14,8 +14,8 @@ QRed's frontend is in `frontend/` and browser tests are in `tests/`. Run the fol
 | Command | Actual coverage |
 | --- | --- |
 | `make test-inventory` | Validate the [central test inventory and classifications](TEST_INVENTORY.md) without installing frontend or browser dependencies. |
-| `make check-fast` | Frontend ESLint, repository Node guards, and the same fast Vitest selection as CI. |
-| `make check-full` | ESLint, browser collection coverage, all inventoried Node/Python guards and Vitest suites (isolated OCR), a fresh build, and all browser pytest files. CI additionally exercises dedicated standalone gates. |
+| `make check-fast` | Frontend ESLint, all inventoried repository Node guards, and the same fast Vitest selection as CI. |
+| `make check-full` | ESLint, browser inventory and exactly-once collection coverage, all inventoried Node/Python guards and Vitest suites (isolated OCR), a fresh build, and all browser pytest files. CI additionally exercises dedicated standalone gates. |
 | `make test-ocr` | Real sealing-to-OCR Vitest acceptance (single worker), browser sealing/OCR and receipt acceptance. |
 | `make test-scanner` | QR/pixel recovery unit and acceptance, plus scanner worker, workshop and workflow browser tests. |
 | `make list-tests FEATURE=ocr LEVEL=acceptance` | List matching automated files without executing them; filters are optional. |

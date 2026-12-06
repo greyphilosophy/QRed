@@ -101,10 +101,18 @@ function validateClassifications(inventory) {
       assert.ok(tags.every(tag => taxonomy[dimension].includes(tag)), "Unknown " + dimension + " tag: " + path);
       assert.deepEqual(tags, [...new Set(tags)].sort(), "Duplicate or unsorted " + dimension + ": " + path);
     }
-    const { resources, levels } = classification;
+    const { resources, levels, features } = classification;
+    if (levels.includes("performance")) assert.ok(features.includes("performance"), "Missing performance feature: " + path);
+    if (/\.acceptance\.test\./.test(path)) assert.ok(levels.includes("acceptance"), "Missing acceptance level: " + path);
+    if (/\.(?:integration|regression)\.test\./.test(path)) assert.ok(levels.includes("integration"), "Missing integration level: " + path);
     const runner = runnerFor(path);
     if (runner === "vitest" || runner === "node-test") assert.ok(resources.includes("node"), "Missing Node resource: " + path);
     if (runner === "pytest" || runner === "python-unittest") assert.ok(resources.includes("python"), "Missing Python resource: " + path);
+    if (runner) {
+      for (const resource of ["external-corpus", "local-photos", "physical-equipment", "public-network"]) {
+        assert.ok(!resources.includes(resource), "Automated suite requires standalone-only resource " + resource + ": " + path);
+      }
+    }
     if (runner === "pytest") {
       assert.ok(levels.includes("e2e") && resources.includes("chromium") && resources.includes("built-app"), "Missing browser prerequisites: " + path);
     }
@@ -112,6 +120,23 @@ function validateClassifications(inventory) {
     if (standalone?.mode === "physical") assert.ok(levels.includes("physical") && resources.includes("physical-equipment"), "Missing physical prerequisites: " + path);
     if (levels.includes("physical")) assert.equal(standalone?.mode, "physical", "Physical acceptance must be a separately listed manual protocol: " + path);
   }
+}
+
+// Positive, direct source evidence only; not a transitive dependency analyzer.
+// Deliberately do not infer real recognition from a feature name or mocked worker.
+function sourceResourceHints(source) {
+  const hints = [];
+  if (/@vitest-environment\s+(?:jsdom|happy-dom)\b/.test(source)) hints.push("dom-emulation");
+  if (/(?:from\s+|require\(\s*|import\s*\(\s*)["']@napi-rs\/canvas["']/.test(source)) hints.push("native-canvas");
+  if (/(?:execFileSync|execFile|spawnSync|spawn)\(\s*["'](?:pdftoppm|pdftotext)["']|subprocess\.(?:run|check_output|Popen|check_call)\(\s*\[\s*["'](?:pdftoppm|pdftotext)["']/.test(source)) hints.push("poppler");
+  if (/from\s+["']tesseract\.js["']/.test(source) && /\bawait\s+createWorker\(/.test(source)) hints.push("ocr-model");
+  if (/\bawait\s+renderPdfPage\(|=>\s*renderPdfPage\(/.test(source)) hints.push("pdf-raster");
+  return hints.sort();
+}
+
+function verifySourceResources(path, source, classification) {
+  const missing = sourceResourceHints(source).filter(resource => !classification.resources.includes(resource));
+  assert.deepEqual(missing, [], "Missing source-evidenced resources for " + path + ": " + missing.join(", "));
 }
 
 const inventory = JSON.parse(readFileSync(join(root, "tests/inventory.json"), "utf8"));
@@ -202,4 +227,48 @@ test("classification guards reject missing, stale, unknown, duplicate and empty 
   assert.throws(() => validateInventory(browser, examplePaths), /Missing browser prerequisites/);
   const physical = example(); physical.standaloneChecks[0].mode = "physical";
   assert.throws(() => validateInventory(physical, examplePaths), /Missing physical prerequisites/);
+});
+
+test("directly evidenced frontend/browser resources are cataloged", t => {
+  const files = [...inventory.suites.vitest, ...inventory.suites.pytest];
+  for (const path of files) verifySourceResources(path, readFileSync(join(root, path), "utf8"), inventory.classifications[path]);
+  t.diagnostic("Checked " + files.length + " frontend and browser suite sources");
+});
+
+test("detects explicit resource drift without guessing from feature names", () => {
+  const source = [
+    "/* @vitest-environment jsdom */",
+    'import { createCanvas } from "@napi-rs/canvas";',
+    'import { createWorker } from "tesseract.js";',
+    'const worker = await createWorker("eng");',
+    "const pixels = await renderPdfPage(page);",
+    'execFileSync("pdftoppm", []);',
+  ].join("\n");
+  const hints = ["dom-emulation", "native-canvas", "ocr-model", "pdf-raster", "poppler"];
+  assert.deepEqual(sourceResourceHints(source), hints);
+  for (const resource of hints) {
+    assert.throws(() => verifySourceResources("sample.test.js", source, {
+      resources: hints.filter(tag => tag !== resource),
+    }), /Missing source-evidenced resources/);
+  }
+  assert.deepEqual(sourceResourceHints("const mockOcr = vi.fn();"), []);
+  assert.deepEqual(sourceResourceHints('subprocess.run(["pdftotext", "sample.pdf"])'), ["poppler"]);
+});
+
+test("rejects test-level and standalone-resource misclassification", () => {
+  const path = "frontend/src/example.test.js";
+  const performance = example();
+  performance.taxonomy.levels.push("performance"); performance.taxonomy.levels.sort();
+  performance.classifications[path].levels = ["performance"];
+  assert.throws(() => validateInventory(performance, examplePaths), /Missing performance feature/);
+  const physical = example();
+  physical.taxonomy.resources.push("physical-equipment"); physical.taxonomy.resources.sort();
+  physical.classifications[path].resources = ["node", "physical-equipment"];
+  assert.throws(() => validateInventory(physical, examplePaths), /standalone-only resource/);
+  const acceptance = example();
+  const renamed = "frontend/src/example.acceptance.test.js";
+  acceptance.suites.vitest = [renamed];
+  acceptance.classifications[renamed] = acceptance.classifications[path];
+  delete acceptance.classifications[path];
+  assert.throws(() => validateInventory(acceptance, examplePaths.map(p => p === path ? renamed : p)), /Missing acceptance level/);
 });
