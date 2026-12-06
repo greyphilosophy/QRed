@@ -96,6 +96,7 @@ jobs:
           files = {
             "frontend/vite.config.js": [('minWorkers: 1, maxWorkers: 2', 'maxWorkers: 2')],
             "tests/selection.json": [('"--minWorkers=1",\n', '')],
+            "tests/regression-lab/cases.json": [('"--minWorkers=1",\n', '')],
             "tools/selection.mjs": [('"--minWorkers=1", "--maxWorkers=1"', '"--maxWorkers=1"')],
             "tools/ci/verify_ocr_shards.test.mjs": [('"--minWorkers=1", "--maxWorkers=1"', '"--maxWorkers=1"')],
             "tools/optical-benchmarks.mjs": [('"--minWorkers=1", "--maxWorkers=1"', '"--maxWorkers=1"')],
@@ -107,22 +108,69 @@ jobs:
                   assert old in text, name
                   text = text.replace(old, new)
               p.write_text(text)
-          # Preserve formatting after removing the one flag in JSON.
-          p = Path("tests/selection.json")
-          text = p.read_text()
-          import re
-          text = re.sub(r'^( +)"--maxWorkers=1"', lambda m: ' ' * (len(m[1]) // 2) + '"--maxWorkers=1"', text, flags=re.M)
-          p.write_text(text)
+          # The removed flag leaves indentation before the next line.
+          for name in ("tests/selection.json", "tests/regression-lab/cases.json"):
+              p = Path(name)
+              import re
+              text = re.sub(r'^( +)"--maxWorkers=1"', lambda m: ' ' * (len(m[1]) // 2) + '"--maxWorkers=1"', p.read_text(), flags=re.M)
+              p.write_text(text)
           PY
-          git grep -n -- '--minWorkers' -- ':!*.md' ':!.github/workflows/dependency-audit.yml' || true
+          if git grep -n -- '--minWorkers' -- ':!*.md' ':!.github/workflows/dependency-audit.yml'; then
+            echo "Unmigrated runtime worker option"; exit 1
+          fi
       - name: Preserve candidate lockfile and check direct runtime constraints
         run: |
           mkdir -p test-artifacts/dependency-candidate
           cp frontend/package.json frontend/package-lock.json test-artifacts/dependency-candidate/
-          git diff --no-ext-diff --no-color -- frontend/package.json frontend/package-lock.json frontend/vite.config.js tests/selection.json tools/selection.mjs tools/ci/verify_ocr_shards.test.mjs tools/optical-benchmarks.mjs > test-artifacts/dependency-candidate/candidate.patch
+          git diff --no-ext-diff --no-color -- frontend/package.json frontend/package-lock.json frontend/vite.config.js tests/selection.json tests/regression-lab/cases.json tools/selection.mjs tools/ci/verify_ocr_shards.test.mjs tools/optical-benchmarks.mjs > test-artifacts/dependency-candidate/candidate.patch
           cp /tmp/qred-audit-fix.json test-artifacts/dependency-candidate/audit-fix.json
           sha256sum frontend/package.json frontend/package-lock.json
-          node --input-type=module -e 'import assert from "node:assert/strict"; import {execFileSync} from "node:child_process"; import {readFileSync} from "node:fs"; const old = JSON.parse(execFileSync("git", ["show", "HEAD:frontend/package.json"], {encoding:"utf8"})); const next = JSON.parse(readFileSync("frontend/package.json","utf8")); assert.deepEqual(next.dependencies, old.dependencies); const base=JSON.parse(execFileSync("git", ["show", "HEAD:frontend/package-lock.json"],{encoding:"utf8"})); const lock=JSON.parse(readFileSync("frontend/package-lock.json","utf8")); for(const [path,pkg] of Object.entries(base.packages)) if(path && !pkg.dev) assert.equal(lock.packages[path]?.integrity,pkg.integrity,"Changed runtime package "+path);'
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import {execFileSync} from "node:child_process";
+          import {readFileSync} from "node:fs";
+          const before=path=>JSON.parse(execFileSync("git",["show","HEAD:"+path],{encoding:"utf8"}));
+          const after=path=>JSON.parse(readFileSync(path,"utf8"));
+          const manifest=before("frontend/package.json");
+          assert.deepEqual(after("frontend/package.json").dependencies,manifest.dependencies);
+          function graph(lock) {
+            const packages=lock.packages;
+            function resolve(from,name) {
+              let dir=from;
+              while(true) {
+                const key=(dir?dir+"/":"")+"node_modules/"+name;
+                if(packages[key]) return key;
+                if(!dir) return null;
+                const parent=dir.lastIndexOf("/node_modules/");
+                dir=parent<0?"":dir.slice(0,parent);
+              }
+            }
+            const identity=(name,key)=>key?[name,packages[key].version,packages[key].integrity]:[name,null,null];
+            const visited=new Set(), edges=new Set();
+            function visit(name,key) {
+              assert.ok(key,"Missing required production dependency "+name);
+              if(visited.has(key)) return;
+              visited.add(key);
+              const pkg=packages[key];
+              const deps={...pkg.dependencies,...pkg.optionalDependencies,...pkg.peerDependencies};
+              const row=[];
+              for(const dep of Object.keys(deps).sort()) {
+                const child=resolve(key,dep);
+                if(!child) assert.ok(pkg.optionalDependencies?.[dep] || pkg.peerDependenciesMeta?.[dep]?.optional,"Missing required edge "+name+" -> "+dep);
+                row.push(identity(dep,child));
+                if(child) visit(dep,child);
+              }
+              edges.add(JSON.stringify([identity(name,key),row]));
+            }
+            const roots=Object.keys(manifest.dependencies).sort().map(name=>{const key=resolve("",name);visit(name,key);return identity(name,key);});
+            return [roots,[...edges].sort()];
+          }
+          const base=graph(before("frontend/package-lock.json"));
+          const candidate=graph(after("frontend/package-lock.json"));
+          // Compare resolved identities and edges, not npm's physical nesting.
+          assert.deepEqual(candidate[0],base[0],"Direct runtime identities changed");
+          assert.deepEqual(candidate[1],base[1],"Resolved runtime dependency graph changed");
+          JS
           echo "::group::Reviewable candidate lockfile patch"
           cat test-artifacts/dependency-candidate/candidate.patch
           echo "::endgroup::"
