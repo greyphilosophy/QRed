@@ -29,21 +29,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Select the CI Python version
-        id: python
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Main used the 3.12 series before the exact toolchain pin.
-          version=3.12
-          if [[ -f .python-version ]]; then
-            version=$(cat .python-version)
-          fi
-          [[ "$version" =~ ^3\.[0-9]+(\.[0-9]+)?$ ]]
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ steps.python.outputs.version }}
+          python-version-file: ".python-version"
       - name: Install the advisory scanner in an isolated environment
         run: |
           python -m venv "$RUNNER_TEMP/qred-pip-audit"
