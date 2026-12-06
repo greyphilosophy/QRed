@@ -1,128 +1,77 @@
-# QRed Business Requirements
+# QRed business requirements
 
-**Status:** Draft\
-**Version:** 1.0
+**Status: current product requirements (December 2026).** These stable IDs identify product expectations, not a claim of complete coverage. The [traceability matrix](docs/requirements-traceability.json) lists representative automated evidence and manual limits. Detailed technical contracts remain authoritative for implementation.
 
-## 1. Product Purpose
+QRed makes printed and shared documents tamper-evident through signed evidence, prioritizing readability, local processing and an honest distinction between authentication and comparison.
 
-1.  QRed shall make printed and shared documents tamper-evident.
-2.  QRed shall allow recipients to compare visible document contents
-    with cryptographically certified contents.
-3.  QRed shall prioritize human readability whenever practical.
-4.  QRed shall prefer representations that maximize human readability
-    while preserving cryptographic integrity and minimizing QR usage.
-5.  QRed shall remain an open, publicly documented, interoperable
-    format.
+## Requirements
 
-## 2. User Discovery
+### BR-01 — Local processing
 
-1.  First-time users shall be able to discover what a QRed seal is.
-2.  At least one supported seal format shall work with ordinary
-    smartphone QR scanning.
-3.  QRed shall not require a dedicated native application for basic
-    verification.
-4.  Compact raw seal formats may require a QRed-aware scanner.
-5.  Raw seals shall remain visibly identifiable as QRed seals.
+Seal one selected PDF in the browser. Original files, pixels, recognized text and local private keys stay on-device. Local sealing and checking work offline once required resources and trust keys are available.
 
-## 3. Graceful Degradation
+Contract: [BUSINESS_RULES](docs/BUSINESS_RULES.md).
 
-1.  The scanner shall scan arbitrary QR codes.
-2.  Unknown QR contents shall be displayed instead of silently rejected.
-3.  Incomplete payloads shall explain what is missing.
-4.  If verification cannot be completed, the reason shall be clearly
-    reported.
-5.  If a reversible recipe cannot be used, the system shall
-    automatically fall back to another supported encoding.
+### BR-02 — Discovery and recovery
 
-## 4. Canonicalization
+Open QRed using a separate navigation QR or readable address, without a native app. Recover ordinary binary QR messages from PDFs, photos and supported cameras. Display arbitrary QR contents where supported.
 
-1.  Documents shall be converted into deterministic canonical text
-    before signing.
-2.  Canonicalization shall preserve certified content while discarding
-    non-essential formatting.
-3.  The canonical text is the authoritative representation for signing
-    and verification.
+Contract: [LICENSING_AND_COMPATIBILITY](docs/LICENSING_AND_COMPATIBILITY.md).
 
-## 5. Signing and Verification
+### BR-03 — Signed page evidence
 
-1.  Issuer private keys shall only be used for signing.
-2.  Verification shall use trusted public keys.
-3.  Any modification to certified contents shall invalidate
-    verification.
-4.  Verification results shall include VALID, INVALID, INCOMPLETE, or
-    ERROR.
+Sign canonical text, required OCR line readings, supported optional OCR observations and visual references or explicit blank evidence. Reject unsupported or inconsistent source preparation rather than silently signing partial text. Disclose unavailable OCR.
 
-## 6. Payload Formats
+Contract: [PAGE_REFERENCES](docs/PAGE_REFERENCES.md).
 
-1.  QRed shall support scanner-safe hidden payloads that visibly scan as the bootstrap URL in ordinary camera apps, while requiring a QRed-aware QR-image scan to recover hidden signed data.
-2.  QRed shall support plaintext and lossless zlib/gzip compression.
-3.  QRed does not need compressed legacy payload compatibility until users create a compatibility requirement.
-4.  Payloads shall contain sufficient information to reconstruct and
-    verify certified contents.
+### BR-04 — Trusted authentication
 
-## 7. Encoding Selection
+Authenticate complete signed records using an independently trusted issuer public key or bundled account authority. Missing, conflicting, invalid or untrusted evidence cannot establish complete authentication. Key IDs and provider profile identities are not legal identity or organizational authority.
 
-1.  Plaintext, zlib, and gzip shall all use scanner-safe hidden payloads behind the bootstrap URL.
-2.  Automatic mode shall evaluate plaintext and zlib candidates, with gzip as a fallback when zlib is unavailable.
-3.  Automatic mode may add encodings freely until compatibility requirements exist.
-4.  Only reversible encodings may be selected.
-5.  Selection shall prioritize:
-    -   reversibility,
-    -   fewer QR codes,
-    -   fewer encoded payload bytes,
-    -   plaintext when both measures tie.
+Contract: [COMPACT_SEALS_V3](docs/COMPACT_SEALS_V3.md).
 
-## 8. Lossless Compression
+### BR-05 — Independent comparison
 
-1.  Compression formats shall satisfy:
+Recognize original pixels independently before comparing them with authenticated evidence. Original OCR observations may resolve ambiguity only after independent recognition. Preserve changed, added and missing readings and support human review. A valid seal does not establish that paper is unchanged; OCR and lossy references can miss changes.
 
-        decode(encode(text)) == text
+Contract: [SEALING_OCR_ACCEPTANCE](docs/SEALING_OCR_ACCEPTANCE.md).
 
-2.  Compression formats shall decode into canonical text before verification.
+### BR-06 — Exact-file verification
 
-3.  Signatures shall verify restored canonical text, never encoded
-    representations.
+New outputs receive a final-file receipt or issuance fails. Exact success requires authenticated finished bytes and complete ordered records under the appropriate trusted key; no OCR review is required. Missing or invalid proof cannot produce exact success. Replacement input, cancellation or changed trust revokes prior proof.
 
-4.  Failed compression formats should provide actionable diagnostics.
+Contract: [FINAL_PDF_RECEIPTS](docs/FINAL_PDF_RECEIPTS.md).
 
-5.  Compression formats shall be extensible without redesigning the verification
-    pipeline.
+### BR-07 — Readable layout
 
-## 9. Chunking
+Prefer recoverable pale watermarks, with verified fallbacks or complete document bundles on appended sheets according to the selected layout. Original sheets carry up to four payload codes and appended sheets up to six. Never silently omit required evidence. Digital preflight does not establish physical print reliability.
 
-1.  Large payloads shall be divided into chunks.
-2.  Missing chunks shall prevent successful verification.
-3.  Reconstruction shall be deterministic.
+Contract: [WATERMARK_READABILITY_REQUIREMENTS](docs/WATERMARK_READABILITY_REQUIREMENTS.md).
 
-## 10. Trust
+### BR-08 — Complete multipage evidence
 
-1.  Trusted issuers shall be identified by public keys.
-2.  Registries shall validate issuer registrations.
-3.  Missing trust information shall never imply successful verification.
+Support deterministic multipart reconstruction, signed page membership and bounded full-document bundles. Missing, corrupt or conflicting pieces cannot establish complete verification.
 
-## 11. PDF Sealing
+Contract: [DOCUMENT_BUNDLES_V5](docs/DOCUMENT_BUNDLES_V5.md).
 
-1.  QRed shall support PDF sealing.
-2.  Individual pages may be independently verifiable.
-3.  Page substitution shall be detectable.
+### BR-09 — Account attestation
 
-## 12. Security Boundaries
+Configured Google, Microsoft and Amazon accounts may authorize page commitments and finished-file fingerprints within the fixed five-minute document session. No original PDF, document text or local private key is sent. Unsalted fingerprints and identity metadata are not anonymous.
 
-1.  QRed provides integrity verification.
-2.  QRed provides issuer authentication when trusted keys are available.
-3.  QRed does not provide confidentiality.
-4.  QRed does not prevent copying, photography, or physical theft.
-5.  QRed is not a replacement for a complete PKI.
+Contract: [ACCOUNT_ATTESTATION](docs/ACCOUNT_ATTESTATION.md).
 
-## 13. Success Criteria
+### BR-10 — Bounded workflows
 
-QRed succeeds when a recipient can:
+Bound scanner, decompression and OCR resources; support cancellation, retakes and cleanup. Explain incomplete, uncertain and unauthenticated outcomes. Do not persist document evidence in browser storage or promise forensic erasure.
 
-1.  Discover what a QRed seal is.
-2.  Scan the document.
-3.  Acquire all required payload data.
-4.  Reconstruct certified contents.
-5.  Verify the issuer signature.
-6.  Detect unauthorized modifications.
-7.  Complete the core verification workflow without installing a native
-    application.
+Contract: [SCANNER_ACCEPTANCE](docs/SCANNER_ACCEPTANCE.md).
+
+### BR-11 — Public format and honest claims
+
+Document the experimental interoperable byte formats, trust boundaries and limitations. The reference implementation is source-available under its current noncommercial license. Do not claim certification, confidentiality, patent clearance, issuer registration/revocation, perfect visual comparison or formal standards conformance.
+
+Contract: [LICENSING_AND_COMPATIBILITY](docs/LICENSING_AND_COMPATIBILITY.md).
+
+## Non-goals and compatibility
+
+QRed is not an encryption mechanism, records custodian, legal authority, certification or revocation service. It does not prevent copying or guarantee detection of every physical alteration. Compatibility may evolve until real deployments require stable backward support; retired post-terminator QR padding is not supported. Physical acceptance requires the separate [print/phone benchmark](docs/PHYSICAL_PRINT_BENCHMARK.md).

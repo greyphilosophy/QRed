@@ -48,4 +48,4 @@ A recovered QR is not a passing verification result. A synthetic render is not p
 
 ## Documentation policy
 
-`SPECIFICATION.md` and `TECHNICAL_SPECIFICATION.md` are stable entry-point indexes. `REQUIREMENTS.md` states product goals rather than byte-level protocol rules. `KANBAN.md` is historical. When code or tests conflict with this map, investigate and repair the map and/or code; do not silently rewrite format behavior.
+`SPECIFICATION.md` and `TECHNICAL_SPECIFICATION.md` are stable entry-point indexes. `REQUIREMENTS.md` points to the authoritative [business requirements](../BUSINESS_REQUIREMENTS.md); [requirements traceability](requirements-traceability.json) connects those expectations to representative tests. `KANBAN.md` is historical. When code or tests conflict with this map, investigate and repair the map and/or code; do not silently rewrite format behavior.

@@ -8,13 +8,11 @@ Python/FastAPI document backend is not part of this workflow. See
 
 **Given** QRed's required resources are available in the browser and the user
 has generated or opened a private signing key,
-**when** they select a PDF and choose **Stamp and save PDF**,
+**when** they select a PDF and choose **Seal and save PDF**,
 **then** the browser signs each page's evidence and saves a sealed PDF without
 sending the original document or key to a server.
 
-**And** Automatic layout tries a recoverable watermark before a footer, reports
-footer fallback, and rejects unreadable or over-capacity output instead of
-dropping seals or adding overflow pages.
+**And** the default hybrid layout keeps readable watermarks and appends a complete document bundle when needed. Original-page-only layouts may use verified footer fallback and reject over-capacity output rather than dropping required evidence or silently adding sheets.
 
 ## Optionally attest an account
 
@@ -23,8 +21,7 @@ dropping seals or adding overflow pages.
 **then** the Worker binds provider identity and server time to the prepared page
 commitments, and the original browser tab completes the PDF locally.
 
-**And** only derived page commitments and account/session data cross that API
-boundary; commitments are unsalted and can permit correlation or content guesses.
+**And** only derived page commitments, finished-file fingerprint, byte length, page counts and account/session data cross that API boundary; unsalted fingerprints permit correlation or content guesses.
 
 ## Open the verifier from paper
 
@@ -72,3 +69,9 @@ behind that work. **Cancel and resume camera** returns to live scanning.
 **when** the current verifier reads it,
 **then** those bytes are not recovered as a seal. Re-seal the source document
 with the current stamper and update saved offline verifier copies.
+
+## Exact issued PDF
+
+**Given** a newly sealed PDF with a valid receipt and complete authenticated ordered records,
+**when** the recipient opens the unchanged file with appropriate trust,
+**then** exact verification finishes without OCR review. A changed or receipt-free file cannot receive this result; replacement input starts a fresh check. See [final PDF receipts](FINAL_PDF_RECEIPTS.md).

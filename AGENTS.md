@@ -12,7 +12,7 @@ QRed seals PDF page evidence in signed QR payloads so a recipient can check a sa
 2. Format and security contracts linked in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), especially [compact record format](docs/COMPACT_SEALS_V3.md), [document bundles](docs/DOCUMENT_BUNDLES_V5.md), [page evidence](docs/PAGE_REFERENCES.md), and [OCR acceptance](docs/SEALING_OCR_ACCEPTANCE.md).
 3. [README.md](README.md) and [docs/QUICK_START.md](docs/QUICK_START.md) for workflows.
 
-`SPECIFICATION.md` and `TECHNICAL_SPECIFICATION.md` are current **indexes**, not independent normative drafts; `KANBAN.md` is a historical backlog. Do not resurrect retired hidden QR padding or assume obsolete items are still missing.
+`SPECIFICATION.md`, `TECHNICAL_SPECIFICATION.md` and `REQUIREMENTS.md` are current **indexes**, not independent normative drafts. [Business requirements](BUSINESS_REQUIREMENTS.md) are the product contract; [documentation map](docs/README.md) distinguishes current and historical references, including `KANBAN.md`. Do not resurrect retired hidden QR padding or assume obsolete items are still missing.
 
 ## Architecture map
 
