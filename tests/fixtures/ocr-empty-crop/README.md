@@ -36,11 +36,30 @@ pixel edits. Reference text/geometry is used only by production scheduling and
 comparison. Recognition receives pixel bytes, `{}` options and the ordinary
 segmentation/threshold parameters; signed wording, word lists, character hints
 and whitelists never enter the recognizer. Source pixels are hashed before and
-after reading, and the known empty stronger-threshold crop is matched to the
-successful gentler reread by its exact pixel hash.
+after reading, and any successful gentler reread is matched to its original empty crop by exact pixel hash. Immediate strong-threshold recognition is also accepted when independently correct. A separate mandatory real-engine regression pins the original difficult crop.
 
 Run from `frontend`:
 
 ```sh
 npm test -- src/verifier/photoOcr.emptyCrop.test.js
 ```
+
+## Native canvas upgrade (PDF.js security maintenance)
+
+[CI comparison 47611170924](https://github.com/greyphilosophy/QRed/actions/runs/47611170924)
+ran the unchanged suite on the original canvas 1.0.2 and upgraded canvas 1.2.1.
+Original canvas produced a 482×64 banner crop with empty strong-threshold
+recognition, then read "Orientation Complete" at the gentler setting.
+Upgraded canvas produced different resampling pixels and recognized the banner
+on the strong-threshold pass. Both preserve the unchanged, altered-year,
+altered-status and erased-banner outcome assertions.
+
+`unchanged-empty-crop.png` is the actual original production crop emitted as PNG
+in that CI run, not a newly drawn imitation. SHA-256:
+`4b5f489c1b84b6cb5a1d767c5c55cb38ecfa378263d33045409d4648d2c86b07`. Its original RGBA pixel digest is in
+`reference.json`. The mandatory real-engine test reads these exact PNG bytes
+twice with the two ordinary segmentation/threshold parameter sets and requires
+empty then correct output. The existing controlled-worker tests still prove
+that production retries identical pixels, restores parameters, respects
+budgets and cancellation, and preserves conflicting readings. No production
+OCR thresholds, source pixels, or altered-document expectations are changed.
