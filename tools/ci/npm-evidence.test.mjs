@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { validateAuditReport } from "./npm-audit-report.mjs";
+
+function auditReport(vulnerabilities = {}, counts = {}) {
+  return { auditReportVersion: 2, vulnerabilities, metadata: {
+    vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: 0, total: 0, ...counts }
+  } };
+}
+
+test("npm audit accepts complete clean and consistent mixed-severity reports", () => {
+  assert.equal(validateAuditReport(auditReport(), 0).total, 0);
+  const mixed = auditReport({ a: { severity: "high" }, b: { severity: "moderate" } },
+    { high: 1, moderate: 1, total: 2 });
+  assert.equal(validateAuditReport(mixed, 1).high, 1);
+  assert.equal(validateAuditReport(mixed, 0).high, 1);
+});
+
+test("npm audit fails closed when totals or per-severity counts contradict package records", () => {
+  const records = { example: { severity: "high" } };
+  for (const counts of [{}, { total: 1 }, { low: 1, total: 1 }, { high: 1, total: 2 }]) {
+    assert.throws(() => validateAuditReport(auditReport(records, counts), 0), /inconsistent/);
+  }
+  assert.throws(() => validateAuditReport(auditReport({}, { critical: 1, total: 1 }), 1), /inconsistent/);
+});
+
+test("npm audit rejects unsupported or malformed evidence", () => {
+  const unsupported = auditReport();
+  unsupported.auditReportVersion = 1;
+  for (const report of [null, unsupported, auditReport([]), auditReport({}, { high: -1 })]) {
+    assert.throws(() => validateAuditReport(report, 0), /complete advisory report/);
+  }
+  assert.throws(() => validateAuditReport(auditReport(), 1), /complete advisory report/);
+  assert.throws(() => validateAuditReport(auditReport({ example: { severity: "unexpected" } }), 0), /invalid advisory severity/);
+});
+
+const licenseScript = fileURLToPath(new URL("./npm-license-evidence.mjs", import.meta.url));
+const metadata = { version: "1.0.0", license: "MIT" };
+
+async function fixture(t, packages) {
+  const root = await mkdtemp(join(tmpdir(), "qred-npm-evidence-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "package-lock.json"), JSON.stringify({ lockfileVersion: 3,
+    packages: { "": { name: "fixture" }, ...packages } }));
+  return root;
+}
+
+async function install(root, path, name, manifest = {}) {
+  const location = join(root, path);
+  await mkdir(location, { recursive: true });
+  await writeFile(join(location, "package.json"), JSON.stringify({ name, ...metadata, ...manifest }));
+  return location;
+}
+
+async function collect(root) {
+  const output = join(root, "evidence");
+  const result = spawnSync(process.execPath, [licenseScript, root, output], { encoding: "utf8" });
+  if (result.error) throw result.error;
+  assert.ok([0, 1].includes(result.status), result.stderr);
+  return { status: result.status, report: JSON.parse(await readFile(join(output, "report.json"), "utf8")), output };
+}
+
+test("license evidence distinguishes absent optional dependencies and preserves nested notices", async t => {
+  const root = await fixture(t, {
+    "node_modules/parent": metadata,
+    "node_modules/parent/node_modules/child": metadata,
+    "node_modules/optional": { ...metadata, optional: true },
+    "node_modules/development": { ...metadata, dev: true }
+  });
+  await install(root, "node_modules/parent", "parent");
+  const nested = await install(root, "node_modules/parent/node_modules/child", "child");
+  const notice = Buffer.from("Synthetic license notice\n");
+  await writeFile(join(nested, "LICENSE"), notice);
+  const { status, report, output } = await collect(root);
+  assert.equal(status, 0);
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(report.optionalNotInstalled.map(p => p.path), ["node_modules/optional"]);
+  assert.deepEqual(report.packages.map(p => p.name), ["parent", "child"]);
+  assert.ok(report.packages[0].review.some(reason => /No root-level notice/.test(reason)));
+  const entry = report.packages[1].noticeFiles[0];
+  assert.equal(entry.bytes, notice.length);
+  assert.equal(entry.sha256, createHash("sha256").update(notice).digest("hex"));
+  assert.deepEqual(await readFile(join(output, entry.path)), notice);
+});
+
+test("license evidence fails for installed optional packages with missing or malformed manifests", async t => {
+  const root = await fixture(t, {
+    "node_modules/valid": metadata,
+    "node_modules/missing": { ...metadata, optional: true },
+    "node_modules/malformed": { ...metadata, optional: true },
+    "node_modules/wrong-version": metadata
+  });
+  await install(root, "node_modules/valid", "valid");
+  await mkdir(join(root, "node_modules/missing"), { recursive: true });
+  await mkdir(join(root, "node_modules/malformed"), { recursive: true });
+  await writeFile(join(root, "node_modules/malformed/package.json"), "{");
+  await install(root, "node_modules/wrong-version", "wrong-version", { version: "2.0.0" });
+  const { status, report } = await collect(root);
+  assert.equal(status, 1);
+  assert.deepEqual(report.optionalNotInstalled, []);
+  assert.deepEqual(report.errors.map(error => error.path),
+    ["node_modules/malformed", "node_modules/missing", "node_modules/wrong-version"]);
+  assert.match(report.errors[1].problem, /Incomplete installed package manifest/);
+});

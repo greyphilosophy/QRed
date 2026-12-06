@@ -52,15 +52,24 @@ correctness rules for the Worker and top-level build scripts. Node tooling
 receives syntax checks. These are not a full unused-code or type analysis.
 
 The [dependency advisory workflow](../.github/workflows/dependency-audit.yml)
-runs weekly, on demand and for PRs changing dependency/security configuration,
-outside the normal PR matrix. PRs, scheduled runs and manual audits use the
+runs weekly, on demand and for PRs or main pushes changing dependency/security
+configuration (including `.node-version`), outside the normal PR matrix. PRs,
+main pushes, scheduled runs and manual audits use the
 same high/critical failure threshold; malformed or unavailable reports fail. It uses lockfile-only
 npm audits without install scripts and checks the root and frontend scopes
 (including a separate production-dependency view). High/critical findings
 fail that workflow; they are not automatically accepted or fixed. A finding
 requires examination of the actual affected dependency, reachability and
-upgrade/patch implications. No audit sends documents or keys. Python package
-advisory scanning and a full dependency/SBOM audit are separate follow-up work.
+upgrade/patch implications. No audit sends documents or keys.
+The [Python advisory workflow](../.github/workflows/python-dependency-audit.yml)
+audits the resolved test requirements with pip-audit in an isolated environment;
+it runs weekly, on demand and for relevant PRs and main pushes. Known findings
+or incomplete strict audits fail the workflow. The [npm license evidence
+workflow](../.github/workflows/npm-license-evidence.yml) inventories installed
+frontend production dependency candidates without lifecycle scripts, preserving
+license/notice files and review flags. Both use the same exact runtime pins as
+CI. Evidence collection is not a determination of license compliance or a full
+SBOM; review flagged packages and separately verify distributed build assets.
 
 
 ### Dependency remediation and developer-server boundaries

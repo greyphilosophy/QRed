@@ -51,10 +51,11 @@ test("repository runtimes are pinned and normal CI uses those same files", () =>
   const node = read(".node-version").trim(), python = read(".python-version").trim();
   assert.match(node, /^24\.\d+\.\d+$/);
   assert.match(python, /^3\.12\.\d+$/);
-  for (const path of [".github/workflows/ci.yml", ".github/workflows/deployed-site-smoke.yml", ".github/workflows/dependency-audit.yml"]) {
+  for (const path of [".github/workflows/ci.yml", ".github/workflows/deployed-site-smoke.yml", ".github/workflows/dependency-audit.yml", ".github/workflows/npm-license-evidence.yml", ".github/workflows/python-dependency-audit.yml"]) {
     const yaml = read(path);
     const setupNode = [...yaml.matchAll(/uses: actions\/setup-node@/g)].length;
-    assert.ok(setupNode > 0);
+    if (path.endsWith("/python-dependency-audit.yml")) assert.ok([...yaml.matchAll(/uses: actions\/setup-python@/g)].length > 0, path);
+    else assert.ok(setupNode > 0, path);
     assert.equal([...yaml.matchAll(/node-version-file: "\.node-version"/g)].length, setupNode, path);
     const setupPython = [...yaml.matchAll(/uses: actions\/setup-python@/g)].length;
     assert.equal([...yaml.matchAll(/python-version-file: "\.python-version"/g)].length, setupPython, path);
@@ -63,6 +64,28 @@ test("repository runtimes are pinned and normal CI uses those same files", () =>
   assert.ok(requirements.length >= 5);
   for (const line of requirements) assert.match(line, /^[\w.-]+==[\w.+-]+$/, "Unpinned Python requirement");
   assert.equal(new Set(requirements.map(line => line.split("==")[0].toLowerCase())).size, requirements.length);
+});
+
+test("advisory and license workflows cover relevant changes on PRs and main", () => {
+  const expected = {
+    "dependency-audit.yml": ["package.json", "package-lock.json", "frontend/package.json", "frontend/package-lock.json", "frontend/vite.config.js", "tools/ci/npm-audit-report.mjs", ".node-version"],
+    "python-dependency-audit.yml": ["requirements.txt", ".python-version"],
+    "npm-license-evidence.yml": ["frontend/package.json", "frontend/package-lock.json", "tools/ci/npm-license-evidence.mjs", ".node-version"],
+  };
+  for (const [file, paths] of Object.entries(expected)) {
+    const workflow = ".github/workflows/" + file;
+    const yaml = read(workflow);
+    // These workflows use simple two-space event blocks and quoted path filters.
+    const events = yaml.split(/\r?\n(?= {2}\S)/);
+    const pr = events.find(block => block.startsWith("  pull_request:\n"));
+    const push = events.find(block => block.startsWith("  push:\n"));
+    assert.ok(pr && push, file + " missing PR or push event");
+    assert.match(push, /^    branches: \[main\]$/m, file + " push branch drift");
+    const filters = block => [...block.matchAll(/^      - '([^']+)'$/gm)].map(match => match[1]).sort();
+    const required = [...paths, workflow].sort();
+    assert.deepEqual(filters(pr), required, file + " PR paths drift");
+    assert.deepEqual(filters(push), required, file + " push paths drift");
+  }
 });
 
 test("npm manifest and lock agree; direct build and patched packages are explicit", () => {

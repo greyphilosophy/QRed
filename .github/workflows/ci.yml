@@ -40,6 +40,16 @@ jobs:
         run: |
           node -e 'const assert = require("node:assert/strict"); assert.deepEqual(require("./build/build-info.json"), { commit: process.env.GITHUB_SHA });'
 
+      - name: Inventory completed deployment assets
+        run: node tools/ci/build-asset-inventory.mjs frontend/build test-artifacts/build-assets/inventory.json
+      - name: Retain production asset inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-asset-inventory
+          path: test-artifacts/build-assets/inventory.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Verify local dev server denies a synthetic private-key export
         working-directory: frontend
         run: |

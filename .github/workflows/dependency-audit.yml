@@ -11,6 +11,18 @@ on:
       - 'frontend/vite.config.js'
       - '.github/workflows/dependency-audit.yml'
       - 'tools/ci/npm-audit-report.mjs'
+      - '.node-version'
+  push:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - 'frontend/vite.config.js'
+      - '.github/workflows/dependency-audit.yml'
+      - 'tools/ci/npm-audit-report.mjs'
+      - '.node-version'
   schedule:
     - cron: "41 15 * * 1"
 
