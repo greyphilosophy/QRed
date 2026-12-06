@@ -4,6 +4,21 @@ import { describe, expect, it } from "vitest";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
 describe("QRed public assets and routing", () => {
+  it("keeps local developer services on loopback and disables optional test servers", () => {
+    const config = read("../vite.config.js");
+    expect(config).toContain('host: "localhost"');
+    expect(config).toContain('preview: { host: "localhost" }');
+    expect(config).toContain("api: false");
+    expect(config).toContain("browser: { enabled: false }");
+    expect(config).toContain("cors: false");
+    expect(config).toContain("strict: true");
+    for (const pattern of [".env", ".env.*", "*.{crt,pem}", "**/.git/**",
+      "**/.dev.vars", "**/.dev.vars.*", "**/*.private-key.txt",
+      "**/qred-ed25519-private-key*.txt", "**/test-artifacts/**"]) {
+      expect(config).toContain(JSON.stringify(pattern));
+    }
+  });
+
   it("serves a genuine 404 instead of the app shell for unknown paths", () => {
     for (const config of ["../../wrangler.jsonc", "../wrangler.jsonc"]) {
       expect(read(config)).toContain('"not_found_handling": "404-page"');

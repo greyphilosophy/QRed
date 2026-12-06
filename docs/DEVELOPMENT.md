@@ -51,10 +51,37 @@ correctness rules for the Worker and top-level build scripts. Node tooling
 receives syntax checks. These are not a full unused-code or type analysis.
 
 The [dependency advisory workflow](../.github/workflows/dependency-audit.yml)
-runs weekly and on demand, outside the required PR matrix. It uses lockfile-only
+runs weekly, on demand and for PRs changing dependency/security configuration,
+outside the required PR matrix. PR audits currently report existing findings
+without accepting them as fixed; malformed or unavailable reports fail. It uses lockfile-only
 npm audits without install scripts and checks the root and frontend scopes
 (including a separate production-dependency view). High/critical findings
 fail that workflow; they are not automatically accepted or fixed. A finding
 requires examination of the actual affected dependency, reachability and
 upgrade/patch implications. No audit sends documents or keys. Python package
 advisory scanning and a full dependency/SBOM audit are separate follow-up work.
+
+
+### Dependency remediation and developer-server boundaries
+
+Known development-server advisories include Vite
+[GHSA-p4f5-76q4-ffq7](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7),
+Vitest [GHSA-5xrq-8626-4rwp](https://github.com/advisories/GHSA-5xrq-8626-4rwp)
+and esbuild [GHSA-67mh-4wv8-2f99](https://github.com/advisories/GHSA-67mh-4wv8-2f99).
+These ranges include the existing locked versions; they do not establish a
+vulnerable deployed QRed asset. Never expose Vite or Vitest servers to the LAN
+or internet, including via CLI overrides, tunnels or port forwarding. Local
+server defaults bind to loopback, disable optional Vitest API/browser servers
+and add deny patterns for key exports and local secret files. Never put real
+secrets under the repo, especially not in Vite's public directory; its static
+serving rules differ. These settings mitigate exposure, not the upstream bugs.
+
+The audit workflow records package-specific JSON reports for root, production
+and full frontend scopes. A separate candidate experiment requests patched
+Vite 6.4.6, Vitest 3.2.6 and esbuild 0.25.12, retaining the compatible React
+plugin 4.7.0 and current runtime dependency constraints. npm must actually
+resolve the candidate; the exact generated lockfile, its patch and audit
+reports are artifacts, not committed changes. No production deployment or
+automatic dependency adoption occurs. Verify candidate smoke tests, review
+transitive dependency changes and remaining advisories, then commit the actual
+resolved lockfile and run the entire CI suite before merging an upgrade.
