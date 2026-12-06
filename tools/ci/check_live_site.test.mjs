@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { inspectSite } from "./check_live_site.mjs";
+import { inspectSite, parseSmokeArgs } from "./check_live_site.mjs";
 
 const sha = "a".repeat(40);
 const htmlHeaders = { "content-type": "text/html", "x-content-type-options": "nosniff",
@@ -158,4 +158,25 @@ test("writes only the Cloudflare Workers or Pages revision into the static build
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
+});
+
+test("accepts default monitoring and an explicit site and revision", () => {
+  assert.deepEqual(parseSmokeArgs([]), { origin: "https://qred.org", expectedSha: undefined });
+  assert.deepEqual(parseSmokeArgs(["--site", "https://qred.example", "--expected-sha", sha]),
+    { origin: "https://qred.example", expectedSha: sha });
+  assert.equal(parseSmokeArgs(["--expected-sha=" + sha]).expectedSha, sha);
+});
+test("rejects malformed smoke options instead of silently using defaults", () => {
+  for (const args of [["--expected-sha"], ["--expected-sha="], ["--expected-sha", "abcd"],
+    ["--expect-sha", sha], ["--site"], ["--site="], ["--site", " "], [sha]]) {
+    assert.throws(() => parseSmokeArgs(args), undefined, JSON.stringify(args));
+  }
+});
+
+test("CLI rejects a missing expected revision before making requests", () => {
+  const script = fileURLToPath(new URL("./check_live_site.mjs", import.meta.url));
+  assert.throws(() => execFileSync(process.execPath, [script, "--expected-sha"], {
+    timeout: 5000, stdio: "pipe",
+  }), error => error.status === 1 && String(error.stderr).includes("FAIL") &&
+    String(error.stderr).includes("--expected-sha"));
 });

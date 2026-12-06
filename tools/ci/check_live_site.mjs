@@ -1,6 +1,7 @@
 // Probe actual Cloudflare routing; Vite preview alone cannot detect edge redirects.
 // Usage: node tools/ci/check_live_site.mjs [--site https://qred.org] [--expected-sha COMMIT]
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 const redirects = new Set([301, 302, 303, 307, 308]);
 const sitePages = [
@@ -99,14 +100,20 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
   });
   return { passed, failures, ok: !failures.length };
 }
-function flag(name) {
-  const index = process.argv.indexOf(name);
-  return index === -1 ? undefined : process.argv[index + 1];
+export function parseSmokeArgs(args) {
+  const { values } = parseArgs({ args, options: {
+    site: { type: "string" }, "expected-sha": { type: "string" },
+  } });
+  if (values.site !== undefined && !values.site.trim()) throw Error("Expected a non-empty --site");
+  const expectedSha = values["expected-sha"];
+  if (expectedSha !== undefined && !/^[0-9a-f]{40}$/.test(expectedSha)) {
+    throw Error("Expected a full 40-character lowercase commit SHA for --expected-sha");
+  }
+  return { origin: values.site ?? "https://qred.org", expectedSha };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const report = await inspectSite({ origin: flag("--site") || "https://qred.org",
-      expectedSha: flag("--expected-sha") });
+    const report = await inspectSite(parseSmokeArgs(process.argv.slice(2)));
     for (const entry of report.passed) console.log("PASS", JSON.stringify(entry));
     for (const failure of report.failures) console.error("FAIL", failure);
     if (!report.ok) process.exitCode = 1;
