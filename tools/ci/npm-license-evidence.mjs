@@ -42,16 +42,29 @@ for (const [path, metadata] of entries) {
     continue;
   }
   const location = join(root, path);
-  let manifest;
+  // Only a missing package directory is an acceptable optional omission.
+  // An installed directory with a missing/broken manifest is incomplete evidence.
   try {
     if (!(await lstat(location)).isDirectory()) throw new Error("Package path is not a directory");
-    manifest = JSON.parse(await readFile(join(location, "package.json"), "utf8"));
   } catch (error) {
     if (error.code === "ENOENT" && (metadata.optional || metadata.devOptional)) {
       report.optionalNotInstalled.push({ path, version: metadata.version, license: metadata.license ?? null });
     } else {
       report.errors.push({ path, problem: String(error.message) });
     }
+    continue;
+  }
+  let manifest;
+  try {
+    const manifestPath = join(location, "package.json");
+    if (!(await lstat(manifestPath)).isFile()) throw new Error("Package manifest is not a regular file");
+    manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    if (!manifest || typeof manifest.name !== "string" || !manifest.name ||
+        typeof manifest.version !== "string" || !manifest.version) {
+      throw new Error("Invalid package manifest");
+    }
+  } catch (error) {
+    report.errors.push({ path, problem: "Incomplete installed package manifest: " + String(error.message) });
     continue;
   }
   const record = {
