@@ -68,17 +68,17 @@
     ],
     "network-privacy": [
       "tests/test_network_privacy.py",
-      "tests/test_photo_verification.py::test_guided_pages_find_changed_word_and_clear_without_persistence"
+      "tests/test_photo_review_workflow.py::test_guided_pages_find_changed_word_and_clear_without_persistence"
     ],
     "photo-intensive": [
-      "tests/test_photo_verification.py",
-      "-k",
-      "test_real_stamped_pages_separate_markings_and_detect_edits"
+      "tests/test_photo_printed_documents.py"
     ],
     "photo-other": [
-      "tests/test_photo_verification.py",
+      "tests/test_photo_ocr_accuracy.py",
+      "tests/test_photo_offline.py",
+      "tests/test_photo_review_workflow.py",
       "-k",
-      "not (test_real_stamped_pages_separate_markings_and_detect_edits or test_guided_pages_find_changed_word_and_clear_without_persistence)"
+      "not test_guided_pages_find_changed_word_and_clear_without_persistence"
     ],
     "camera-capture": [
       "tests/test_auto_capture.py",
@@ -98,15 +98,9 @@
       "tests/test_exact_pdf_verification.py"
     ],
     "deployment-document": [
-      "tests/test_qred_deployment.py::TestPlainTextSealAndVerify",
-      "tests/test_qred_deployment.py::TestMultiQrDocuments",
-      "tests/test_qred_deployment.py::TestPdfTextSealing",
-      "tests/test_qred_deployment.py::TestImageOnlyPdfs",
-      "tests/test_qred_deployment.py::TestPdfExtractionIntegrity",
-      "tests/test_qred_deployment.py::TestCameraFrameScanning",
-      "tests/test_qred_deployment.py::TestContinuousSealScanning",
-      "tests/test_qred_deployment.py::TestExistingSealCompatibility",
-      "tests/test_qred_deployment.py::TestRenderedQrImageUploads"
+      "tests/test_pdf_sealing.py",
+      "tests/test_camera_scanning.py",
+      "tests/test_qr_image_uploads.py"
     ],
     "deployment-scanning-and-new-tests": [
       "tests",
@@ -114,7 +108,10 @@
       "--ignore=tests/test_account_stateless.py",
       "--ignore=tests/test_corrupt_pdf.py",
       "--ignore=tests/test_network_privacy.py",
-      "--ignore=tests/test_photo_verification.py",
+      "--ignore=tests/test_photo_ocr_accuracy.py",
+      "--ignore=tests/test_photo_offline.py",
+      "--ignore=tests/test_photo_review_workflow.py",
+      "--ignore=tests/test_photo_printed_documents.py",
       "--ignore=tests/test_auto_capture.py",
       "--ignore=tests/test_capture_performance.py",
       "--ignore=tests/test_scan_recovery_integration.py",
@@ -122,8 +119,9 @@
       "--ignore=tests/test_scanner_workflow.py",
       "--ignore=tests/test_sealing_ocr_acceptance.py",
       "--ignore=tests/test_exact_pdf_verification.py",
-      "-k",
-      "not (TestPlainTextSealAndVerify or TestMultiQrDocuments or TestPdfTextSealing or TestImageOnlyPdfs or TestPdfExtractionIntegrity or TestCameraFrameScanning or TestContinuousSealScanning or TestExistingSealCompatibility or TestRenderedQrImageUploads)"
+      "--ignore=tests/test_pdf_sealing.py",
+      "--ignore=tests/test_qr_image_uploads.py",
+      "--ignore=tests/test_camera_scanning.py"
     ]
   },
   "profiles": {

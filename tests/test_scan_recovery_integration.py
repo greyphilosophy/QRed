@@ -17,7 +17,7 @@ from playwright.sync_api import expect
 from browser_helpers import start_camera, browse_files
 from browser_helpers import (BASE_URL, OfflineNetworkGuard, prepare_text_for_offline,
                              show_file_inputs, show_seal_details, wait_for_offline_resources)
-from test_photo_verification import camera_paper, PUBLIC_KEY, prepare_reader, dated_form_photos, review_differences
+from photo_verification_helpers import camera_paper, PUBLIC_KEY, prepare_reader, dated_form_photos, review_differences
 
 
 STOP_AFTER_CHECKPOINT = """(() => {

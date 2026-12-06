@@ -6,7 +6,7 @@ import pytest
 from playwright.sync_api import expect
 
 from browser_helpers import BASE_URL, browse_files, show_seal_details
-from test_qred_deployment import DEMO_PUBLIC_KEY
+from deployment_helpers import DEMO_PUBLIC_KEY
 
 
 INVOICE_PHOTO = Path(__file__).parent / "fixtures" / "compact-qr" / "invoice-full-300dpi.png"

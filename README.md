@@ -407,7 +407,7 @@ HTTP or WebSocket attempts while generating/opening/saving keys, stamping
 and saving a PDF, and verifying seal text and QR image pixels. Loading permits
 only same-origin GETs for known build files and the default public key. Probe
 requests verify that the guard catches page and service-worker traffic.
-`tests/test_photo_verification.py` additionally loads the real English OCR engine,
+`tests/test_photo_ocr_accuracy.py` and the photo workflow suites additionally load the real English OCR engine,
 then compares matching, altered, incomplete, and blank synthetic page images on
 both verifier routes with networking blocked or offline. It checks highlighted
 image coordinates and rejects missing model resources with a recoverable error.

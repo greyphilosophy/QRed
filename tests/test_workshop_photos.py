@@ -10,7 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from browser_helpers import OfflineNetworkGuard, prepare_text_for_offline, wait_for_offline_resources
-from test_photo_verification import review_differences
+from photo_verification_helpers import review_differences
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "workshop"

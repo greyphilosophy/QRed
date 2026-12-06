@@ -48,3 +48,14 @@ The four guided verification scenarios were approximately 18–20 seconds each i
 ## OCR shard rebalance (Dec 5)
 
 The successful run [47565163217](https://github.com/greyphilosophy/QRed/actions/runs/47565163217) reported Vitest durations of 140.38 s (8 identifier cases), 20.07 s (4 illustrated cases), and 86.61 s (6 clear/other cases). The alias, removal, and addition identifier edits each consumed roughly 18 seconds. Move only those three cases into the illustrated-and-edits job, keeping the same three single-worker runners, required aggregate gate, and all 18 tests. The guard now expects 5/7/6 cases and checks overlapping title classifications. The estimated longest test-execution duration falls from ~140 s to ~87 s on the prior run's timings; this is a prediction, not a measured wall-clock improvement. Validate the new distribution and full CI before merging.
+
+## Browser module organization
+
+The former deployment and photo modules are now split by responsibility.
+The deployment-document shard owns the PDF sealing, rendered-QR upload and
+camera scanning files. The catch-all retains key management, static endpoints
+and new unassigned files. Photo-intensive owns the freshly sealed document
+photo module; network-privacy owns the guided-review case; photo-other runs
+the accuracy, offline and remaining review cases. The actual pytest collection
+coverage guard still checks that every parameterized node is assigned once.
+No runner names or required gates change.

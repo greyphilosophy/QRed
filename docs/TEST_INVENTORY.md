@@ -102,3 +102,27 @@ the inventory. Add only repository-relative source paths and non-sensitive
 descriptions. Keep generated results in gitignored artifact locations.
 Physical tests, current deployment checks, and independent original-pixel
 OCR evidence retain their distinct meanings; see [AGENTS.md](../AGENTS.md).
+
+## Browser test modules
+
+The former broad deployment and photo-verification suites are separated by
+responsibility. Existing test class/function names, parametrizations, fixture
+implementations and assertions are retained. The 55 browser cases previously
+collected from these two files remain assigned to the same five CI jobs.
+
+| Module | Responsibility |
+| --- | --- |
+| `test_pdf_sealing.py` | PDF sealing, extraction, multipart records and resealing |
+| `test_key_management.py` | Keys, import and signature verification |
+| `test_qr_image_uploads.py` | Rendered QR recovery |
+| `test_camera_scanning.py` | Frame capture and continuous collection |
+| `test_qred_deployment.py` | Static deployment endpoint checks |
+| `test_photo_ocr_accuracy.py` | Curled forms and numeric OCR accuracy |
+| `test_photo_offline.py` | Offline photo input and missing OCR resources |
+| `test_photo_review_workflow.py` | Guided review, privacy and navigation |
+| `test_photo_printed_documents.py` | Freshly sealed document photo acceptance |
+
+Shared test support lives in `tests/deployment_helpers.py` and
+`tests/photo_verification_helpers.py`. Import fixture functions explicitly
+from support modules rather than importing other test modules. Keep fixtures
+fictional; none of these synthetic image cases constitutes a physical trial.

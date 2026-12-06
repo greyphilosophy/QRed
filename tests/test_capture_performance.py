@@ -10,7 +10,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 from browser_helpers import start_camera
-from test_photo_verification import sealed_text, camera_paper, prepare_reader, TEXT, PUBLIC_KEY
+from photo_verification_helpers import sealed_text, camera_paper, prepare_reader, TEXT, PUBLIC_KEY
 
 
 @pytest.mark.parametrize("path", ["/", "/verify.htm"])

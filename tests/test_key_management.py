@@ -1,0 +1,152 @@
+"""Browser key generation, import, and signature verification."""
+
+import os
+import json
+import subprocess
+import pytest
+from playwright.sync_api import Page, expect
+from browser_helpers import choose_layout, show_seal_details, show_file_inputs, BASE_URL
+from deployment_helpers import (
+    DEMO_PRIVATE_KEY,
+    DEMO_PUBLIC_KEY,
+    _extract_seal_result,
+    _upload_and_seal,
+    _verify_seal_with_seal_strings,
+    pdf_dir,
+    simple_pdf_path,
+)
+
+
+class TestKeyGenerationImportAndSignatureVerification:
+    """T4: Key generation/import and signature verification."""
+
+    @pytest.mark.parametrize("viewport_width", [1280, 390], ids=["desktop", "mobile"])
+    def test_generate_download_restore_stamp_and_verify(self, page: Page, simple_pdf_path: str, tmp_path, viewport_width):
+        """Generate in a real browser, reuse the downloaded seed, and verify a stamped PDF."""
+        import re
+
+        page.set_viewport_size({"width": viewport_width, "height": 844})
+        page.add_init_script("window.__qredTestMode = true;")
+        base_url = os.environ.get("QRED_BASE_URL", "http://localhost:3000")
+        page.goto(base_url, wait_until="networkidle")
+        page.get_by_role("button", name="Seal PDF").click()
+        page.get_by_role("button", name="Private key (offline)", exact=True).click()
+        private_input = page.get_by_label("Private Key", exact=True)
+        public_input = page.get_by_label("Public Key", exact=True)
+        expect(private_input).to_have_value("")
+        expect(public_input).to_have_count(0)
+
+        # No request should be needed for generation or key downloads.
+        requests = []
+        page.on("request", lambda request: requests.append(request))
+        page.get_by_role("button", name="Generate key pair", exact=True).click()
+        expect(page.locator("#signing-key-status")).to_contain_text("Key pair generated.")
+        generated_private = private_input.input_value()
+        page.wait_for_function("window.__qredPublicKeys && window.__qredPublicKeys.length === 43")
+        generated_public = page.evaluate("window.__qredPublicKeys")
+        assert re.fullmatch(r"[A-Za-z0-9_-]{43}", generated_private)
+        assert re.fullmatch(r"[A-Za-z0-9_-]{43}", generated_public)
+        expect(private_input).to_have_attribute("type", "password")
+
+        for kind, expected in [("private", generated_private), ("public", generated_public)]:
+            with page.expect_download() as download_info:
+                page.get_by_role("button", name=f"Save {kind} key", exact=True).click()
+            download = download_info.value
+            assert download.suggested_filename == f"qred-ed25519-{kind}-key.txt"
+            path = tmp_path / download.suggested_filename
+            download.save_as(path)
+            assert path.read_text().strip() == expected
+        assert generated_private not in (tmp_path / "qred-ed25519-public-key.txt").read_text()
+        assert not requests, "Key generation and downloads must stay local"
+        assert page.evaluate("JSON.stringify([localStorage, sessionStorage])").find(generated_private) == -1
+
+        # Closing clears the keys. The private download restores the same identity.
+        page.get_by_role("button", name="Finish & clear", exact=True).click()
+        page.get_by_role("button", name="Seal PDF").click()
+        page.get_by_role("button", name="Private key (offline)", exact=True).click()
+        expect(private_input).to_have_value("")
+        expect(public_input).to_have_count(0)
+        page.get_by_label("Open private key file", exact=True).set_input_files(tmp_path / "qred-ed25519-private-key.txt")
+        expect(page.locator("#signing-key-status")).to_contain_text("Private key opened. Matching public key derived.")
+        expect(private_input).to_have_value(generated_private)
+        expect(private_input).to_have_attribute("type", "password")
+        page.wait_for_function("key => window.__qredPublicKeys === key", arg=generated_public)
+        expect(page.get_by_label("Issuer public key", exact=True)).to_have_count(0)
+
+        page.get_by_label("Open PDF", exact=True).set_input_files(simple_pdf_path)
+        choose_layout(page, "legal-footer")
+        with page.expect_download(timeout=60_000) as download_info:
+            page.get_by_role("button", name="Seal and save PDF", exact=True).click()
+        sealed_path = tmp_path / download_info.value.suggested_filename
+        download_info.value.save_as(sealed_path)
+        assert sealed_path.read_bytes().startswith(b"%PDF-")
+        seal_result = _extract_seal_result(page)
+        assert seal_result["seal_strings"]
+        footer = tmp_path / "generated-key-footer"
+        subprocess.run(["pdftoppm", "-f", "1", "-singlefile", "-r", "200",
+                        "-x", "0", "-y", "2200", "-W", "1700", "-H", "600",
+                        "-png", str(sealed_path), str(footer)], check=True, capture_output=True)
+        show_file_inputs(page)
+        page.get_by_label("Choose QR image", exact=True).set_input_files(footer.with_suffix(".png"))
+        page.get_by_label("Open issuer public key file", exact=True).set_input_files(tmp_path / "qred-ed25519-public-key.txt")
+        show_seal_details(page)
+        expect(page.get_by_role("heading", name="Seal authenticated", exact=True)).to_be_visible(timeout=20000)
+        expect(page.locator(".verification-result pre")).to_contain_text("Testing client-side sealing")
+        for request in requests:
+            assert generated_private not in request.url
+            assert generated_private not in (request.post_data or "")
+
+        # The standalone verifier accepts the same public-key file from an issuer.
+        page.goto(f"{base_url}/verifier.html", wait_until="networkidle")
+        expect(page.get_by_label("Issuer public key", exact=True)).to_have_count(0)
+        expect(page.get_by_label("Open issuer public key file", exact=True)).to_be_hidden()
+        page.evaluate("seals => window.__qredTestVerify(seals)", seal_result["seal_strings"])
+        expect(page.locator("#resultStatus")).to_have_text("UNVERIFIED")
+        page.get_by_label("Open issuer public key file", exact=True).set_input_files(tmp_path / "qred-ed25519-public-key.txt")
+        expect(page.locator("#resultStatus")).to_have_text("Seal authenticated")
+        expect(page.locator("#resultContent")).to_contain_text("Testing client-side sealing")
+
+    def test_seal_with_custom_private_key(self, page: Page, simple_pdf_path: str):
+        """Seal using a user-provided private key (not from server)."""
+        sealed, seal_result = _upload_and_seal(
+            page, simple_pdf_path, private_key=DEMO_PRIVATE_KEY
+        )
+        assert os.path.exists(sealed), "PDF sealed with custom private key was not downloaded"
+
+    def test_public_key_only_from_server(self, page: Page):
+        """The static server does not serve /api/keys/default as JSON — it returns 404 or HTML.
+        
+        When the Cloudflare Worker is deployed, /api/keys/default returns public_key only.
+        In static mode (local dev / CI), the endpoint does not exist.
+        """
+        BASE_URL = os.environ.get("QRED_BASE_URL", "http://localhost:3000")
+        
+        response = page.goto(f"{BASE_URL}/api/keys/default", wait_until="domcontentloaded", timeout=10_000)
+        assert response is not None
+        
+        # In static mode, the file doesn't exist → 404
+        # In Cloudflare mode, it returns JSON with public_key only
+        ct = response.headers.get("content-type", "")
+        status = response.status
+        
+        if "json" in ct:
+            # Cloudflare Worker mode
+            data = response.json()
+            assert "public_key" in data, "Public key should be returned"
+            assert "private_key" not in data, "Private key should NOT be returned by the server"
+        else:
+            # Static server mode — no Worker, returns 404 HTML or index.html
+            assert status != 200 or "html" in ct or "text" in ct, \
+                f"/api/keys/default should not return JSON in static mode, got status {status}, ct={ct}"
+
+    def test_custom_key_verification(self, page: Page, simple_pdf_path: str):
+        """Seal with custom key and verify the seal."""
+        sealed, seal_result = _upload_and_seal(
+            page, simple_pdf_path, private_key=DEMO_PRIVATE_KEY
+        )
+        
+        # Use the actual seal strings with known public key for verification
+        verified = _verify_seal_with_seal_strings(
+            page, seal_result, seal_result.get('document_id', ''), DEMO_PUBLIC_KEY
+        )
+        assert verified, "Verification failed for seal with custom key"

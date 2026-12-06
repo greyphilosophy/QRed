@@ -7,7 +7,7 @@ import pytest
 from playwright.sync_api import expect
 from browser_helpers import start_camera
 from browser_helpers import BASE_URL, OfflineNetworkGuard, wait_for_offline_resources
-from test_photo_verification import PUBLIC_KEY, prepare_reader
+from photo_verification_helpers import PUBLIC_KEY, prepare_reader
 
 ROOT = Path(__file__).resolve().parents[1]
 
