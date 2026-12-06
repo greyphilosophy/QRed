@@ -1,0 +1,64 @@
+name: PDF.js security upgrade candidate
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pdfjs-upgrade-candidate.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  resolve-and-check:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'security/pdfjs-upgrade'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+      - name: Resolve the patched PDF.js dependency using npm
+        working-directory: frontend
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact pdfjs-dist@6.5.438
+      - name: Record exact lockfile patch and verify direct dependency scope
+        run: |
+          mkdir -p test-artifacts/pdfjs-upgrade
+          cp frontend/package.json frontend/package-lock.json test-artifacts/pdfjs-upgrade/
+          git diff --no-ext-diff --no-color -- frontend/package.json frontend/package-lock.json > test-artifacts/pdfjs-upgrade/candidate.patch
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {execFileSync} from "node:child_process"; import {readFileSync} from "node:fs"; const old = JSON.parse(execFileSync("git",["show","HEAD:frontend/package.json"],{encoding:"utf8"})); const next = JSON.parse(readFileSync("frontend/package.json","utf8")); old.dependencies["pdfjs-dist"] = "6.5.438"; assert.deepEqual(next,old);'
+          sha256sum frontend/package.json frontend/package-lock.json
+          echo "::group::PDFJS_CANDIDATE_PATCH_BEGIN"
+          cat test-artifacts/pdfjs-upgrade/candidate.patch
+          echo "::endgroup::"
+      - name: Audit candidate production dependencies
+        working-directory: frontend
+        run: npm audit --package-lock-only --ignore-scripts --omit=dev --audit-level=high --json > ../test-artifacts/pdfjs-upgrade/production-audit.json
+      - name: Install resolved lockfile and existing mandatory patches
+        working-directory: frontend
+        run: npm ci --no-audit
+      - name: Install rasterizer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+      - name: Exercise PDF extraction, rendering, source integrity and offline resources
+        working-directory: frontend
+        run: npm test -- src/pdf/readPdfText.test.js src/pdfInputIntegrity.test.js src/pdfVisualEvidence.test.js src/pdfClientSeal.receipt.test.js src/verifier/prepareOfflineChecking.test.js src/serviceWorkerOffline.test.js --minWorkers=1 --maxWorkers=1
+      - name: Confirm production output contains only the new PDF.js asset namespace
+        working-directory: frontend
+        run: |
+          mkdir -p public/pdfjs/6.1.200
+          printf 'old generated asset\n' > public/pdfjs/6.1.200/canary.txt
+          npm run build:pages
+          test ! -e public/pdfjs/6.1.200
+          test ! -e build/pdfjs/6.1.200
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {readFileSync,readdirSync} from "node:fs"; const root = "build/pdfjs"; assert.deepEqual(readdirSync(root),["6.5.438"]); const m = JSON.parse(readFileSync(root+"/6.5.438/offline.json","utf8")); assert.equal(m.version,"6.5.438"); assert.ok(m.files.length>0 && m.files.length<=256); assert.ok(m.files.reduce((n,f)=>n+f.bytes,0)<=16*1024*1024);'
+      - name: Preserve candidate and production audit
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdfjs-upgrade-candidate
+          path: test-artifacts/pdfjs-upgrade/
+          if-no-files-found: warn
