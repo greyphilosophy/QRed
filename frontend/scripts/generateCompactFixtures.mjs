@@ -1,5 +1,5 @@
 import { paddedDemoKeys } from "../src/testSupport/fixtureFiles.js";
-// Run from frontend: node node_modules/vite-node/vite-node.mjs scripts/generateCompactFixtures.mjs
+// Run from frontend: node scripts/runViteScript.mjs scripts/generateCompactFixtures.mjs
 // Synthetic, reproducible PDF raster fixtures for the current seal format.
 import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
