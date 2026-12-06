@@ -28,3 +28,33 @@ The runner tears down its preview even on failed checks. Stop another process us
 Named cases: `black-banner`, `curved-photo`, `pale-watermark`, `ocr-acceptance`, `exact-pdf`, `scanner-handoff`.
 
 Never weaken a failing acceptance assertion or replace real OCR/QR inputs with mocked outcomes. See [AGENTS.md](../AGENTS.md), [scanner integration coverage](SCANNER_INTEGRATION_COVERAGE.md) and [OCR acceptance](SEALING_OCR_ACCEPTANCE.md). Test outputs under `test-artifacts/` are gitignored, but inspect any artifacts before sharing.
+
+## Reproducible toolchain and configuration hygiene
+
+Use the exact Node and Python versions recorded in the root `.node-version`
+and `.python-version` files (the versions in successful CI run
+[47590962992](https://github.com/greyphilosophy/QRed/actions/runs/47590962992)).
+CI and `make doctor` use those same pins. The Python requirements pin the
+observed Linux dependency set, not platform-specific wheel hashes; npm uses
+its checked-in lockfiles. Update the pins deliberately and verify the new
+baseline in CI. Cloudflare hosting is configured separately; select the same
+Node version for whichever build root is deployed.
+
+The existing repository checks validate manifest/lockfile consistency,
+patched dependency pins, shared Wrangler settings and secret-file ignore
+rules. The root npm package remains a deployment shim; esbuild is now an
+explicit frontend build dependency at its previously locked version.
+Wrangler entry point, asset directory, schema paths and the frontend-only
+build command differ intentionally by directory; the shared values must agree.
+Frontend source lint remains unchanged; infrastructure lint adds selected
+correctness rules for the Worker and top-level build scripts. Node tooling
+receives syntax checks. These are not a full unused-code or type analysis.
+
+The [dependency advisory workflow](../.github/workflows/dependency-audit.yml)
+runs weekly and on demand, outside the required PR matrix. It uses lockfile-only
+npm audits without install scripts and checks the root and frontend scopes
+(including a separate production-dependency view). High/critical findings
+fail that workflow; they are not automatically accepted or fixed. A finding
+requires examination of the actual affected dependency, reachability and
+upgrade/patch implications. No audit sends documents or keys. Python package
+advisory scanning and a full dependency/SBOM audit are separate follow-up work.
