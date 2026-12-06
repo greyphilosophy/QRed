@@ -9,6 +9,7 @@ import base64
 import io
 import subprocess
 from pathlib import Path
+from fixture_support import DEMO_PUBLIC_KEY, fixture_path
 
 import pytest
 from PIL import Image, ImageCms, ImageDraw, ImageOps
@@ -145,7 +146,7 @@ def test_signed_p3_jpeg_is_recovered_and_authenticated_offline(browser):
     from browser_helpers import (BASE_URL, OfflineNetworkGuard, prepare_text_for_offline, show_file_inputs,
                                  show_seal_details, wait_for_offline_resources)
 
-    fixture = Path(__file__).parent / "fixtures/compact-qr/invoice-full-300dpi.png"
+    fixture = fixture_path("compact-qr", "invoice-full-300dpi.png")
     with Image.open(fixture) as image:
         tinted = ImageOps.colorize(image.convert("L"), black=(60, 80, 115), white=(248, 248, 248))
         output = io.BytesIO()
@@ -189,7 +190,7 @@ def test_signed_p3_jpeg_is_recovered_and_authenticated_offline(browser):
         issuer_input = page.get_by_label("Open issuer public key file", exact=True)
         expect(issuer_input).to_be_attached(timeout=15000)
         issuer_input.set_input_files({"name": "public-test-key.txt", "mimeType": "text/plain",
-                                     "buffer": b"eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q="})
+                                     "buffer": DEMO_PUBLIC_KEY.encode()})
         show_seal_details(page)
         expect(page.get_by_role("heading", name="Seal authenticated", exact=True)).to_be_visible(timeout=15000)
         expect(page.locator(".verification-result pre")).to_contain_text("Approved total: $123.45")

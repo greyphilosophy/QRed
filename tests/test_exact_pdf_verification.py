@@ -19,7 +19,7 @@ from browser_helpers import (
     BASE_URL, OfflineNetworkGuard, choose_layout, prepare_text_for_offline,
     show_file_inputs, show_seal_details, stamp_and_save, wait_for_offline_resources,
 )
-from test_sealing_ocr_acceptance import (
+from sealing_ocr_helpers import (
     FIXED_TIME, FIXTURES, PRIVATE_KEY, PUBLIC_KEY, ROOT, _at_year, _review_cards,
     _verification_pdf,
 )

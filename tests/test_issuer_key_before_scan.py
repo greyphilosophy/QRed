@@ -6,10 +6,10 @@ import pytest
 from playwright.sync_api import expect
 
 from browser_helpers import BASE_URL, browse_files, show_seal_details
-from deployment_helpers import DEMO_PUBLIC_KEY
+from fixture_support import DEMO_PUBLIC_KEY, fixture_path
 
 
-INVOICE_PHOTO = Path(__file__).parent / "fixtures" / "compact-qr" / "invoice-full-300dpi.png"
+INVOICE_PHOTO = fixture_path("compact-qr", "invoice-full-300dpi.png")
 
 
 @pytest.mark.parametrize("path", ["/", "/verify.htm"], ids=["home", "standalone"])

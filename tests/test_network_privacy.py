@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from fixture_support import DEMO_PUBLIC_KEY
 from playwright.sync_api import expect
 from browser_helpers import choose_layout, start_camera, browse_files, show_seal_details, show_file_inputs, show_sealer, prepare_text_for_offline, OfflineNetworkGuard, stamp_and_save, wait_for_offline_resources
 from reportlab.lib.pagesizes import letter
@@ -115,7 +116,7 @@ def test_local_workflow_makes_no_network_requests(browser, tmp_path, offline, la
         # Also exercise file reading, image decoding and byte-payload
         # recovery from real stamped-PDF pixels while networking is blocked.
         page.get_by_role("button", name="Finish & clear", exact=True).click()
-        fixture_key = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q="
+        fixture_key = DEMO_PUBLIC_KEY
         fixture = Path(__file__).parent / "fixtures" / "compact-qr" / "invoice-footer-300dpi.png"
         show_file_inputs(page)
         page.get_by_label("Choose QR image", exact=True).set_input_files(fixture)

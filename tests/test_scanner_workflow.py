@@ -22,7 +22,7 @@ from browser_helpers import (
     NATIVE_PHOTO_CAMERA_SCRIPT, assert_document_preview_not_decoded,
     observe_document_scan_requests, prepare_text_for_offline, stamp_and_save,
 )
-from test_visual_page_seals import PRIVATE_KEY, PUBLIC_KEY
+from fixture_support import DEMO_PRIVATE_KEY as PRIVATE_KEY, DEMO_PUBLIC_KEY as PUBLIC_KEY
 
 LINES = [
     "Scanner workflow invoice 1042", "Account 123456", "Approved total 123.45",

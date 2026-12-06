@@ -24,10 +24,7 @@ from PIL import Image
 
 # The demo key pair used throughout the tests.
 # This matches the public demo verification key in the worker.
-DEMO_PUBLIC_KEY = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q="
-
-# The demo private key used for sealing in tests.
-DEMO_PRIVATE_KEY = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes="
+from fixture_support import DEMO_PUBLIC_KEY, DEMO_PRIVATE_KEY, fixture_path
 
 def _open_verification_key(page: Page, key: str):
     """Use the issuer-key file importer, which local seals open after scanning."""
@@ -260,7 +257,7 @@ def _verify_seal_with_seal_strings(page: Page, seal_result: dict, expected_docum
 
 
 def _invoice_camera_pixels(damaged=False):
-    fixture = Path(__file__).parent / "fixtures" / "compact-qr" / "invoice-footer-300dpi.png"
+    fixture = fixture_path("compact-qr", "invoice-footer-300dpi.png")
     pixels = fixture.read_bytes()
     if not damaged:
         return pixels

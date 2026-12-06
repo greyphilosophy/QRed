@@ -158,7 +158,7 @@ def _open_stamp_tool(page: Page) -> Page:
 
 # A demo private key for client-side sealing (not exposed by the server).
 # The frontend requires a private key before the seal handler will process the file.
-_DEMO_PRIVATE_KEY = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes="
+from fixture_support import DEMO_PRIVATE_KEY as _DEMO_PRIVATE_KEY
 
 
 def _upload_file_to_stamp_tool(

@@ -1,0 +1,157 @@
+{
+  "schema": 1,
+  "description": "Public fixture families; per-family documentation and existing expected data remain authoritative. Never regenerate frozen evidence simply to make a regression pass.",
+  "families": [
+    {
+      "id": "adaptive-watermark",
+      "directory": "tests/fixtures/adaptive-watermark",
+      "documentation": "tests/fixtures/adaptive-watermark/README.md",
+      "purpose": "Dense record splitting and watermark fallback",
+      "provenance": "fictional generated PDF",
+      "generators": [
+        "tests/fixtures/adaptive-watermark/generate.py",
+        "frontend/scripts/prepareWatermarkEccFixture.mjs"
+      ]
+    },
+    {
+      "id": "black-banner",
+      "directory": "tests/fixtures/black-banner",
+      "documentation": "tests/fixtures/black-banner/README.md",
+      "purpose": "Reversed text and QR recovery across solid banners",
+      "provenance": "fictional generated PDF and raster crops",
+      "generators": [
+        "tests/fixtures/black-banner/generate.py"
+      ]
+    },
+    {
+      "id": "compact-qr",
+      "directory": "tests/fixtures/compact-qr",
+      "documentation": "tests/fixtures/compact-qr/README.md",
+      "purpose": "Current-format signed QR recovery, wrong-key and damaged-header checks",
+      "provenance": "fictional independent PDF renders",
+      "generators": [
+        "frontend/scripts/generateCompactFixtures.mjs"
+      ]
+    },
+    {
+      "id": "content-aware-watermark",
+      "directory": "tests/fixtures/content-aware-watermark",
+      "documentation": "tests/fixtures/content-aware-watermark/README.md",
+      "purpose": "Unequal multipart watermark allocation",
+      "provenance": "fictional generated PDF and preserved experiment evidence",
+      "generators": [
+        "tests/fixtures/content-aware-watermark/generate.py",
+        "frontend/scripts/prepareWatermarkEccFixture.mjs"
+      ]
+    },
+    {
+      "id": "ocr-empty-crop",
+      "directory": "tests/fixtures/ocr-empty-crop",
+      "documentation": "tests/fixtures/ocr-empty-crop/README.md",
+      "purpose": "Independent OCR retry after an empty crop",
+      "provenance": "frozen fictional benchmark pixels; pseudo-QR is not a signed seal",
+      "generators": []
+    },
+    {
+      "id": "ocr-reading-order",
+      "directory": "tests/fixtures/ocr-reading-order",
+      "documentation": "tests/fixtures/ocr-reading-order/README.md",
+      "purpose": "Independent observed-word placement and reading order",
+      "provenance": "frozen fictional OCR observations",
+      "generators": []
+    },
+    {
+      "id": "qr-scans",
+      "directory": "tests/fixtures/qr-scans",
+      "documentation": "tests/fixtures/qr-scans/README.md",
+      "purpose": "Historical decoder and retired-format rejection regressions",
+      "provenance": "frozen synthetic PDF renders; historical signature format",
+      "generators": []
+    },
+    {
+      "id": "sealing-ocr",
+      "directory": "tests/fixtures/sealing-ocr",
+      "documentation": "docs/SEALING_OCR_ACCEPTANCE.md",
+      "purpose": "Fresh source OCR and localized visible edits after sealing",
+      "provenance": "fictional generated PDFs and artwork",
+      "generators": [
+        "tests/fixtures/sealing-ocr/generate.py"
+      ]
+    },
+    {
+      "id": "sealing-ocr-browser",
+      "directory": "tests/fixtures/sealing-ocr-browser",
+      "documentation": "tests/fixtures/sealing-ocr-browser/README.md",
+      "purpose": "Recovery from the original Chromium raster after a visible edit",
+      "provenance": "frozen fictional browser-captured PDF raster; do not substitute a Node render",
+      "generators": []
+    },
+    {
+      "id": "verification-browser",
+      "directory": "tests/fixtures/verification-browser",
+      "documentation": "tests/fixtures/verification-browser/README.md",
+      "purpose": "Self-contained real browser worker and review smoke input",
+      "provenance": "frozen fictional experiment corpus subset",
+      "generators": []
+    },
+    {
+      "id": "watermark-ecc",
+      "directory": "tests/fixtures/watermark-ecc",
+      "documentation": "tests/fixtures/watermark-ecc/README.md",
+      "purpose": "Stronger error-correction fallback",
+      "provenance": "fictional generated PDF and preserved experiment evidence",
+      "generators": [
+        "tests/fixtures/watermark-ecc/generate.py",
+        "frontend/scripts/prepareWatermarkEccFixture.mjs"
+      ]
+    },
+    {
+      "id": "workshop",
+      "directory": "tests/fixtures/workshop",
+      "documentation": "tests/fixtures/workshop/README.md",
+      "purpose": "Small pale seals, four-part collection and changed year",
+      "provenance": "fictional rendered and simulated camera frames, not physical photos",
+      "generators": [
+        "frontend/scripts/generateWorkshopFixtures.mjs",
+        "tests/fixtures/workshop/render.py"
+      ]
+    }
+  ],
+  "rootFiles": [
+    {
+      "path": "tests/fixtures/README.md",
+      "purpose": "Fixture policy and provenance"
+    },
+    {
+      "path": "tests/fixtures/ascii85-text.pdf",
+      "purpose": "PDF extraction and rendered seal regression"
+    },
+    {
+      "path": "tests/fixtures/catalog.json",
+      "purpose": "This fixture family catalog"
+    },
+    {
+      "path": "tests/fixtures/cjk-text.pdf",
+      "purpose": "Unicode and font extraction regression"
+    },
+    {
+      "path": "tests/fixtures/demo-identity.json",
+      "purpose": "Published test-only signing identity"
+    },
+    {
+      "path": "tests/fixtures/generate_cjk.py",
+      "purpose": "CJK source fixture generator"
+    },
+    {
+      "path": "tests/fixtures/live-qa-invoice.pdf",
+      "purpose": "Fictional invoice used for signed optical regressions"
+    }
+  ],
+  "legacyRootImages": [
+    "tests/qr_test_photo.png",
+    "tests/qr_test_plain.png",
+    "tests/qr_test_qred.png",
+    "tests/qr_test_url.png",
+    "tests/qred_hidden_payload_photo.jpg"
+  ]
+}

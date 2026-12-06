@@ -1,3 +1,4 @@
+import { paddedDemoKeys } from "../src/testSupport/fixtureFiles.js";
 // Run from frontend: node node_modules/vite-node/vite-node.mjs scripts/generateCompactFixtures.mjs
 // Synthetic, reproducible PDF raster fixtures for the current seal format.
 import { Buffer } from 'node:buffer';
@@ -19,7 +20,7 @@ const temp = mkdtempSync(join(tmpdir(), 'qred-compact-fixtures-'));
 const NativeDate = Date;
 const fixedTime = '2026-10-20T17:55:14.123Z';
 globalThis.Date = class extends NativeDate { constructor(...args) { super(...(args.length ? args : [fixedTime])); } static now() { return NativeDate.parse(fixedTime); } };
-const keys = { privateKey: 'txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes=', publicKey: 'eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q=' };
+const keys = { ...paddedDemoKeys };
 function render(bytes, name, dpi = 300) {
   const path = join(temp, name); writeFileSync(path + '.pdf', Buffer.from(bytes));
   execFileSync('pdftoppm', ['-png', '-r', String(dpi), '-singlefile', path + '.pdf', path]);
