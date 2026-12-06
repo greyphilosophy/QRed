@@ -136,3 +136,22 @@ rather than imports from other test modules. The repository guard verifies
 that every fixture family is cataloged and rejects cross-test Python imports.
 Frozen source PDF/image inputs and their expected data are not changed by this
 organization.
+
+## Mandatory regression versus opt-in measurement
+
+The three former `*.experiment.test.js` optical suites now use
+`*.regression.test.js` names. All 15 cases remain in ordinary CI, including
+wrong-key rejection, input preservation, checkpoint/stage assertions and the
+stronger-ECC negative controls. Normal runs do not time these cases for reports,
+invoke Git for reporting, write benchmark PDFs/JSON or print the benchmark
+records. Ordinary assertion diagnostics remain.
+
+Run `make benchmark` to list the opt-in profiles, or use
+`make benchmark BENCHMARK=black-bar-height` (also `adaptive-dispatch`,
+`stronger-watermark-ecc`, or `all`). The shared selection plan points each
+profile to its mandatory regression file, so the benchmark cannot bypass its
+assertions. Measurements run serially with one worker, in a fresh gitignored
+directory. The summary requires both a successful test exit and a complete
+report. These are synthetic single-run observations, not physical measurements
+or statistical speed claims. Historical direct report environment variables
+remain supported, and historic experiment reports are not rewritten.

@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { createBenchmarkOutput } from "./testSupport/opticalBenchmarkReport.js";
 import { createHash } from "node:crypto";
 import process from "node:process";
 import jpeg from "jpeg-js";
@@ -90,24 +90,23 @@ const cases = [
   }) },
 ];
 
+const benchmark = createBenchmarkOutput({ file: process.env.QRED_ADAPTIVE_REPORT });
 const records = [];
 afterAll(() => {
-  if (!process.env.QRED_ADAPTIVE_REPORT) return;
-  writeFileSync(process.env.QRED_ADAPTIVE_REPORT, JSON.stringify({
-    revision: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
-    trackedChanges: Boolean(execFileSync("git", ["status", "--porcelain", "--untracked-files=no"],
-      { encoding: "utf8" }).trim()),
+  if (!benchmark.enabled) return;
+  benchmark.write({
+    ...benchmark.revision({ trackChanges: true }),
     node: process.version,
     note: "Single-run decoder timings including preparation; fixture rendering, image hashing and signature verification are excluded. Synthetic optical inputs, not a phone benchmark or OCR comparison.",
     cases: records,
-  }, null, 2) + "\n");
+  });
 });
 
 describe("method selection across optical fixture families", () => {
   it.each(cases)("$id", async ({ id, prepare }) => {
     const fixture = await prepare(), { image } = fixture;
     const before = digest(image.data), stages = [], checkpoints = [], decisions = [];
-    const started = performance.now();
+    const started = benchmark.start();
     // Every case enters the actual still-photo dispatcher with only pixels.
     // Expected bytes, document content and keys are assertion oracles only.
     const result = decodePhoto(image, { returnPayload: true,
@@ -115,7 +114,7 @@ describe("method selection across optical fixture families", () => {
       onProgress: action => checkpoints.push(action.texts.length),
       onDecision: ({ stage, decision, reason, elapsedMs }) => decisions.push({ stage, decision, reason, elapsedMs }),
     });
-    const elapsedMs = Math.round(performance.now() - started);
+    const elapsedMs = benchmark.elapsed(started);
     const seals = result.texts ?? (result.text ? [result.text] : []);
     const recovered = seals.map(digest).sort(), expected = [...fixture.expectedDigests].sort();
     const verified = fixture.publicKey ? await verifyQRedSeals(seals, fixture.publicKey) : null;
@@ -125,8 +124,8 @@ describe("method selection across optical fixture families", () => {
       exactPayload: JSON.stringify(recovered) === JSON.stringify(expected),
       signatureValid: verified?.signature_valid ?? null, wrongKeyRejected: rejected ? rejected.status === "INVALID" : null,
       inputUnchanged: digest(image.data) === before, status: result.status, elapsedMs, stages, checkpoints, decisions };
-    records.push(record);
-    console.log("ADAPTIVE_SCAN_RESULT", JSON.stringify(record));
+    if (benchmark.enabled) records.push(record);
+    benchmark.log("ADAPTIVE_SCAN_RESULT", record);
     expect(recovered, JSON.stringify(record)).toEqual(expected);
     expect(record.inputUnchanged).toBe(true);
     if (id === "multipart-oblique") expect(checkpoints).toEqual([1, 2, 3, 4]);

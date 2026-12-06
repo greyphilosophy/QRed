@@ -95,9 +95,17 @@ the optical test tied to the page that was actually signed.
 
 The public test key establishes the experiment's signature checks, not a real
 issuer's identity. The experiment is implemented in
-[`watermarkEcc.experiment.test.js`](../../frontend/src/qr/watermarkEcc.experiment.test.js).
+[`watermarkEcc.regression.test.js`](../../frontend/src/qr/watermarkEcc.regression.test.js).
 
 ## Reproduce
+
+For the current checkout, run `make benchmark BENCHMARK=stronger-watermark-ecc` from the repository root.
+The mandatory regression suite runs without report generation by default; the
+benchmark command enables measurement, uses one worker, and keeps artifacts in
+a fresh ignored directory. Historical revisions used the filename
+`watermarkEcc.experiment.test.js`; keep the historical harness for historical comparisons rather
+than assuming this renamed current suite existed at that revision.
+
 
 From the repository root, regenerate the unsealed source if needed:
 
@@ -110,14 +118,14 @@ optical experiment:
 
 ```sh
 node node_modules/vite-node/vite-node.mjs scripts/prepareWatermarkEccFixture.mjs
-npm test -- src/qr/watermarkEcc.experiment.test.js --maxWorkers=1 --minWorkers=1
+npm test -- src/qr/watermarkEcc.regression.test.js --maxWorkers=1 --minWorkers=1
 ```
 
 Set `QRED_ECC_OUTPUT_DIR` to also export the compared PDFs and measured JSON
 report. The directory is optional; normal test runs do not write artifacts.
 
 ```sh
-QRED_ECC_OUTPUT_DIR=../tests/fixtures/watermark-ecc/results npm test -- src/qr/watermarkEcc.experiment.test.js --maxWorkers=1 --minWorkers=1
+QRED_ECC_OUTPUT_DIR=../tests/fixtures/watermark-ecc/results npm test -- src/qr/watermarkEcc.regression.test.js --maxWorkers=1 --minWorkers=1
 ```
 
 ## Automatic retries and acceptance

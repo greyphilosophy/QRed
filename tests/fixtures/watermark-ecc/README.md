@@ -43,7 +43,7 @@ signed bytes and physical watermark rectangle.
 Run the optical regression from `frontend/`:
 
 ```sh
-npm test -- src/qr/watermarkEcc.experiment.test.js --maxWorkers=1 --minWorkers=1
+npm test -- src/qr/watermarkEcc.regression.test.js --maxWorkers=1 --minWorkers=1
 ```
 
 Set `QRED_ECC_OUTPUT_DIR=../tests/fixtures/watermark-ecc/results` to regenerate
