@@ -75,13 +75,54 @@ jobs:
           node-version-file: ".node-version"
       - name: Resolve proposed versions using npm, not a manually fabricated lockfile
         working-directory: frontend
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-dev --save-exact vite@6.4.6 vitest@3.2.6 esbuild@0.25.12 @vitejs/plugin-react@4.7.0
+        run: |
+          set -euo pipefail
+          plugin=$(npm view @vitejs/plugin-react@latest version)
+          npm view "@vitejs/plugin-react@$plugin" peerDependencies --json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-dev --save-exact vite@8.4.1 vitest@5.1.2 esbuild@0.28.2 "@vitejs/plugin-react@$plugin"
+          # Resolve compatible transitive fixes without force or major changes
+          # to runtime dependencies. The existing PDF.js finding is tracked in
+          # PR #302 and must not be hidden by this dev-tool migration.
+          status=0
+          npm audit fix --package-lock-only --ignore-scripts --no-fund --audit-level=critical --json > /tmp/qred-audit-fix.json || status=$?
+          test "$status" -le 1
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import assert from "node:assert/strict"; const j=JSON.parse(readFileSync("/tmp/qred-audit-fix.json")); assert.ok(!j.error && j.audit?.metadata?.vulnerabilities, "Incomplete npm audit fix report");'
+      - name: Migrate removed Vitest minWorkers option, preserving maximum worker counts
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          # Modern Vitest removed minWorkers; every former one-worker command
+          # retains maxWorkers=1. Do not change test files, names, or selectors.
+          files = {
+            "frontend/vite.config.js": [('minWorkers: 1, maxWorkers: 2', 'maxWorkers: 2')],
+            "tests/selection.json": [('"--minWorkers=1",\n', '')],
+            "tools/selection.mjs": [('"--minWorkers=1", "--maxWorkers=1"', '"--maxWorkers=1"')],
+            "tools/ci/verify_ocr_shards.test.mjs": [('"--minWorkers=1", "--maxWorkers=1"', '"--maxWorkers=1"')],
+            "tools/optical-benchmarks.mjs": [('"--minWorkers=1", "--maxWorkers=1"', '"--maxWorkers=1"')],
+          }
+          for name, edits in files.items():
+              p = Path(name)
+              text = p.read_text()
+              for old, new in edits:
+                  assert old in text, name
+                  text = text.replace(old, new)
+              p.write_text(text)
+          # Preserve formatting after removing the one flag in JSON.
+          p = Path("tests/selection.json")
+          text = p.read_text()
+          import re
+          text = re.sub(r'^( +)"--maxWorkers=1"', lambda m: ' ' * (len(m[1]) // 2) + '"--maxWorkers=1"', text, flags=re.M)
+          p.write_text(text)
+          PY
+          git grep -n -- '--minWorkers' -- ':!*.md' ':!.github/workflows/dependency-audit.yml' || true
       - name: Preserve candidate lockfile and check direct runtime constraints
         run: |
           mkdir -p test-artifacts/dependency-candidate
           cp frontend/package.json frontend/package-lock.json test-artifacts/dependency-candidate/
-          git diff --no-ext-diff --no-color -- frontend/package.json frontend/package-lock.json > test-artifacts/dependency-candidate/candidate.patch
-          node --input-type=module -e 'import assert from "node:assert/strict"; import {execFileSync} from "node:child_process"; import {readFileSync} from "node:fs"; const old = JSON.parse(execFileSync("git", ["show", "HEAD:frontend/package.json"], {encoding:"utf8"})); const next = JSON.parse(readFileSync("frontend/package.json","utf8")); assert.deepEqual(next.dependencies, old.dependencies);'
+          git diff --no-ext-diff --no-color -- frontend/package.json frontend/package-lock.json frontend/vite.config.js tests/selection.json tools/selection.mjs tools/ci/verify_ocr_shards.test.mjs tools/optical-benchmarks.mjs > test-artifacts/dependency-candidate/candidate.patch
+          cp /tmp/qred-audit-fix.json test-artifacts/dependency-candidate/audit-fix.json
+          sha256sum frontend/package.json frontend/package-lock.json
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {execFileSync} from "node:child_process"; import {readFileSync} from "node:fs"; const old = JSON.parse(execFileSync("git", ["show", "HEAD:frontend/package.json"], {encoding:"utf8"})); const next = JSON.parse(readFileSync("frontend/package.json","utf8")); assert.deepEqual(next.dependencies, old.dependencies); const base=JSON.parse(execFileSync("git", ["show", "HEAD:frontend/package-lock.json"],{encoding:"utf8"})); const lock=JSON.parse(readFileSync("frontend/package-lock.json","utf8")); for(const [path,pkg] of Object.entries(base.packages)) if(path && !pkg.dev) assert.equal(lock.packages[path]?.integrity,pkg.integrity,"Changed runtime package "+path);'
           echo "::group::Reviewable candidate lockfile patch"
           cat test-artifacts/dependency-candidate/candidate.patch
           echo "::endgroup::"
@@ -103,6 +144,9 @@ jobs:
         run: |
           npm run lint
           npm run test:fast
+      - name: Run original single-worker OCR acceptance with the migrated CLI
+        working-directory: frontend
+        run: node node_modules/vitest/vitest.mjs run src/verifier/sealingOcr.acceptance.test.js --maxWorkers=1 --testNamePattern='clear|unchanged'
       - name: Build production Pages assets without deploying
         working-directory: frontend
         run: npm run build:pages
