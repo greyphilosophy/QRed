@@ -126,3 +126,13 @@ Shared test support lives in `tests/deployment_helpers.py` and
 `tests/photo_verification_helpers.py`. Import fixture functions explicitly
 from support modules rather than importing other test modules. Keep fixtures
 fictional; none of these synthetic image cases constitutes a physical trial.
+
+## Shared fixture support
+
+See the [fixture catalog and policy](../tests/fixtures/README.md) for all twelve
+fixture families and generation entry points. Browser tests use shared fixture
+paths, demonstration identity, PDF/photo generation and OCR evidence helpers
+rather than imports from other test modules. The repository guard verifies
+that every fixture family is cataloged and rejects cross-test Python imports.
+Frozen source PDF/image inputs and their expected data are not changed by this
+organization.
