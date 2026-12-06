@@ -23,6 +23,7 @@ From the repository root after installing Python 3.12, Poppler and Chromium:
 
 ```sh
 make doctor
+make check-docs
 make check-fast
 make check-full
 make test-ocr
