@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { createBenchmarkOutput } from "./testSupport/opticalBenchmarkReport.js";
 import { Buffer } from "node:buffer";
 import process from "node:process";
 import { afterAll, describe, expect, it } from "vitest";
@@ -24,6 +24,7 @@ async function renderDoubleBanner() {
   return withPdfDocument(new Blob([await pdf.save()]), document => renderPdfPage(document, 1, 2));
 }
 
+const benchmark = createBenchmarkOutput({ file: process.env.QRED_BAR_REPORT });
 const records = [];
 const cases = [
   { label: "original", heightPt: 22, render: () => renderBanner("normal") },
@@ -32,16 +33,14 @@ const cases = [
 ].flatMap(fixture => [false, true].map(softened => ({ ...fixture, softened })));
 
 afterAll(() => {
-  if (!process.env.QRED_BAR_REPORT) return;
-  writeFileSync(process.env.QRED_BAR_REPORT, JSON.stringify({
-    revision: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
-    trackedChanges: Boolean(execFileSync("git", ["status", "--porcelain", "--untracked-files=no"],
-      { encoding: "utf8" }).trim()),
+  if (!benchmark.enabled) return;
+  benchmark.write({
+    ...benchmark.revision({ trackChanges: true }),
     fixture: "Fictional black-banner notice; fixed signed watermark",
     widthPt: 528, centerFromTopPt: 353, rasterDpi: 144,
     note: "Synthetic single-run decoder timings; not a physical printer/phone benchmark. No OCR comparison is performed.",
     cases: records,
-  }, null, 2) + "\n");
+  });
 });
 
 describe("black-bar height through the still-photo decoder", () => {
@@ -51,9 +50,9 @@ describe("black-bar height through the still-photo decoder", () => {
     const original = input.data.slice(), stages = [];
     // Only pixels enter the decoder. Expected payload and the test public key
     // are used below to assess the result, never to guide optical recovery.
-    const started = performance.now();
+    const started = benchmark.start();
     const result = decodePhoto(input, { returnPayload: true, onStage: stage => stages.push(stage) });
-    const elapsedMs = Math.round(performance.now() - started);
+    const elapsedMs = benchmark.elapsed(started);
     const seals = result.texts ?? (result.text ? [result.text] : []);
     const exact = seals.length === bannerReference.seals.length &&
       seals.every((seal, index) => seal === bannerReference.seals[index]);
@@ -61,8 +60,8 @@ describe("black-bar height through the still-photo decoder", () => {
     const record = { label: fixture.label, heightPt: fixture.heightPt,
       softened: fixture.softened, status: result.status, exactPayload: exact,
       signatureValid: verified?.signature_valid === true, elapsedMs, stages };
-    records.push(record);
-    console.log("BLACK_BAR_RESULT", JSON.stringify(record));
+    if (benchmark.enabled) records.push(record);
+    benchmark.log("BLACK_BAR_RESULT", record);
     expect(seals, JSON.stringify(record)).toEqual(bannerReference.seals);
     expect(verified).toMatchObject({ status: "VALID", signature_valid: true });
     // The enlarged bars must avoid the expensive late recovery route. The

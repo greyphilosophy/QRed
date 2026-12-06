@@ -149,5 +149,28 @@
         "tests/test_scanner_workflow.py"
       ]
     }
+  },
+  "benchmarks": {
+    "adaptive-dispatch": {
+      "suite": "src/qr/adaptiveDispatch.regression.test.js",
+      "env": "QRED_ADAPTIVE_REPORT",
+      "output": "file",
+      "records": "cases",
+      "expectedRecords": 8
+    },
+    "black-bar-height": {
+      "suite": "src/qr/blackBannerSize.regression.test.js",
+      "env": "QRED_BAR_REPORT",
+      "output": "file",
+      "records": "cases",
+      "expectedRecords": 6
+    },
+    "stronger-watermark-ecc": {
+      "suite": "src/qr/watermarkEcc.regression.test.js",
+      "env": "QRED_ECC_OUTPUT_DIR",
+      "output": "directory",
+      "records": "photoResults",
+      "expectedRecords": 2
+    }
   }
 }

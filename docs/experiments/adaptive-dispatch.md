@@ -29,7 +29,7 @@ large improvement for broad black bars.
   based on the baseline revision, so its generated report records
   `trackedChanges: true`; the baseline report records `false`. The timings
   below describe that commit, before later review fixes in this draft.
-- The identical [benchmark](../../frontend/src/qr/adaptiveDispatch.experiment.test.js)
+- The identical [benchmark](../../frontend/src/qr/adaptiveDispatch.regression.test.js)
   ran on both revisions. All eight input pixel SHA-256 hashes matched across
   the final reports.
 - Each case calls the real `decodePhoto` entry point with its normal 60-second
@@ -137,10 +137,18 @@ completion-contract defect, not measured chunk loss in that fixture.
 
 ## Reproduce
 
+For the current checkout, run `make benchmark BENCHMARK=adaptive-dispatch` from the repository root.
+The mandatory regression suite runs without report generation by default; the
+benchmark command enables measurement, uses one worker, and keeps artifacts in
+a fresh ignored directory. Historical revisions used the filename
+`adaptiveDispatch.experiment.test.js`; keep the historical harness for historical comparisons rather
+than assuming this renamed current suite existed at that revision.
+
+
 From `frontend/` on the experiment branch:
 
 ```sh
-QRED_ADAPTIVE_REPORT=/tmp/qred-adaptive-dispatch.json npx vitest run src/qr/adaptiveDispatch.experiment.test.js --maxWorkers=1 --minWorkers=1 --reporter=verbose
+QRED_ADAPTIVE_REPORT=/tmp/qred-adaptive-dispatch.json npx vitest run src/qr/adaptiveDispatch.regression.test.js --maxWorkers=1 --minWorkers=1 --reporter=verbose
 ```
 
 Create a separate worktree at the baseline SHA, copy the benchmark file into

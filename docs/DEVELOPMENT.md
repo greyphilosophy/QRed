@@ -20,6 +20,7 @@ QRed's frontend is in `frontend/` and browser tests are in `tests/`. Run the fol
 | `make test-scanner` | QR/pixel recovery unit and acceptance, plus scanner worker, workshop and workflow browser tests. |
 | `make list-tests FEATURE=ocr LEVEL=acceptance` | List matching automated files without executing them; filters are optional. |
 | `make test FEATURE=ocr LEVEL=acceptance` | Run matching automated files with their actual runners; build/serve the app if browser cases match. Require at least one filter. |
+| `make benchmark BENCHMARK=adaptive-dispatch` | Run the optical regression in an isolated single-worker measurement session and retain JSON under `test-artifacts/benchmarks/`. Run `make benchmark` to list profiles. |
 | `make reproduce CASE=<name>` | One allowlisted real regression, not a canned success. Run without a case to list choices. |
 
 The runner tears down its preview even on failed checks. Stop another process using port 3000 before browser tests. Local full checks are a comprehensive pass, but Actions additionally isolates expensive shards and runs a browser smoke workflow; those remain required on PRs.

@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { createBenchmarkOutput } from "./testSupport/opticalBenchmarkReport.js";
 import { createHash } from "node:crypto";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import process from "node:process";
 import { PDFDocument } from "pdf-lib";
 import { afterAll, expect, it } from "vitest";
@@ -28,14 +28,10 @@ const box = { x: 54, y: 54, width: 504, height: 684 };
 const digest = value => createHash("sha256").update(value).digest("hex");
 const words = value => value.match(/\S+/gu) ?? [];
 const levelName = { 1: "L", 0: "M", 3: "Q", 2: "H" };
-const outputDirectory = process.env.QRED_ECC_OUTPUT_DIR ? resolve(process.env.QRED_ECC_OUTPUT_DIR) : null;
+const benchmark = createBenchmarkOutput({
+  directory: process.env.QRED_ECC_OUTPUT_DIR ? resolve(process.env.QRED_ECC_OUTPUT_DIR) : undefined,
+});
 let report;
-
-function exportPdf(name, bytes) {
-  if (!outputDirectory) return;
-  mkdirSync(outputDirectory, { recursive: true });
-  writeFileSync(join(outputDirectory, name), bytes);
-}
 
 function symbolDetails(symbol, gray) {
   return { version: symbol.version, modules: symbol.modules.size,
@@ -44,9 +40,7 @@ function symbolDetails(symbol, gray) {
 }
 
 afterAll(() => {
-  if (!outputDirectory || !report) return;
-  mkdirSync(outputDirectory, { recursive: true });
-  writeFileSync(join(outputDirectory, "results.json"), JSON.stringify(report, null, 2) + "\n");
+  if (report) benchmark.write(report);
 });
 
 it("automatically rescues the same signed page with a denser M watermark after the L attempts fail", async () => {
@@ -85,7 +79,7 @@ it("automatically rescues the same signed page with a denser M watermark after t
   expect(layout.boxes).toHaveLength(1);
   for (const [coordinate, value] of Object.entries(box)) expect(layout.boxes[0][coordinate]).toBeCloseTo(value, 10);
   report = {
-    revision: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
+    ...benchmark.revision(),
     source: { file: sourcePath, sha256: sourceHash, extractedWordCount: words(pageTexts[0]).length,
       normalizedTextSha256: digest(normalizedSource), wordsMatchSignedContent: true,
       referenceRasterSha256: digest(sourceRaster.data), visualMatchesSignedEvidence: true },
@@ -136,7 +130,7 @@ it("automatically rescues the same signed page with a denser M watermark after t
       record_id: verifiedRecord.record_id, timestamp: verifiedRecord.timestamp, evidence: verifiedRecord.evidence,
       seal_sheet: true, page_number: 1, page_count: 1 },
   ]);
-  exportPdf("QRed_ECC_Automatic_M_Passed.pdf", baselineBytes);
+  benchmark.exportPdf("QRed_ECC_Automatic_M_Passed.pdf", baselineBytes);
 
   const automaticTrials = [];
   for (const gray of [.90, .87]) {
@@ -170,7 +164,7 @@ it("automatically rescues the same signed page with a denser M watermark after t
       expect(digest(image.data)).toBe(before);
     }
     automaticTrials.push({ gray, failedPages, fullPage });
-    if (gray === .90) exportPdf("QRed_ECC_Auto_L_Failed.pdf", bytes);
+    if (gray === .90) benchmark.exportPdf("QRed_ECC_Auto_L_Failed.pdf", bytes);
     expect(failedPages, `Automatic L preflight at gray ${gray}`).toEqual([0]);
   }
   report.automatic.preflight = automaticTrials;
@@ -183,19 +177,19 @@ it("automatically rescues the same signed page with a denser M watermark after t
   const failedPages = await checkWatermarks(candidateBytes, [layout], [reference]);
   report.stronger.preflight = { failedPages };
   expect(failedPages).toEqual([]);
-  exportPdf("QRed_ECC_M_Passed.pdf", candidateBytes);
+  benchmark.exportPdf("QRed_ECC_M_Passed.pdf", candidateBytes);
 
   const rendered = await withPdfDocument(new Blob([candidateBytes], { type: "application/pdf" }),
     pdf => renderPdfPage(pdf, 1, 2));
   for (const softened of [false, true]) {
     const image = framedBanner(softened ? simulatePrintPhoto(rendered) : rendered);
     const before = digest(image.data), stages = [];
-    const started = performance.now();
+    const started = benchmark.start();
     // Only pixels enter the real still-photo dispatcher. The
     // known source text, payload and verification key are assertion oracles.
     const result = await decodePhotoWithRecovery(image, { returnPayload: true, publicKey: reference.publicKey,
       onStage: stage => stages.push(stage) });
-    const elapsedMs = Math.round(performance.now() - started);
+    const elapsedMs = benchmark.elapsed(started);
     const seals = result.texts ?? (result.text ? [result.text] : []);
     const verified = await verifyQRedSeals(seals, reference.publicKey);
     const rejected = await verifyQRedSeals(seals, wrongKey);
@@ -213,5 +207,5 @@ it("automatically rescues the same signed page with a denser M watermark after t
   expect(digest(source)).toBe(sourceHash);
   report.source.inputUnchanged = true;
   report.completed = true;
-  console.log("WATERMARK_ECC_RESULT", JSON.stringify(report));
+  benchmark.log("WATERMARK_ECC_RESULT", report);
 }, 180000);

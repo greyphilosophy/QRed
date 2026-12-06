@@ -136,10 +136,18 @@ that every repository test was run or that physical-print acceptance is done.
 
 ## Reproduce
 
+For the current checkout, run `make benchmark BENCHMARK=black-bar-height` from the repository root.
+The mandatory regression suite runs without report generation by default; the
+benchmark command enables measurement, uses one worker, and keeps artifacts in
+a fresh ignored directory. Historical revisions used the filename
+`blackBannerSize.experiment.test.js`; keep the historical harness for historical comparisons rather
+than assuming this renamed current suite existed at that revision.
+
+
 From `frontend/` on the experiment branch:
 
 ```sh
-QRED_BAR_REPORT=/tmp/qred-black-bar-height.json npx vitest run src/qr/blackBannerSize.experiment.test.js --maxWorkers=1 --minWorkers=1 --reporter=verbose
+QRED_BAR_REPORT=/tmp/qred-black-bar-height.json npx vitest run src/qr/blackBannerSize.regression.test.js --maxWorkers=1 --minWorkers=1 --reporter=verbose
 ```
 
 For the earlier baseline comparison, create a separate worktree at the

@@ -1,4 +1,4 @@
-.PHONY: install install-frontend run tests demo build clean lint doctor check-fast check-full test-ocr test-scanner reproduce test-inventory test list-tests
+.PHONY: install install-frontend run tests demo build clean lint doctor check-fast check-full test-ocr test-scanner reproduce test-inventory test list-tests benchmark
 
 # Frontend (previous entry points preserved)
 install install-frontend:
@@ -41,6 +41,10 @@ test:
 
 list-tests:
 	node tools/qred-dev.mjs list --feature "$(FEATURE)" --level "$(LEVEL)" --resource "$(RESOURCE)"
+
+# Serial, opt-in measurement; no additional benchmark execution in normal CI.
+benchmark:
+	node tools/optical-benchmarks.mjs "$(BENCHMARK)"
 
 # Example: make reproduce CASE=black-banner
 reproduce:
