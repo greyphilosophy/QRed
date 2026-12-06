@@ -1,5 +1,5 @@
 // Run from frontend/ with:
-// node node_modules/vite-node/vite-node.mjs scripts/prepareWatermarkEccFixture.mjs
+// node scripts/runViteScript.mjs scripts/prepareWatermarkEccFixture.mjs
 // This signs the actual two-panel source, including freshly planned visual
 // and layout evidence. The openly published test key proves no real identity.
 import assert from "node:assert/strict";

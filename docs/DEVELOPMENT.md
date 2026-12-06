@@ -100,3 +100,14 @@ the combined lockfile reported zero findings in all three scopes in
 This is an npm registry advisory snapshot, not a guarantee against unknown
 vulnerabilities. Existing offline copies must reconnect and update to receive
 the PDF.js fix.
+
+### Vite 8 standalone tools and previews
+
+From `frontend/`, run Vite-transformed standalone fixture scripts with
+`node scripts/runViteScript.mjs scripts/<entry>.mjs`. The supported SSR module
+runner executes the original script in-process without starting a listening HTTP
+server, and closes Vite when the script finishes. The retired transitive CLI is
+not required. The two browser-smoke previews use separate, already-built output
+directories and loopback ports; only the second preview explicitly bypasses
+the Vite 8 same-project command lock. Both previews must become reachable and
+the original browser assertions must run. Startup failures print their logs.

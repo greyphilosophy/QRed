@@ -127,3 +127,13 @@ test("tracked Node-only repository tools parse without executing them", () => {
     assert.equal(result.status, 0, "Syntax error in " + path + "\n" + result.stderr);
   }
 });
+
+test("standalone Vite scripts use the supported runner rather than a removed transitive CLI", () => {
+  const result = spawnSync("git", ["grep", "-l", "-F", "-e", "node_modules/vite-node/", "-e", "node_modules/.bin/vite-node",
+    "--", ".github", "frontend/scripts", "tools", "tests", ":!" + self, ":!*.md"], { cwd: root, encoding: "utf8" });
+  if (result.error) throw result.error;
+  assert.ok([0, 1].includes(result.status), "git grep failed");
+  assert.equal(result.status, 1, "Retired runner references: " + result.stdout.trim());
+  assert.ok(existsSync(join(root, "frontend/scripts/runViteScript.mjs")));
+  assert.match(read(".github/workflows/ci.yml"), /node scripts\/runViteScript\.mjs scripts\/prepareWatermarkPrintPack\.mjs/);
+});

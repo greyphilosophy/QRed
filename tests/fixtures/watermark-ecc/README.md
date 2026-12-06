@@ -30,7 +30,7 @@ From `frontend/`, regenerate the signed reference with the actual source OCR,
 evidence planning and signing functions:
 
 ```sh
-node node_modules/vite-node/vite-node.mjs scripts/prepareWatermarkEccFixture.mjs
+node scripts/runViteScript.mjs scripts/prepareWatermarkEccFixture.mjs
 ```
 
 The script uses a fixed timestamp and the openly published test key. It records

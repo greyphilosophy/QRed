@@ -34,9 +34,9 @@ export default defineConfig({
     outDir: "build",
     rollupOptions: {
       input: {
-        main: resolve(__dirname, "index.html"),
-        verifier: resolve(__dirname, "verifier.html"),
-        test: resolve(__dirname, "test.html"),
+        main: resolve(import.meta.dirname, "index.html"),
+        verifier: resolve(import.meta.dirname, "verifier.html"),
+        test: resolve(import.meta.dirname, "test.html"),
       },
     },
   },

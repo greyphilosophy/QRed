@@ -111,7 +111,7 @@ production evidence harness:
 ```sh
 QRED_ECC_SOURCE=../tests/fixtures/content-aware-watermark/QRed_Asymmetric_Calibration.pdf \
 QRED_ECC_EXPECTED=../tests/fixtures/content-aware-watermark/expected.json \
-node_modules/.bin/vite-node scripts/prepareWatermarkEccFixture.mjs
+node scripts/runViteScript.mjs scripts/prepareWatermarkEccFixture.mjs
 ```
 
 Use the checked-in frozen reference for exact comparisons. A different OCR,
@@ -130,7 +130,7 @@ to a scratch directory. Without it, the test writes no artifacts. The independen
 candidate comparison can be rerun with:
 
 ```sh
-QRED_CONTENT_OUTPUT=/tmp/qred-content-aware node_modules/.bin/vite-node scripts/contentAwareWatermark/probe.mjs
+QRED_CONTENT_OUTPUT=/tmp/qred-content-aware node scripts/runViteScript.mjs scripts/contentAwareWatermark/probe.mjs
 ```
 
 `QRED_CONTENT_STEPS` optionally accepts two comma-separated version steps for
