@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateAuditReport } from "./npm-audit-report.mjs";
-import { summarizeBundleInputs } from "../../frontend/scripts/bundleEvidence.mjs";
+import { summarizeBundleInputs, validateBundleEvidence } from "../../frontend/scripts/bundleEvidence.mjs";
 
 function auditReport(vulnerabilities = {}, counts = {}) {
   return { auditReportVersion: 2, vulnerabilities, metadata: {
@@ -141,4 +141,46 @@ test("bundle evidence rejects empty input and does not treat unlocked inputs as 
   const report = summarizeBundleInputs(["node_modules/unknown/index.js"], root, {});
   assert.deepEqual(report.packages, []);
   assert.deepEqual(report.counts, { package: 0, project: 0, unclassified: 1 });
+});
+
+test("bundle evidence validation reconciles exact lock bytes, revision, identities and input counts", () => {
+  const packages = {
+    "node_modules/@scope/parent": { version: "2.0.0" },
+    "node_modules/@scope/parent/node_modules/child": { version: "1.0.0" },
+    "node_modules/alias": { name: "actual", version: "3.0.0" },
+  };
+  const lockText = JSON.stringify({ packages });
+  const revision = "a".repeat(40);
+  const root = join(tmpdir(), "synthetic-qred-frontend");
+  const report = { kind: "browser", ...summarizeBundleInputs([
+    "node_modules/@scope/parent/index.js", "node_modules/@scope/parent/node_modules/child/index.js",
+    "node_modules/alias/index.js", "src/main.js", "\0virtual",
+  ], root, packages), schema: 2, revision, lockSha256: createHash("sha256").update(lockText).digest("hex") };
+  assert.deepEqual(validateBundleEvidence(report, "browser", lockText, revision),
+    { kind: "browser", inputCount: 5, packageLocations: 3 });
+  assert.throws(() => validateBundleEvidence(report, "pages-worker", lockText, revision), /bundle evidence/);
+  assert.throws(() => validateBundleEvidence(report, "browser", lockText + "\n", revision), /bundle evidence/);
+  assert.throws(() => validateBundleEvidence(report, "browser", lockText, "b".repeat(40)), /bundle evidence/);
+  for (const mutate of [
+    r => { r.schema = 1; },
+    r => { r.inputCount++; },
+    r => { r.counts.project = -1; },
+    r => { r.counts.unclassified = 1.5; },
+    r => { r.counts.package--; r.counts.project++; },
+    r => { r.packages[0].inputCount = 0; },
+    r => { r.packages[0].version = "9.9.9"; },
+    r => { r.packages[0].name = "wrong"; },
+    r => { r.packages[0].location = "../private/module.js"; },
+    r => { r.packages[0].location = "node_modules/unknown"; },
+    r => { r.packages[1] = { ...r.packages[0] }; },
+    r => { r.packages[0].moduleId = "/private/module.js"; },
+    r => { r.rawIds = ["private"]; },
+    r => { r.packages = []; },
+  ]) {
+    const bad = structuredClone(report);
+    mutate(bad);
+    assert.throws(() => validateBundleEvidence(bad, "browser", lockText, revision), /bundle/i);
+  }
+  const local = { ...report, revision: null };
+  assert.doesNotThrow(() => validateBundleEvidence(local, "browser", lockText, null));
 });

@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
 
 const frontend = fileURLToPath(new URL("../", import.meta.url));
 const evidenceDir = fileURLToPath(new URL("../../test-artifacts/bundle-evidence/", import.meta.url));
@@ -50,13 +51,63 @@ export function summarizeBundleInputs(ids, root, lockPackages) {
   };
 }
 
+const sha256 = text => createHash("sha256").update(text).digest("hex");
+const kinds = ["browser", "pages-worker"];
+const revision = () => /^[0-9a-f]{40}$/.test(process.env.GITHUB_SHA ?? "")
+  ? process.env.GITHUB_SHA : null;
+const nonnegative = n => Number.isSafeInteger(n) && n >= 0;
+const exactKeys = (value, keys) => value !== null && typeof value === "object" &&
+  !Array.isArray(value) && Object.keys(value).length === keys.length &&
+  keys.every(key => Object.hasOwn(value, key));
+// npm lockfile locations, including scoped and nested installations. Reject
+// absolute paths, traversal and raw module IDs even if present in a report.
+const packageLocation = /^(?:node_modules\/(?:@[A-Za-z0-9._~-]+\/)?[A-Za-z0-9._~-]+\/)*node_modules\/(?:@[A-Za-z0-9._~-]+\/)?[A-Za-z0-9._~-]+$/;
+
+export function validateBundleEvidence(report, kind, lockText, expectedRevision) {
+  const lockPackages = JSON.parse(lockText).packages;
+  if (!kinds.includes(kind) || !exactKeys(report, ["kind", "schema", "revision", "lockSha256", "inputCount", "counts", "packages"]) ||
+      report.schema !== 2 || report.kind !== kind || report.revision !== expectedRevision ||
+      (expectedRevision !== null && !/^[0-9a-f]{40}$/.test(expectedRevision)) ||
+      report.lockSha256 !== sha256(lockText) || !nonnegative(report.inputCount) || report.inputCount === 0 ||
+      !exactKeys(report.counts, ["package", "project", "unclassified"]) ||
+      !Object.values(report.counts).every(nonnegative) || !Array.isArray(report.packages) ||
+      Object.values(report.counts).reduce((a, b) => a + b, 0) !== report.inputCount) {
+    throw Error("Invalid bundle evidence metadata or counts");
+  }
+  let packageCount = 0;
+  const seen = new Set();
+  for (const entry of report.packages) {
+    if (!exactKeys(entry, ["location", "name", "version", "inputCount"]) ||
+        typeof entry.location !== "string" || !packageLocation.test(entry.location) ||
+        entry.location.split("/").some(part => part === "." || part === "..") ||
+        seen.has(entry.location) || !Object.hasOwn(lockPackages, entry.location) ||
+        !nonnegative(entry.inputCount) || entry.inputCount === 0) {
+      throw Error("Invalid or duplicate bundle package location/count");
+    }
+    const record = lockPackages[entry.location];
+    const name = record.name ?? entry.location.split("node_modules/").at(-1);
+    if (typeof record.version !== "string" || typeof entry.version !== "string" ||
+        entry.version !== record.version || entry.name !== name) {
+      throw Error("Bundle package identity does not match lockfile");
+    }
+    seen.add(entry.location);
+    packageCount += entry.inputCount;
+  }
+  if (!Number.isSafeInteger(packageCount) || packageCount !== report.counts.package) {
+    throw Error("Inconsistent bundle package counts");
+  }
+  return { kind, inputCount: report.inputCount, packageLocations: seen.size };
+}
+
 export function writeBundleEvidence(kind, ids) {
   if (!evidenceEnabled) return;
-  if (kind !== "browser" && kind !== "pages-worker") throw Error("Unknown bundle evidence kind");
-  const lock = JSON.parse(readFileSync(resolve(frontend, "package-lock.json"), "utf8"));
-  const report = summarizeBundleInputs(ids, frontend, lock.packages);
+  if (!kinds.includes(kind)) throw Error("Unknown bundle evidence kind");
+  const lockText = readFileSync(resolve(frontend, "package-lock.json"), "utf8");
+  const report = { kind, ...summarizeBundleInputs(ids, frontend, JSON.parse(lockText).packages),
+    schema: 2, revision: revision(), lockSha256: sha256(lockText) };
+  validateBundleEvidence(report, kind, lockText, revision());
   mkdirSync(evidenceDir, { recursive: true });
-  writeFileSync(resolve(evidenceDir, kind + ".json"), JSON.stringify({ kind, ...report }, null, 2) + "\n");
+  writeFileSync(resolve(evidenceDir, kind + ".json"), JSON.stringify(report, null, 2) + "\n");
 }
 
 export function browserBundleEvidence() {
@@ -69,4 +120,18 @@ export function browserBundleEvidence() {
       writeBundleEvidence("browser", ids);
     },
   };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  if (process.argv.length !== 3 || process.argv[2] !== "--validate") {
+    throw Error("Usage: node frontend/scripts/bundleEvidence.mjs --validate");
+  }
+  if (process.env.GITHUB_ACTIONS === "true" && revision() === null) {
+    throw Error("Missing valid CI revision for bundle evidence");
+  }
+  const lockText = readFileSync(resolve(frontend, "package-lock.json"), "utf8");
+  for (const kind of kinds) {
+    const report = JSON.parse(readFileSync(resolve(evidenceDir, kind + ".json"), "utf8"));
+    console.log(JSON.stringify(validateBundleEvidence(report, kind, lockText, revision())));
+  }
 }

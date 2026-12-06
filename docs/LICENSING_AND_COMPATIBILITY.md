@@ -82,7 +82,14 @@ metadata, not just packages installed for development. To collect locally from
 `frontend/`, run `QRED_BUNDLE_EVIDENCE=1 npm run build:pages` (POSIX shell).
 Reports are written outside the web build, under
 `test-artifacts/bundle-evidence/` at the repository root. Normal builds do not
-enable this reporting.
+enable this reporting. Schema 2 records the SHA-256 of the exact frontend lockfile bytes
+and the GitHub Actions checkout revision (null outside CI unless `GITHUB_SHA` is set).
+CI validates both report kinds, revision, lock digest, unique package identities and
+versions, and reconciles input counts before upload. From the same checkout and
+build environment, run `node frontend/scripts/bundleEvidence.mjs --validate` at the
+repository root to repeat the check. This checks metadata consistency, not a signed
+attestation or proof of complete coverage. Older schema 1 reports remain historical
+evidence and must not be treated as schema 2.
 
 These reports conservatively identify output-associated inputs, including
 potentially zero-byte contributions. They do not establish legal obligations
