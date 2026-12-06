@@ -1,5 +1,6 @@
 import { paddedDemoKeys } from "../src/testSupport/fixtureFiles.js";
-// Run with vite-node from frontend. All document content is generated here.
+// Run from frontend: node scripts/runViteScript.mjs scripts/generateWorkshopFixtures.mjs
+// All document content is generated here.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
