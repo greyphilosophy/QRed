@@ -1,0 +1,64 @@
+name: QRed Python dependency advisory audit
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'requirements.txt'
+      - '.python-version'
+      - '.github/workflows/python-dependency-audit.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'requirements.txt'
+      - '.python-version'
+      - '.github/workflows/python-dependency-audit.yml'
+  schedule:
+    - cron: "17 15 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  python-advisories:
+    name: Review Python test dependency advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select the CI Python version
+        id: python
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Main used the 3.12 series before the exact toolchain pin.
+          version=3.12
+          if [[ -f .python-version ]]; then
+            version=$(cat .python-version)
+          fi
+          [[ "$version" =~ ^3\.[0-9]+(\.[0-9]+)?$ ]]
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ steps.python.outputs.version }}
+      - name: Install the advisory scanner in an isolated environment
+        run: |
+          python -m venv "$RUNNER_TEMP/qred-pip-audit"
+          "$RUNNER_TEMP/qred-pip-audit/bin/python" -m pip install pip-audit==2.10.1
+      - name: Audit Python requirements and their resolved dependencies
+        run: |
+          mkdir -p test-artifacts/python-dependency-audit
+          "$RUNNER_TEMP/qred-pip-audit/bin/pip-audit" \
+            --requirement requirements.txt \
+            --strict --progress-spinner off --format json \
+            --output test-artifacts/python-dependency-audit/report.json
+      - name: Preserve the advisory report even when findings fail the job
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-dependency-audit
+          path: test-artifacts/python-dependency-audit/report.json
+          if-no-files-found: error
