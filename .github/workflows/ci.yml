@@ -34,6 +34,8 @@ jobs:
         run: npm run lint
       - name: Build frontend
         working-directory: frontend
+        env:
+          QRED_BUNDLE_EVIDENCE: "1"
         run: npm run build:pages
       - name: Verify deployed build metadata is in the asset directory
         working-directory: frontend
@@ -47,6 +49,18 @@ jobs:
         with:
           name: production-asset-inventory
           path: test-artifacts/build-assets/inventory.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Verify both bundle evidence reports exist
+        run: |
+          test -s test-artifacts/bundle-evidence/browser.json
+          test -s test-artifacts/bundle-evidence/pages-worker.json
+      - name: Retain bundle package evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-package-evidence
+          path: test-artifacts/bundle-evidence/*.json
           if-no-files-found: error
           retention-days: 14
 

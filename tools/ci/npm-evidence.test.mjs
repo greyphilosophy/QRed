@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateAuditReport } from "./npm-audit-report.mjs";
+import { summarizeBundleInputs } from "../../frontend/scripts/bundleEvidence.mjs";
 
 function auditReport(vulnerabilities = {}, counts = {}) {
   return { auditReportVersion: 2, vulnerabilities, metadata: {
@@ -107,4 +108,37 @@ test("license evidence fails for installed optional packages with missing or mal
   assert.deepEqual(report.errors.map(error => error.path),
     ["node_modules/malformed", "node_modules/missing", "node_modules/wrong-version"]);
   assert.match(report.errors[1].problem, /Incomplete installed package manifest/);
+});
+
+test("bundle evidence maps scoped and nested inputs to exact lockfile identities without raw paths", () => {
+  const root = join(tmpdir(), "synthetic-qred-frontend");
+  const lock = {
+    "node_modules/@scope/parent": { version: "2.0.0" },
+    "node_modules/@scope/parent/node_modules/child": { version: "1.0.0" },
+    "node_modules/child": { version: "3.0.0" },
+    "node_modules/unused": { version: "4.0.0" },
+  };
+  const parent = join(root, "node_modules/@scope/parent/index.js");
+  const report = summarizeBundleInputs([
+    parent, parent, "node_modules/@scope/parent/other.js?worker",
+    "node_modules/@scope/parent/node_modules/child/index.js",
+    "node_modules/child/index.js", "src/main.js",
+    "\0virtual", "../private/synthetic.js", "node_modules/unknown/index.js",
+  ], root, lock);
+  assert.deepEqual(report.counts, { package: 4, project: 1, unclassified: 3 });
+  assert.equal(report.inputCount, 8);
+  assert.deepEqual(report.packages.map(p => [p.name, p.version, p.inputCount]), [
+    ["@scope/parent", "2.0.0", 2], ["child", "1.0.0", 1], ["child", "3.0.0", 1],
+  ]);
+  assert.ok(!JSON.stringify(report).includes("synthetic"));
+  assert.ok(!JSON.stringify(report).includes("index.js"));
+  assert.ok(!JSON.stringify(report).includes("unused"));
+});
+
+test("bundle evidence rejects empty input and does not treat unlocked inputs as known", () => {
+  const root = join(tmpdir(), "synthetic-qred-frontend");
+  assert.throws(() => summarizeBundleInputs([], root, {}), /Empty bundle input/);
+  const report = summarizeBundleInputs(["node_modules/unknown/index.js"], root, {});
+  assert.deepEqual(report.packages, []);
+  assert.deepEqual(report.counts, { package: 0, project: 0, unclassified: 1 });
 });

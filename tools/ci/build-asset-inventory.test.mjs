@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inventoryBuild, writeInventory } from "./build-asset-inventory.mjs";
+import { compareInventories, inventoryBuild, writeInventory } from "./build-asset-inventory.mjs";
 
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), "qred-assets-"));
@@ -62,4 +62,59 @@ test("reject nested report paths through an alias before creating directories in
   await symlink(root, join(dir, "alias"), "dir");
   await assert.rejects(writeInventory(root, join(dir, "alias", "new", "nested", "report.json")), /outside/);
   assert.deepEqual(await readdir(root), ["index.html"]);
+});
+
+test("compare real inventories by group and path, including equal-size content changes", async t => {
+  const { root } = await fixture(t);
+  await mkdir(join(root, "ocr"));
+  await writeFile(join(root, "ocr", "model"), "123");
+  await writeFile(join(root, "same-size"), "a");
+  await writeFile(join(root, "removed"), "old");
+  await writeFile(join(root, "unchanged"), "keep");
+  const before = await inventoryBuild(root);
+  await writeFile(join(root, "ocr", "model"), "12345");
+  await writeFile(join(root, "same-size"), "b");
+  await rm(join(root, "removed"));
+  await mkdir(join(root, "assets"));
+  await writeFile(join(root, "assets", "new"), "new!");
+  const after = await inventoryBuild(root);
+  assert.deepEqual(compareInventories(before, after), {
+    beforeBytes: 11, afterBytes: 14, deltaBytes: 3, deltaFiles: 0,
+    groups: [
+      { group: "(root)", beforeBytes: 8, afterBytes: 5, deltaBytes: -3 },
+      { group: "assets", beforeBytes: 0, afterBytes: 4, deltaBytes: 4 },
+      { group: "ocr", beforeBytes: 3, afterBytes: 5, deltaBytes: 2 }
+    ],
+    added: [{ path: "assets/new", bytes: 4 }],
+    removed: [{ path: "removed", bytes: 3 }],
+    changed: [
+      { path: "ocr/model", beforeBytes: 3, afterBytes: 5, deltaBytes: 2 },
+      { path: "same-size", beforeBytes: 1, afterBytes: 1, deltaBytes: 0 }
+    ]
+  });
+  const unchanged = compareInventories(after, after);
+  assert.equal(unchanged.deltaBytes, 0);
+  assert.deepEqual([unchanged.added, unchanged.removed, unchanged.changed], [[], [], []]);
+});
+
+test("compare rejects inconsistent or malformed baseline metadata", async t => {
+  const { root } = await fixture(t);
+  await writeFile(join(root, "file"), "test");
+  const good = await inventoryBuild(root);
+  for (const mutate of [
+    r => { r.schema = 2; },
+    r => { r.fileCount = 0; },
+    r => { r.totalBytes++; },
+    r => { r.groups[0].bytes++; },
+    r => { r.files[0].sha256 = "not a digest"; },
+    r => { r.files[0].path = "../outside"; },
+    r => { r.files.push(r.files[0]); r.fileCount++; },
+    r => { r.files[0].bytes = -1; },
+    r => { r.groups.push(r.groups[0]); }
+  ]) {
+    const bad = structuredClone(good);
+    mutate(bad);
+    assert.throws(() => compareInventories(bad, good), /inventory/);
+    assert.throws(() => compareInventories(good, bad), /inventory/);
+  }
 });
