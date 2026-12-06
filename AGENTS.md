@@ -35,6 +35,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for boundary details. The [test
 5. **No silent test weakening.** Missing fixtures/dependencies should fail; do not skip or bless a failing regression, inject fake recognition/decoded seals into integration tests, or replace original-pixel acceptance with a mock. Use fictional data and disposable test keys.
 6. **License and compatibility.** Avoid claiming 'open source' for the current noncommercial reference implementation. Keep new QR payloads ordinary byte messages; watermark geometry is a separate, experimental concern.
 
+## Documentation maintenance
+
+Keep the [documentation inventory](docs/inventory.json) and [requirements traceability](docs/requirements-traceability.json) current. Update applicable product requirements, protocol/security contracts, and user guidance in the same PR as behavior changes. Run `make check-docs`. The guard checks structure and references, not semantic accuracy or actual passing outcomes. Preserve historical reports and stable file paths.
+
 ## How to make a change
 
 1. Identify the entry point and downstream consumer; inspect linked tests, format contracts, and existing regressions.
