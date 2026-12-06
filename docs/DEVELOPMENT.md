@@ -95,5 +95,8 @@ The combined upgrade includes PDF.js 6.5.438 and the resolved native canvas
 1.2.1 packages from the separately validated PDF.js security change. The
 combined lockfile reconciles only those package entries with the npm-generated
 development-tool candidate. Full CI must install and test the combined graph;
-only a fresh combined audit establishes its advisory count. Existing offline
-copies must reconnect and update to receive the PDF.js fix.
+the combined lockfile reported zero findings in all three scopes in
+[dependency audit 47617039590](https://github.com/greyphilosophy/QRed/actions/runs/47617039590).
+This is an npm registry advisory snapshot, not a guarantee against unknown
+vulnerabilities. Existing offline copies must reconnect and update to receive
+the PDF.js fix.
