@@ -1,0 +1,30 @@
+name: QRed dependency advisory audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 15 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  npm-advisories:
+    name: Review locked dependency advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+      - name: Root shim lockfile
+        run: npm audit --package-lock-only --ignore-scripts --audit-level=high
+      - name: Frontend production dependency advisories
+        if: success() || failure()
+        working-directory: frontend
+        run: npm audit --package-lock-only --ignore-scripts --omit=dev --audit-level=high
+      - name: All frontend dependencies including build and test tools
+        if: success() || failure()
+        working-directory: frontend
+        run: npm audit --package-lock-only --ignore-scripts --audit-level=high

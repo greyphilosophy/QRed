@@ -3,9 +3,13 @@ __pycache__/
 *.pyc
 *.pyo
 .env
+.env.*
+!.env.example
+!.env.sample
 .dev.vars
 .dev.vars.*
 *.private-key.txt
+qred-ed25519-private-key*.txt
 .pytest_cache/
 .venv/
 dist/

@@ -33,10 +33,12 @@ const py = python();
 function doctor() {
   const problems = [];
   console.log("Node: " + process.version);
-  if (Number(process.versions.node.split(".")[0]) !== 24) problems.push("Use Node 24 (CI baseline).");
+  const nodePin = readFileSync(join(root, ".node-version"), "utf8").trim();
+  if (process.versions.node !== nodePin) problems.push("Use Node " + nodePin + " (CI baseline).");
   const pyVersion = checkProgram(py);
   console.log("Python (" + py + "): " + (pyVersion || "not found"));
-  if (!pyVersion || !/Python 3\.12\./.test(pyVersion)) problems.push("Use Python 3.12 or set QRED_PYTHON.");
+  const pythonPin = readFileSync(join(root, ".python-version"), "utf8").trim();
+  if (pyVersion !== "Python " + pythonPin) problems.push("Use Python " + pythonPin + " or set QRED_PYTHON.");
   for (const name of ["pdftoppm", "pdftotext"]) {
     const version = checkProgram(name, ["-v"]);
     console.log(name + ": " + (version ? "found" : "missing"));

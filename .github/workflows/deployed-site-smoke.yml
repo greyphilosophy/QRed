@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: ".node-version"
       - name: Validate smoke negative controls
         run: node --test tools/ci/check_live_site.test.mjs
       - name: Probe the deployed Cloudflare site
