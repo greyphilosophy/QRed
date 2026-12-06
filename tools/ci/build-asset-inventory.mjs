@@ -1,7 +1,7 @@
 // Inventory only the completed deployment output; never publish the report itself.
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, mkdir, readdir, realpath, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, realpath, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -84,9 +84,81 @@ export async function writeInventory(root, output) {
   return report;
 }
 
+
+/** Check report accounting before treating it as a size baseline. */
+function checkedFiles(report) {
+  if (report?.schema !== 1 || !Array.isArray(report.files) || !report.files.length ||
+      !Array.isArray(report.groups) || report.fileCount !== report.files.length) {
+    throw Error("Invalid asset inventory schema or file count");
+  }
+  const files = new Map();
+  const groups = new Map();
+  let total = 0;
+  for (const file of report.files) {
+    if (typeof file?.path !== "string" ||
+        file.path.split("/").some(part => !part || part === "." || part === "..") ||
+        !Number.isSafeInteger(file.bytes) || file.bytes < 0 ||
+        typeof file.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(file.sha256) ||
+        files.has(file.path)) throw Error("Invalid or duplicate asset inventory entry");
+    files.set(file.path, file);
+    total += file.bytes;
+    const name = file.path.includes("/") ? file.path.split("/")[0] : "(root)";
+    const group = groups.get(name) ?? { files: 0, bytes: 0 };
+    group.files++;
+    group.bytes += file.bytes;
+    groups.set(name, group);
+  }
+  if (!Number.isSafeInteger(total) || total !== report.totalBytes ||
+      report.groups.length !== groups.size) throw Error("Inconsistent asset inventory totals");
+  for (const group of report.groups) {
+    const expected = groups.get(group?.group);
+    if (!expected || group.files !== expected.files || group.bytes !== expected.bytes) {
+      throw Error("Inconsistent asset inventory group totals");
+    }
+    groups.delete(group.group);
+  }
+  return files;
+}
+
+// Compare only report metadata; this is a review aid, not proof of asset contents.
+export function compareInventories(before, after) {
+  const oldFiles = checkedFiles(before);
+  const newFiles = checkedFiles(after);
+  const oldGroups = new Map(before.groups.map(group => [group.group, group]));
+  const newGroups = new Map(after.groups.map(group => [group.group, group]));
+  const names = [...new Set([...oldGroups.keys(), ...newGroups.keys()])].sort();
+  const groups = names.map(group => {
+    const old = oldGroups.get(group)?.bytes ?? 0;
+    const current = newGroups.get(group)?.bytes ?? 0;
+    return { group, beforeBytes: old, afterBytes: current, deltaBytes: current - old };
+  });
+  const paths = [...new Set([...oldFiles.keys(), ...newFiles.keys()])].sort();
+  const added = [], removed = [], changed = [];
+  for (const path of paths) {
+    const old = oldFiles.get(path);
+    const current = newFiles.get(path);
+    if (!old) added.push({ path, bytes: current.bytes });
+    else if (!current) removed.push({ path, bytes: old.bytes });
+    else if (old.sha256 !== current.sha256 || old.bytes !== current.bytes) {
+      changed.push({ path, beforeBytes: old.bytes, afterBytes: current.bytes,
+        deltaBytes: current.bytes - old.bytes });
+    }
+  }
+  return { beforeBytes: before.totalBytes, afterBytes: after.totalBytes,
+    deltaBytes: after.totalBytes - before.totalBytes,
+    deltaFiles: after.fileCount - before.fileCount, groups, added, removed, changed };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const [root, output, ...extra] = process.argv.slice(2);
-  if (!root || !output || extra.length) throw Error("Usage: node tools/ci/build-asset-inventory.mjs BUILD_DIR REPORT.json");
-  const { fileCount, totalBytes, groups } = await writeInventory(root, output);
-  console.log(JSON.stringify({ fileCount, totalBytes, groups }));
+  const args = process.argv.slice(2);
+  if (args[0] === "--compare") {
+    if (args.length !== 3) throw Error("Usage: node tools/ci/build-asset-inventory.mjs --compare BEFORE.json AFTER.json");
+    const [before, after] = await Promise.all(args.slice(1).map(async path => JSON.parse(await readFile(path, "utf8"))));
+    console.log(JSON.stringify(compareInventories(before, after), null, 2));
+  } else {
+    const [root, output, ...extra] = args;
+    if (!root || !output || extra.length) throw Error("Usage: node tools/ci/build-asset-inventory.mjs BUILD_DIR REPORT.json");
+    const { fileCount, totalBytes, groups } = await writeInventory(root, output);
+    console.log(JSON.stringify({ fileCount, totalBytes, groups }));
+  }
 }

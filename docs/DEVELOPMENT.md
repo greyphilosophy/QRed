@@ -120,3 +120,44 @@ not required. The two browser-smoke previews use separate, already-built output
 directories and loopback ports; only the second preview explicitly bypasses
 the Vite 8 same-project command lock. Both previews must become reachable and
 the original browser assertions must run. Startup failures print their logs.
+
+### Production asset size review
+
+The existing frontend-build job inventories the completed `frontend/build`
+output after `npm run build:pages` and retains the JSON as the
+`production-asset-inventory` artifact for 14 days. Download the report from
+a successful main run and the proposed change's run, keeping their commit/run
+identities with the reports. Alternatively, from a fresh local production build:
+
+```sh
+npm run build:pages --prefix frontend
+node tools/ci/build-asset-inventory.mjs frontend/build test-artifacts/build-assets/local.json
+node tools/ci/build-asset-inventory.mjs --compare before.json after.json
+```
+
+The output file must be new and outside the build directory. Comparison
+reports raw byte changes by group, added/removed paths, and changed digests
+(including equal-size changes). It rejects inconsistent report accounting.
+Hashed bundle names can appear as additions/removals even for an ordinary
+rebuild; compare group totals, not filenames alone. The hashes in a downloaded
+report are evidence recorded by that build, not independently recomputed by
+the comparison command.
+
+Measured baseline from main commit `4b283e3ba6e37fb1426ba8e03397af8b4df8562f`, December 6, 2026
+([CI run 47684709574](https://github.com/greyphilosophy/QRed/actions/runs/47684709574)):
+
+| Group | Files | Raw bytes |
+| --- | ---: | ---: |
+| Root | 21 | 173,770 |
+| Application assets | 18 | 3,460,308 |
+| OCR | 10 | 20,498,297 |
+| PDF.js | 202 | 3,388,016 |
+| Total | 251 | 27,520,391 |
+
+Use this as a dated reference, not a hard cap. Investigate increases and
+record intentional growth when changing dependencies or generated assets.
+These are distributed bytes, not network transfer sizes, cache residency,
+memory use, or a complete third-party module inventory. Do not remove OCR
+core variants or PDF assets solely because they are large: establish the
+browser selection/fallback behavior, offline cache requirements and acceptance
+coverage first. No automatic size threshold is introduced by this comparison.
