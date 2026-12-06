@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image, ImageDraw, ImageFont
+from fixture_support import DEMO_PUBLIC_KEY
 from playwright.sync_api import expect
 from browser_helpers import start_camera
 from browser_helpers import show_seal_details, show_file_inputs, prepare_text_for_offline, BASE_URL, OfflineNetworkGuard, wait_for_offline_resources, NATIVE_PHOTO_CAMERA_SCRIPT
@@ -160,7 +161,7 @@ def test_light_stays_discoverable_after_the_mobile_preview_starts(browser, path,
     context = browser.new_context(service_workers="block", viewport={"width": 360, "height": 780})
     try:
         page = context.new_page()
-        key = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q="
+        key = DEMO_PUBLIC_KEY
         context.route("**/api/keys/default", lambda route: route.fulfill(json={"public_key": key}))
         page.goto(BASE_URL + path, wait_until="networkidle")
         if path != "/":
@@ -452,7 +453,7 @@ def test_large_photo_can_be_cancelled_then_another_seal_verified_offline(browser
         page.get_by_label("Choose QR image", exact=True).set_input_files(fixture)
         page.get_by_label("Open issuer public key file", exact=True).set_input_files({
             "name": "issuer-public.txt", "mimeType": "text/plain",
-            "buffer": b"eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q=",
+            "buffer": DEMO_PUBLIC_KEY.encode(),
         })
         show_seal_details(page)
         expect(page.get_by_role("heading", name="Seal authenticated", exact=True)).to_be_visible(timeout=20000)

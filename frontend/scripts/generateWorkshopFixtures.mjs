@@ -1,3 +1,4 @@
+import { paddedDemoKeys } from "../src/testSupport/fixtureFiles.js";
 // Run with vite-node from frontend. All document content is generated here.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -20,10 +21,7 @@ globalThis.Date = class extends NativeDate {
   static now() { return NativeDate.parse(fixedTime); }
 };
 // Public test seed already used in generateCompactFixtures.mjs.
-const keys = {
-  privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes=",
-  publicKey: "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q=",
-};
+const keys = { ...paddedDemoKeys };
 const width = 612, height = 792;
 const charcoal = rgb(0.11, 0.17, 0.22), blue = rgb(0.12, 0.29, 0.36);
 const light = rgb(0.80, 0.84, 0.85), pale = rgb(0.92, 0.94, 0.94);

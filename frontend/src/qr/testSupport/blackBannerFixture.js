@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs";
+import { readFixture, readFixtureJson } from "../../testSupport/fixtureFiles.js";
 import { PDFDocument } from "pdf-lib";
 import { stampWatermarks } from "../../pdf/watermark.js";
 import { renderPdfPage, withPdfDocument } from "../../pdf/readPdfText.js";
 
-const directory = "../tests/fixtures/black-banner/";
-export const bannerReference = JSON.parse(readFileSync(`${directory}expected.json`, "utf8"));
+export const bannerReference = readFixtureJson("black-banner", "expected.json");
 const names = {
   control: "QRed_White_Background_Control.pdf",
   normal: "QRed_Black_Bar_Test.pdf",
@@ -12,7 +11,7 @@ const names = {
 };
 
 export function bannerFile(kind) {
-  return new File([readFileSync(directory + names[kind])], names[kind], { type: "application/pdf" });
+  return new File([readFixture("black-banner", names[kind])], names[kind], { type: "application/pdf" });
 }
 
 // Every source carries identical words at identical positions. Stamp the same

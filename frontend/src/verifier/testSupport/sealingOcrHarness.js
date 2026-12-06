@@ -2,7 +2,7 @@ import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import { fixturePath, unpaddedDemoKeys } from "../../testSupport/fixtureFiles.js";
 import { createSealingOcrProfiler } from "./sealingOcrProfile.js";
 import { createCanvas, ImageData } from "@napi-rs/canvas";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
@@ -20,15 +20,12 @@ import { createReviewItems } from "../reviewFindings.js";
 import { scanPdfSeals } from "../scanPdf.js";
 import { adaptCanvasOcrWorker, digest, finishOcrTrace, startOcrTrace, writeJson } from "./sealingOcrTrace.js";
 
-const fixtureDirectory = fileURLToPath(new URL("../../../../tests/fixtures/sealing-ocr/", import.meta.url));
+const fixtureDirectory = fixturePath("sealing-ocr");
 export const fixtureManifest = JSON.parse(readFileSync(join(fixtureDirectory, "manifest.json"), "utf8"));
 export const artifactDirectory = resolve(process.env.QRED_TEST_ARTIFACT_DIR || "test-artifacts/sealing-ocr");
 export const fixtureTimestamp = "2026-11-02T22:28:38.060Z";
 // Published fixture identity only. This key must never sign a real document.
-export const fixtureKeys = {
-  privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes",
-  publicKey: "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q",
-};
+export const fixtureKeys = { ...unpaddedDemoKeys };
 
 function imageCanvas(image) {
   const canvas = createCanvas(image.width, image.height);

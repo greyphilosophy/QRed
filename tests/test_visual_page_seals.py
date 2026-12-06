@@ -14,8 +14,7 @@ from browser_helpers import choose_layout, start_camera, browse_files, show_seal
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
-PUBLIC_KEY = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q="
-PRIVATE_KEY = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes="
+from fixture_support import DEMO_PUBLIC_KEY as PUBLIC_KEY, DEMO_PRIVATE_KEY as PRIVATE_KEY
 
 
 def synthetic_page(blank=False):

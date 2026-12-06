@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from fixture_support import fixture_path
 from playwright.sync_api import expect
 
 from browser_helpers import start_camera, browse_files
@@ -54,7 +55,7 @@ STOP_AFTER_CHECKPOINT = """(() => {
 
 def chunk_photo(number):
     """Existing synthetic PDF pixels, padded to the document-photo size floor."""
-    source = Path(__file__).parent / "fixtures/compact-qr" / f"delivery-part-{number}-200dpi.png"
+    source = fixture_path("compact-qr", f"delivery-part-{number}-200dpi.png")
     photo = Image.new("RGB", (1800, 2560), "white")
     with Image.open(source) as code:
         photo.paste(code, (625, 1005))
@@ -103,7 +104,7 @@ def test_real_partial_survives_watchdog_and_joins_a_later_photo(browser, path, d
         expect_incomplete(page, progress)
         key = page.get_by_label("Open issuer public key file", exact=True)
         key.set_input_files({"name": "public-test-key.txt", "mimeType": "text/plain",
-                             "buffer": b"eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q="})
+                             "buffer": PUBLIC_KEY.encode()})
 
         # Only the complementary piece is in this second photo. Losing the
         # earlier checkpoint cannot be hidden by rescanning a complete page.

@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import pytest
+from fixture_support import fixture_path
 from playwright.sync_api import Page, expect
 from browser_helpers import show_seal_details, show_file_inputs
 from deployment_helpers import (
@@ -16,7 +17,7 @@ class TestRenderedQrImageUploads:
     """Use actual downloaded-PDF pixels, without manual strings or test hooks."""
 
     PUBLIC_KEY = DEMO_PUBLIC_KEY
-    FIXTURES = Path(__file__).parent / "fixtures" / "compact-qr"
+    FIXTURES = fixture_path("compact-qr")
 
     @pytest.mark.parametrize("image_name", [
         "invoice-footer-300dpi.png",

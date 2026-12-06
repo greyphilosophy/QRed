@@ -15,8 +15,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from playwright.sync_api import expect
 from browser_helpers import choose_layout, start_camera, browse_files, OfflineNetworkGuard, show_file_inputs, prepare_text_for_offline, wait_for_offline_resources, NATIVE_PHOTO_CAMERA_SCRIPT
 
-ROOT = Path(__file__).resolve().parents[1]
-PUBLIC_KEY = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q="
+from fixture_support import ROOT, DEMO_PUBLIC_KEY as PUBLIC_KEY, DEMO_PRIVATE_KEY
 TEXT = "Invoice 1042\nAccount 123456\nApproved total 123.45\nPayment due Friday"
 
 
@@ -39,12 +38,11 @@ def signed_pages(text, count):
       const { createQRedSeals } = await server.ssrLoadModule('/src/qredSealer.js');
       const { createQRedQrSymbol } = await server.ssrLoadModule('/src/qredQr.js');
       let input = ''; for await (const chunk of process.stdin) input += chunk;
-      const { content, pageCount } = JSON.parse(input), pages = [];
+      const { content, pageCount, privateKey, publicKey } = JSON.parse(input), pages = [];
       for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
       const sealed = await createQRedSeals({ content, timestamp: '2026-11-02T12:00:00Z',
         pageContext: { pageNumber, pageCount, documentRoot: 'ab'.repeat(32) },
-        privateKey: 'txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes=',
-        publicKey: 'eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q=' });
+        privateKey, publicKey });
       const { modules } = createQRedQrSymbol(sealed.seals[0]);
       const size = (modules.size + 8) * 6;
       const image = new PNG({ width: size, height: size }); image.data.fill(255);
@@ -59,7 +57,7 @@ def signed_pages(text, count):
       console.log(JSON.stringify(pages));
       await server.close();
     """
-    result = subprocess.run(["node", "--input-type=module", "-e", source], input=json.dumps({"content": text, "pageCount": count}),
+    result = subprocess.run(["node", "--input-type=module", "-e", source], input=json.dumps({"content": text, "pageCount": count, "privateKey": DEMO_PRIVATE_KEY, "publicKey": PUBLIC_KEY}),
                             cwd=ROOT / "frontend", text=True, capture_output=True, check=True)
     return json.loads(result.stdout)
 

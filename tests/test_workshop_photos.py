@@ -7,13 +7,14 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fixture_support import fixture_path
 from playwright.sync_api import expect
 
 from browser_helpers import OfflineNetworkGuard, prepare_text_for_offline, wait_for_offline_resources
 from photo_verification_helpers import review_differences
 
 
-FIXTURES = Path(__file__).parent / "fixtures" / "workshop"
+FIXTURES = fixture_path("workshop")
 GOLDEN = json.loads((FIXTURES / "expected.json").read_text())
 CASES = [
     ("statement-2-straight", "statement-2", "/"),
