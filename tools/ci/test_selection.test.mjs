@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { root, inventory, plan, selectSuites, parseFilters, fastFiles, vitestBatches, ciArgs } from "../selection.mjs";
+import { root, inventory, plan, selectSuites, parseFilters, fastFiles, vitestBatches, ciArgs, heavyFiles, repositoryNodeArgs, validateExecutionPlan } from "../selection.mjs";
 const workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
 
 test("every inventory suite can be selected and filters combine with AND", () => {
@@ -23,7 +23,7 @@ test("every inventory suite can be selected and filters combine with AND", () =>
 });
 
 test("fast and isolated suites cover every Vitest file and OCR stays single-worker", () => {
-  const heavy = [...new Set(Object.values(plan.heavy).flatMap(args => args.filter(arg => arg.endsWith(".test.js"))))];
+  const heavy = [...new Set(Object.values(plan.heavy).flatMap(heavyFiles))];
   const distinct = [...fastFiles(), ...heavy, ...plan.watermark, plan.ocr.file];
   assert.equal(new Set(distinct).size, distinct.length);
   assert.deepEqual(distinct.map(path => "frontend/" + path).sort(), [...inventory.suites.vitest].sort());
@@ -51,4 +51,41 @@ test("CI retains named partitions and invokes the shared selection plan", () => 
   assert.deepEqual(plan.fastShards, ["1/2", "2/2"]);
   assert.match(workflow, /npm run test:fast -- --shard=/);
   for (const name of Object.keys(plan.e2e)) assert.deepEqual(ciArgs("e2e", [name]).args, plan.e2e[name]);
+});
+
+test("the plan references inventoried files and keeps filters fail-closed", () => {
+  assert.equal(validateExecutionPlan(), true);
+  let bad = structuredClone(plan);
+  bad.heavy["pdf-and-scanning"].push("--passWithNoTests");
+  assert.throws(() => validateExecutionPlan(inventory, bad), /Invalid heavy Vitest file selector/);
+  bad = structuredClone(plan);
+  bad.heavy["high-res-photo"].push("-t", "unrelated");
+  assert.throws(() => validateExecutionPlan(inventory, bad), /Unexpected heavy test-name filter/);
+  bad = structuredClone(plan);
+  bad.profiles.ocr.vitest[0] = "src/verifier/missing.test.js";
+  assert.throws(() => validateExecutionPlan(inventory, bad), /Unknown test file/);
+  bad = structuredClone(plan);
+  bad.profiles.ocr.vitest.pop();
+  assert.throws(() => validateExecutionPlan(inventory, bad), /Invalid profile Vitest selectors/);
+  bad = structuredClone(plan);
+  bad.profiles.scanner.pytest.push("tests/test_missing.py");
+  assert.throws(() => validateExecutionPlan(inventory, bad), /Unknown or duplicate browser profile file/);
+  bad = structuredClone(plan);
+  bad.e2e["pdf-home"].push("--collect-only");
+  assert.throws(() => validateExecutionPlan(inventory, bad), /Unsupported browser partition argument/);
+  const aliased = structuredClone(inventory);
+  aliased.suites.vitest.push("frontend/extra/" + aliased.suites.vitest[0].slice("frontend/".length));
+  assert.throws(() => validateExecutionPlan(aliased, plan), /Ambiguous Vitest path filter/);
+  assert.deepEqual(heavyFiles(["src/example.spec.ts", "src/example.test.jsx"]), ["src/example.spec.ts", "src/example.test.jsx"]);
+});
+
+test("CI and local repository Node guards use the inventory rather than a second file list", () => {
+  assert.deepEqual(ciArgs("repository-node"), { runner: "node-test", args: ["--test", ...inventory.suites["node-test"]] });
+  const extended = structuredClone(inventory);
+  extended.suites["node-test"].push("tools/ci/new_guard.test.mjs");
+  assert.equal(ciArgs("repository-node", [], extended).args.at(-1), "tools/ci/new_guard.test.mjs");
+  assert.throws(() => repositoryNodeArgs([]), /Invalid repository Node test selection/);
+  assert.throws(() => repositoryNodeArgs(["tools/missing.test.mjs"]), /Invalid repository Node test selection/);
+  assert.match(workflow, /run: node tools\/selection\.mjs ci repository-node/);
+  assert.match(workflow, /python tools\/ci\/repository_checks\.py/);
 });

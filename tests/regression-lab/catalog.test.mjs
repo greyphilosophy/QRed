@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const data = JSON.parse(readFileSync(new URL("./cases.json", import.meta.url), "utf8"));
+const inventory = JSON.parse(readFileSync(resolve(root, "tests/inventory.json"), "utf8"));
+const fixtures = JSON.parse(readFileSync(resolve(root, "tests/fixtures/catalog.json"), "utf8"));
 
 test("regression catalog only runs maintained, fictional and known existing tests", () => {
   assert.equal(data.schema, 1);
@@ -22,10 +24,12 @@ test("regression catalog only runs maintained, fictional and known existing test
     assert.match(entry.provenance, /fictional/);
     assert.match(entry.fixture, /^tests\/fixtures\/[A-Za-z0-9/_-]+$/);
     assert.ok(statSync(resolve(root, entry.fixture)).isDirectory());
+    assert.ok(fixtures.families.some(family => family.directory === entry.fixture), "Uncataloged regression fixture: " + entry.fixture);
     const testPath = entry.args[0];
     assert.match(testPath, entry.kind === "unit" ? /^src\/[A-Za-z0-9/_.-]+\.test\.js$/ : /^tests\/test_[A-Za-z0-9_]+\.py$/);
     const target = entry.kind === "unit" ? resolve(root, "frontend", testPath) : resolve(root, testPath);
     assert.ok(statSync(target).isFile(), "missing maintained test: " + target);
+    assert.ok(entry.kind === "unit" ? inventory.suites.vitest.includes("frontend/" + testPath) : inventory.suites.pytest.includes(testPath), "Regression target must be an inventoried automated suite: " + testPath);
     for (const arg of entry.args.slice(1)) assert.match(arg, /^--(?:minWorkers|maxWorkers)=1$/);
   }
 });

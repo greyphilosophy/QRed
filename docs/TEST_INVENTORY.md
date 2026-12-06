@@ -155,3 +155,32 @@ directory. The summary requires both a successful test exit and a complete
 report. These are synthetic single-run observations, not physical measurements
 or statistical speed claims. Historical direct report environment variables
 remain supported, and historic experiment reports are not rewritten.
+
+## Automated discovery and classification checks
+
+The file inventory and the execution plan are validated together. CI and local
+commands run the same inventoried Node/Python repository checks; a new
+registered guard no longer needs its own workflow line. The Python runner
+rejects empty unittest discovery. The browser guard compares the actual pytest
+collection with the inventoried browser files before requiring exactly-once
+assignment of every parameterized test ID.
+
+The source-resource guard checks direct signals in Vitest and browser tests:
+explicit jsdom/happy-dom environments, native canvas imports, direct Poppler
+commands, explicit Tesseract worker creation, and PDF raster calls. Missing
+labels fail validation. These positive source checks are not a complete
+dependency graph: an imported helper may require additional resources, and
+feature/level labels still require human review. The validator also rejects
+acceptance/integration naming mismatches, missing performance feature tags,
+and automated suites that require resources reserved for standalone checks
+(private photos, external corpora, live public-network or physical equipment).
+
+The selection guard validates full inventoried paths, rejects ambiguous
+Vitest path filters, stale profile references and unsupported weakening
+flags, and retains the single-worker OCR profile. The watermark name filters
+are disjoint even when a future title combines their markers. Browser
+collection uses pytest itself; Vitest coverage is checked at the file/selector
+boundary rather than by a second expensive execution. The regression lab
+also cross-checks its target files and fixture families against both catalogs.
+No validator proves physical acceptance or semantic completeness of product
+assertions.

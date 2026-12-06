@@ -24,7 +24,7 @@ QRed seals PDF page evidence in signed QR payloads so a recipient can check a sa
 - Optional account attestation Worker: `frontend/worker/`; never upload document bodies.
 - Browser/E2E tests: `tests/`; frontend unit/acceptance tests: `frontend/src/**/*.test.*`; fictional fixtures: `tests/fixtures/`.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for boundary details. The [test inventory](tests/inventory.json) lists automated suites by runner, classifies them by feature, level and known resources, and separately records standalone checks. Update it whenever tests are added, moved, or removed; run `make test-inventory` (see [inventory guide](docs/TEST_INVENTORY.md)).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for boundary details. The [test inventory](tests/inventory.json) lists automated suites by runner, classifies them by feature, level and known resources, and separately records standalone checks. Update it whenever tests or their resource needs change; run `make test-inventory` and the affected shared selection commands (see [inventory guide](docs/TEST_INVENTORY.md)).
 
 ## Non-negotiable engineering invariants
 

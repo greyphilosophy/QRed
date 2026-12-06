@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inventory, plan, fastFiles } from "../selection.mjs";
+import { inventory, plan, fastFiles, heavyFiles } from "../selection.mjs";
 
 function verifyBoundary(data, selection) {
   const known = new Set(data.suites.vitest.map(path => path.slice("frontend/".length)));
@@ -12,7 +12,7 @@ function verifyBoundary(data, selection) {
   }
   for (const path of fastFiles(data, selection)) own(path, "fast");
   for (const [group, args] of Object.entries(selection.heavy)) {
-    const files = args.filter(arg => arg.endsWith(".test.js"));
+    const files = heavyFiles(args);
     assert.ok(files.length, "Empty heavy shard: " + group);
     for (const path of files) own(path, group);
   }
@@ -30,7 +30,9 @@ function verifyBoundary(data, selection) {
     assert.equal(args[1], "-t");
     return new RegExp(args[2]);
   });
-  for (const title of ["analyzes logos", "defaults to watermarks", "Automatic uses a readable footer", "future watermark regression"]) {
+  const labels = ["analyzes logos", "defaults to watermarks", "Automatic uses a readable footer"];
+  for (let mask = 0; mask < (1 << labels.length); mask++) {
+    const title = "future watermark regression " + labels.filter((_, i) => mask & (1 << i)).join(" ");
     assert.equal(patterns.filter(pattern => pattern.test(title)).length, 1, "Unowned or duplicated watermark title: " + title);
   }
 }
@@ -47,4 +49,10 @@ test("rejects duplicate, unknown or incorrectly reassigned heavy tests", () => {
   bad = structuredClone(plan);
   bad.heavy["pdf-and-scanning"] = bad.heavy["pdf-and-scanning"].filter(path => !path.includes("navigationRestoration"));
   assert.throws(() => verifyBoundary(inventory, bad), /Navigation recovery/);
+});
+
+test("watermark title overlap is rejected even for future compound names", () => {
+  const bad = structuredClone(plan);
+  bad.heavy["watermark-footer"][2] = "Automatic uses a readable footer";
+  assert.throws(() => verifyBoundary(inventory, bad), /Unowned or duplicated watermark title/);
 });

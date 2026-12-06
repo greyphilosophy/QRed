@@ -2,8 +2,8 @@
 // Local-only test runner for QRed. Never sends documents or diagnostics anywhere.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
-import { inventory, plan, selectSuites, parseFilters, vitestBatches } from "./selection.mjs";
+import { join, resolve } from "node:path";
+import { inventory, plan, selectSuites, parseFilters, vitestBatches, repositoryNodeArgs } from "./selection.mjs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -67,10 +67,10 @@ function lint() { run(npm, ["run", "lint", "--prefix", "frontend"]); }
 function unit(args = []) { run(npm, ["test", "--prefix", "frontend", "--", ...args]); }
 function build() { run(npm, ["run", "build", "--prefix", "frontend"]); }
 function repositoryChecks(paths = inventory.suites["node-test"]) {
-  if (paths.length) run(process.execPath, ["--test", ...paths]);
+  if (paths.length) run(process.execPath, repositoryNodeArgs(paths));
 }
 function pythonChecks(paths) {
-  for (const path of paths) run(py, ["-m", "unittest", "discover", "-s", dirname(path), "-p", basename(path)]);
+  if (paths.length) run(py, ["tools/ci/repository_checks.py", ...paths]);
 }
 function fast() { lint(); repositoryChecks(); run(npm, ["run", "test:fast", "--prefix", "frontend"]); }
 async function runSelected(selected) {

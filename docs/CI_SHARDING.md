@@ -59,3 +59,14 @@ photo module; network-privacy owns the guided-review case; photo-other runs
 the accuracy, offline and remaining review cases. The actual pytest collection
 coverage guard still checks that every parameterized node is assigned once.
 No runner names or required gates change.
+
+## Inventory-backed guard execution
+
+The existing frontend-build job executes every inventoried Node repository
+test through the shared selection runner. The existing E2E coverage job does
+the same for Python unittest files and verifies that actual pytest collection
+matches the browser inventory. New registered repository guards are picked up
+automatically, without separate workflow entries. Heavy/frontend/acceptance
+and browser runner names and counts are unchanged. The layout watermark
+selector takes precedence if a future test title also contains the footer
+marker; the original title assignments are unchanged.
