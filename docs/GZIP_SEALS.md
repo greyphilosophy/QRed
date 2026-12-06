@@ -4,7 +4,7 @@ The current binary record and chunk format is documented in
 [Compact seals v3](COMPACT_SEALS_V3.md). The older QRG1 carrier with URL metadata
 has been removed, along with issuer-name fields and redundant page-hash text.
 
-Canonical UTF-8 document text is compressed once per page, using the browser's
+The uncompressed signed page body (canonical UTF-8 text and any binary evidence) is compressed once per page, using the browser's
 native `CompressionStream("deflate")` (zlib-wrapped DEFLATE). Compact timestamp, key ID, signature, and
 multipage context accompany that stream once per page. The complete record is
 split only if necessary. QR payloads contain raw binary bytes; Base64URL is used
@@ -25,10 +25,9 @@ not expose a maximum-level setting. No additional compression library is needed.
 On recovery, collect the complete set, validate its digest, reconstruct the
 record, decompress when selected, and verify the full signed message. Zlib's
 Adler-32 and gzip's CRC32/length checks detect corruption but do not authenticate
-a document. Authentication still comes from the signature over the exact text.
+a document. Authentication comes from the signature over the complete signed page body and authenticated metadata, independently of compression. [Document bundles](DOCUMENT_BUNDLES_V5.md) may jointly compress all page records.
 Decompressed output is limited while streaming to 8 MiB per page; compressed
-input is limited to 8 MiB plus 64 KiB. Malformed UTF-8 is rejected. Compression,
-sealing, scanning, and verification are local and make no network requests.
+input is limited to 8 MiB plus 64 KiB. Malformed UTF-8 is rejected. Compression, scanning, local-key sealing and verification are local after resources load. Optional account attestation requires network access.
 
 `compression_savings_pct` compares actual binary payload bytes against the
 plaintext candidate, including all record and chunk headers. It is not a

@@ -1,5 +1,8 @@
 # PDF optical scanning: phase measurements and bounded raster reuse
 
+> Historical optimization report. Measurements and PR descriptions refer to the recorded revision, not a guarantee of current CI performance. See the [current CI guide](CI_SHARDING.md).
+
+
 Analysis of the existing 18-case synthetic acceptance suite found approximately 199 seconds spent scanning PDFs, compared with about 35 seconds on independent verification OCR, in the successful CI run at https://github.com/greyphilosophy/QRed/actions/runs/47487217857.
 
 To locate the slowest optical work without removing any recovery paths, scanPdfPage and scanPdfSeals now accept an **optional** onTiming({stage,milliseconds}) callback. Fixed stage labels distinguish PDF page rendering, full-page optical scanning, footer-region location, footer-symbol decoding, page-aligned recovery, and the historical QR-region fallback. They carry no page numbers, pixel data, OCR text, file names, QR payloads, or keys. Only the fictional test harness opts into recording these stages. Substage timings overlap the enclosing optical-pdf-scan measurement, so do not add those totals together.

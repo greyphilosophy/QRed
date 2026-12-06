@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "description": "Representative suite-level links, not run results or complete coverage.",
+  "requirements": [
+    {
+      "id": "BR-01",
+      "contract": "docs/BUSINESS_RULES.md",
+      "tests": [
+        "tests/test_network_privacy.py",
+        "tests/test_photo_offline.py",
+        "frontend/src/serviceWorkerOffline.test.js"
+      ]
+    },
+    {
+      "id": "BR-02",
+      "contract": "docs/LICENSING_AND_COMPATIBILITY.md",
+      "tests": [
+        "tests/test_qr_image_uploads.py",
+        "frontend/src/qr/qrPayload.test.js",
+        "frontend/src/qr/decodePhoto.integration.test.js"
+      ]
+    },
+    {
+      "id": "BR-03",
+      "contract": "docs/PAGE_REFERENCES.md",
+      "tests": [
+        "frontend/src/pdf/sourceOcr.test.js",
+        "frontend/src/pdfInputIntegrity.test.js",
+        "frontend/src/pdfVisualEvidence.test.js"
+      ]
+    },
+    {
+      "id": "BR-04",
+      "contract": "docs/COMPACT_SEALS_V3.md",
+      "tests": [
+        "frontend/src/qredVerifier.test.js",
+        "frontend/src/sealCollection.test.js",
+        "frontend/src/pdfPageMembership.test.js",
+        "tests/test_key_management.py"
+      ]
+    },
+    {
+      "id": "BR-05",
+      "contract": "docs/SEALING_OCR_ACCEPTANCE.md",
+      "tests": [
+        "frontend/src/verifier/sealingOcr.acceptance.test.js",
+        "frontend/src/verifier/ocrBaselineComparison.test.js",
+        "tests/test_sealing_ocr_acceptance.py",
+        "tests/test_photo_review_workflow.py"
+      ]
+    },
+    {
+      "id": "BR-06",
+      "contract": "docs/FINAL_PDF_RECEIPTS.md",
+      "tests": [
+        "frontend/src/pdfClientSeal.receipt.test.js",
+        "frontend/src/pdf/finalPdfReceipt.test.js",
+        "frontend/src/verifier/pdfFileCheck.test.js",
+        "tests/test_exact_pdf_verification.py"
+      ]
+    },
+    {
+      "id": "BR-07",
+      "contract": "docs/WATERMARK_READABILITY_REQUIREMENTS.md",
+      "tests": [
+        "frontend/src/pdf/watermarkPreflight.test.js",
+        "frontend/src/qr/watermarkReadability.acceptance.test.js",
+        "frontend/src/qr/blackBanner.integration.test.js",
+        "frontend/src/pdf/sealSheets.test.js"
+      ]
+    },
+    {
+      "id": "BR-08",
+      "contract": "docs/DOCUMENT_BUNDLES_V5.md",
+      "tests": [
+        "frontend/src/documentBundle.test.js",
+        "frontend/src/sealCollection.test.js",
+        "tests/test_document_bundles.py",
+        "frontend/src/pdfPageMembership.test.js"
+      ]
+    },
+    {
+      "id": "BR-09",
+      "contract": "docs/ACCOUNT_ATTESTATION.md",
+      "tests": [
+        "frontend/worker/accountAuth.test.js",
+        "frontend/worker/accountFinalization.test.js",
+        "frontend/src/accountSealing.finalization.test.js",
+        "tests/test_account_stateless.py"
+      ]
+    },
+    {
+      "id": "BR-10",
+      "contract": "docs/SCANNER_ACCEPTANCE.md",
+      "tests": [
+        "frontend/src/qr/decodePhoto.deadline.test.js",
+        "frontend/src/qr/photoScanClient.test.js",
+        "frontend/src/qr/cameraSession.test.js",
+        "tests/test_scanner_workflow.py"
+      ]
+    },
+    {
+      "id": "BR-11",
+      "contract": "docs/LICENSING_AND_COMPATIBILITY.md",
+      "tests": [
+        "frontend/src/publicPolicies.test.js",
+        "frontend/src/qredQr.test.js",
+        "frontend/src/standaloneVerifier.test.js"
+      ]
+    }
+  ],
+  "manual": [
+    {
+      "requirements": [
+        "BR-02",
+        "BR-05",
+        "BR-07",
+        "BR-10"
+      ],
+      "path": "docs/PHYSICAL_PRINT_BENCHMARK.md",
+      "limitation": "Real printer/phone trials remain separate from synthetic acceptance."
+    },
+    {
+      "requirements": [
+        "BR-01",
+        "BR-09"
+      ],
+      "path": "docs/LIVE_DEPLOYMENT_CHECKS.md",
+      "limitation": "Deployed-site checks do not prove all production behavior."
+    },
+    {
+      "requirements": [
+        "BR-09"
+      ],
+      "path": "docs/ACCOUNT_ATTESTATION.md",
+      "limitation": "Actual configured provider login/consent is an operator check."
+    }
+  ]
+}

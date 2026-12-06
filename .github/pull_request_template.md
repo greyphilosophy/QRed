@@ -15,7 +15,7 @@ Explain what a person can do after this PR that they could not do before, or whi
 - [ ] Independent OCR and authenticated-reference comparison remain distinct (if applicable)
 - [ ] Printed-pixel recovery and conventional fallback are covered (if applicable)
 - [ ] Offline/cache behavior and worker/camera cleanup are covered (if applicable)
-- [ ] Protocol/docs updated when changing signed records or QR formats
+- [ ] Product requirements, protocol/security contracts, user guidance and traceability updated where behavior or evidence changes (or explain why not)
 
 ## Review / merge
 

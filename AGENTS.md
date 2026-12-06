@@ -12,7 +12,7 @@ QRed seals PDF page evidence in signed QR payloads so a recipient can check a sa
 2. Format and security contracts linked in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), especially [compact record format](docs/COMPACT_SEALS_V3.md), [document bundles](docs/DOCUMENT_BUNDLES_V5.md), [page evidence](docs/PAGE_REFERENCES.md), and [OCR acceptance](docs/SEALING_OCR_ACCEPTANCE.md).
 3. [README.md](README.md) and [docs/QUICK_START.md](docs/QUICK_START.md) for workflows.
 
-`SPECIFICATION.md` and `TECHNICAL_SPECIFICATION.md` are current **indexes**, not independent normative drafts; `KANBAN.md` is a historical backlog. Do not resurrect retired hidden QR padding or assume obsolete items are still missing.
+`SPECIFICATION.md`, `TECHNICAL_SPECIFICATION.md` and `REQUIREMENTS.md` are current **indexes**, not independent normative drafts. [Business requirements](BUSINESS_REQUIREMENTS.md) are the product contract; [documentation map](docs/README.md) distinguishes current and historical references, including `KANBAN.md`. Do not resurrect retired hidden QR padding or assume obsolete items are still missing.
 
 ## Architecture map
 
@@ -34,6 +34,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for boundary details. The [test
 4. **Bound resources.** Preserve byte/decompression limits, scanner deadlines, camera release on teardown, offline reuse, and the fallback from pale watermarks to readable conventional seals.
 5. **No silent test weakening.** Missing fixtures/dependencies should fail; do not skip or bless a failing regression, inject fake recognition/decoded seals into integration tests, or replace original-pixel acceptance with a mock. Use fictional data and disposable test keys.
 6. **License and compatibility.** Avoid claiming 'open source' for the current noncommercial reference implementation. Keep new QR payloads ordinary byte messages; watermark geometry is a separate, experimental concern.
+
+## Documentation maintenance
+
+Keep the [documentation inventory](docs/inventory.json) and [requirements traceability](docs/requirements-traceability.json) current. Update applicable product requirements, protocol/security contracts, and user guidance in the same PR as behavior changes. Run `make check-docs`. The guard checks structure and references, not semantic accuracy or actual passing outcomes. Preserve historical reports and stable file paths.
 
 ## How to make a change
 

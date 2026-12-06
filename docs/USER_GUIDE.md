@@ -1,0 +1,120 @@
+# QRed user guide
+
+Open [qred.org](https://qred.org/) or its [standalone verifier](https://qred.org/verify.htm).
+No native app is required.
+
+## Seal a PDF
+
+Choose **Seal PDF**, one PDF, a layout and a signing method. Review the
+downloaded file, especially form values. Supported form appearances are
+validated using a flattened signing snapshot; unsupported forms or missing
+required font data stop sealing. Layouts preserving original pages may
+retain interactive fields. A receipt authenticates saved bytes and appearances,
+not identical interactive behavior across PDF viewers.
+
+### Local signing keys
+
+Choose **Private key (offline)** and generate an Ed25519 key pair or open/paste
+a saved private key. QRed derives its public key. Save the unencrypted private
+key securely: anyone holding it can sign as you. Share only the public key
+through a trusted channel. Keys are not uploaded or stored in browser storage.
+**Use public key to verify** selects that public key locally.
+
+Key files contain one raw 32-byte Ed25519 seed or public key encoded in
+Base64URL or standard Base64 (padding, surrounding whitespace and BOM accepted,
+4 KiB file limit). PEM, SSH, hex and expanded 64-byte keys are unsupported.
+The verifier can derive the public key from a recognized QRed private-key
+export, but recipients should never receive private keys. Unidentified files
+are interpreted only as public keys.
+
+### Account signing
+
+Choose a configured Google, Microsoft or Amazon provider. After local
+preparation, open its prepared sign-in link. Keep the original tab open,
+return to it after login, and finish within the fixed five-minute document
+session. Use **Check sign-in status** if needed; prepare again if expired.
+Successful login alone is not a sealed PDF; final-file signing must complete.
+
+The Worker receives unsalted page commitments, the finished-file fingerprint,
+byte length, page counts and account/session metadata, not the PDF, text or
+local private keys. Account seals expose provider, name/email and account
+identifier to compatible readers. Provider identity does not establish legal
+identity or organizational authority. See [account attestations](ACCOUNT_ATTESTATION.md).
+
+### Layouts
+
+**Watermarks**, with extra seal sheets if needed, is the default. Readable
+watermarks preserve original dimensions. If any page needs an appendix,
+the complete compressed bundle includes every original page's record,
+including pages with readable watermarks. **Separate seal pages** leaves
+originals unmarked. Each appended sheet carries up to six payload codes and a
+navigation code. All pieces are needed.
+
+Other layouts use verified watermark or conventional footer placement,
+including Letter-to-Legal. Original sheets carry up to four payload codes.
+Original-page-only layouts fail rather than silently omit required evidence.
+Check reported fallbacks and output dimensions before printing.
+
+Print at **100% / Actual size**. Pale watermarks start at 10% black; a verified
+retry can use 13%. Dense content, scaling, lighting and photocopying affect
+readability. Digital preflight is not proof of physical print reliability.
+See [watermark recovery](WATERMARK_DECODING.md),
+[readability requirements](WATERMARK_READABILITY_REQUIREMENTS.md) and
+[document bundles](DOCUMENT_BUNDLES_V5.md).
+
+## Check documents
+
+Choose **Camera** or **File** under **Check document**. The file picker accepts
+PDFs, photos and saved scan ZIPs. Choose **Use issuer public key** if needed
+and obtain the key independently. Account seals use bundled authority keys;
+unknown authorities remain unverified.
+
+An unchanged PDF with a valid final-file receipt, complete authenticated
+ordered records and appropriate trust can finish as **Exact PDF verified**
+without OCR. Opening a replacement PDF starts a fresh check preserving
+selected trust; replacement input, changed trust or cancellation revokes
+previous file proof. Other PDFs and photos use comparison. A missing
+receipt does not by itself establish tampering. See [final PDF receipts](FINAL_PDF_RECEIPTS.md).
+
+### Capture paper
+
+For an appendix, scan the small navigation code with the phone camera, then
+all large seals in QRed. Read the whole sheet or use **Individual seal** to
+get closer. After bundle collection, photograph the originals.
+
+Keep four page corners visible in good light on a contrasting background.
+QRed prefers the main rear camera at 1× when available. Use flashlight,
+flash or the phone-camera fallback when supported. Automatic capture waits
+for sharp framing; **Capture now** overrides readiness, not verification.
+The same retained photo supplies seal recovery and comparison. Still-photo
+recovery has a 60-second budget with cancellation; OCR runs separately.
+See [scanner acceptance](SCANNER_ACCEPTANCE.md).
+
+After a failed scan, **Save scan photo** exports the original photo and
+capture metadata as a ZIP. Reopen it with the file picker. It may contain
+sensitive images; share intentionally. See [scan metadata](SCAN_PHOTO_METADATA.md).
+
+### Review results
+
+A seal may authenticate even when paper has changed. Independently read
+wording is compared with signed evidence; inspect flagged, missing and
+additional text, and record whether it matches, differs or is unclear.
+Original OCR observations can resolve ambiguity only after independent
+recognition. Signed wording is never a recognition hint.
+
+Use page navigation, zoom or retake to inspect fine print. A retake must
+match the authenticated page before replacing a capture. Incomplete pages
+remain unchecked; completed review without concerns does not authenticate
+every visible mark. Lossy image references and blank evidence need visual
+inspection. Check important numbers even if OCR has not flagged them.
+
+## Offline and cleanup
+
+Load required application and English OCR resources before entering airplane
+mode. Use **Prepare for offline checking** if offered and keep the tab open.
+Account sealing requires internet access. Offline copies cannot learn about
+changed trust anchors until updated. Only public resources are cached.
+**Finish & clear** releases temporary evidence and stops workers and the
+camera. This is application-level cleanup, not forensic erasure.
+
+See [security](https://qred.org/security.html) and [privacy](https://qred.org/privacy.html).

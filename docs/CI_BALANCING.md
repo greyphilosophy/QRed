@@ -1,5 +1,8 @@
 # CI workload rebalancing
 
+> Historical optimization report. Measurements and PR descriptions refer to the recorded revision, not a guarantee of current CI performance. See the [current CI guide](CI_SHARDING.md).
+
+
 Previous [successful optimized run](https://github.com/greyphilosophy/QRed/actions/runs/47475495362): 4m22s wall-clock. Longest jobs: 243s deployment catch-all, 226s single-worker sealed OCR, 220s photo intensive, 178s frontend fast shard 2.
 
 This PR reuses existing runners: four deployment test classes move to the less-loaded deployment-document job, guided photo review moves to the less-loaded photo-other job, and navigationRestoration.test.js moves from the fast Vitest shards to the existing PDF-and-scanning heavy lane.
