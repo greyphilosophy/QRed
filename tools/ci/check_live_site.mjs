@@ -89,7 +89,7 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
       throw Error("Build metadata must not be cached");
     }
     const { commit } = JSON.parse(r.body);
-    if (!/^[0-9a-f]{40}$/.test(commit)) throw Error("Missing build commit SHA");
+    if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) throw Error("Missing build commit SHA");
     if (expectedSha && expectedSha !== commit) throw Error("Deployed commit differs from expected SHA");
     passed.push({ buildCommit: commit });
   });
