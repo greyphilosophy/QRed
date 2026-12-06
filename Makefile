@@ -1,4 +1,4 @@
-.PHONY: install install-frontend run tests demo build clean lint doctor check-fast check-full test-ocr test-scanner reproduce test-inventory test list-tests benchmark
+.PHONY: install install-frontend run tests demo build clean lint doctor check-fast check-full test-ocr test-scanner reproduce test-inventory test list-tests benchmark check-docs
 
 # Frontend (previous entry points preserved)
 install install-frontend:
@@ -17,6 +17,9 @@ tests:
 	cd frontend && npm test
 
 # Development checks use shared selections with CI.
+check-docs:
+	node --test tools/ci/test_documentation.test.mjs
+
 test-inventory:
 	node --test tools/ci/test_inventory.test.mjs
 

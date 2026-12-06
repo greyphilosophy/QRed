@@ -219,8 +219,10 @@
       "tools/ci/check_live_site.test.mjs",
       "tools/ci/fixture_catalog.test.mjs",
       "tools/ci/optical_benchmarks.test.mjs",
+      "tools/ci/test_documentation.test.mjs",
       "tools/ci/test_inventory.test.mjs",
       "tools/ci/test_selection.test.mjs",
+      "tools/ci/test_toolchain_config.test.mjs",
       "tools/ci/verify_frontend_split.test.mjs",
       "tools/ci/verify_ocr_shards.test.mjs"
     ],
@@ -228,17 +230,13 @@
       "tools/ci/test_verify_e2e_partitions.py"
     ]
   },
-  "nonSuites": [
-    {
-      "path": "tests/test_harness_decode.mjs",
-      "reason": "Substitution template for legacy seal decoding; not a standalone Node test."
-    },
-    {
-      "path": "tests/test_harness_verify.mjs",
-      "reason": "Substitution template for legacy collection verification; not a standalone Node test."
-    }
-  ],
+  "nonSuites": [],
   "standaloneChecks": [
+    {
+      "path": ".github/workflows/dependency-audit.yml",
+      "mode": "scheduled",
+      "purpose": "Review npm registry advisories against both lockfiles, separating frontend production and development scopes; also runnable on demand."
+    },
     {
       "path": "docs/PHYSICAL_PRINT_BENCHMARK.md",
       "mode": "physical",
@@ -356,6 +354,7 @@
     ]
   },
   "classifications": {
+    ".github/workflows/dependency-audit.yml": {"features":["security","tooling"],"levels":["acceptance"],"resources":["node","public-network"]},
     "docs/PHYSICAL_PRINT_BENCHMARK.md": {"features":["camera","ocr","qr","verification","watermark"],"levels":["acceptance","physical"],"resources":["physical-equipment"]},
     "frontend/scripts/contentAwareWatermark/probe.mjs": {"features":["pdf","performance","qr","verification","watermark"],"levels":["integration","performance"],"resources":["node","pdf-raster"]},
     "frontend/scripts/createAttestationKey.test.js": {"features":["authentication","tooling"],"levels":["unit"],"resources":["node"]},
@@ -579,8 +578,10 @@
     "tools/ci/check_live_site.test.mjs": {"features":["deployment","security","tooling"],"levels":["unit"],"resources":["node"]},
     "tools/ci/fixture_catalog.test.mjs": {"features":["tooling"],"levels":["integration","unit"],"resources":["git","node"]},
     "tools/ci/optical_benchmarks.test.mjs": {"features":["performance","tooling"],"levels":["integration","unit"],"resources":["git","node"]},
+    "tools/ci/test_documentation.test.mjs": {"features":["tooling"],"levels":["integration","unit"],"resources":["git","node"]},
     "tools/ci/test_inventory.test.mjs": {"features":["tooling"],"levels":["integration","unit"],"resources":["git","node"]},
     "tools/ci/test_selection.test.mjs": {"features":["tooling"],"levels":["integration","unit"],"resources":["node"]},
+    "tools/ci/test_toolchain_config.test.mjs": {"features":["deployment","security","tooling"],"levels":["integration","unit"],"resources":["git","node"]},
     "tools/ci/test_verify_e2e_partitions.py": {"features":["tooling"],"levels":["unit"],"resources":["python"]},
     "tools/ci/verify_e2e_partitions.py": {"features":["tooling"],"levels":["integration"],"resources":["python"]},
     "tools/ci/verify_frontend_split.test.mjs": {"features":["tooling"],"levels":["unit"],"resources":["node"]},

@@ -21,7 +21,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: ".node-version"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
@@ -40,6 +40,24 @@ jobs:
         run: |
           node -e 'const assert = require("node:assert/strict"); assert.deepEqual(require("./build/build-info.json"), { commit: process.env.GITHUB_SHA });'
 
+      - name: Verify local dev server denies a synthetic private-key export
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          key=qred-ed25519-private-key-canary.txt
+          printf '%s\n' 'SYNTHETIC-TEST-NOT-A-KEY' > "$key"
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4177 --strictPort > /tmp/qred-vite-canary.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f "$key"' EXIT
+          ready=0
+          for attempt in $(seq 1 40); do
+            if curl -fsS -o /dev/null http://127.0.0.1:4177/; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:4177/$key")
+          case "$status" in 403|404) ;; *) echo "Canary not blocked: $status"; exit 1 ;; esac
+
   # Shard only the existing fast test selection. Vitest shards by test file;
   # keeping both partitions is exhaustive without splitting timeout-sensitive suites.
   frontend-fast-tests:
@@ -53,7 +71,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: ".node-version"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
@@ -80,7 +98,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version-file: ".python-version"
           cache: pip
           cache-dependency-path: requirements.txt
       - name: Install collection dependencies
@@ -100,7 +118,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: ".node-version"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install frontend dependencies
@@ -124,19 +142,28 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../test-artifacts/verification-browser
-          node node_modules/vite/bin/vite.js preview --outDir build-smoke --host 127.0.0.1 --port 4175 --strictPort > ../test-artifacts/verification-browser/smoke-preview.log 2>&1 &
+          wait_preview() {
+            local pid="$1" url="$2" log="$3"
+            for attempt in $(seq 1 30); do
+              if curl -fsS "$url" >/dev/null; then return 0; fi
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            cat "$log" >&2
+            return 1
+          }
+          smoke_pid= app_pid=
+          trap 'for pid in "$smoke_pid" "$app_pid"; do if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi; done' EXIT
+          smoke_log=../test-artifacts/verification-browser/smoke-preview.log
+          app_log=../test-artifacts/verification-browser/app-preview.log
+          node node_modules/vite/bin/vite.js preview --outDir build-smoke --host 127.0.0.1 --port 4175 --strictPort > "$smoke_log" 2>&1 &
           smoke_pid=$!
-          node node_modules/vite/bin/vite.js preview --outDir build --host 127.0.0.1 --port 4176 --strictPort > ../test-artifacts/verification-browser/app-preview.log 2>&1 &
+          wait_preview "$smoke_pid" http://127.0.0.1:4175/scripts/verificationImprovements/browserSmoke.html "$smoke_log"
+          # Two isolated, already-built output directories intentionally run
+          # simultaneously on different loopback ports. Only bypass the lock here.
+          node node_modules/vite/bin/vite.js preview --bypass-lock --outDir build --host 127.0.0.1 --port 4176 --strictPort > "$app_log" 2>&1 &
           app_pid=$!
-          trap 'kill "$smoke_pid" "$app_pid" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:4175/scripts/verificationImprovements/browserSmoke.html >/dev/null && curl -fsS http://127.0.0.1:4176/ >/dev/null; then
-              break
-            fi
-            sleep 1
-          done
-          curl -fsS http://127.0.0.1:4175/scripts/verificationImprovements/browserSmoke.html >/dev/null
-          curl -fsS http://127.0.0.1:4176/ >/dev/null
+          wait_preview "$app_pid" http://127.0.0.1:4176/ "$app_log"
           node scripts/verificationImprovements/browserSmoke.mjs \
             --url http://127.0.0.1:4175 \
             --app-url http://127.0.0.1:4176 \
@@ -163,7 +190,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: ".node-version"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
@@ -185,7 +212,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: ".node-version"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
@@ -227,7 +254,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: ".node-version"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
@@ -235,7 +262,7 @@ jobs:
         run: npm ci
       - name: Prepare synthetic signed PDFs and verify exact full-page scans
         working-directory: frontend
-        run: node node_modules/vite-node/vite-node.mjs scripts/prepareWatermarkPrintPack.mjs
+        run: node scripts/runViteScript.mjs scripts/prepareWatermarkPrintPack.mjs
       - name: Upload printable PDFs and signed test manifest
         uses: actions/upload-artifact@v4
         with:
@@ -256,7 +283,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: ".node-version"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
@@ -299,13 +326,13 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version-file: ".python-version"
           cache: pip
           cache-dependency-path: requirements.txt
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: ".node-version"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
       - name: Install Python/browser, Poppler, and build frontend concurrently

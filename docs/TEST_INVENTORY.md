@@ -23,7 +23,7 @@ change selectors, change test assertions, or alter product code.
 - `taxonomy`: controlled vocabulary for feature, level, and resource labels.
 - `classifications`: one entry keyed by each runnable suite or standalone check's
   exact path, with nonempty, unique, sorted arrays `features`, `levels`,
-  `resources`. Harness templates are intentionally not classified as tests.
+  `resources`. Non-suite exceptions are intentionally not classified as tests.
 
 ## Classification policy
 
@@ -94,8 +94,9 @@ suites assigned to Vitest and other conventional JS suites to Node test;
 `test_*.py` under tests uses pytest and tooling Python tests use unittest.
 Outside those conventions, explicitly list standalone checks or update the
 discovery contract when introducing a new test runner or naming convention.
-The two legacy Node harness templates are explicitly exempted rather than
-silently interpreted as suites.
+The retired v1 Node substitution templates have been removed; the current
+non-suite exception list is empty. A repository check rejects literal tracked
+references to their retired filenames.
 
 Do not put private documents, photos, secrets, test transcripts or keys into
 the inventory. Add only repository-relative source paths and non-sensitive

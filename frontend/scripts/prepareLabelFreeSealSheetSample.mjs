@@ -1,5 +1,5 @@
 // Render a real document-bundle test with the proposed label-free appendix.
-// Run from frontend: node node_modules/vite-node/vite-node.mjs scripts/prepareLabelFreeSealSheetSample.mjs
+// Run from frontend: node scripts/runViteScript.mjs scripts/prepareLabelFreeSealSheetSample.mjs
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";

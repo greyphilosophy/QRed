@@ -117,7 +117,7 @@ From `frontend/`, regenerate its fixed signed reference if needed, then run the
 optical experiment:
 
 ```sh
-node node_modules/vite-node/vite-node.mjs scripts/prepareWatermarkEccFixture.mjs
+node scripts/runViteScript.mjs scripts/prepareWatermarkEccFixture.mjs
 npm test -- src/qr/watermarkEcc.regression.test.js --maxWorkers=1 --minWorkers=1
 ```
 

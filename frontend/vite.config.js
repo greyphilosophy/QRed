@@ -14,17 +14,29 @@ export default defineConfig({
   plugins: [react()],
   define: { "import.meta.env.QRED_BUILD_ID": JSON.stringify(buildId) },
   // Rendered PDF/QR tests are CPU-heavy; avoid oversubscribing small CI runners.
-  test: { minWorkers: 1, maxWorkers: 2 },
+  test: { maxWorkers: 2, api: false, browser: { enabled: false } },
+  // Development tools are not hardened network services. Do not expose them
+  // to a LAN or place real signing keys in the project/public directory.
   server: {
+    host: "localhost",
     port: 3000,
+    cors: false,
+    fs: {
+      strict: true,
+      // Preserve Vite's default deny patterns; extend them to QRed's exports.
+      deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**",
+        "**/.dev.vars", "**/.dev.vars.*", "**/*.private-key.txt",
+        "**/qred-ed25519-private-key*.txt", "**/test-artifacts/**"],
+    },
   },
+  preview: { host: "localhost" },
   build: {
     outDir: "build",
     rollupOptions: {
       input: {
-        main: resolve(__dirname, "index.html"),
-        verifier: resolve(__dirname, "verifier.html"),
-        test: resolve(__dirname, "test.html"),
+        main: resolve(import.meta.dirname, "index.html"),
+        verifier: resolve(import.meta.dirname, "verifier.html"),
+        test: resolve(import.meta.dirname, "test.html"),
       },
     },
   },

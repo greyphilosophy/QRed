@@ -24,7 +24,7 @@ The fixture generator deliberately uses the repository's public test seed.
 To regenerate all fixtures, run from `frontend`:
 
 ```
-node node_modules/vite-node/vite-node.mjs scripts/generateCompactFixtures.mjs
+node scripts/runViteScript.mjs scripts/generateCompactFixtures.mjs
 ```
 
 The older `../qr-scans` images and `../../qred_hidden_payload_photo.jpg` remain

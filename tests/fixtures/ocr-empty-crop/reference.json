@@ -103,5 +103,15 @@
       "observedGroundTruth": "FABLE HARBOR TRAINING OFFICE\nRecord reference: FH-4826\nParticipant: Rowan Example\nBatch year: 2032\nOrientation Complete\nNo outstanding conditions are recorded.\nThis result applies only to the listed training course.\nQuestions: contact the fictional records desk.\nDemonstration record FH-4826. Not valid for official use.",
       "file": "year-7-to-2.png"
     }
-  ]
+  ],
+  "emptyCrop": {
+    "file": "unchanged-empty-crop.png",
+    "imageSha256": "4b5f489c1b84b6cb5a1d767c5c55cb38ecfa378263d33045409d4648d2c86b07",
+    "pixelSha256": "1074b9449d9b4cc487cab0167c702a001a4f20efb2a1d0c8e7cef84123c686b1",
+    "width": 482,
+    "height": 64,
+    "source": "Actual production retry crop from unchanged.png using @napi-rs/canvas 1.0.2; CI run 47611170924, original-lock regression",
+    "strongThreshold": "0.34",
+    "gentleThreshold": "0.2"
+  }
 }

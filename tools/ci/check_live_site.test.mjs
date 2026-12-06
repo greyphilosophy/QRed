@@ -87,6 +87,60 @@ test("rejects build metadata missing from the deployed static assets", async () 
   assert.ok(report.failures.includes("/build-info.json: expected HTTP 200, got 404"));
 });
 
+
+test("rejects a cross-origin redirect before fetching the foreign host", async () => {
+  const requested = [];
+  const mock = mockSite({
+    "/security": new Response(null, { status: 302, headers: { location: "https://foreign.example/security" } }),
+  });
+  const report = await inspectSite({ origin: "https://qred.example", fetcher: async href => {
+    requested.push(href);
+    return mock(href);
+  } });
+  assert.equal(report.ok, false);
+  assert.ok(report.failures.includes("/security: Cross-origin redirect to https://foreign.example/security"));
+  assert.ok(requested.every(href => new URL(href).origin === "https://qred.example"));
+});
+
+test("rejects a redirect without a Location header", async () => {
+  const report = await inspectSite({ origin: "https://qred.example", fetcher: mockSite({
+    "/security": new Response(null, { status: 302 }),
+  }) });
+  assert.equal(report.ok, false);
+  assert.ok(report.failures.includes("/security: Redirect missing Location"));
+});
+
+test("rejects cacheable deployment metadata even for a matching revision", async () => {
+  const report = await inspectSite({ origin: "https://qred.example", expectedSha: sha, fetcher: mockSite({
+    "/build-info.json": Response.json({ commit: sha }, { headers: { "cache-control": "public, max-age=3600" } }),
+  }) });
+  assert.equal(report.ok, false);
+  assert.ok(report.failures.includes("/build-info.json: Build metadata must not be cached"));
+});
+
+test("rejects a non-string build revision even when no expected revision is supplied", async () => {
+  for (const commit of [[sha], null, 123, {}]) {
+    const report = await inspectSite({ origin: "https://qred.example", fetcher: mockSite({
+      "/build-info.json": Response.json({ commit }, { headers: { "cache-control": "no-store" } }),
+    }) });
+    assert.equal(report.ok, false, JSON.stringify(commit));
+    assert.ok(report.failures.includes("/build-info.json: Missing build commit SHA"));
+  }
+});
+
+test("rejects orientation lock and missing maskable icon independently", async () => {
+  for (const [manifest, message] of [
+    [{ orientation: "portrait", icons: [{ purpose: "maskable" }] }, "PWA is orientation locked"],
+    [{ icons: [{ purpose: "any" }] }, "No maskable icon"],
+  ]) {
+    const report = await inspectSite({ origin: "https://qred.example", fetcher: mockSite({
+      "/manifest.json": Response.json(manifest),
+    }) });
+    assert.equal(report.ok, false);
+    assert.ok(report.failures.includes("/manifest.json: " + message));
+  }
+});
+
 test("writes only the Cloudflare Workers or Pages revision into the static build", () => {
   const cwd = mkdtempSync(join(tmpdir(), "qred-build-info-"));
   const script = fileURLToPath(new URL("../../frontend/scripts/writeBuildInfo.mjs", import.meta.url));

@@ -1,0 +1,421 @@
+{
+  "schema": 1,
+  "scope": "All tracked Markdown files. Current documents are maintained; archived and experimental reports are not normative.",
+  "makeTargets": [
+    "doctor",
+    "check-docs",
+    "check-fast",
+    "check-full",
+    "test-ocr",
+    "test-scanner",
+    "list-tests",
+    "test",
+    "benchmark",
+    "reproduce",
+    "test-inventory"
+  ],
+  "documents": [
+    {
+      "path": ".github/pull_request_template.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "pull request template"
+    },
+    {
+      "path": "AGENTS.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "Agent engineering invariants"
+    },
+    {
+      "path": "BUSINESS_REQUIREMENTS.md",
+      "category": "product",
+      "status": "current",
+      "purpose": "Authoritative product requirements"
+    },
+    {
+      "path": "KANBAN.md",
+      "category": "archive",
+      "status": "historical",
+      "purpose": "Historical mobile backlog"
+    },
+    {
+      "path": "README.md",
+      "category": "product",
+      "status": "current",
+      "purpose": "Product overview and entry point"
+    },
+    {
+      "path": "REQUIREMENTS.md",
+      "category": "index",
+      "status": "current",
+      "purpose": "Stable requirements index"
+    },
+    {
+      "path": "SPECIFICATION.md",
+      "category": "index",
+      "status": "current",
+      "purpose": "Stable protocol index"
+    },
+    {
+      "path": "TECHNICAL_SPECIFICATION.md",
+      "category": "index",
+      "status": "current",
+      "purpose": "Stable technical index"
+    },
+    {
+      "path": "docs/ACCOUNT_ATTESTATION.md",
+      "category": "security",
+      "status": "current",
+      "purpose": "account attestation"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "category": "architecture",
+      "status": "current",
+      "purpose": "architecture"
+    },
+    {
+      "path": "docs/BDD_DEMO_SCENARIOS.md",
+      "category": "product",
+      "status": "current",
+      "purpose": "bdd demo scenarios"
+    },
+    {
+      "path": "docs/BUSINESS_RULES.md",
+      "category": "product",
+      "status": "current",
+      "purpose": "business rules"
+    },
+    {
+      "path": "docs/CI_BALANCING.md",
+      "category": "archive",
+      "status": "historical",
+      "purpose": "ci balancing"
+    },
+    {
+      "path": "docs/CI_SHARDING.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "ci sharding"
+    },
+    {
+      "path": "docs/COMPACT_SEALS_V3.md",
+      "category": "protocol",
+      "status": "current",
+      "purpose": "compact seals v3"
+    },
+    {
+      "path": "docs/DEPLOYMENT.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "Hosting and production deployment"
+    },
+    {
+      "path": "docs/DEVELOPMENT.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "development"
+    },
+    {
+      "path": "docs/DOCUMENT_BUNDLES_V5.md",
+      "category": "protocol",
+      "status": "current",
+      "purpose": "document bundles v5"
+    },
+    {
+      "path": "docs/FINAL_PDF_RECEIPTS.md",
+      "category": "protocol",
+      "status": "current",
+      "purpose": "final pdf receipts"
+    },
+    {
+      "path": "docs/GOOGLE_ATTESTATION.md",
+      "category": "security",
+      "status": "current",
+      "purpose": "google attestation"
+    },
+    {
+      "path": "docs/GZIP_SEALS.md",
+      "category": "protocol",
+      "status": "current",
+      "purpose": "gzip seals"
+    },
+    {
+      "path": "docs/LICENSING_AND_COMPATIBILITY.md",
+      "category": "security",
+      "status": "current",
+      "purpose": "licensing and compatibility"
+    },
+    {
+      "path": "docs/LIVE_DEPLOYMENT_CHECKS.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "live deployment checks"
+    },
+    {
+      "path": "docs/OCR_CI_PROFILING.md",
+      "category": "archive",
+      "status": "historical",
+      "purpose": "ocr ci profiling"
+    },
+    {
+      "path": "docs/OPTICAL_SCAN_PROFILING.md",
+      "category": "archive",
+      "status": "historical",
+      "purpose": "optical scan profiling"
+    },
+    {
+      "path": "docs/PAGE_REFERENCES.md",
+      "category": "protocol",
+      "status": "current",
+      "purpose": "page references"
+    },
+    {
+      "path": "docs/PHOTO_SCAN_BUDGET.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "photo scan budget"
+    },
+    {
+      "path": "docs/PHYSICAL_PRINT_BENCHMARK.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "physical print benchmark"
+    },
+    {
+      "path": "docs/PLAN_MOBILE_OPTIMIZATION.md",
+      "category": "archive",
+      "status": "historical",
+      "purpose": "plan mobile optimization"
+    },
+    {
+      "path": "docs/QUICK_START.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "quick start"
+    },
+    {
+      "path": "docs/README.md",
+      "category": "index",
+      "status": "current",
+      "purpose": "Documentation map and maintenance policy"
+    },
+    {
+      "path": "docs/REGRESSION_LAB.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "regression lab"
+    },
+    {
+      "path": "docs/SCANNER_ACCEPTANCE.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "scanner acceptance"
+    },
+    {
+      "path": "docs/SCANNER_INTEGRATION_COVERAGE.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "scanner integration coverage"
+    },
+    {
+      "path": "docs/SCAN_PHOTO_METADATA.md",
+      "category": "protocol",
+      "status": "current",
+      "purpose": "scan photo metadata"
+    },
+    {
+      "path": "docs/SEALING_OCR_ACCEPTANCE.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "sealing ocr acceptance"
+    },
+    {
+      "path": "docs/SIGNED_SEALS_V2.md",
+      "category": "archive",
+      "status": "historical",
+      "purpose": "signed seals v2"
+    },
+    {
+      "path": "docs/TEST_INVENTORY.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "test inventory"
+    },
+    {
+      "path": "docs/USER_GUIDE.md",
+      "category": "product",
+      "status": "current",
+      "purpose": "User workflows"
+    },
+    {
+      "path": "docs/WATERMARK_DECODING.md",
+      "category": "protocol",
+      "status": "current",
+      "purpose": "watermark decoding"
+    },
+    {
+      "path": "docs/WATERMARK_READABILITY_REQUIREMENTS.md",
+      "category": "protocol",
+      "status": "current",
+      "purpose": "watermark readability requirements"
+    },
+    {
+      "path": "docs/decisions/0001-qr-and-ocr-contracts.md",
+      "category": "decisions",
+      "status": "current",
+      "purpose": "0001 qr and ocr contracts"
+    },
+    {
+      "path": "docs/experiments/adaptive-dispatch.md",
+      "category": "experiments",
+      "status": "experimental",
+      "purpose": "adaptive dispatch"
+    },
+    {
+      "path": "docs/experiments/black-bar-height.md",
+      "category": "experiments",
+      "status": "experimental",
+      "purpose": "black bar height"
+    },
+    {
+      "path": "docs/experiments/stronger-watermark-ecc.md",
+      "category": "experiments",
+      "status": "experimental",
+      "purpose": "stronger watermark ecc"
+    },
+    {
+      "path": "docs/plans/2026-06-26-qred-plaintext-first.md",
+      "category": "archive",
+      "status": "historical",
+      "purpose": "2026 06 26 qred plaintext first"
+    },
+    {
+      "path": "frontend/patches/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — frontend/patches"
+    },
+    {
+      "path": "frontend/scripts/ocrCropRegression/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — frontend/scripts/ocrCropRegression"
+    },
+    {
+      "path": "frontend/scripts/ocrCropRegression/RESULTS.md",
+      "category": "experiments",
+      "status": "experimental",
+      "purpose": "results"
+    },
+    {
+      "path": "frontend/scripts/verificationImprovements/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — frontend/scripts/verificationImprovements"
+    },
+    {
+      "path": "frontend/scripts/verificationImprovements/RESULTS.md",
+      "category": "experiments",
+      "status": "experimental",
+      "purpose": "results"
+    },
+    {
+      "path": "frontend/scripts/verificationImprovements/browserSmoke.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "browsersmoke — frontend/scripts/verificationImprovements"
+    },
+    {
+      "path": "frontend/src/assets/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — frontend/src/assets"
+    },
+    {
+      "path": "frontend/src/verifier/inkDiscovery.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "inkdiscovery — frontend/src/verifier"
+    },
+    {
+      "path": "requirements/qr-photo-analyzer.md",
+      "category": "product",
+      "status": "current",
+      "purpose": "qr photo analyzer"
+    },
+    {
+      "path": "tests/fixtures/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — tests/fixtures"
+    },
+    {
+      "path": "tests/fixtures/adaptive-watermark/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — tests/fixtures/adaptive-watermark"
+    },
+    {
+      "path": "tests/fixtures/black-banner/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — tests/fixtures/black-banner"
+    },
+    {
+      "path": "tests/fixtures/compact-qr/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — tests/fixtures/compact-qr"
+    },
+    {
+      "path": "tests/fixtures/content-aware-watermark/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — tests/fixtures/content-aware-watermark"
+    },
+    {
+      "path": "tests/fixtures/ocr-empty-crop/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — tests/fixtures/ocr-empty-crop"
+    },
+    {
+      "path": "tests/fixtures/ocr-reading-order/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — tests/fixtures/ocr-reading-order"
+    },
+    {
+      "path": "tests/fixtures/qr-scans/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — tests/fixtures/qr-scans"
+    },
+    {
+      "path": "tests/fixtures/sealing-ocr-browser/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — tests/fixtures/sealing-ocr-browser"
+    },
+    {
+      "path": "tests/fixtures/verification-browser/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — tests/fixtures/verification-browser"
+    },
+    {
+      "path": "tests/fixtures/watermark-ecc/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — tests/fixtures/watermark-ecc"
+    },
+    {
+      "path": "tests/fixtures/workshop/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "readme — tests/fixtures/workshop"
+    }
+  ]
+}

@@ -11,7 +11,7 @@ function selectedGroups(yaml) {
   assert.ok(body, "OCR acceptance matrix and aggregate job must both exist");
   const values = Object.entries(plan.ocr.groups);
   assert.deepEqual(values.map(item => item[0]), ["identifier", "illustrated-and-edits", "clear-and-other"]);
-  assert.deepEqual(plan.ocr.workerArgs, ["--minWorkers=1", "--maxWorkers=1"]);
+  assert.deepEqual(plan.ocr.workerArgs, ["--maxWorkers=1"]);
   assert.ok(body.includes("node ../tools/selection.mjs ci ocr"));
   const gate = yaml.split("  sealing-ocr-acceptance-gate:\n")[1]?.split(/\n  [\w-]+:\n/)[0] || "";
   assert.match(gate, /name: Fresh sealing through final OCR review/);

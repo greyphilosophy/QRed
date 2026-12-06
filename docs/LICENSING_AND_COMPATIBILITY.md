@@ -1,6 +1,6 @@
 # Licensing and QR compatibility
 
-Updated November 22, 2026, for the proposed noncommercial license transition.
+Updated November 22, 2026, for the noncommercial license transition.
 
 ## Source-code rights
 

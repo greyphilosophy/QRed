@@ -15,11 +15,10 @@ shows the wording for review and excludes it from the discrepancy count. Repeate
 numeric ambiguities appear under **Numbers to check**. A new substitution, added
 text, or the same wording in another position is compared normally. Old seals
 retain their original evidence. Documents, recognized text and positions stay
-in the browser. Account signing receives only the existing page commitments.
+in the browser. Account signing sends page commitments and final-file fingerprint metadata as described in [account attestations](ACCOUNT_ATTESTATION.md).
 
 Format 2 can also record individual observations from the same raster and OCR
-settings used to check an uploaded PDF. This includes words the reader saw in
-graphics even when their confidence was too low to add them to the signed text.
+settings used to check an uploaded PDF. The baseline retains disputed or unassigned word observations, not all matching OCR words. This includes eligible words in graphics even when their confidence was too low to add them to the signed text.
 Each observation has its own confidence, location, and digest of the original
 pixels there. A repeated machine reading can therefore be distinguished from
 one that first appeared during verification. Matching text and confidence alone
@@ -43,11 +42,7 @@ detected page boundary retains precedence.
 
 The planner measures the compressed or plaintext size of the page text, legacy
 OCR readings and the full line boxes needed to locate those readings.
-On layouts with seal sheets, the planner also reserves room for a captured
-format-2 baseline. The default layout can
-put up to four codes on the original and append any remaining pieces on seal
-sheets. An original-page-only layout reports an error if the complete record
-exceeds its four-code limit. The signer can choose a layout with seal sheets.
+On layouts with seal sheets, the planner reserves room for an eligible format-2 or compact format-3 baseline. The default hybrid layout keeps readable original-page watermarks (up to four codes); if any page needs an appendix, it appends a compressed bundle containing every original page's signed record. Separate seal sheets put that complete bundle on extra pages without marking originals. Original-page-only layouts report an error if required records exceed the four-code limit. See [QRED5 bundles](DOCUMENT_BUNDLES_V5.md).
 
 On text pages without recorded misreadings, spare capacity can carry full line
 boxes (8 bytes per nonblank line), finer line starts (2 bytes), or 16×16

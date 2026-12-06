@@ -54,6 +54,8 @@ export async function withPdfDocument(file, read) {
     // alphabetic glyphs. Use the bundled font programs for reliable evidence
     // and preflight there; retain browser system-font behavior.
     useSystemFonts: !import.meta.env.SSR,
+    // QRed consumes core rendering/text APIs only. Never attach a PDF viewer
+    // scripting manager or execute document JavaScript/actions.
     isEvalSupported: false,
     stopAtErrors: true,
   });

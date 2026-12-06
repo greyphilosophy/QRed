@@ -47,7 +47,7 @@ function runBenchmark(name) {
   for (const entry of Object.values(plan.benchmarks)) delete env[entry.env];
   env[profile.env] = profile.output === "directory" ? directory : reportPath;
   const args = ["node_modules/vitest/vitest.mjs", "run", profile.suite,
-    "--minWorkers=1", "--maxWorkers=1", "--reporter=verbose"];
+    "--maxWorkers=1", "--reporter=verbose"];
   console.log("Benchmark " + name + " -> " + directory);
   const result = spawnSync(process.execPath, args, { cwd: join(root, "frontend"), env, stdio: "inherit" });
   let reportComplete = false;
