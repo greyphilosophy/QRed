@@ -24,3 +24,24 @@ tr46 nested under node-fetch) remain open until exact upstream provenance and
 distribution are established; absence from the two bundle reports does not
 prove absence from all shipped files. Track remaining work in
 [issue #312](https://github.com/greyphilosophy/QRed/issues/312).
+
+## Copied component retention guard
+
+`reviewedComponentNotices.json` pins the 14 upstream notice files already
+copied from PDF.js 6.5.438, Tesseract.js 6.0.1 and Tesseract.js-core 6.1.2,
+plus the generated OCR notice. The baseline is the
+[exact-head production inventory for #318](https://github.com/greyphilosophy/QRed/actions/runs/47729438791/artifacts/16020757840).
+Both normal builds and the CI output check now require the exact installed
+and locked versions, match the upstream file hashes, and compare the actual
+production copies byte for byte. The English model package metadata and
+compressed model are also matched against their exact copied source and
+baseline hashes. Missing, stale or changed source/output bytes fail the build.
+Do not update these pins merely to make a dependency upgrade pass: review
+the source notice text, any newly required notices, and distribution scope.
+
+This guard preserves existing attribution rather than asserting that it is
+legally exhaustive. In particular, the English model's package identity and
+byte match do not resolve its upstream model licensing provenance, and the
+generated OCR attribution is not a substitute for required upstream text.
+Separate workers, actual Wrangler output, embedded/vendored notices and the
+three original review flags remain open under #312.

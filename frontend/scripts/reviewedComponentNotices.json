@@ -1,0 +1,114 @@
+{
+  "packages": [
+    {
+      "name": "pdfjs-dist",
+      "version": "6.5.438",
+      "files": [
+        [
+          "LICENSE",
+          "pdfjs/6.5.438/LICENSE",
+          "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        ],
+        [
+          "cmaps/LICENSE",
+          "pdfjs/6.5.438/cmaps/LICENSE",
+          "aa92ab5a472974865a96fd4a4e9c13bb41bf6fe1b309cb6b8da48bc9e19839a2"
+        ],
+        [
+          "standard_fonts/LICENSE_FOXIT",
+          "pdfjs/6.5.438/standard_fonts/LICENSE_FOXIT",
+          "b578cdd2345840ada550bd12519533812320d5f1d21cf4c1c7e1b1b0a31c98b7"
+        ],
+        [
+          "standard_fonts/LICENSE_LIBERATION",
+          "pdfjs/6.5.438/standard_fonts/LICENSE_LIBERATION",
+          "d2c4d5b3e115a519cb58eb691aa64538397e2611f9ebe801392cf9667997e7dc"
+        ],
+        [
+          "wasm/LICENSE_JBIG2",
+          "pdfjs/6.5.438/wasm/LICENSE_JBIG2",
+          "9e66b7f1b934a28b37f3bc4dac97915de1674271e79a0a88182a18ed9731b4d1"
+        ],
+        [
+          "wasm/LICENSE_OPENJPEG",
+          "pdfjs/6.5.438/wasm/LICENSE_OPENJPEG",
+          "a6af136f3e15038a666b61f376612a07d9a4e48cb7c01adbf3e33b3f14ab49b6"
+        ],
+        [
+          "wasm/LICENSE_PDFJS_JBIG2",
+          "pdfjs/6.5.438/wasm/LICENSE_PDFJS_JBIG2",
+          "aad3cce09842e00e9e11ad5e8fef8cc02fbc3a3768fe2f007443b9cee37aaee5"
+        ],
+        [
+          "wasm/LICENSE_PDFJS_OPENJPEG",
+          "pdfjs/6.5.438/wasm/LICENSE_PDFJS_OPENJPEG",
+          "717fc62da03292dbb4dd0c8280bd4ce7bb8550dcf31d772bc93455fb50313425"
+        ],
+        [
+          "wasm/LICENSE_PDFJS_QCMS",
+          "pdfjs/6.5.438/wasm/LICENSE_PDFJS_QCMS",
+          "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+        ],
+        [
+          "wasm/LICENSE_PDFJS_QUICKJS",
+          "pdfjs/6.5.438/wasm/LICENSE_PDFJS_QUICKJS",
+          "7fdaed3d938f3dfce7189db07e74773c23789143a55db81a95d09dcbfda267b0"
+        ],
+        [
+          "wasm/LICENSE_QCMS",
+          "pdfjs/6.5.438/wasm/LICENSE_QCMS",
+          "36d847ae882f6574ebc72f56a4f354e4f104fde4a584373496482e97d52d31bc"
+        ],
+        [
+          "wasm/LICENSE_QUICKJS",
+          "pdfjs/6.5.438/wasm/LICENSE_QUICKJS",
+          "598fd7fc928e4350abce36e337ba5a1346923c5c692f5be92c3d8e29ddd7c18d"
+        ]
+      ]
+    },
+    {
+      "name": "tesseract.js",
+      "version": "6.0.1",
+      "files": [
+        [
+          "LICENSE.md",
+          "ocr/v1/LICENSE-tesseract.txt",
+          "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        ]
+      ]
+    },
+    {
+      "name": "tesseract.js-core",
+      "version": "6.1.2",
+      "files": [
+        [
+          "LICENSE",
+          "ocr/v1/LICENSE-core.txt",
+          "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        ]
+      ]
+    },
+    {
+      "name": "@tesseract.js-data/eng",
+      "version": "1.0.0",
+      "files": [
+        [
+          "package.json",
+          "ocr/v1/english-package.json",
+          "b603509212196b5d09e10519bf252c1e344b79704d065e0d62886846f8554c80"
+        ],
+        [
+          "4.0.0_best_int/eng.traineddata.gz",
+          "ocr/v1/eng.traineddata.gz",
+          "45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91"
+        ]
+      ]
+    }
+  ],
+  "generated": [
+    [
+      "ocr/v1/NOTICE.txt",
+      "8f44e38ff52f0eca05c419f8cc97edc8940fb9e204aeadbe2454f3f6015698b2"
+    ]
+  ]
+}

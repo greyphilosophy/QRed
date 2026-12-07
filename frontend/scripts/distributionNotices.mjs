@@ -69,15 +69,44 @@ export function verifyCoveredPackages(reports, reviewed) {
   }
 }
 
+// Guard the existing copied notices against omission and unreviewed changes.
+// The model's bytes and package metadata establish identity, not its licensing terms.
+export async function verifyCopiedComponentNotices(root, output, reviewed) {
+  const lock = JSON.parse(await readFile(join(root, "package-lock.json"), "utf8"));
+  for (const entry of reviewed.packages) {
+    const location = "node_modules/" + entry.name;
+    const directory = join(root, location);
+    const installed = JSON.parse(await regularBytes(join(directory, "package.json")));
+    if (!Object.hasOwn(lock.packages, location) || lock.packages[location].version !== entry.version
+        || installed.name !== entry.name || installed.version !== entry.version) {
+      throw Error("Review changed copied component: " + entry.name);
+    }
+    for (const [source, destination, sha256] of entry.files) {
+      const expected = await regularBytes(join(directory, source));
+      if (digest(expected) !== sha256) throw Error("Review changed component source bytes: " + source);
+      const actual = await regularBytes(join(output, destination));
+      if (!actual.equals(expected)) throw Error("Missing or stale copied component bytes: " + destination);
+    }
+  }
+  for (const [destination, sha256] of reviewed.generated) {
+    if (digest(await regularBytes(join(output, destination))) !== sha256) {
+      throw Error("Review changed generated component notice: " + destination);
+    }
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const args = process.argv.slice(2);
   const reviewed = JSON.parse(await readFile(join(frontend, "scripts/reviewedDistributionNotices.json"), "utf8"));
+  const copied = JSON.parse(await readFile(join(frontend, "scripts/reviewedComponentNotices.json"), "utf8"));
   const output = join(frontend, "build");
   if (args.length === 1 && args[0] === "--write") {
     await writeFile(join(output, filename), await renderNotices(frontend, reviewed));
     await verifyNoticeOutput(frontend, output, reviewed);
+    await verifyCopiedComponentNotices(frontend, output, copied);
   } else if (args.length === 1 && args[0] === "--check-ci") {
     await verifyNoticeOutput(frontend, output, reviewed);
+    await verifyCopiedComponentNotices(frontend, output, copied);
     const lockText = await readFile(join(frontend, "package-lock.json"), "utf8");
     const revision = process.env.GITHUB_SHA;
     if (!/^[0-9a-f]{40}$/.test(revision ?? "")) throw Error("Missing CI checkout revision");
