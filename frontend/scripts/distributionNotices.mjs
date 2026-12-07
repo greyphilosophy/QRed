@@ -1,0 +1,94 @@
+// Publish reviewed upstream root notice bytes, not reconstructed license text.
+// Scope: the 19 package locations in the validated browser/Pages Worker evidence.
+import { lstat, readFile, readdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { validateBundleEvidence } from "./bundleEvidence.mjs";
+
+const frontend = fileURLToPath(new URL("../", import.meta.url));
+const filename = "THIRD-PARTY-NOTICES.txt";
+const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+const noticePattern = /^(?:licen[cs]es?|copying|copyright|notices?|third[-_ ]party[-_ ](?:licen[cs]es?|notices?))(?:$|[._ -])/i;
+const header = "QRed third-party notices\n\n"
+  + "Reviewed root notices for packages associated with the browser and Pages Worker bundles.\n"
+  + "This is a partial distribution inventory, not a declaration of complete licensing coverage.\n"
+  + "Additional component notices accompany OCR and PDF.js assets.\n"
+  + "These upstream terms apply to their respective components; QRed's own license is unchanged.\n";
+
+async function regularBytes(path) {
+  if (!(await lstat(path)).isFile()) throw Error("Expected regular notice file: " + path);
+  const bytes = await readFile(path);
+  if (!bytes.length) throw Error("Empty notice file: " + path);
+  return bytes;
+}
+
+export async function renderNotices(root, reviewed) {
+  const lock = JSON.parse(await readFile(join(root, "package-lock.json"), "utf8"));
+  const chunks = [Buffer.from(header)];
+  const seen = new Set();
+  if (!reviewed.length) throw Error("No reviewed notices");
+  for (const entry of reviewed) {
+    if (!/^node_modules\//.test(entry.location) || entry.location.includes("\\")
+        || entry.location.split("/").some(part => !part || part === "." || part === "..")
+        || seen.has(entry.location) || !entry.files.length) throw Error("Invalid reviewed notice entry");
+    seen.add(entry.location);
+    const locked = Object.hasOwn(lock.packages, entry.location) && lock.packages[entry.location];
+    const directory = join(root, entry.location);
+    const installed = JSON.parse(await regularBytes(join(directory, "package.json")));
+    if (!locked || locked.version !== entry.version || installed.version !== entry.version
+        || (locked.name ?? entry.location.split("node_modules/").at(-1)) !== entry.name
+        || installed.name !== entry.name) throw Error("Review notices for changed package: " + entry.location);
+    const actual = (await readdir(directory, { withFileTypes: true }))
+      .filter(file => noticePattern.test(file.name)).map(file => file.name).sort();
+    const expected = entry.files.map(file => file.file).sort();
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) throw Error("Review changed notice file list: " + entry.location);
+    for (const item of entry.files) {
+      if (!noticePattern.test(item.file) || /[\\/]/.test(item.file)) throw Error("Invalid notice filename");
+      const bytes = await regularBytes(join(directory, item.file));
+      if (digest(bytes) !== item.sha256) throw Error("Review changed notice bytes: " + entry.location + "/" + item.file);
+      chunks.push(Buffer.from("\n========== " + entry.name + " " + entry.version + " (" + entry.location + "/" + item.file + ") ==========\n"), bytes, Buffer.from("\n"));
+    }
+  }
+  return Buffer.concat(chunks);
+}
+
+export async function verifyNoticeOutput(root, output, reviewed) {
+  const expected = await renderNotices(root, reviewed);
+  const actual = await regularBytes(join(output, filename));
+  if (!actual.equals(expected)) throw Error("Stale or incomplete production third-party notices");
+}
+
+export function verifyCoveredPackages(reports, reviewed) {
+  const covered = new Map(reviewed.map(entry => [entry.location, entry]));
+  for (const report of reports) for (const entry of report.packages) {
+    const match = covered.get(entry.location);
+    if (!match || match.version !== entry.version || match.name !== entry.name) {
+      throw Error("Bundle package needs notice review: " + entry.location);
+    }
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const args = process.argv.slice(2);
+  const reviewed = JSON.parse(await readFile(join(frontend, "scripts/reviewedDistributionNotices.json"), "utf8"));
+  const output = join(frontend, "build");
+  if (args.length === 1 && args[0] === "--write") {
+    await writeFile(join(output, filename), await renderNotices(frontend, reviewed));
+    await verifyNoticeOutput(frontend, output, reviewed);
+  } else if (args.length === 1 && args[0] === "--check-ci") {
+    await verifyNoticeOutput(frontend, output, reviewed);
+    const lockText = await readFile(join(frontend, "package-lock.json"), "utf8");
+    const revision = process.env.GITHUB_SHA;
+    if (!/^[0-9a-f]{40}$/.test(revision ?? "")) throw Error("Missing CI checkout revision");
+    const reports = [];
+    for (const kind of ["browser", "pages-worker"]) {
+      const report = JSON.parse(await readFile(join(frontend, "../test-artifacts/bundle-evidence", kind + ".json"), "utf8"));
+      validateBundleEvidence(report, kind, lockText, revision);
+      reports.push(report);
+    }
+    verifyCoveredPackages(reports, reviewed);
+  } else {
+    throw Error("Usage: node scripts/distributionNotices.mjs --write | --check-ci");
+  }
+}
