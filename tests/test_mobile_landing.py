@@ -40,6 +40,8 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     expect(page.get_by_role("button", name="Use issuer public key", exact=True)).to_be_hidden()
     expect(stamp.locator("img")).to_have_attribute("src", logo.get_attribute("src"))
     expect(example).to_be_visible()
+    build_version = page.locator(".qred-home-footer .qred-build-version")
+    expect(build_version).to_be_visible()
 
     # A visible button can still be cut off below the browser viewport;
     # require the entire touch target to fit without scrolling.
@@ -50,8 +52,12 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     stamp_box = stamp.bounding_box()
     project_links = page.get_by_role("navigation", name="Project information").get_by_role("link")
     expect(project_links).to_have_text(["Privacy", "Security", "GitHub", "Contact"])
+    version_box = build_version.bounding_box()
+    assert version_box is not None and version_box["y"] >= 0
+    assert version_box["y"] + version_box["height"] <= viewport_height, (width, height, version_box)
     for button_box in (scan_box, files.bounding_box(), stamp_box, check_options.bounding_box(), example.bounding_box(),
-                       *(link.bounding_box() for link in project_links.all())):
+                       *(link.bounding_box() for link in project_links.all()),
+                       *(link.bounding_box() for link in build_version.get_by_role("link").all())):
         assert button_box is not None
         assert button_box["y"] >= 0, (width, height, button_box)
         assert button_box["y"] + button_box["height"] <= viewport_height, (

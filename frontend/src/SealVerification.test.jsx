@@ -200,13 +200,16 @@ it("displays the signed timestamp of scanned seals and clears previous results",
   await scanSeals(seals);
   selectKey(publicKey);
   expect(await screen.findByRole("heading", { name: "Seal authenticated", hidden: true })).toBeTruthy();
-  expect(container.querySelector("time").textContent).toBe(timestamp);
+  const signedTime = container.querySelector(".verification-result time");
+  expect(signedTime.textContent).toBe(timestamp);
+  expect(signedTime.getAttribute("datetime")).toBe(timestamp);
   expect(container.textContent).not.toContain("Claimed issuer");
   fireEvent.click(screen.getByRole("button", { name: "QRed home" }));
   fireEvent.click(screen.getByRole("button", { name: "Return to document check", exact: true }));
-  expect(container.querySelector("time").textContent).toBe(timestamp);
+  expect(container.querySelector(".verification-result time").textContent).toBe(timestamp);
   fireEvent.click(screen.getByRole("button", { name: "Finish & clear" }));
   await waitFor(() => expect(screen.queryByRole("heading", { name: "Seal authenticated", hidden: true })).toBeNull());
+  expect(container.querySelector(".verification-result time")).toBeNull();
   expect(screen.getByLabelText("Open issuer public key file").closest("details").open).toBe(false);
   expect(screen.queryByRole("button", { name: "Return to document check", exact: true })).toBeNull();
 });

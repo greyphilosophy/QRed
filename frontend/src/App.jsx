@@ -11,6 +11,26 @@ import "./app.css";
 
 const titles = { home: "Document Verifier", check: "Document check", camera: "Camera", seal: "Seal PDF", about: "About QRed", example: "Try an example" };
 
+// These values are compiled into this application's own content-hashed bundle.
+// Never fetch the server's current build-info.json to label an older cached client.
+export function BuildVersion({ commit = import.meta.env.QRED_BUILD_ID,
+  revisionDate = import.meta.env.QRED_BUILD_DATE } = {}) {
+  if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) {
+    return <p className="qred-build-version">Build unknown</p>;
+  }
+  const date = typeof revisionDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(revisionDate)
+    ? new Date(revisionDate + "T00:00:00Z") : null;
+  const validDate = date && Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 10) === revisionDate;
+  return <p className="qred-build-version">
+    <a href={`https://github.com/greyphilosophy/QRed/commit/${commit}`}
+      target="_blank" rel="noopener noreferrer" title={commit}>Build {commit.slice(0, 8)}</a>
+    {validDate && <>· <time dateTime={revisionDate} title="Source revision date (UTC)">
+      {new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date)}
+    </time></>}
+  </p>;
+}
+
 function App() {
   const { route, navigate, back, review } = useAppNavigation();
   const [visitedSeal, setVisitedSeal] = useState(route === "seal");
@@ -134,6 +154,7 @@ function App() {
             </a>
             <a href="mailto:greyphilosophy%2BQRed@gmail.com">Contact</a>
           </nav>
+          <BuildVersion />
         </footer>
       </section>
 
