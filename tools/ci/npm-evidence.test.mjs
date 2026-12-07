@@ -483,9 +483,9 @@ test("full OCR worker notices are pinned and missing or stale output is rejected
   const source = new URL("../../frontend/public/" + name, import.meta.url);
   const manifest = JSON.parse(await readFile(new URL("../../frontend/scripts/reviewedComponentNotices.json", import.meta.url), "utf8"));
   const expected = manifest.generated.filter(([path]) => path === name);
-  assert.deepEqual(expected, [[name, "967a876a22bf074fe2d2a549fe004ac7112bf6ef95e23471b74fc408d7173f8d"]]);
+  assert.deepEqual(expected, [[name, "0841506eb4c601ea828dc606856561b1e101d0361a0a878e3d535f7855bd7a25"]]);
   const bytes = await readFile(source);
-  for (const section of ["buffer 6.0.3", "ieee754 1.2.1", "zlibjs 0.3.1", "base64-js 1.5.1"]) {
+  for (const section of ["buffer 6.0.3", "ieee754 1.2.1", "zlibjs 0.3.1", "base64-js 1.5.1", "bmp-js 0.1.0", "is-url 1.2.4", "wasm-feature-detect 1.8.0", "idb-keyval 6.2.1", "webpack 5.98.0"]) {
     assert.ok(bytes.includes(Buffer.from("========== " + section + " ==========")));
   }
   const reviewed = { packages: [], generated: expected };
@@ -517,7 +517,7 @@ test("OCR worker source map identifies package-relative modules without exportin
   assert.deepEqual(rows[2].flaggedNameHints, ["tr46"]);
   assert.equal(rows[2].classification, "unclassified");
   const classified = summarizeWorkerMap({ version: 3, file: "worker.min.js",
-    sources: ["webpack://Tesseract/./src/worker-script/browser/index.js", "webpack://Tesseract/webpack/bootstrap",
+    sources: ["webpack://tesseract.js/./src/worker-script/browser/index.js", "webpack://tesseract.js/webpack/bootstrap",
       "webpack://Tesseract/./src/../outside.js"], sourcesContent: ["a", null, "b"] });
   assert.deepEqual(classified.map(row => row.classification), ["tesseract-source-candidate", "webpack-runtime-candidate", "unclassified"]);
   const output = JSON.stringify(rows);
@@ -572,4 +572,37 @@ test("OCR worker provenance rejects altered production worker and reports only e
   await assert.rejects(collectWorkerProvenance(root, fakeArchive), /archive integrity mismatch/);
   await writeFile(output, worker + "x");
   await assert.rejects(collectWorkerProvenance(root), /Production worker differs/);
+});
+
+test("embedded notices require exact upstream bytes in the correct component section", async () => {
+  const { requireNoticeBytes } = await import("./ocr-worker-provenance.mjs");
+  const text = "========== a 1 ==========\nreference\n\nExact upstream text\n\n========== b 1 ==========\nOther text\n";
+  requireNoticeBytes(text, "a 1", Buffer.from("Exact upstream text\n"));
+  assert.throws(() => requireNoticeBytes(text, "a 1", Buffer.from("Other text")), /changed upstream notice/);
+  assert.throws(() => requireNoticeBytes(text, "a 1", Buffer.from("exact upstream text")), /changed upstream notice/);
+  assert.throws(() => requireNoticeBytes(text, "c 1", Buffer.from("Other text")), /Missing or duplicate/);
+  assert.throws(() => requireNoticeBytes(text, "a 1", Buffer.alloc(0)), /Empty upstream/);
+});
+
+test("reviewed OCR source classification rejects a missing match or an excluded package", async () => {
+  const { assertReviewedWorkerModules } = await import("./ocr-worker-provenance.mjs");
+  const rows = [];
+  for (const [name, version, count] of [["bmp-js", "0.1.0", 3], ["is-url", "1.2.4", 1], ["wasm-feature-detect", "1.8.0", 1]]) {
+    for (let i = 0; i < count; i++) rows.push({ classification: "package", package: name, flaggedNameHints: [],
+      exactInstalledMatches: [{ location: "node_modules/" + name, version }] });
+  }
+  rows.push({ classification: "package", package: "idb-keyval", module: "dist/index.js",
+    sourceSha256: "541fcbcdaeb77fa87250844fd40e1ed0faf79be2e7f29be1aefb8b9ca19f7ce5", flaggedNameHints: [] });
+  for (const [classification, count] of [["package", 5], ["tesseract-source-candidate", 13], ["webpack-runtime-candidate", 6]]) {
+    for (let i = 0; i < count; i++) rows.push({ classification, flaggedNameHints: [] });
+  }
+  assertReviewedWorkerModules(rows);
+  rows[0].exactInstalledMatches = [];
+  assert.throws(() => assertReviewedWorkerModules(rows), /Missing exact locked source match/);
+  rows[0].exactInstalledMatches = [{ location: "node_modules/bmp-js", version: "0.1.0" }];
+  rows[5].sourceSha256 = "changed";
+  assert.throws(() => assertReviewedWorkerModules(rows), /Changed idb-keyval source/);
+  rows[5].sourceSha256 = "541fcbcdaeb77fa87250844fd40e1ed0faf79be2e7f29be1aefb8b9ca19f7ce5";
+  rows[29].flaggedNameHints = ["tr46"];
+  assert.throws(() => assertReviewedWorkerModules(rows), /Previously excluded/);
 });
