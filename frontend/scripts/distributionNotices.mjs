@@ -95,6 +95,40 @@ export async function verifyCopiedComponentNotices(root, output, reviewed) {
   }
 }
 
+// Pin the complete public copied-component trees, not just their notices.
+// Include filenames, lengths and hashes; reject stale or additional files and links.
+export async function verifyCopiedComponentTree(directory, expected) {
+  if (!expected || !Number.isSafeInteger(expected.files) || expected.files < 1
+      || !/^[0-9a-f]{64}$/.test(expected.sha256 ?? "")) {
+    throw Error("Invalid reviewed component tree");
+  }
+  const rows = [];
+  async function walk(relative) {
+    const path = join(directory, relative);
+    if (!(await lstat(path)).isDirectory()) throw Error("Expected component directory: " + path);
+    for (const entry of await readdir(path, { withFileTypes: true })) {
+      const child = relative ? relative + "/" + entry.name : entry.name;
+      if (entry.isDirectory()) await walk(child);
+      else if (entry.isFile()) {
+        const bytes = await regularBytes(join(directory, child));
+        rows.push({ path: child, bytes: bytes.length, sha256: digest(bytes) });
+      } else throw Error("Unexpected copied component entry: " + child);
+    }
+  }
+  await walk("");
+  rows.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  const identity = digest(rows.map(row => row.path + "\0" + row.bytes + "\0" + row.sha256 + "\n").join(""));
+  if (rows.length !== expected.files || identity !== expected.sha256) {
+    throw Error("Review changed copied component tree: " + directory);
+  }
+}
+
+async function verifyAllCopiedComponentTrees(output, reviewed) {
+  for (const group of ["ocr", "pdfjs"]) {
+    await verifyCopiedComponentTree(join(output, group), reviewed.trees?.[group]);
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const args = process.argv.slice(2);
   const reviewed = JSON.parse(await readFile(join(frontend, "scripts/reviewedDistributionNotices.json"), "utf8"));
@@ -104,9 +138,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     await writeFile(join(output, filename), await renderNotices(frontend, reviewed));
     await verifyNoticeOutput(frontend, output, reviewed);
     await verifyCopiedComponentNotices(frontend, output, copied);
+    await verifyAllCopiedComponentTrees(output, copied);
   } else if (args.length === 1 && args[0] === "--check-ci") {
     await verifyNoticeOutput(frontend, output, reviewed);
     await verifyCopiedComponentNotices(frontend, output, copied);
+    await verifyAllCopiedComponentTrees(output, copied);
     const lockText = await readFile(join(frontend, "package-lock.json"), "utf8");
     const revision = process.env.GITHUB_SHA;
     if (!/^[0-9a-f]{40}$/.test(revision ?? "")) throw Error("Missing CI checkout revision");

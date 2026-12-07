@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateAuditReport } from "./npm-audit-report.mjs";
 import { bundleEvidenceKinds, identifyWorkerBundle, identifyWranglerBundle, summarizeBundleInputs, validateBundleEvidence } from "../../frontend/scripts/bundleEvidence.mjs";
-import { renderNotices, verifyNoticeOutput, verifyCoveredPackages, verifyCopiedComponentNotices } from "../../frontend/scripts/distributionNotices.mjs";
+import { renderNotices, verifyNoticeOutput, verifyCoveredPackages, verifyCopiedComponentNotices, verifyCopiedComponentTree } from "../../frontend/scripts/distributionNotices.mjs";
 
 function auditReport(vulnerabilities = {}, counts = {}) {
   return { auditReportVersion: 2, vulnerabilities, metadata: {
@@ -382,4 +382,36 @@ test("English model upstream notices are retained and reject missing or changed 
     await writeFile(path, bytes);
   }
   await verifyCopiedComponentNotices(root, output, reviewed);
+});
+
+
+test("copied component trees reject missing, modified and extra files even when notices remain", async t => {
+  const root = await mkdtemp(join(tmpdir(), "qred-component-tree-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, "v1");
+  await mkdir(dir);
+  const notice = Buffer.from("Synthetic license");
+  const model = Buffer.from("Synthetic runtime");
+  const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+  const expected = { files: 2, sha256: hash([
+    "v1/LICENSE.txt\0" + notice.length + "\0" + hash(notice) + "\n",
+    "v1/worker.js\0" + model.length + "\0" + hash(model) + "\n",
+  ].join("")) };
+  await writeFile(join(dir, "LICENSE.txt"), notice);
+  const runtime = join(dir, "worker.js");
+  await assert.rejects(verifyCopiedComponentTree(root, expected), /changed copied component tree/);
+  await writeFile(runtime, model);
+  await verifyCopiedComponentTree(root, expected);
+  await writeFile(runtime, "Changed runtime");
+  await assert.rejects(verifyCopiedComponentTree(root, expected), /changed copied component tree/);
+  await writeFile(runtime, model);
+  const extra = join(dir, "obsolete.js");
+  await writeFile(extra, model);
+  await assert.rejects(verifyCopiedComponentTree(root, expected), /changed copied component tree/);
+  await rm(extra);
+  await symlink(runtime, extra);
+  await assert.rejects(verifyCopiedComponentTree(root, expected), /Unexpected copied component entry/);
+  await rm(extra);
+  await assert.rejects(verifyCopiedComponentTree(root, undefined), /Invalid reviewed component tree/);
+  await verifyCopiedComponentTree(root, expected);
 });

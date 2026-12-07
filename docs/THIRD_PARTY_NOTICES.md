@@ -98,3 +98,21 @@ or licensing of opaque copied bundles.
 Those obligations, the three missing-root-notice flags, and final deployed
 notice verification remain open under #312. Do not interpret an empty package
 list or unclassified count as proof of absence of third-party code.
+
+## Complete copied asset identity guard
+
+The [exact-head #323 production inventory](https://github.com/greyphilosophy/QRed/actions/runs/47782448421/artifacts/16043471794)
+(13 OCR files and 202 PDF.js files) supplies the baseline for the complete
+`ocr/` and `pdfjs/` static asset trees. Both production build commands and CI
+now check a deterministic SHA-256 of sorted relative file paths, byte lengths
+and per-file SHA-256 values (path, NUL, decimal length, NUL, hash, LF). Missing,
+modified or additional files, including stale versioned assets, fail the build;
+nonregular entries are rejected. The OCR worker and all four core runtime
+variants also require exact source/output byte equality using the locked
+upstream package version and reviewed output hashes. The existing upstream
+notice checks remain mandatory. This pins the actual bytes being reviewed and
+prevents unnoticed changes to copied code while its embedded attribution is
+being investigated. It does not establish embedded dependency licensing or
+resolve the three missing-root-notice flags. Review exact upstream source and
+notice obligations before changing the baseline; do not simply refresh hashes
+for a changed build.
