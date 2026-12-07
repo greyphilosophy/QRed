@@ -1,7 +1,9 @@
 // Probe actual Cloudflare routing; Vite preview alone cannot detect edge redirects.
-// Usage: node tools/ci/check_live_site.mjs [--site https://qred.org] [--expected-sha COMMIT]
+// Usage: node tools/ci/check_live_site.mjs [--site https://qred.org] [--expected-sha COMMIT] [--check-notices]
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 
 const redirects = new Set([301, 302, 303, 307, 308]);
 const sitePages = [
@@ -15,11 +17,43 @@ const sitePages = [
   ["/data-deletion.html", "| QRed"],
   ["/test.html", "QR Photo Analyzer"],
 ];
-export async function inspectSite({ origin = "https://qred.org", fetcher = fetch, expectedSha } = {}) {
+// Use the same reviewed hashes enforced by the production build. Include the
+// English package metadata as attribution evidence, not the binary model.
+export async function reviewedNoticeExpectations() {
+  const reviewed = JSON.parse(await readFile(new URL("../../frontend/scripts/reviewedComponentNotices.json", import.meta.url), "utf8"));
+  const rows = [["THIRD-PARTY-NOTICES.txt", reviewed.consolidatedSha256]];
+  for (const component of reviewed.packages) {
+    for (const [, destination, sha256] of component.files) {
+      if (/^(?:LICENSE|NOTICE)(?:$|[-_.])/.test(destination.split("/").at(-1))
+          || destination === "ocr/v1/english-package.json") rows.push([destination, sha256]);
+    }
+  }
+  rows.push(...reviewed.generated);
+  return rows;
+}
+
+function validateNoticeExpectations(rows) {
+  if (!Array.isArray(rows) || !rows.length) throw Error("Missing reviewed notice expectations");
+  const paths = new Set();
+  for (const [path, sha256] of rows) {
+    if (typeof path !== "string" || !/^(?:THIRD-PARTY-NOTICES\.txt|(?:ocr|pdfjs)\/[a-zA-Z0-9_.\/-]+)$/.test(path)
+        || path.split("/").some(part => !part || part === "." || part === "..")
+        || !/^[0-9a-f]{64}$/.test(sha256 ?? "") || paths.has(path)) {
+      throw Error("Invalid reviewed notice expectation");
+    }
+    paths.add(path);
+  }
+  if (!paths.has("THIRD-PARTY-NOTICES.txt")) throw Error("Missing consolidated notice expectation");
+}
+
+export async function inspectSite({ origin = "https://qred.org", fetcher = fetch, expectedSha,
+  checkNotices = false, noticeExpectations } = {}) {
+  const notices = checkNotices ? (noticeExpectations ?? await reviewedNoticeExpectations()) : [];
+  if (checkNotices) validateNoticeExpectations(notices);
   const base = new URL(origin);
   if (base.protocol !== "https:" || base.pathname !== "/") throw Error("Expected an HTTPS origin");
   const passed = [], failures = [];
-  async function follow(path) {
+  async function follow(path, raw = false) {
     let url = new URL(path, base);
     const chain = [], seen = new Set();
     for (let i = 0; i < 7; i++) {
@@ -38,13 +72,13 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
         continue;
       }
       return { status: response.status, headers: response.headers,
-        body: await response.text(), chain };
+        body: raw ? Buffer.from(await response.arrayBuffer()) : await response.text(), chain };
     }
     throw Error("Excessive redirects");
   }
-  async function check(path, verify) {
+  async function check(path, verify, raw = false) {
     try {
-      const result = await follow(path);
+      const result = await follow(path, raw);
       verify(result);
       passed.push({ path, finalStatus: result.status, chain: result.chain });
     } catch (error) {
@@ -98,18 +132,27 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
     status(r, 404);
     if (!r.body.includes("Page not found")) throw Error("Missing 404 page");
   });
+  for (const [path, expectedHash] of notices) {
+    await check("/" + path, r => {
+      status(r, 200);
+      if (r.chain.at(-1).url !== "/" + path) throw Error("Unexpected notice destination");
+      const actualHash = createHash("sha256").update(r.body).digest("hex");
+      if (actualHash !== expectedHash) throw Error("Deployed notice bytes differ from reviewed SHA-256");
+    }, true);
+  }
   return { passed, failures, ok: !failures.length };
 }
 export function parseSmokeArgs(args) {
   const { values } = parseArgs({ args, options: {
-    site: { type: "string" }, "expected-sha": { type: "string" },
+    site: { type: "string" }, "expected-sha": { type: "string" }, "check-notices": { type: "boolean" },
   } });
   if (values.site !== undefined && !values.site.trim()) throw Error("Expected a non-empty --site");
   const expectedSha = values["expected-sha"];
   if (expectedSha !== undefined && !/^[0-9a-f]{40}$/.test(expectedSha)) {
     throw Error("Expected a full 40-character lowercase commit SHA for --expected-sha");
   }
-  return { origin: values.site ?? "https://qred.org", expectedSha };
+  return { origin: values.site ?? "https://qred.org", expectedSha,
+    ...(values["check-notices"] ? { checkNotices: true } : {}) };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {

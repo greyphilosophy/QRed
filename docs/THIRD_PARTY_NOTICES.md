@@ -116,3 +116,21 @@ being investigated. It does not establish embedded dependency licensing or
 resolve the three missing-root-notice flags. Review exact upstream source and
 notice obligations before changing the baseline; do not simply refresh hashes
 for a changed build.
+
+## Live notice delivery verification
+
+The existing deployed-site smoke workflow now passes `--check-notices`.
+It retrieves the consolidated notice and all reviewed component notice files,
+including English model package metadata, over the same HTTPS origin, requires
+HTTP 200 and the original path, and compares raw response bytes by SHA-256.
+A missing notice, stale text, HTML fallback, or different redirect destination
+fails the probe. The consolidated hash is pinned from [#324's validated output](https://github.com/greyphilosophy/QRed/actions/runs/47792050079/artifacts/16047352472)
+and checked against both actual build outputs as well as the live response.
+Component hashes are shared with the existing build manifest. No binary models
+or other runtime assets are downloaded by this probe. Review the consolidated
+hash whenever reviewed upstream notice contents change. For an exact release
+check, run the smoke workflow with the expected deployed commit SHA; a checkout
+whose reviewed notices differ from the deployed release may fail until the
+matching release is deployed. Successful mocked tests are not evidence that
+production is already serving these bytes, and a successful live check does
+not resolve unreviewed upstream attribution obligations.

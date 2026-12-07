@@ -53,10 +53,11 @@ export async function renderNotices(root, reviewed) {
   return Buffer.concat(chunks);
 }
 
-export async function verifyNoticeOutput(root, output, reviewed) {
+export async function verifyNoticeOutput(root, output, reviewed, reviewedSha256) {
   const expected = await renderNotices(root, reviewed);
   const actual = await regularBytes(join(output, filename));
   if (!actual.equals(expected)) throw Error("Stale or incomplete production third-party notices");
+  if (digest(actual) !== reviewedSha256) throw Error("Review changed consolidated notice hash");
 }
 
 export function verifyCoveredPackages(reports, reviewed) {
@@ -136,11 +137,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const output = join(frontend, "build");
   if (args.length === 1 && args[0] === "--write") {
     await writeFile(join(output, filename), await renderNotices(frontend, reviewed));
-    await verifyNoticeOutput(frontend, output, reviewed);
+    await verifyNoticeOutput(frontend, output, reviewed, copied.consolidatedSha256);
     await verifyCopiedComponentNotices(frontend, output, copied);
     await verifyAllCopiedComponentTrees(output, copied);
   } else if (args.length === 1 && args[0] === "--check-ci") {
-    await verifyNoticeOutput(frontend, output, reviewed);
+    await verifyNoticeOutput(frontend, output, reviewed, copied.consolidatedSha256);
     await verifyCopiedComponentNotices(frontend, output, copied);
     await verifyAllCopiedComponentTrees(output, copied);
     const lockText = await readFile(join(frontend, "package-lock.json"), "utf8");

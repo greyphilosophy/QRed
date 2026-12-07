@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { inspectSite, parseSmokeArgs } from "./check_live_site.mjs";
+import { inspectSite, parseSmokeArgs, reviewedNoticeExpectations } from "./check_live_site.mjs";
 
 const sha = "a".repeat(40);
 const htmlHeaders = { "content-type": "text/html", "x-content-type-options": "nosniff",
@@ -179,4 +180,42 @@ test("CLI rejects a missing expected revision before making requests", () => {
     timeout: 5000, stdio: "pipe",
   }), error => error.status === 1 && String(error.stderr).includes("FAIL") &&
     String(error.stderr).includes("--expected-sha"));
+});
+
+test("live notice expectations include reviewed consolidated and component attribution", async () => {
+  const rows = await reviewedNoticeExpectations();
+  assert.equal(rows.length, 20);
+  assert.equal(new Set(rows.map(([path]) => path)).size, rows.length);
+  assert.ok(rows.every(([, hash]) => /^[0-9a-f]{64}$/.test(hash)));
+  for (const path of ["THIRD-PARTY-NOTICES.txt", "ocr/v1/LICENSE-tessdata-best.txt",
+    "ocr/v1/LICENSE-naptha-tessdata.txt", "ocr/v1/NOTICE-english-model.txt",
+    "ocr/v1/english-package.json", "pdfjs/6.5.438/wasm/LICENSE_QUICKJS"]) {
+    assert.ok(rows.some(([name]) => name === path));
+  }
+  assert.ok(rows.every(([path]) => !path.endsWith(".wasm.js") && !path.endsWith(".gz")));
+  assert.equal(parseSmokeArgs(["--check-notices"]).checkNotices, true);
+});
+
+test("live notice probe requires exact bytes and rejects absent, stale, HTML or redirected notices", async () => {
+  const path = "/THIRD-PARTY-NOTICES.txt";
+  const bytes = Buffer.from("\uFEFFSynthetic license\r\nCopyright fixture\r\n");
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  const noticeExpectations = [[path.slice(1), hash]];
+  const probe = response => inspectSite({ origin: "https://qred.example",
+    fetcher: mockSite({ [path]: response }), checkNotices: true, noticeExpectations });
+  assert.equal((await probe(new Response(bytes))).ok, true);
+  for (const [response, error] of [
+    [new Response("Not found", { status: 404 }), "expected HTTP 200"],
+    [new Response(bytes.subarray(0, -1)), "notice bytes differ"],
+    [new Response("<html>QRed</html>"), "notice bytes differ"],
+    [new Response(null, { status: 302, headers: { location: "/security" } }), "Unexpected notice destination"],
+  ]) {
+    const report = await probe(response);
+    assert.equal(report.ok, false);
+    assert.ok(report.failures.some(message => message.startsWith(path + ":") && message.includes(error)));
+  }
+  for (const rows of [[], [["THIRD-PARTY-NOTICES.txt", "bad"]], [["ocr/../LICENSE", hash]]]) {
+    await assert.rejects(inspectSite({ origin: "https://qred.example", fetcher: mockSite(),
+      checkNotices: true, noticeExpectations: rows }), /reviewed notice expectation/);
+  }
 });
