@@ -11,7 +11,7 @@ The build copies the full installed upstream notice bytes, retaining copyright
 and license text; it does not infer obligations from SPDX identifiers. Review
 any changed package version, notice file list or bytes before updating the
 manifest. CI compares the actual output with the expected bytes and checks
-that every package identified by the two validated bundle reports is covered.
+that every package identified by the validated bundle reports is covered.
 No QRed license terms are changed.
 
 This is an incremental publication, not a complete compliance inventory.
@@ -43,7 +43,7 @@ This guard preserves existing attribution rather than asserting that it is
 legally exhaustive. In particular, the English model's package identity and
 byte match do not resolve its upstream model licensing provenance, and the
 generated OCR attribution is not a substitute for required upstream text.
-Separate workers, actual Wrangler output, embedded/vendored notices and the
+Actual Wrangler output, embedded/vendored notices and the
 three original review flags remain open under #312.
 
 ## English model upstream provenance
@@ -51,3 +51,18 @@ three original review flags remain open under #312.
 The compressed model installed by `@tesseract.js-data/eng@1.0.0` matches the exact [Naptha model blob](https://github.com/naptha/tessdata/blob/b86746569320a6103cea84cc2b8d9ee74f0f45d3/4.0.0_best_int/eng.traineddata.gz) byte for byte by SHA-256 (`45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91`, 2,952,873 bytes). The pinned [integerization script](https://github.com/naptha/tessdata/blob/b86746569320a6103cea84cc2b8d9ee74f0f45d3/gzip-integerize-traineddata.sh) and its [tessdata_best submodule](https://github.com/tesseract-ocr/tessdata_best/tree/e9f15884bc503cf905c8a1dbbc9cb14458152628) establish provenance. Production now copies the verbatim [source model LICENSE](https://github.com/tesseract-ocr/tessdata_best/blob/e9f15884bc503cf905c8a1dbbc9cb14458152628/LICENSE) and [Naptha LICENSE](https://github.com/naptha/tessdata/blob/9c2fee3df42e6cdc19ebc1e4fb05a5bafa48dab0/LICENSE), plus a separate provenance notice. The latter LICENSE was added after the model commit. The exact copied bytes are pinned and verified in both production build paths and CI. Existing notices remain intact.
 
 The package manifest declares MIT (and is retained verbatim), but the package does not provide a separate root MIT notice. Preserve the Apache-2.0 model licenses; do not manufacture a copyright notice or treat the MIT metadata as overriding upstream terms. The separate wrapper attribution question remains open, as do the other missing-root-notice flags and actual Workers/embedded-code coverage in #312.
+
+## Separate Vite worker bundles
+
+The production CI build opts into Vite's separate `worker.plugins` pipeline
+([Vite worker options](https://vite.dev/config/worker-options.html)). It records
+and validates distinct schema 2 reports for the photo scan and ink discovery
+workers alongside the browser and Pages Worker reports. Missing, mislabeled,
+unknown-entry or stale reports fail validation; every observed package must
+have an exact matching reviewed notice. All chunk module inputs from each
+worker are counted, including any shared chunks. The reports contain only
+lockfile-relative package identities, counts and build/lock identities, not
+raw module paths or source. Default non-evidence builds keep the same worker
+configuration. This does not inspect opaque copied PDF.js/Tesseract bundles,
+embedded/vendored code or actual Wrangler output; those remain separate work
+under #312.
