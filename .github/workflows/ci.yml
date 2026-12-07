@@ -52,10 +52,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Verify both bundle evidence reports exist
-        run: |
-          test -s test-artifacts/bundle-evidence/browser.json
-          test -s test-artifacts/bundle-evidence/pages-worker.json
+      - name: Validate both bundle evidence reports against build revision and lockfile
+        run: node frontend/scripts/bundleEvidence.mjs --validate
       - name: Retain bundle package evidence
         uses: actions/upload-artifact@v4
         with:
