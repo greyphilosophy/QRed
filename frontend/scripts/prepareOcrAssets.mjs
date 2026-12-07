@@ -14,6 +14,8 @@ for (const [name, expected] of [["tesseract.js", "6.0.1"], ["tesseract.js-core",
   if (require(`${name}/package.json`).version !== expected) throw new Error(`Update the OCR asset version before changing ${name}.`);
 }
 await cp(join(engine, "dist/worker.min.js"), join(target, "worker.min.js"));
+// Webpack extracts upstream copyright and license comments into this companion file.
+await cp(join(engine, "dist/worker.min.js.LICENSE.txt"), join(target, "worker.min.js.LICENSE.txt"));
 for (const variant of ["", "-simd", "-lstm", "-simd-lstm"]) {
   const file = `tesseract-core${variant}.wasm.js`;
   await cp(join(core, file), join(target, file));

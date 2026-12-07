@@ -80,8 +80,14 @@
           "dist/worker.min.js",
           "ocr/v1/worker.min.js",
           "38645599043239c0eb6db08a6504a92dcdc292200535f3e9339cd77c4443b842"
+        ],
+        [
+          "dist/worker.min.js.LICENSE.txt",
+          "ocr/v1/worker.min.js.LICENSE.txt",
+          "45f54171aeaa1d10c0c1a66f374b7bba1f02472b1487fbe892eec04f840002ac"
         ]
-      ]
+      ],
+      "integrity": "sha512-/sPvMvrCtgxnNRCjbTYbr7BRu0yfWDsMZQ2a/T5aN/L1t8wUQN6tTWv6p6FwzpoEBA0jrN2UD2SX4QQFRdoDbA=="
     },
     {
       "name": "tesseract.js-core",
@@ -151,8 +157,8 @@
   ],
   "trees": {
     "ocr": {
-      "files": 13,
-      "sha256": "71f5a5b3fb2473d25ff674cbd5990000d1cdd4619b33b0159b86f4a8698b0cc7"
+      "files": 14,
+      "sha256": "a23ee94b4be371ba699cceccb06ef0e97beecad1403b866dd948fcf27c9eb693"
     },
     "pdfjs": {
       "files": 202,

@@ -79,7 +79,8 @@ export async function verifyCopiedComponentNotices(root, output, reviewed) {
     const directory = join(root, location);
     const installed = JSON.parse(await regularBytes(join(directory, "package.json")));
     if (!Object.hasOwn(lock.packages, location) || lock.packages[location].version !== entry.version
-        || installed.name !== entry.name || installed.version !== entry.version) {
+        || installed.name !== entry.name || installed.version !== entry.version
+        || (entry.integrity !== undefined && lock.packages[location].integrity !== entry.integrity)) {
       throw Error("Review changed copied component: " + entry.name);
     }
     for (const [source, destination, sha256] of entry.files) {

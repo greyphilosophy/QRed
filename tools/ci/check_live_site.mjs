@@ -25,6 +25,7 @@ export async function reviewedNoticeExpectations() {
   for (const component of reviewed.packages) {
     for (const [, destination, sha256] of component.files) {
       if (/^(?:LICENSE|NOTICE)(?:$|[-_.])/.test(destination.split("/").at(-1))
+          || destination === "ocr/v1/worker.min.js.LICENSE.txt"
           || destination === "ocr/v1/english-package.json") rows.push([destination, sha256]);
     }
   }
