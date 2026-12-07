@@ -18,10 +18,10 @@ Use the Wrangler configuration matching the configured project root; paths are r
 
 | Project root | Config | Worker entry | Static assets directory | Build |
 | --- | --- | --- | --- | --- |
-| Repository root | `wrangler.jsonc` | `./frontend/worker/index.js` | `./frontend/build` | `npm run build` (root shim installs frontend dependencies and runs its Pages-compatible build) |
+| Repository root | `wrangler.jsonc` | `./frontend/worker/index.js` | `./frontend/build` | `npm run build:worker` (root shim installs frontend dependencies and builds Workers static assets without `_worker.js`) |
 | `frontend` | `frontend/wrangler.jsonc` | `./worker/index.js` | `./build` | `npm ci && npm run build:worker` (Wrangler also defines the build command) |
 
-The Worker configuration supplies the `ASSETS` binding, sends `/api/*` to the Worker first, and uses `404-page` handling for missing assets. The root config does not declare `pages_build_output_dir`. The root npm build is only a build command, not a deploy command. Confirm the actual project root, build settings, deploy command, custom domain and production branch in the Cloudflare dashboard before changing them. Do not switch deployment types or manually publish merely to follow this guide.
+The Worker configuration supplies the `ASSETS` binding, sends `/api/*` to the Worker first, and uses `404-page` handling for missing assets. The root config does not declare `pages_build_output_dir`. Both root npm commands only build; neither deploys. Do not use the Pages-oriented `npm run build` with the Workers configuration: it emits `_worker.js` into the asset directory, which current Wrangler rejects to prevent public exposure of server-side code. CI exercises both builds separately and keeps that protection enabled. Confirm the actual project root, build settings, deploy command, custom domain and production branch in the Cloudflare dashboard before changing them. Do not switch deployment types or manually publish merely to follow this guide.
 
 ### Alternative: Cloudflare Pages
 

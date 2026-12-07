@@ -72,7 +72,12 @@ under #312.
 CI compiles the checked-in repository-root Workers configuration using the
 isolated Wrangler 4.171.0 CLI ([release](https://github.com/cloudflare/workers-sdk/releases/tag/wrangler%404.171.0))
 with `deploy --dry-run --outdir ... --metafile ...` ([command documentation](https://developers.cloudflare.com/workers/wrangler/commands/workers/)).
-It does not upload or deploy anything. The exact tool version is checked;
+It does not upload or deploy anything. CI saves the Pages build, runs the
+separate repository-root `npm run build:worker` command, requires no Pages
+`_worker.js` in Workers assets, and compares all other assets byte for byte
+before the dry-run. Both outputs are checked for the reviewed notices. The
+first dry-run demonstrated that Wrangler correctly rejects the Pages bundle
+as a Workers static asset; this guard is not suppressed. The exact tool version is checked;
 its transitive test-tool installation is isolated from application lockfiles.
 CI requires a fifth exact-revision/lock report derived from the emitted JS
 bundle inputs, checks the QRed Worker entry and existing output files, and
