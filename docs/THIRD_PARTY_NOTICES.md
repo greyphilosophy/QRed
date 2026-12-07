@@ -44,8 +44,8 @@ This guard preserves existing attribution rather than asserting that it is
 legally exhaustive. In particular, the English model's package identity and
 byte match do not resolve its upstream model licensing provenance, and the
 generated OCR attribution is not a substitute for required upstream text.
-Alternate Wrangler configurations, injected/unclassified inputs,
-embedded/vendored notices and the three original review flags remain open
+Injected/unclassified inputs, embedded/vendored notices and the three
+original review flags remain open
 under #312.
 
 ## English model upstream provenance
@@ -84,12 +84,17 @@ its transitive test-tool installation is isolated from application lockfiles.
 CI requires a fifth exact-revision/lock report derived from the emitted JS
 bundle inputs, checks the QRed Worker entry and existing output files, and
 requires reviewed notices for all identified frontend package locations.
+It also dry-runs the checked-in `frontend/wrangler.jsonc` from the frontend
+project root with the same CLI, including its configured custom build command.
+A distinct sixth report is mandatory and cannot substitute for the root-config
+report. The alternate build must retain the same static asset bytes and exclude
+`_worker.js`; both reports must pass notice coverage checks.
 Raw metadata, bundle files and source maps stay in the runner's temporary
 directory; only the existing sanitized package/count report is retained.
 This checks an actual local Wrangler compilation, not the Pages esbuild
 substitute. It does not establish the dashboard's Wrangler version or active
-production configuration, the alternate frontend-root build, the provenance
-of tool-injected/unclassified inputs, or licensing of opaque copied bundles.
+production configuration, the provenance of tool-injected/unclassified inputs,
+or licensing of opaque copied bundles.
 Those obligations, the three missing-root-notice flags, and final deployed
 notice verification remain open under #312. Do not interpret an empty package
 list or unclassified count as proof of absence of third-party code.

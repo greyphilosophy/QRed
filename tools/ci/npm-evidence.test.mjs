@@ -213,7 +213,7 @@ test("separate Vite workers have distinct required evidence and reject unknown e
     assert.throws(() => verifyCoveredPackages([report], []), /needs notice review/);
     assert.throws(() => validateBundleEvidence(report, "browser", lockText, revision), /bundle evidence/);
   }
-  assert.equal(new Set(bundleEvidenceKinds).size, 5);
+  assert.equal(new Set(bundleEvidenceKinds).size, 6);
   assert.throws(() => identifyWorkerBundle(createBundle("src/new.worker.js"), root), /Unreviewed/);
   assert.throws(() => identifyWorkerBundle({}, root), /one identifiable/);
   const ambiguous = createBundle("src/qr/photoScan.worker.js");
@@ -259,6 +259,34 @@ test("Wrangler evidence requires actual output and the QRed Worker entry, and co
   outside.outputs["other.js"] = outside.outputs["out/index.js"];
   assert.throws(() => identifyWranglerBundle(outside, root, out), /unexpected Wrangler bundle/);
   assert.throws(() => identifyWranglerBundle({}, root, out), /Invalid Wrangler metafile/);
+});
+
+test("alternate frontend-root Wrangler evidence is independently required and resolves relative inputs", async t => {
+  const root = await mkdtemp(join(tmpdir(), "qred-frontend-wrangler-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const frontend = join(root, "frontend");
+  const out = join(root, "out");
+  await mkdir(frontend);
+  await mkdir(out);
+  await writeFile(join(out, "index.js"), "synthetic frontend-root worker");
+  const entry = "worker/index.js";
+  const dep = "node_modules/parent/index.js";
+  const meta = { inputs: { [entry]: {}, [dep]: {} },
+    outputs: { "../out/index.js": { inputs: {
+      [entry]: { bytesInOutput: 100 }, [dep]: { bytesInOutput: 20 } } } } };
+  const expectedEntry = join(frontend, entry);
+  const ids = identifyWranglerBundle(meta, frontend, out, expectedEntry);
+  assert.deepEqual(ids, [expectedEntry, join(frontend, dep)]);
+  assert.throws(() => identifyWranglerBundle(meta, frontend, out), /does not contain/);
+  const lockText = JSON.stringify({ packages: { "node_modules/parent": { version: "1.0.0" } } });
+  const revision = "a".repeat(40);
+  const kind = "wrangler-frontend-worker";
+  const report = { ...summarizeBundleInputs(ids, frontend, JSON.parse(lockText).packages), kind, schema: 2,
+    revision, lockSha256: createHash("sha256").update(lockText).digest("hex") };
+  assert.ok(bundleEvidenceKinds.includes(kind));
+  assert.equal(validateBundleEvidence(report, kind, lockText, revision).packageLocations, 1);
+  assert.throws(() => validateBundleEvidence(report, "wrangler-worker", lockText, revision), /bundle evidence/);
+  assert.throws(() => verifyCoveredPackages([report], []), /needs notice review/);
 });
 
 test("production notice generation preserves exact upstream bytes and rejects missing or stale output", async t => {
