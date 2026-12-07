@@ -483,9 +483,9 @@ test("full OCR worker notices are pinned and missing or stale output is rejected
   const source = new URL("../../frontend/public/" + name, import.meta.url);
   const manifest = JSON.parse(await readFile(new URL("../../frontend/scripts/reviewedComponentNotices.json", import.meta.url), "utf8"));
   const expected = manifest.generated.filter(([path]) => path === name);
-  assert.deepEqual(expected, [[name, "be1ce3771132260f652cc47944466e9ec2861596caa854ef8f5f03638acf14fc"]]);
+  assert.deepEqual(expected, [[name, "967a876a22bf074fe2d2a549fe004ac7112bf6ef95e23471b74fc408d7173f8d"]]);
   const bytes = await readFile(source);
-  for (const section of ["buffer 6.0.3", "ieee754 1.2.1", "zlibjs 0.3.1"]) {
+  for (const section of ["buffer 6.0.3", "ieee754 1.2.1", "zlibjs 0.3.1", "base64-js 1.5.1"]) {
     assert.ok(bytes.includes(Buffer.from("========== " + section + " ==========")));
   }
   const reviewed = { packages: [], generated: expected };
@@ -498,7 +498,6 @@ test("full OCR worker notices are pinned and missing or stale output is rejected
   await writeFile(path, stale);
   await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /changed generated/);
 });
-
 
 test("OCR worker source map identifies package-relative modules without exporting source or unsafe paths", async () => {
   const { summarizeWorkerMap } = await import("./ocr-worker-provenance.mjs");
@@ -515,6 +514,12 @@ test("OCR worker source map identifies package-relative modules without exportin
   ]);
   assert.equal(rows[0].sourceSha256, createHash("sha256").update("first").digest("hex"));
   assert.equal(rows[4].sourceSha256, null);
+  assert.deepEqual(rows[2].flaggedNameHints, ["tr46"]);
+  assert.equal(rows[2].classification, "unclassified");
+  const classified = summarizeWorkerMap({ version: 3, file: "worker.min.js",
+    sources: ["webpack://Tesseract/./src/worker-script/browser/index.js", "webpack://Tesseract/webpack/bootstrap",
+      "webpack://Tesseract/./src/../outside.js"], sourcesContent: ["a", null, "b"] });
+  assert.deepEqual(classified.map(row => row.classification), ["tesseract-source-candidate", "webpack-runtime-candidate", "unclassified"]);
   const output = JSON.stringify(rows);
   for (const forbidden of ["secret", "private", "webpack://", "first", "second"])
     assert.ok(!output.includes(forbidden));
@@ -539,13 +544,16 @@ test("OCR worker provenance rejects altered production worker and reports only e
   await writeFile(join(bad, "index.js"), "different");
   await mkdir(join(installed, "dist"));
   await writeFile(join(installed, "dist/worker.min.js"), worker);
-  await writeFile(join(installed, "dist/worker.min.js.map"), JSON.stringify({
+  const mapPath = join(installed, "dist/worker.min.js.map");
+  const mapBytes = JSON.stringify({
     version: 3, file: "worker.min.js", sources: ["webpack://worker/./node_modules/base64-js/index.js"],
     sourcesContent: ["exact"]
-  }));
+  });
+  await writeFile(mapPath, mapBytes);
   await mkdir(join(root, "scripts"));
   await writeFile(join(root, "scripts/reviewedComponentNotices.json"), JSON.stringify({ packages: [{
     name: "tesseract.js", version: "6.0.1", integrity: "synthetic-integrity",
+    workerSourceMapSha256: digest(mapBytes),
     files: [["dist/worker.min.js", "ocr/v1/worker.min.js", digest(worker)]]
   }] }));
   await mkdir(join(root, "build/ocr/v1"), { recursive: true });
@@ -555,6 +563,13 @@ test("OCR worker provenance rejects altered production worker and reports only e
   assert.equal(report.workerSha256, digest(worker));
   assert.deepEqual(report.modules[0].exactInstalledMatches,
     [{ location: "node_modules/base64-js", version: "1.5.1" }]);
+  assert.equal(report.npmArchiveVerified, false);
+  await writeFile(mapPath, mapBytes.replace("exact", "other"));
+  await assert.rejects(collectWorkerProvenance(root), /Changed reviewed OCR worker source map/);
+  await writeFile(mapPath, mapBytes);
+  const fakeArchive = join(root, "fake.tgz");
+  await writeFile(fakeArchive, "not the locked archive");
+  await assert.rejects(collectWorkerProvenance(root, fakeArchive), /archive integrity mismatch/);
   await writeFile(output, worker + "x");
   await assert.rejects(collectWorkerProvenance(root), /Production worker differs/);
 });

@@ -1,6 +1,6 @@
 QRed: additional notices for the Tesseract.js 6.0.1 browser worker
 
-Full upstream license texts for components named in the distributed worker companion notice. Versions are from the upstream Tesseract.js v6.0.1 source lock; the published worker has not been independently reproduced. The existing worker companion and QRed's consolidated notices (including regenerator-runtime 0.13.11) remain applicable. This is not an exhaustive embedded-code inventory. QRed's own license is unchanged.
+Full upstream license texts for components named in the distributed worker companion notice and base64-js identified in the published worker source map. Versions are from the upstream Tesseract.js v6.0.1 source lock; the published worker has not been independently reproduced. The existing worker companion and QRed's consolidated notices (including regenerator-runtime 0.13.11) remain applicable. This is not an exhaustive embedded-code inventory. QRed's own license is unchanged.
 
 ========== buffer 6.0.3 ==========
 https://github.com/feross/buffer/blob/088fd9709e95f96b1f64d1c55ed3c50a19c73e9f/LICENSE
@@ -73,3 +73,28 @@ https://github.com/imaya/zlib.js/blob/2701521273ed7a9741c9a7827fa8de51d8843f7f/L
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
+
+========== base64-js 1.5.1 ==========
+https://github.com/beatgammit/base64-js/blob/f3ea7adb089960fefdba11bf3ec4bd3c907ecf8a/LICENSE
+
+The MIT License (MIT)
+
+Copyright (c) 2014 Jameson Little
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

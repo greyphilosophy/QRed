@@ -1,6 +1,7 @@
 // Review evidence for the opaque, separately copied Tesseract browser worker.
 // Never publish source maps or original source text in deployment assets.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -25,7 +26,17 @@ export function summarizeWorkerMap(map) {
     const match = /^((?:@[a-zA-Z0-9_.-]+\/)?[a-zA-Z0-9_.-]+)\/(.+)$/.exec(candidate);
     const safe = match && match[1].split("/").concat(match[2].split("/")).every(
       part => /^[a-zA-Z0-9_.@+-]+$/.test(part) && part !== "." && part !== "..");
+    // Safe classification hints, not proof of module ownership. Never emit
+    // unclassified raw names; fixed categories also cover path-like variants.
+    const own = /^webpack:\/\/Tesseract\/\.\/src\/[a-zA-Z0-9_.@+/-]+$/.test(name) &&
+      !name.split("/").includes("..");
+    const runtime = /^webpack:\/\/Tesseract\/webpack\/[a-zA-Z0-9_.+ /-]+$/.test(name) &&
+      !name.split("/").includes("..");
+    const flaggedNameHints = ["tr46", "node-fetch", "whatwg-url", "@napi-rs/canvas", "@tesseract.js-data/eng"]
+      .filter(candidate => name.includes(candidate));
     return {
+      classification: safe ? "package" : own ? "tesseract-source-candidate" : runtime ? "webpack-runtime-candidate" : "unclassified",
+      flaggedNameHints,
       sourceNameSha256: hash(name),
       sourceSha256: source === null ? null : hash(source),
       package: safe ? match[1] : null,
@@ -34,7 +45,18 @@ export function summarizeWorkerMap(map) {
   });
 }
 
-export async function collectWorkerProvenance(frontend) {
+// Check a separately retrieved npm archive against the reviewed SRI before
+// reading members. Do not execute package code or extract paths to disk.
+export async function verifyWorkerArchive(archive, integrity, worker, map) {
+  const actual = "sha512-" + createHash("sha512").update(await readFile(archive)).digest("base64");
+  assert.equal(actual, integrity, "Worker npm archive integrity mismatch");
+  for (const [member, bytes] of [["worker.min.js", worker], ["worker.min.js.map", map]]) {
+    const archived = execFileSync("tar", ["-xOf", archive, "package/dist/" + member], { maxBuffer: 16 * 1024 * 1024 });
+    assert.deepEqual(archived, bytes, "Installed worker archive member differs: " + member);
+  }
+}
+
+export async function collectWorkerProvenance(frontend, archive) {
   const lock = JSON.parse(await readFile(join(frontend, "package-lock.json"), "utf8"));
   const manifest = JSON.parse(await readFile(join(frontend, "scripts/reviewedComponentNotices.json"), "utf8"));
   const reviewed = manifest.packages.find(p => p.name === "tesseract.js");
@@ -51,6 +73,8 @@ export async function collectWorkerProvenance(frontend) {
   assert.deepEqual(output, worker, "Production worker differs from installed worker");
   assert.match(worker.toString("utf8"), /\/\/# sourceMappingURL=worker\.min\.js\.map\s*$/);
   const map = await readFile(join(installedPath, "dist/worker.min.js.map"));
+  assert.equal(hash(map), reviewed.workerSourceMapSha256, "Changed reviewed OCR worker source map");
+  if (archive) await verifyWorkerArchive(archive, reviewed.integrity, worker, map);
   const modules = summarizeWorkerMap(JSON.parse(map));
   for (const row of modules) {
     row.exactInstalledMatches = [];
@@ -72,14 +96,14 @@ export async function collectWorkerProvenance(frontend) {
       }
     }
   }
-  return { schema: 1, workerVersion: reviewed.version, workerSha256: hash(worker),
+  return { schema: 2, npmArchiveVerified: Boolean(archive), workerVersion: reviewed.version, workerSha256: hash(worker),
     lockSha256: hash(await readFile(join(frontend, "package-lock.json"))),
     sourceMapSha256: hash(map), modules };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  assert.equal(process.argv.length, 4, "Usage: node ocr-worker-provenance.mjs FRONTEND OUTPUT");
-  const report = await collectWorkerProvenance(resolve(process.argv[2]));
+  assert.equal(process.argv.length, 5, "Usage: node ocr-worker-provenance.mjs FRONTEND OUTPUT EXACT_NPM_ARCHIVE");
+  const report = await collectWorkerProvenance(resolve(process.argv[2]), resolve(process.argv[4]));
   await mkdir(dirname(process.argv[3]), { recursive: true });
   await writeFile(process.argv[3], JSON.stringify(report, null, 2) + "\n");
 }
