@@ -498,3 +498,63 @@ test("full OCR worker notices are pinned and missing or stale output is rejected
   await writeFile(path, stale);
   await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /changed generated/);
 });
+
+
+test("OCR worker source map identifies package-relative modules without exporting source or unsafe paths", async () => {
+  const { summarizeWorkerMap } = await import("./ocr-worker-provenance.mjs");
+  const map = { version: 3, file: "worker.min.js",
+    sources: ["webpack://Tesseract/./node_modules/base64-js/index.js",
+      "webpack://Tesseract/./node_modules/@scope/example/lib/file.js",
+      "webpack://Tesseract/./node_modules/tr46/../private.js",
+      "/private/runner/source.js", "webpack://Tesseract/runtime"],
+    sourcesContent: ["first", "second", "secret", "private", null] };
+  const rows = summarizeWorkerMap(map);
+  assert.deepEqual(rows.map(({ package: p, module }) => [p, module]), [
+    ["base64-js", "index.js"], ["@scope/example", "lib/file.js"],
+    [null, null], [null, null], [null, null]
+  ]);
+  assert.equal(rows[0].sourceSha256, createHash("sha256").update("first").digest("hex"));
+  assert.equal(rows[4].sourceSha256, null);
+  const output = JSON.stringify(rows);
+  for (const forbidden of ["secret", "private", "webpack://", "first", "second"])
+    assert.ok(!output.includes(forbidden));
+  for (const bad of [{ ...map, file: "other.js" }, { ...map, sourcesContent: [] },
+    { ...map, sourcesContent: [1, null, null, null, null] }])
+    assert.throws(() => summarizeWorkerMap(bad));
+});
+
+test("OCR worker provenance rejects altered production worker and reports only exact installed module matches", async t => {
+  const { collectWorkerProvenance } = await import("./ocr-worker-provenance.mjs");
+  const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+  const worker = "synthetic worker\\n//# sourceMappingURL=worker.min.js.map\\n".replaceAll("\\n", "\n");
+  const root = await fixture(t, {
+    "node_modules/tesseract.js": { version: "6.0.1", integrity: "synthetic-integrity" },
+    "node_modules/base64-js": { version: "1.5.1" },
+    "node_modules/parent/node_modules/base64-js": { version: "1.0.0" }
+  });
+  const installed = await install(root, "node_modules/tesseract.js", "tesseract.js", { version: "6.0.1" });
+  const good = await install(root, "node_modules/base64-js", "base64-js", { version: "1.5.1" });
+  const bad = await install(root, "node_modules/parent/node_modules/base64-js", "base64-js", { version: "1.0.0" });
+  await writeFile(join(good, "index.js"), "exact");
+  await writeFile(join(bad, "index.js"), "different");
+  await mkdir(join(installed, "dist"));
+  await writeFile(join(installed, "dist/worker.min.js"), worker);
+  await writeFile(join(installed, "dist/worker.min.js.map"), JSON.stringify({
+    version: 3, file: "worker.min.js", sources: ["webpack://worker/./node_modules/base64-js/index.js"],
+    sourcesContent: ["exact"]
+  }));
+  await mkdir(join(root, "scripts"));
+  await writeFile(join(root, "scripts/reviewedComponentNotices.json"), JSON.stringify({ packages: [{
+    name: "tesseract.js", version: "6.0.1", integrity: "synthetic-integrity",
+    files: [["dist/worker.min.js", "ocr/v1/worker.min.js", digest(worker)]]
+  }] }));
+  await mkdir(join(root, "build/ocr/v1"), { recursive: true });
+  const output = join(root, "build/ocr/v1/worker.min.js");
+  await writeFile(output, worker);
+  const report = await collectWorkerProvenance(root);
+  assert.equal(report.workerSha256, digest(worker));
+  assert.deepEqual(report.modules[0].exactInstalledMatches,
+    [{ location: "node_modules/base64-js", version: "1.5.1" }]);
+  await writeFile(output, worker + "x");
+  await assert.rejects(collectWorkerProvenance(root), /Production worker differs/);
+});
