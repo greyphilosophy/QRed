@@ -82,6 +82,11 @@
   color: var(--qred-muted); font-size: .85rem; text-underline-offset: 3px;
 }
 .qred-home-footer svg { width: 14px; height: 14px; }
+.qred-build-version {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px;
+  color: var(--qred-muted); font-size: .75rem; line-height: 1.4; padding-bottom: 4px;
+}
+.qred-home-footer .qred-build-version a { font-size: inherit; min-height: 32px; padding: 4px; }
 .qred-check-toolbar { display: flex; gap: 10px; margin-bottom: 16px; }
 .qred-app .qred-check-toolbar button, .qred-app .qred-secondary-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 10px 16px;

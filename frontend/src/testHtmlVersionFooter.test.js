@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import process from "node:process";
 import { describe, expect, it } from "vitest";
+import { resolveBuildInfo } from "../scripts/resolveBuildInfo.mjs";
 
 const testHtmlPath = resolve(process.cwd(), "test.html");
 
@@ -14,5 +15,28 @@ describe("frontend/test.html diagnostic footer", () => {
     expect(html).not.toContain("v1.0.11");
     expect(html).toContain(".app-version {");
     expect(html).toContain('aria-hidden="true">📷</div>');
+  });
+});
+
+describe("shared build revision metadata", () => {
+  const workers = "a".repeat(40), pages = "b".repeat(40), actions = "c".repeat(40), local = "d".repeat(40);
+
+  it("prefers the valid Workers revision, then Pages, then GitHub", () => {
+    const calls = [];
+    const git = args => { calls.push(args); return "2026-12-06T18:30:00-08:00"; };
+    const env = { WORKERS_CI_COMMIT_SHA: workers, CF_PAGES_COMMIT_SHA: pages, GITHUB_SHA: actions };
+    expect(resolveBuildInfo(env, git)).toEqual({ commit: workers, revisionDate: "2026-12-07" });
+    expect(calls).toEqual([["show", "-s", "--format=%cI", workers]]);
+    expect(resolveBuildInfo({ ...env, WORKERS_CI_COMMIT_SHA: "invalid" }, git).commit).toBe(pages);
+    expect(resolveBuildInfo({ GITHUB_SHA: actions }, git).commit).toBe(actions);
+  });
+
+  it("falls back to local Git and does not fabricate unavailable metadata", () => {
+    const git = args => args[0] === "rev-parse" ? local : "2026-12-07T00:00:00Z";
+    expect(resolveBuildInfo({}, git)).toEqual({ commit: local, revisionDate: "2026-12-07" });
+    const unavailable = () => { throw new Error("no Git metadata"); };
+    expect(resolveBuildInfo({}, unavailable)).toEqual({ commit: null, revisionDate: null });
+    expect(resolveBuildInfo({ WORKERS_CI_COMMIT_SHA: workers }, unavailable))
+      .toEqual({ commit: workers, revisionDate: null });
   });
 });

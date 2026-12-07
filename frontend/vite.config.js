@@ -1,20 +1,19 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { execFileSync } from "node:child_process";
+import { resolveBuildInfo } from "./scripts/resolveBuildInfo.mjs";
 import { browserBundleEvidence, workerBundleEvidence, evidenceEnabled } from "./scripts/bundleEvidence.mjs";
 
-// Cloudflare/GitHub builds expose the source revision; local builds use Git.
-let buildId = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA;
-if (!buildId) {
-  try { buildId = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
-  catch { buildId = null; }
-}
+// Embed metadata in the bundle so a cached/offline client reports its own revision.
+const { commit: buildId, revisionDate } = resolveBuildInfo();
 
 export default defineConfig({
   plugins: [react(), ...(evidenceEnabled ? [browserBundleEvidence()] : [])],
   ...(evidenceEnabled ? { worker: { plugins: () => [workerBundleEvidence()] } } : {}),
-  define: { "import.meta.env.QRED_BUILD_ID": JSON.stringify(buildId) },
+  define: {
+    "import.meta.env.QRED_BUILD_ID": JSON.stringify(buildId),
+    "import.meta.env.QRED_BUILD_DATE": JSON.stringify(revisionDate),
+  },
   // Rendered PDF/QR tests are CPU-heavy; avoid oversubscribing small CI runners.
   test: { maxWorkers: 2, api: false, browser: { enabled: false } },
   // Development tools are not hardened network services. Do not expose them

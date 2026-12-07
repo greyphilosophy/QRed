@@ -4,7 +4,7 @@ import { webcrypto } from "node:crypto";
 import { File as NodeFile } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import App from "./App.jsx";
+import App, { BuildVersion } from "./App.jsx";
 import { PdfSealForm } from "./PdfSealForm.jsx";
 import { sealPdfInBrowser } from "./pdfClientSeal.js";
 import { createQRedSeals } from "./qredSealer.js";
@@ -120,6 +120,28 @@ describe("App PDF signing keys", () => {
     expect(screen.getByRole("button", { name: "Seal PDF" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "What if a date changes? Try an example" })).toBeTruthy();
     expect(screen.queryByLabelText("Private Key")).toBeNull();
+    expect(document.querySelector(".qred-home-footer .qred-build-version")).toBeTruthy();
+  });
+
+  it("shows the running build and source date without requesting server metadata", () => {
+    const commit = "a".repeat(40);
+    render(<BuildVersion commit={commit} revisionDate="2026-12-07" />);
+    const link = screen.getByRole("link", { name: "Build aaaaaaaa" });
+    expect(link.getAttribute("href")).toBe("https://github.com/greyphilosophy/QRed/commit/" + commit);
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(screen.getByText("Dec 7, 2026").getAttribute("datetime")).toBe("2026-12-07");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("does not invent a link or date when build metadata is unavailable", () => {
+    const { rerender } = render(<BuildVersion commit={null} revisionDate="2026-12-07" />);
+    expect(screen.getByText("Build unknown")).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(document.querySelector("time")).toBeNull();
+    rerender(<BuildVersion commit={"b".repeat(40)} revisionDate="2026-02-30" />);
+    expect(screen.getByRole("link", { name: "Build bbbbbbbb" })).toBeTruthy();
+    expect(document.querySelector("time")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("does not offer a return after cancelling the File picker", async () => {
