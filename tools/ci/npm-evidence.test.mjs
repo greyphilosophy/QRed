@@ -474,3 +474,27 @@ test("Tesseract worker sidecar is pinned and rejects coordinated source/output c
   await writeFile(join(root, "package-lock.json"), JSON.stringify({ packages: { [location]: { version: entry.version, integrity: "changed" } } }));
   await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /changed copied component/);
 });
+
+test("full OCR worker notices are pinned and missing or stale output is rejected", async t => {
+  const root = await fixture(t, {});
+  const output = join(root, "build");
+  await mkdir(output);
+  const name = "OCR-WORKER-THIRD-PARTY-NOTICES.txt";
+  const source = new URL("../../frontend/public/" + name, import.meta.url);
+  const manifest = JSON.parse(await readFile(new URL("../../frontend/scripts/reviewedComponentNotices.json", import.meta.url), "utf8"));
+  const expected = manifest.generated.filter(([path]) => path === name);
+  assert.deepEqual(expected, [[name, "be1ce3771132260f652cc47944466e9ec2861596caa854ef8f5f03638acf14fc"]]);
+  const bytes = await readFile(source);
+  for (const section of ["buffer 6.0.3", "ieee754 1.2.1", "zlibjs 0.3.1"]) {
+    assert.ok(bytes.includes(Buffer.from("========== " + section + " ==========")));
+  }
+  const reviewed = { packages: [], generated: expected };
+  await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /ENOENT/);
+  const path = join(output, name);
+  await writeFile(path, bytes);
+  await verifyCopiedComponentNotices(root, output, reviewed);
+  const stale = Buffer.from(bytes);
+  stale[0] ^= 1;
+  await writeFile(path, stale);
+  await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /changed generated/);
+});

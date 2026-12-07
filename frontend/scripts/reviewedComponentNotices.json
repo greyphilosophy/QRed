@@ -153,6 +153,10 @@
     [
       "ocr/v1/NOTICE-english-model.txt",
       "d1fa9b040a4611901209e90eeada14c1a1eb2a6a588d73e64c855b23ffbcb1bf"
+    ],
+    [
+      "OCR-WORKER-THIRD-PARTY-NOTICES.txt",
+      "be1ce3771132260f652cc47944466e9ec2861596caa854ef8f5f03638acf14fc"
     ]
   ],
   "trees": {
