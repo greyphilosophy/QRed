@@ -1,4 +1,5 @@
 {
+  "consolidatedSha256": "0a91a821da5f83507a37f2697aa4dda1b87922201e01b9b099f993702e35fa3f",
   "packages": [
     {
       "name": "pdfjs-dist",

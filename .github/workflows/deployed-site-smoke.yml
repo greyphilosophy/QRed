@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -n "${EXPECTED_SHA:-}" ]]; then
-            node tools/ci/check_live_site.mjs --site https://qred.org --expected-sha "$EXPECTED_SHA"
+            node tools/ci/check_live_site.mjs --site https://qred.org --check-notices --expected-sha "$EXPECTED_SHA"
           else
-            node tools/ci/check_live_site.mjs --site https://qred.org
+            node tools/ci/check_live_site.mjs --site https://qred.org --check-notices
           fi
