@@ -23,3 +23,8 @@ await cp(join(engine, "LICENSE.md"), join(target, "LICENSE-tesseract.txt"));
 await cp(join(core, "LICENSE"), join(target, "LICENSE-core.txt"));
 await cp(join(english, "package.json"), join(target, "english-package.json"));
 await writeFile(join(target, "NOTICE.txt"), "OCR: Tesseract.js 6.0.1 and tesseract.js-core 6.1.2 (Apache-2.0).\nEnglish model: @tesseract.js-data/eng 1.0.0, 4.0.0_best_int.\nhttps://github.com/naptha/tessdata\nhttps://github.com/tesseract-ocr/tessdata_best (Apache-2.0)\nSee LICENSE-core.txt and english-package.json.\n");
+
+// Preserve the verified upstream model licenses and provenance, without changing OCR bytes.
+for (const name of ["LICENSE-tessdata-best.txt","LICENSE-naptha-tessdata.txt","NOTICE-english-model.txt"]) {
+  await cp(fileURLToPath(new URL("./third-party/english-model/" + name, import.meta.url)), join(target, name));
+}

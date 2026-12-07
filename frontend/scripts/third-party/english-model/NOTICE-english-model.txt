@@ -1,0 +1,9 @@
+English OCR model: @tesseract.js-data/eng 1.0.0, 4.0.0_best_int/eng.traineddata.gz.
+QRed redistributes the compressed model without modification.
+SHA-256: 45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91
+Exact model bytes: https://github.com/naptha/tessdata/blob/b86746569320a6103cea84cc2b8d9ee74f0f45d3/4.0.0_best_int/eng.traineddata.gz
+Upstream integerization script: https://github.com/naptha/tessdata/blob/b86746569320a6103cea84cc2b8d9ee74f0f45d3/gzip-integerize-traineddata.sh
+Source model repository revision: https://github.com/tesseract-ocr/tessdata_best/tree/e9f15884bc503cf905c8a1dbbc9cb14458152628
+LICENSE-tessdata-best.txt: verbatim source repository LICENSE at the above revision (Apache-2.0).
+LICENSE-naptha-tessdata.txt: verbatim distributor repository LICENSE at https://github.com/naptha/tessdata/blob/9c2fee3df42e6cdc19ebc1e4fb05a5bafa48dab0/LICENSE (Apache-2.0).
+The distributor LICENSE was added after the model commit. The npm package manifest declares MIT; the package metadata is preserved in english-package.json. That declaration does not replace the model's upstream terms. A separate authoritative MIT notice for the package wrapper has not been established.

@@ -24,3 +24,30 @@ tr46 nested under node-fetch) remain open until exact upstream provenance and
 distribution are established; absence from the two bundle reports does not
 prove absence from all shipped files. Track remaining work in
 [issue #312](https://github.com/greyphilosophy/QRed/issues/312).
+
+## Copied component retention guard
+
+`reviewedComponentNotices.json` pins the 14 upstream notice files already
+copied from PDF.js 6.5.438, Tesseract.js 6.0.1 and Tesseract.js-core 6.1.2,
+plus the generated OCR notice. The baseline is the
+[exact-head production inventory for #318](https://github.com/greyphilosophy/QRed/actions/runs/47729438791/artifacts/16020757840).
+Both normal builds and the CI output check now require the exact installed
+and locked versions, match the upstream file hashes, and compare the actual
+production copies byte for byte. The English model package metadata and
+compressed model are also matched against their exact copied source and
+baseline hashes. Missing, stale or changed source/output bytes fail the build.
+Do not update these pins merely to make a dependency upgrade pass: review
+the source notice text, any newly required notices, and distribution scope.
+
+This guard preserves existing attribution rather than asserting that it is
+legally exhaustive. In particular, the English model's package identity and
+byte match do not resolve its upstream model licensing provenance, and the
+generated OCR attribution is not a substitute for required upstream text.
+Separate workers, actual Wrangler output, embedded/vendored notices and the
+three original review flags remain open under #312.
+
+## English model upstream provenance
+
+The compressed model installed by `@tesseract.js-data/eng@1.0.0` matches the exact [Naptha model blob](https://github.com/naptha/tessdata/blob/b86746569320a6103cea84cc2b8d9ee74f0f45d3/4.0.0_best_int/eng.traineddata.gz) byte for byte by SHA-256 (`45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91`, 2,952,873 bytes). The pinned [integerization script](https://github.com/naptha/tessdata/blob/b86746569320a6103cea84cc2b8d9ee74f0f45d3/gzip-integerize-traineddata.sh) and its [tessdata_best submodule](https://github.com/tesseract-ocr/tessdata_best/tree/e9f15884bc503cf905c8a1dbbc9cb14458152628) establish provenance. Production now copies the verbatim [source model LICENSE](https://github.com/tesseract-ocr/tessdata_best/blob/e9f15884bc503cf905c8a1dbbc9cb14458152628/LICENSE) and [Naptha LICENSE](https://github.com/naptha/tessdata/blob/9c2fee3df42e6cdc19ebc1e4fb05a5bafa48dab0/LICENSE), plus a separate provenance notice. The latter LICENSE was added after the model commit. The exact copied bytes are pinned and verified in both production build paths and CI. Existing notices remain intact.
+
+The package manifest declares MIT (and is retained verbatim), but the package does not provide a separate root MIT notice. Preserve the Apache-2.0 model licenses; do not manufacture a copyright notice or treat the MIT metadata as overriding upstream terms. The separate wrapper attribution question remains open, as do the other missing-root-notice flags and actual Workers/embedded-code coverage in #312.
