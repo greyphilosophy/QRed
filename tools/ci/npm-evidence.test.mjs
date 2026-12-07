@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateAuditReport } from "./npm-audit-report.mjs";
-import { summarizeBundleInputs, validateBundleEvidence } from "../../frontend/scripts/bundleEvidence.mjs";
+import { bundleEvidenceKinds, identifyWorkerBundle, summarizeBundleInputs, validateBundleEvidence } from "../../frontend/scripts/bundleEvidence.mjs";
 import { renderNotices, verifyNoticeOutput, verifyCoveredPackages, verifyCopiedComponentNotices } from "../../frontend/scripts/distributionNotices.mjs";
 
 function auditReport(vulnerabilities = {}, counts = {}) {
@@ -184,6 +184,41 @@ test("bundle evidence validation reconciles exact lock bytes, revision, identiti
   }
   const local = { ...report, revision: null };
   assert.doesNotThrow(() => validateBundleEvidence(local, "browser", lockText, null));
+});
+
+test("separate Vite workers have distinct required evidence and reject unknown entries", () => {
+  const root = join(tmpdir(), "synthetic-qred-frontend");
+  const createBundle = entry => ({
+    entry: { type: "chunk", isEntry: true, facadeModuleId: join(root, entry),
+      modules: { [join(root, entry)]: {} } },
+    shared: { type: "chunk", isEntry: false, modules: { "node_modules/parent/index.js": {} } },
+    asset: { type: "asset", source: "not a module" },
+  });
+  const packages = { "node_modules/parent": { version: "1.0.0" } };
+  const lockText = JSON.stringify({ packages });
+  const revision = "a".repeat(40);
+  const reviewed = [{ location: "node_modules/parent", name: "parent", version: "1.0.0" }];
+  for (const [entry, kind] of [
+    ["src/qr/photoScan.worker.js", "photo-scan-worker"],
+    ["src/verifier/inkDiscovery.worker.js", "ink-discovery-worker"],
+  ]) {
+    assert.ok(bundleEvidenceKinds.includes(kind));
+    const evidence = identifyWorkerBundle(createBundle(entry), root);
+    assert.equal(evidence.kind, kind);
+    assert.deepEqual(evidence.ids, [join(root, entry), "node_modules/parent/index.js"]);
+    const report = { ...summarizeBundleInputs(evidence.ids, root, packages), kind, schema: 2,
+      revision, lockSha256: createHash("sha256").update(lockText).digest("hex") };
+    assert.equal(validateBundleEvidence(report, kind, lockText, revision).packageLocations, 1);
+    assert.doesNotThrow(() => verifyCoveredPackages([report], reviewed));
+    assert.throws(() => verifyCoveredPackages([report], []), /needs notice review/);
+    assert.throws(() => validateBundleEvidence(report, "browser", lockText, revision), /bundle evidence/);
+  }
+  assert.equal(new Set(bundleEvidenceKinds).size, 4);
+  assert.throws(() => identifyWorkerBundle(createBundle("src/new.worker.js"), root), /Unreviewed/);
+  assert.throws(() => identifyWorkerBundle({}, root), /one identifiable/);
+  const ambiguous = createBundle("src/qr/photoScan.worker.js");
+  ambiguous.second = { ...ambiguous.entry };
+  assert.throws(() => identifyWorkerBundle(ambiguous, root), /one identifiable/);
 });
 
 test("production notice generation preserves exact upstream bytes and rejects missing or stale output", async t => {

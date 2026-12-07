@@ -1,17 +1,17 @@
 // Publish reviewed upstream root notice bytes, not reconstructed license text.
-// Scope: the 19 package locations in the validated browser/Pages Worker evidence.
+// Scope: reviewed package locations associated with the browser and Worker bundles.
 import { lstat, readFile, readdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { validateBundleEvidence } from "./bundleEvidence.mjs";
+import { bundleEvidenceKinds, validateBundleEvidence } from "./bundleEvidence.mjs";
 
 const frontend = fileURLToPath(new URL("../", import.meta.url));
 const filename = "THIRD-PARTY-NOTICES.txt";
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const noticePattern = /^(?:licen[cs]es?|copying|copyright|notices?|third[-_ ]party[-_ ](?:licen[cs]es?|notices?))(?:$|[._ -])/i;
 const header = "QRed third-party notices\n\n"
-  + "Reviewed root notices for packages associated with the browser and Pages Worker bundles.\n"
+  + "Reviewed root notices for packages associated with the browser, Vite workers and Pages Worker bundles.\n"
   + "This is a partial distribution inventory, not a declaration of complete licensing coverage.\n"
   + "Additional component notices accompany OCR and PDF.js assets.\n"
   + "These upstream terms apply to their respective components; QRed's own license is unchanged.\n";
@@ -111,7 +111,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const revision = process.env.GITHUB_SHA;
     if (!/^[0-9a-f]{40}$/.test(revision ?? "")) throw Error("Missing CI checkout revision");
     const reports = [];
-    for (const kind of ["browser", "pages-worker"]) {
+    for (const kind of bundleEvidenceKinds) {
       const report = JSON.parse(await readFile(join(frontend, "../test-artifacts/bundle-evidence", kind + ".json"), "utf8"));
       validateBundleEvidence(report, kind, lockText, revision);
       reports.push(report);

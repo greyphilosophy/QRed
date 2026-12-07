@@ -52,7 +52,14 @@ export function summarizeBundleInputs(ids, root, lockPackages) {
 }
 
 const sha256 = text => createHash("sha256").update(text).digest("hex");
-const kinds = ["browser", "pages-worker"];
+// Each Vite worker is built in a separate plugin pipeline. Require an
+// individually identified report rather than allowing one worker to overwrite
+// another or treating a worker-free browser report as complete coverage.
+const workerEntries = new Map([
+  ["src/qr/photoScan.worker.js", "photo-scan-worker"],
+  ["src/verifier/inkDiscovery.worker.js", "ink-discovery-worker"],
+]);
+export const bundleEvidenceKinds = Object.freeze(["browser", "pages-worker", ...workerEntries.values()]);
 const revision = () => /^[0-9a-f]{40}$/.test(process.env.GITHUB_SHA ?? "")
   ? process.env.GITHUB_SHA : null;
 const nonnegative = n => Number.isSafeInteger(n) && n >= 0;
@@ -65,7 +72,7 @@ const packageLocation = /^(?:node_modules\/(?:@[A-Za-z0-9._~-]+\/)?[A-Za-z0-9._~
 
 export function validateBundleEvidence(report, kind, lockText, expectedRevision) {
   const lockPackages = JSON.parse(lockText).packages;
-  if (!kinds.includes(kind) || !exactKeys(report, ["kind", "schema", "revision", "lockSha256", "inputCount", "counts", "packages"]) ||
+  if (!bundleEvidenceKinds.includes(kind) || !exactKeys(report, ["kind", "schema", "revision", "lockSha256", "inputCount", "counts", "packages"]) ||
       report.schema !== 2 || report.kind !== kind || report.revision !== expectedRevision ||
       (expectedRevision !== null && !/^[0-9a-f]{40}$/.test(expectedRevision)) ||
       report.lockSha256 !== sha256(lockText) || !nonnegative(report.inputCount) || report.inputCount === 0 ||
@@ -101,13 +108,37 @@ export function validateBundleEvidence(report, kind, lockText, expectedRevision)
 
 export function writeBundleEvidence(kind, ids) {
   if (!evidenceEnabled) return;
-  if (!kinds.includes(kind)) throw Error("Unknown bundle evidence kind");
+  if (!bundleEvidenceKinds.includes(kind)) throw Error("Unknown bundle evidence kind");
   const lockText = readFileSync(resolve(frontend, "package-lock.json"), "utf8");
   const report = { kind, ...summarizeBundleInputs(ids, frontend, JSON.parse(lockText).packages),
     schema: 2, revision: revision(), lockSha256: sha256(lockText) };
   validateBundleEvidence(report, kind, lockText, revision());
   mkdirSync(evidenceDir, { recursive: true });
   writeFileSync(resolve(evidenceDir, kind + ".json"), JSON.stringify(report, null, 2) + "\n");
+}
+
+export function identifyWorkerBundle(bundle, root) {
+  const chunks = Object.values(bundle).filter(output => output.type === "chunk");
+  const entries = chunks.filter(output => output.isEntry);
+  if (entries.length !== 1 || typeof entries[0].facadeModuleId !== "string") {
+    throw Error("Expected one identifiable Vite worker entry");
+  }
+  const path = relative(root, resolve(root, entries[0].facadeModuleId.split("?")[0])).split(sep).join("/");
+  const kind = workerEntries.get(path);
+  if (!kind) throw Error("Unreviewed Vite worker entry");
+  return { kind, ids: chunks.flatMap(output => Object.keys(output.modules)) };
+}
+
+// A new instance is required for each parallel Vite worker build.
+export function workerBundleEvidence() {
+  return {
+    name: "qred-worker-bundle-evidence",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const { kind, ids } = identifyWorkerBundle(bundle, frontend);
+      writeBundleEvidence(kind, ids);
+    },
+  };
 }
 
 export function browserBundleEvidence() {
@@ -130,7 +161,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     throw Error("Missing valid CI revision for bundle evidence");
   }
   const lockText = readFileSync(resolve(frontend, "package-lock.json"), "utf8");
-  for (const kind of kinds) {
+  for (const kind of bundleEvidenceKinds) {
     const report = JSON.parse(readFileSync(resolve(evidenceDir, kind + ".json"), "utf8"));
     console.log(JSON.stringify(validateBundleEvidence(report, kind, lockText, revision())));
   }

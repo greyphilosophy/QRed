@@ -52,7 +52,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Validate both bundle evidence reports against build revision and lockfile
+      - name: Validate browser, separate Vite workers and Pages Worker evidence against build revision and lockfile
         run: node frontend/scripts/bundleEvidence.mjs --validate
       - name: Verify production notices and covered package identities
         run: node frontend/scripts/distributionNotices.mjs --check-ci
