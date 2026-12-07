@@ -184,7 +184,8 @@ test("CLI rejects a missing expected revision before making requests", () => {
 
 test("live notice expectations include reviewed consolidated and component attribution", async () => {
   const rows = await reviewedNoticeExpectations();
-  assert.equal(rows.length, 21);
+  assert.equal(rows.length, 22);
+  assert.ok(rows.some(([path, sha]) => path === "OCR-WORKER-THIRD-PARTY-NOTICES.txt" && sha === "0841506eb4c601ea828dc606856561b1e101d0361a0a878e3d535f7855bd7a25"));
   assert.deepEqual(rows.find(([path]) => path === "ocr/v1/worker.min.js.LICENSE.txt"),
     ["ocr/v1/worker.min.js.LICENSE.txt", "45f54171aeaa1d10c0c1a66f374b7bba1f02472b1487fbe892eec04f840002ac"]);
   assert.equal(new Set(rows.map(([path]) => path)).size, rows.length);

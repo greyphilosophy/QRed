@@ -87,7 +87,8 @@
           "45f54171aeaa1d10c0c1a66f374b7bba1f02472b1487fbe892eec04f840002ac"
         ]
       ],
-      "integrity": "sha512-/sPvMvrCtgxnNRCjbTYbr7BRu0yfWDsMZQ2a/T5aN/L1t8wUQN6tTWv6p6FwzpoEBA0jrN2UD2SX4QQFRdoDbA=="
+      "integrity": "sha512-/sPvMvrCtgxnNRCjbTYbr7BRu0yfWDsMZQ2a/T5aN/L1t8wUQN6tTWv6p6FwzpoEBA0jrN2UD2SX4QQFRdoDbA==",
+      "workerSourceMapSha256": "51ea3f21d9c0ed195e7de3c4ac493dbb208368162f2674aa2286265495ec7377"
     },
     {
       "name": "tesseract.js-core",
@@ -153,6 +154,10 @@
     [
       "ocr/v1/NOTICE-english-model.txt",
       "d1fa9b040a4611901209e90eeada14c1a1eb2a6a588d73e64c855b23ffbcb1bf"
+    ],
+    [
+      "OCR-WORKER-THIRD-PARTY-NOTICES.txt",
+      "0841506eb4c601ea828dc606856561b1e101d0361a0a878e3d535f7855bd7a25"
     ]
   ],
   "trees": {

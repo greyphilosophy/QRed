@@ -46,6 +46,13 @@ describe("QRed public assets and routing", () => {
     expect(redirects).not.toMatch(/^\/verify\b[^\n]*\bhttp:\/\//m);
   });
 
+  it("makes the consolidated and supplemental distribution notices discoverable", () => {
+    const security = read("../public/security.html");
+    expect(security).toContain('href="/THIRD-PARTY-NOTICES.txt"');
+    expect(security).toContain('href="/OCR-WORKER-THIRD-PARTY-NOTICES.txt"');
+    expect(security).toContain("docs/THIRD_PARTY_NOTICES.md");
+  });
+
   it("ships defensive response headers and a nonindexed public diagnostic", () => {
     const headers = read("../public/_headers");
     expect(headers).toContain("X-Content-Type-Options: nosniff");

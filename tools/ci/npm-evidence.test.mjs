@@ -474,3 +474,135 @@ test("Tesseract worker sidecar is pinned and rejects coordinated source/output c
   await writeFile(join(root, "package-lock.json"), JSON.stringify({ packages: { [location]: { version: entry.version, integrity: "changed" } } }));
   await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /changed copied component/);
 });
+
+test("full OCR worker notices are pinned and missing or stale output is rejected", async t => {
+  const root = await fixture(t, {});
+  const output = join(root, "build");
+  await mkdir(output);
+  const name = "OCR-WORKER-THIRD-PARTY-NOTICES.txt";
+  const source = new URL("../../frontend/public/" + name, import.meta.url);
+  const manifest = JSON.parse(await readFile(new URL("../../frontend/scripts/reviewedComponentNotices.json", import.meta.url), "utf8"));
+  const expected = manifest.generated.filter(([path]) => path === name);
+  assert.deepEqual(expected, [[name, "0841506eb4c601ea828dc606856561b1e101d0361a0a878e3d535f7855bd7a25"]]);
+  const bytes = await readFile(source);
+  for (const section of ["buffer 6.0.3", "ieee754 1.2.1", "zlibjs 0.3.1", "base64-js 1.5.1", "bmp-js 0.1.0", "is-url 1.2.4", "wasm-feature-detect 1.8.0", "idb-keyval 6.2.1", "webpack 5.98.0"]) {
+    assert.ok(bytes.includes(Buffer.from("========== " + section + " ==========")));
+  }
+  const reviewed = { packages: [], generated: expected };
+  await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /ENOENT/);
+  const path = join(output, name);
+  await writeFile(path, bytes);
+  await verifyCopiedComponentNotices(root, output, reviewed);
+  const stale = Buffer.from(bytes);
+  stale[0] ^= 1;
+  await writeFile(path, stale);
+  await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /changed generated/);
+});
+
+test("OCR worker source map identifies package-relative modules without exporting source or unsafe paths", async () => {
+  const { summarizeWorkerMap } = await import("./ocr-worker-provenance.mjs");
+  const map = { version: 3, file: "worker.min.js",
+    sources: ["webpack://Tesseract/./node_modules/base64-js/index.js",
+      "webpack://Tesseract/./node_modules/@scope/example/lib/file.js",
+      "webpack://Tesseract/./node_modules/tr46/../private.js",
+      "/private/runner/source.js", "webpack://Tesseract/runtime"],
+    sourcesContent: ["first", "second", "secret", "private", null] };
+  const rows = summarizeWorkerMap(map);
+  assert.deepEqual(rows.map(({ package: p, module }) => [p, module]), [
+    ["base64-js", "index.js"], ["@scope/example", "lib/file.js"],
+    [null, null], [null, null], [null, null]
+  ]);
+  assert.equal(rows[0].sourceSha256, createHash("sha256").update("first").digest("hex"));
+  assert.equal(rows[4].sourceSha256, null);
+  assert.deepEqual(rows[2].flaggedNameHints, ["tr46"]);
+  assert.equal(rows[2].classification, "unclassified");
+  const classified = summarizeWorkerMap({ version: 3, file: "worker.min.js",
+    sources: ["webpack://tesseract.js/./src/worker-script/browser/index.js", "webpack://tesseract.js/webpack/bootstrap",
+      "webpack://Tesseract/./src/../outside.js"], sourcesContent: ["a", null, "b"] });
+  assert.deepEqual(classified.map(row => row.classification), ["tesseract-source-candidate", "webpack-runtime-candidate", "unclassified"]);
+  const output = JSON.stringify(rows);
+  for (const forbidden of ["secret", "private", "webpack://", "first", "second"])
+    assert.ok(!output.includes(forbidden));
+  for (const bad of [{ ...map, file: "other.js" }, { ...map, sourcesContent: [] },
+    { ...map, sourcesContent: [1, null, null, null, null] }])
+    assert.throws(() => summarizeWorkerMap(bad));
+});
+
+test("OCR worker provenance rejects altered production worker and reports only exact installed module matches", async t => {
+  const { collectWorkerProvenance } = await import("./ocr-worker-provenance.mjs");
+  const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+  const worker = "synthetic worker\\n//# sourceMappingURL=worker.min.js.map\\n".replaceAll("\\n", "\n");
+  const root = await fixture(t, {
+    "node_modules/tesseract.js": { version: "6.0.1", integrity: "synthetic-integrity" },
+    "node_modules/base64-js": { version: "1.5.1" },
+    "node_modules/parent/node_modules/base64-js": { version: "1.0.0" }
+  });
+  const installed = await install(root, "node_modules/tesseract.js", "tesseract.js", { version: "6.0.1" });
+  const good = await install(root, "node_modules/base64-js", "base64-js", { version: "1.5.1" });
+  const bad = await install(root, "node_modules/parent/node_modules/base64-js", "base64-js", { version: "1.0.0" });
+  await writeFile(join(good, "index.js"), "exact");
+  await writeFile(join(bad, "index.js"), "different");
+  await mkdir(join(installed, "dist"));
+  await writeFile(join(installed, "dist/worker.min.js"), worker);
+  const mapPath = join(installed, "dist/worker.min.js.map");
+  const mapBytes = JSON.stringify({
+    version: 3, file: "worker.min.js", sources: ["webpack://worker/./node_modules/base64-js/index.js"],
+    sourcesContent: ["exact"]
+  });
+  await writeFile(mapPath, mapBytes);
+  await mkdir(join(root, "scripts"));
+  await writeFile(join(root, "scripts/reviewedComponentNotices.json"), JSON.stringify({ packages: [{
+    name: "tesseract.js", version: "6.0.1", integrity: "synthetic-integrity",
+    workerSourceMapSha256: digest(mapBytes),
+    files: [["dist/worker.min.js", "ocr/v1/worker.min.js", digest(worker)]]
+  }] }));
+  await mkdir(join(root, "build/ocr/v1"), { recursive: true });
+  const output = join(root, "build/ocr/v1/worker.min.js");
+  await writeFile(output, worker);
+  const report = await collectWorkerProvenance(root);
+  assert.equal(report.workerSha256, digest(worker));
+  assert.deepEqual(report.modules[0].exactInstalledMatches,
+    [{ location: "node_modules/base64-js", version: "1.5.1" }]);
+  assert.equal(report.npmArchiveVerified, false);
+  await writeFile(mapPath, mapBytes.replace("exact", "other"));
+  await assert.rejects(collectWorkerProvenance(root), /Changed reviewed OCR worker source map/);
+  await writeFile(mapPath, mapBytes);
+  const fakeArchive = join(root, "fake.tgz");
+  await writeFile(fakeArchive, "not the locked archive");
+  await assert.rejects(collectWorkerProvenance(root, fakeArchive), /archive integrity mismatch/);
+  await writeFile(output, worker + "x");
+  await assert.rejects(collectWorkerProvenance(root), /Production worker differs/);
+});
+
+test("embedded notices require exact upstream bytes in the correct component section", async () => {
+  const { requireNoticeBytes } = await import("./ocr-worker-provenance.mjs");
+  const text = "========== a 1 ==========\nreference\n\nExact upstream text\n\n========== b 1 ==========\nOther text\n";
+  requireNoticeBytes(text, "a 1", Buffer.from("Exact upstream text\n"));
+  assert.throws(() => requireNoticeBytes(text, "a 1", Buffer.from("Other text")), /changed upstream notice/);
+  assert.throws(() => requireNoticeBytes(text, "a 1", Buffer.from("exact upstream text")), /changed upstream notice/);
+  assert.throws(() => requireNoticeBytes(text, "c 1", Buffer.from("Other text")), /Missing or duplicate/);
+  assert.throws(() => requireNoticeBytes(text, "a 1", Buffer.alloc(0)), /Empty upstream/);
+});
+
+test("reviewed OCR source classification rejects a missing match or an excluded package", async () => {
+  const { assertReviewedWorkerModules } = await import("./ocr-worker-provenance.mjs");
+  const rows = [];
+  for (const [name, version, count] of [["bmp-js", "0.1.0", 3], ["is-url", "1.2.4", 1], ["wasm-feature-detect", "1.8.0", 1]]) {
+    for (let i = 0; i < count; i++) rows.push({ classification: "package", package: name, flaggedNameHints: [],
+      exactInstalledMatches: [{ location: "node_modules/" + name, version }] });
+  }
+  rows.push({ classification: "package", package: "idb-keyval", module: "dist/index.js",
+    sourceSha256: "541fcbcdaeb77fa87250844fd40e1ed0faf79be2e7f29be1aefb8b9ca19f7ce5", flaggedNameHints: [] });
+  for (const [classification, count] of [["package", 5], ["tesseract-source-candidate", 13], ["webpack-runtime-candidate", 6]]) {
+    for (let i = 0; i < count; i++) rows.push({ classification, flaggedNameHints: [] });
+  }
+  assertReviewedWorkerModules(rows);
+  rows[0].exactInstalledMatches = [];
+  assert.throws(() => assertReviewedWorkerModules(rows), /Missing exact locked source match/);
+  rows[0].exactInstalledMatches = [{ location: "node_modules/bmp-js", version: "0.1.0" }];
+  rows[5].sourceSha256 = "changed";
+  assert.throws(() => assertReviewedWorkerModules(rows), /Changed idb-keyval source/);
+  rows[5].sourceSha256 = "541fcbcdaeb77fa87250844fd40e1ed0faf79be2e7f29be1aefb8b9ca19f7ce5";
+  rows[29].flaggedNameHints = ["tr46"];
+  assert.throws(() => assertReviewedWorkerModules(rows), /Previously excluded/);
+});

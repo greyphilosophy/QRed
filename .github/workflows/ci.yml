@@ -52,6 +52,23 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Fingerprint original modules in the installed and distributed OCR worker
+        run: |
+          set -euo pipefail
+          archive_dir="$(mktemp -d)"
+          trap 'rm -rf "$archive_dir"' EXIT
+          # Retrieve the exact locked npm release separately from the installed tree.
+          npm pack --ignore-scripts --pack-destination "$archive_dir" https://registry.npmjs.org/tesseract.js/-/tesseract.js-6.0.1.tgz
+          npm pack --ignore-scripts --pack-destination "$archive_dir" https://registry.npmjs.org/idb-keyval/-/idb-keyval-6.2.1.tgz https://registry.npmjs.org/webpack/-/webpack-5.98.0.tgz
+          node tools/ci/ocr-worker-provenance.mjs frontend test-artifacts/ocr-worker-provenance/report.json "$archive_dir/tesseract.js-6.0.1.tgz" "$archive_dir"
+      - name: Retain OCR worker module provenance for notice review
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocr-worker-module-provenance
+          path: test-artifacts/ocr-worker-provenance/report.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Collect actual Wrangler Worker build inputs without deployment
         env:
           WRANGLER_SEND_METRICS: "false"

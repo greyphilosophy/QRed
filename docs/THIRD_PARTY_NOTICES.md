@@ -141,3 +141,54 @@ not resolve unreviewed upstream attribution obligations.
 ## Tesseract browser worker companion notice
 
 The exact published [Tesseract.js 6.0.1 distribution](https://app.unpkg.com/tesseract.js@6.0.1/files/dist/) includes a 466-byte [worker.min.js.LICENSE.txt](https://app.unpkg.com/tesseract.js@6.0.1/files/dist/worker.min.js.LICENSE.txt), containing extracted attribution for buffer, ieee754, regenerator-runtime and zlib.js. The existing copied worker did not preserve this companion file. This increment copies the verbatim installed companion at its adjacent original filename and checks the exact locked package integrity, version and pinned source/output bytes. The [exact-head draft production inventory](https://github.com/greyphilosophy/QRed/actions/runs/47822075253/artifacts/16059259925) records the 466-byte sidecar with SHA-256 `45f54171aeaa1d10c0c1a66f374b7bba1f02472b1487fbe892eec04f840002ac`; independent comparison with the prior main inventory found all 215 prior component rows unchanged. The full 14-file OCR tree is now pinned with no additional-file exemption, and the sidecar is included in the 21 live notice expectations. A matching but altered installed and copied file fails the source hash check. This is evidence from the actual locked CI installation, not an independent raw CDN download. This extracted comment file does not by itself establish complete MIT/BSD text or attribution for all embedded code. The remaining worker dependency and tr46 provenance questions are still open.
+
+## Full notices for named embedded Tesseract worker components
+
+The worker companion extracted by Webpack names buffer, ieee754,
+regenerator-runtime and zlib.js. The pinned [Tesseract.js 6.0.1 upstream
+lock](https://github.com/naptha/tesseract.js/blob/9d9b666ad5d253451857f4085763e2a9586e984f/package-lock.json)
+and [Webpack build configuration](https://github.com/naptha/tesseract.js/blob/9d9b666ad5d253451857f4085763e2a9586e984f/scripts/webpack.config.prod.js)
+identify the source release and buffer injection. The lock specifies buffer
+6.0.3, ieee754 1.2.1, zlibjs 0.3.1 and regenerator-runtime 0.13.11.
+The full regenerator-runtime license is already in the consolidated notice
+at the same version. The new public `OCR-WORKER-THIRD-PARTY-NOTICES.txt`
+preserves the other three full upstream LICENSE files verbatim, with their
+immutable source commit links and versions; the original worker sidecar and
+all existing licenses remain. The upstream package manifests at those commits
+confirm the versions. Production and live smoke checks reuse the reviewed
+generated-notice hash mechanism; negative controls reject missing and
+same-length modified output. The file is at the site root to avoid changing
+the pinned OCR executable/model tree and its immutable cache namespace.
+This is a conservative attribution increment based on the published sidecar
+and upstream release lock, not a reproducible proof of the exact module
+versions bundled into the npm worker. Inspect the installed published source
+map and compare original module contents to exact upstream sources, including
+base64-js, other embedded dependencies and tr46; do not close #312 on this
+increment alone. The three original flags and live delivery remain open.
+
+## Additional source-map-confirmed base64-js notice
+
+The [actual installed worker module report](https://github.com/greyphilosophy/QRed/actions/runs/47879972819/artifacts/16084599909) identifies `base64-js/index.js` with SHA-256 `829eadd8a1a441d25be0cb93b00e16a0d0c20fd294db95d8f2ed87e6954b7182`. The original [upstream v1.5.1 source](https://github.com/beatgammit/base64-js/blob/f3ea7adb089960fefdba11bf3ec4bd3c907ecf8a/index.js) matches that digest byte for byte, and the Tesseract.js 6.0.1 source lock corroborates the version. The [upstream LICENSE](https://github.com/beatgammit/base64-js/blob/f3ea7adb089960fefdba11bf3ec4bd3c907ecf8a/LICENSE) has SHA-256 `5b37224c080cdcc97c871ada971c224e9926370fe74f11b539aa1cf9f3b1aca1`; its full text is appended to the existing OCR worker notice without removing earlier attribution. The existing production hash, live expectation and missing/stale output tests are updated together. This is a conservative inclusion, not a unique-version proof or an exclusion of other modules: the installed map has not been independently pinned to the npm release and unclassified inputs remain. Issue #312 stays open.
+
+
+## Consolidated #312 disposition (final candidate)
+
+The archive-verified [#330 report](https://github.com/greyphilosophy/QRed/actions/runs/47902867012/artifacts/16097501069), [static inventory](https://github.com/greyphilosophy/QRed/actions/runs/47902867012/artifacts/16096352786) and [six actual bundle reports](https://github.com/greyphilosophy/QRed/actions/runs/47902867012/artifacts/16097636324) share the reviewed lock and combined checkout. See the [independent closeout evidence](https://github.com/greyphilosophy/QRed/issues/312#issuecomment-7494406266) and [complete name mapping](https://github.com/greyphilosophy/QRed/pull/330#issuecomment-7494371029). The pinned Tesseract worker map has 11 named package entries, 13 Tesseract source entries and six generated Webpack runtime entries; the earlier 19 unclassified rows resulted from the incorrect namespace. The classifier now handles the actual namespace and the CI guard requires these counts, exact installed source matches for bmp-js/is-url/wasm-feature-detect and no original-flag name hints. The map and worker are checked against the exact npm archive. No source text or source maps are published.
+
+The following additional release-specific notices are appended verbatim to the existing public OCR worker notice, without removing earlier texts:
+
+- bmp-js 0.1.0: [upstream LICENSE](https://github.com/shaozilee/bmp-js/blob/60fa5ad6ac2f0ce0d2d157de187831a82cdb2cd6/LICENSE), SHA-256 `9f165f5bd2b462122cacb8c6dc32028be1abb4d8ad0322e9a332f30b2ebdb833`.
+- is-url 1.2.4: [upstream LICENSE-MIT](https://github.com/segmentio/is-url/blob/d20482833e861b9a0c5bb3712dfe232efa75c87c/LICENSE-MIT), SHA-256 `80957b522b0ea4ce24290953d74d818220c804d1f42cad02b8d7da1c12ce1fc1`.
+- wasm-feature-detect 1.8.0: [upstream LICENSE](https://github.com/GoogleChromeLabs/wasm-feature-detect/blob/8bfe6691b0749b53d605f3220f15e68751c4b5b6/LICENSE), SHA-256 `bcf29b4fd3ec2cb5f9d40a0866da446f6da62170d2ccedf4aeca9cf9406dd20c`.
+- idb-keyval 6.2.1: [upstream LICENCE](https://github.com/jakearchibald/idb-keyval/blob/6695b178d3e1a6a6252d6d72bf8b1830253aadc1/LICENCE), SHA-256 `20c27d6339619eeb3113cb865d4e98a3f559e52964fc75caea9cb5fa72674565`.
+- webpack 5.98.0: [upstream LICENSE](https://github.com/webpack/webpack/blob/f1bdec5cc70236083e45b665831d5d79d6485db7/LICENSE), SHA-256 `9068a8782d2fb4c6e432cfa25334efa56f722822180570802bf86e71b6003b1e`.
+
+The full Apache-2.0 terms from wasm-feature-detect also accompany the idb-keyval copyright/license notice. Three packages have exact installed module matches. The idb-keyval and Webpack versions are corroborated by the [Tesseract source release lock](https://github.com/naptha/tesseract.js/blob/9d9b666ad5d253451857f4085763e2a9586e984f/package-lock.json). The CI candidate additionally retrieves these two exact npm archives, checks the release-lock SHA-512 values, compares idb-keyval's dist/index.js to the pinned source map hash, and checks every root license/notice/copying file against its production notice section. For Webpack the version is a release-lock attribution, not a reproducible proof of its emitted runtime. Missing or stale public notice bytes fail the existing build and 22-file live smoke guards; the new source/notice checks have separate negative controls. The earlier statements about pending map verification and original flags are historical.
+
+### Three original flags: scoped distribution decisions
+
+- **@napi-rs/canvas-linux-x64-gnu 1.2.1:** installed optional Node-API platform binary via pdfjs-dist 6.5.438 and @napi-rs/canvas. No native .node file or package path appears in the actual static inventory; no named entry in the six bundle reports or complete worker map. A Node-only reference in an opaque PDF.js asset is not evidence of redistribution of the native binary. Exclude the installed-only native binary from this browser/Workers distribution notice, not unrelated PDF.js code.
+- **@tesseract.js-data/eng 1.0.0:** the [package wrapper](https://app.unpkg.com/@tesseract.js-data/eng@1.0.0/files/index.js) only exports metadata and a Node path. The copy script and inventory retain package metadata and model bytes, not that executable wrapper; no named wrapper in any of the six reports or worker map. Keep verbatim metadata (including its MIT declaration) and both reviewed upstream Apache model licenses/notice. Do not invent missing copyright text. The wrapper code is excluded on scoped distribution evidence, not the copied metadata/model.
+- **tr46 0.0.3:** nested Node fetch dependency (node-fetch 2.7.0 / whatwg-url 5.0.0), not the top-level tr46 version. None of these names appears in the six named bundle reports or the complete pinned browser worker map. The exact upstream browser build entry differs from the Node entry. Exclude this installed-only Node dependency on the reviewed browser/Workers evidence.
+
+These are scoped findings, not universal proof of absence in arbitrary opaque assets. Three browser rows and one photo-worker row remain unclassified in the six bundle reports; the Pages and both Wrangler reports have none. PDF.js opaque binaries, tool-injected code and potential embedded source not represented in source maps remain finite coverage limitations; the reviewed copied asset hashes, retained upstream notices and observed named-package coverage remain enforced. No known missing required text for an observed dependency is intentionally deferred. This does not warrant a new open-ended inventory solely to establish mathematical completeness. Final closure still requires actual exact-head CI/archive confirmation, independent review and matching-revision live smoke following the normal merge/deployment; do not treat this candidate as deployed or closed.

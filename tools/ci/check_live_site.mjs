@@ -37,7 +37,7 @@ function validateNoticeExpectations(rows) {
   if (!Array.isArray(rows) || !rows.length) throw Error("Missing reviewed notice expectations");
   const paths = new Set();
   for (const [path, sha256] of rows) {
-    if (typeof path !== "string" || !/^(?:THIRD-PARTY-NOTICES\.txt|(?:ocr|pdfjs)\/[a-zA-Z0-9_.\/-]+)$/.test(path)
+    if (typeof path !== "string" || !/^(?:(?:THIRD-PARTY-NOTICES|OCR-WORKER-THIRD-PARTY-NOTICES)\.txt|(?:ocr|pdfjs)\/[a-zA-Z0-9_.\/-]+)$/.test(path)
         || path.split("/").some(part => !part || part === "." || part === "..")
         || !/^[0-9a-f]{64}$/.test(sha256 ?? "") || paths.has(path)) {
       throw Error("Invalid reviewed notice expectation");
