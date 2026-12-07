@@ -165,3 +165,7 @@ versions bundled into the npm worker. Inspect the installed published source
 map and compare original module contents to exact upstream sources, including
 base64-js, other embedded dependencies and tr46; do not close #312 on this
 increment alone. The three original flags and live delivery remain open.
+
+## Additional source-map-confirmed base64-js notice
+
+The [actual installed worker module report](https://github.com/greyphilosophy/QRed/actions/runs/47879972819/artifacts/16084599909) identifies `base64-js/index.js` with SHA-256 `829eadd8a1a441d25be0cb93b00e16a0d0c20fd294db95d8f2ed87e6954b7182`. The original [upstream v1.5.1 source](https://github.com/beatgammit/base64-js/blob/f3ea7adb089960fefdba11bf3ec4bd3c907ecf8a/index.js) matches that digest byte for byte, and the Tesseract.js 6.0.1 source lock corroborates the version. The [upstream LICENSE](https://github.com/beatgammit/base64-js/blob/f3ea7adb089960fefdba11bf3ec4bd3c907ecf8a/LICENSE) has SHA-256 `5b37224c080cdcc97c871ada971c224e9926370fe74f11b539aa1cf9f3b1aca1`; its full text is appended to the existing OCR worker notice without removing earlier attribution. The existing production hash, live expectation and missing/stale output tests are updated together. This is a conservative inclusion, not a unique-version proof or an exclusion of other modules: the installed map has not been independently pinned to the npm release and unclassified inputs remain. Issue #312 stays open.
