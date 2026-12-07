@@ -219,3 +219,50 @@ test("live notice probe requires exact bytes and rejects absent, stale, HTML or 
       checkNotices: true, noticeExpectations: rows }), /reviewed notice expectation/);
   }
 });
+
+
+test("notice probe brackets notice bytes with the same uncached deployment revision", async () => {
+  const path = "/THIRD-PARTY-NOTICES.txt";
+  const bytes = Buffer.from("Synthetic license");
+  const noticeExpectations = [[path.slice(1), createHash("sha256").update(bytes).digest("hex")]];
+  for (const change of [false, true]) {
+    let metadataRequests = 0;
+    const requests = [];
+    const mock = mockSite({ [path]: new Response(bytes) });
+    const report = await inspectSite({ origin: "https://qred.example", checkNotices: true,
+      noticeExpectations, fetcher: async href => {
+        const requested = new URL(href).pathname;
+        requests.push(requested);
+        if (requested === "/build-info.json") {
+          metadataRequests++;
+          return Response.json({ commit: change && metadataRequests === 2 ? "b".repeat(40) : sha },
+            { headers: { "cache-control": "no-store" } });
+        }
+        return mock(href);
+      } });
+    assert.equal(metadataRequests, 2);
+    assert.ok(requests.indexOf("/build-info.json") < requests.indexOf(path));
+    assert.equal(requests.at(-1), "/build-info.json");
+    assert.equal(report.ok, !change);
+    if (change) assert.ok(report.failures.some(error => error.includes("result inconclusive")));
+    else assert.ok(report.passed.some(entry => entry.buildCommitAfterNotices === sha));
+  }
+});
+
+test("overall probe cancellation stops further HTTP requests and cannot report success", async () => {
+  const controller = new AbortController();
+  const mock = mockSite();
+  let calls = 0;
+  const report = await inspectSite({ origin: "https://qred.example", signal: controller.signal,
+    fetcher: async (href, options) => {
+      calls++;
+      assert.equal(options.signal.aborted, false);
+      const response = await mock(href);
+      controller.abort();
+      assert.equal(options.signal.aborted, true);
+      return response;
+    } });
+  assert.equal(calls, 1);
+  assert.equal(report.ok, false);
+  assert.ok(report.failures.every(error => error.includes("Overall probe deadline exceeded or cancelled")));
+});

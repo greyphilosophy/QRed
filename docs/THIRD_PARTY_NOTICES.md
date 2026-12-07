@@ -131,6 +131,9 @@ or other runtime assets are downloaded by this probe. Review the consolidated
 hash whenever reviewed upstream notice contents change. For an exact release
 check, run the smoke workflow with the expected deployed commit SHA; a checkout
 whose reviewed notices differ from the deployed release may fail until the
-matching release is deployed. Successful mocked tests are not evidence that
+matching release is deployed. The notice probe brackets the notice requests with uncached build metadata checks;
+a revision change or an unverified initial revision makes the result inconclusive.
+A two-minute overall request budget preserves diagnostics during partial outages,
+without allowing any skipped request to count as successful. Successful mocked tests are not evidence that
 production is already serving these bytes, and a successful live check does
 not resolve unreviewed upstream attribution obligations.

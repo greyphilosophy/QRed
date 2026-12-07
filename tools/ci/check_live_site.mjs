@@ -47,12 +47,19 @@ function validateNoticeExpectations(rows) {
 }
 
 export async function inspectSite({ origin = "https://qred.org", fetcher = fetch, expectedSha,
-  checkNotices = false, noticeExpectations } = {}) {
+  checkNotices = false, noticeExpectations, signal } = {}) {
   const notices = checkNotices ? (noticeExpectations ?? await reviewedNoticeExpectations()) : [];
   if (checkNotices) validateNoticeExpectations(notices);
   const base = new URL(origin);
   if (base.protocol !== "https:" || base.pathname !== "/") throw Error("Expected an HTTPS origin");
   const passed = [], failures = [];
+  // Leave time for diagnostics before the five-minute workflow deadline.
+  const deadline = AbortSignal.timeout(120_000);
+  const probeSignal = signal ? AbortSignal.any([deadline, signal]) : deadline;
+  let initialCommit;
+  function checkBudget() {
+    if (probeSignal.aborted) throw Error("Overall probe deadline exceeded or cancelled");
+  }
   async function follow(path, raw = false) {
     let url = new URL(path, base);
     const chain = [], seen = new Set();
@@ -61,8 +68,10 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
       if (url.origin !== base.origin) throw Error("Cross-origin redirect to " + url.href);
       if (seen.has(url.href)) throw Error("Redirect loop");
       seen.add(url.href);
+      checkBudget();
       const response = await fetcher(url.href, {
-        redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(15000),
+        redirect: "manual", cache: "no-store",
+        signal: AbortSignal.any([probeSignal, AbortSignal.timeout(15000)]),
       });
       chain.push({ url: url.pathname, status: response.status });
       if (redirects.has(response.status)) {
@@ -71,8 +80,9 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
         url = new URL(location, url);
         continue;
       }
-      return { status: response.status, headers: response.headers,
-        body: raw ? Buffer.from(await response.arrayBuffer()) : await response.text(), chain };
+      const body = raw ? Buffer.from(await response.arrayBuffer()) : await response.text();
+      checkBudget();
+      return { status: response.status, headers: response.headers, body, chain };
     }
     throw Error("Excessive redirects");
   }
@@ -117,7 +127,7 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
     if (manifest.orientation) throw Error("PWA is orientation locked");
     if (!manifest.icons?.some(icon => icon.purpose === "maskable")) throw Error("No maskable icon");
   });
-  await check("/build-info.json", r => {
+  function verifyBuildInfo(r) {
     status(r, 200);
     if (!r.headers.get("content-type")?.includes("application/json")) throw Error("Expected JSON");
     if (!r.headers.get("cache-control")?.split(",").some(value => value.trim().toLowerCase() === "no-store")) {
@@ -126,7 +136,11 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
     const { commit } = JSON.parse(r.body);
     if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) throw Error("Missing build commit SHA");
     if (expectedSha && expectedSha !== commit) throw Error("Deployed commit differs from expected SHA");
-    passed.push({ buildCommit: commit });
+    return commit;
+  }
+  await check("/build-info.json", r => {
+    initialCommit = verifyBuildInfo(r);
+    passed.push({ buildCommit: initialCommit });
   });
   await check("/qred-unknown-404-smoke-20261204", r => {
     status(r, 404);
@@ -139,6 +153,15 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
       const actualHash = createHash("sha256").update(r.body).digest("hex");
       if (actualHash !== expectedHash) throw Error("Deployed notice bytes differ from reviewed SHA-256");
     }, true);
+  }
+  if (checkNotices) {
+    await check("/build-info.json", r => {
+      const commit = verifyBuildInfo(r);
+      if (!initialCommit || commit !== initialCommit) {
+        throw Error("Deployment revision changed or was unverified during notice probe; result inconclusive");
+      }
+      passed.push({ buildCommitAfterNotices: commit });
+    });
   }
   return { passed, failures, ok: !failures.length };
 }
