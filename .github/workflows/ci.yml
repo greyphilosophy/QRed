@@ -81,8 +81,19 @@ jobs:
           node -e 'const assert = require("node:assert/strict"); assert.equal(require(process.argv[1]).version, "4.171.0");' "$tool/node_modules/wrangler/package.json"
           node "$tool/node_modules/wrangler/bin/wrangler.js" deploy --config wrangler.jsonc --dry-run --outdir "$out" --metafile "$meta"
           node frontend/scripts/bundleEvidence.mjs --collect-wrangler "$meta" "$out"
+          # Exercise the alternate checked-in frontend-root config, including its
+          # own custom build command. Do not overwrite the original Vite reports.
+          altout="$RUNNER_TEMP/qred-wrangler-frontend-output"
+          altmeta="$RUNNER_TEMP/qred-wrangler-frontend-meta.json"
+          (
+            cd frontend
+            QRED_BUNDLE_EVIDENCE=0 node "$tool/node_modules/wrangler/bin/wrangler.js" deploy --config wrangler.jsonc --dry-run --outdir "$altout" --metafile "$altmeta"
+          )
+          node frontend/scripts/bundleEvidence.mjs --collect-wrangler-frontend "$altmeta" "$altout"
+          test ! -e frontend/build/_worker.js
+          diff -qr --exclude=_worker.js "$pages" frontend/build
           node frontend/scripts/distributionNotices.mjs --check-ci
-      - name: Validate browser, separate Vite workers, Pages and Wrangler Worker evidence against build revision and lockfile
+      - name: Validate browser, separate Vite workers, Pages and both Wrangler Worker reports against build revision and lockfile
         run: node frontend/scripts/bundleEvidence.mjs --validate
       - name: Verify production notices and covered package identities
         run: node frontend/scripts/distributionNotices.mjs --check-ci
