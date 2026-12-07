@@ -141,3 +141,27 @@ not resolve unreviewed upstream attribution obligations.
 ## Tesseract browser worker companion notice
 
 The exact published [Tesseract.js 6.0.1 distribution](https://app.unpkg.com/tesseract.js@6.0.1/files/dist/) includes a 466-byte [worker.min.js.LICENSE.txt](https://app.unpkg.com/tesseract.js@6.0.1/files/dist/worker.min.js.LICENSE.txt), containing extracted attribution for buffer, ieee754, regenerator-runtime and zlib.js. The existing copied worker did not preserve this companion file. This increment copies the verbatim installed companion at its adjacent original filename and checks the exact locked package integrity, version and pinned source/output bytes. The [exact-head draft production inventory](https://github.com/greyphilosophy/QRed/actions/runs/47822075253/artifacts/16059259925) records the 466-byte sidecar with SHA-256 `45f54171aeaa1d10c0c1a66f374b7bba1f02472b1487fbe892eec04f840002ac`; independent comparison with the prior main inventory found all 215 prior component rows unchanged. The full 14-file OCR tree is now pinned with no additional-file exemption, and the sidecar is included in the 21 live notice expectations. A matching but altered installed and copied file fails the source hash check. This is evidence from the actual locked CI installation, not an independent raw CDN download. This extracted comment file does not by itself establish complete MIT/BSD text or attribution for all embedded code. The remaining worker dependency and tr46 provenance questions are still open.
+
+## Full notices for named embedded Tesseract worker components
+
+The worker companion extracted by Webpack names buffer, ieee754,
+regenerator-runtime and zlib.js. The pinned [Tesseract.js 6.0.1 upstream
+lock](https://github.com/naptha/tesseract.js/blob/9d9b666ad5d253451857f4085763e2a9586e984f/package-lock.json)
+and [Webpack build configuration](https://github.com/naptha/tesseract.js/blob/9d9b666ad5d253451857f4085763e2a9586e984f/scripts/webpack.config.prod.js)
+identify the source release and buffer injection. The lock specifies buffer
+6.0.3, ieee754 1.2.1, zlibjs 0.3.1 and regenerator-runtime 0.13.11.
+The full regenerator-runtime license is already in the consolidated notice
+at the same version. The new public `OCR-WORKER-THIRD-PARTY-NOTICES.txt`
+preserves the other three full upstream LICENSE files verbatim, with their
+immutable source commit links and versions; the original worker sidecar and
+all existing licenses remain. The upstream package manifests at those commits
+confirm the versions. Production and live smoke checks reuse the reviewed
+generated-notice hash mechanism; negative controls reject missing and
+same-length modified output. The file is at the site root to avoid changing
+the pinned OCR executable/model tree and its immutable cache namespace.
+This is a conservative attribution increment based on the published sidecar
+and upstream release lock, not a reproducible proof of the exact module
+versions bundled into the npm worker. Inspect the installed published source
+map and compare original module contents to exact upstream sources, including
+base64-js, other embedded dependencies and tr46; do not close #312 on this
+increment alone. The three original flags and live delivery remain open.
