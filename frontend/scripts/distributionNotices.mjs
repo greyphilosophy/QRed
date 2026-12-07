@@ -11,7 +11,7 @@ const filename = "THIRD-PARTY-NOTICES.txt";
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const noticePattern = /^(?:licen[cs]es?|copying|copyright|notices?|third[-_ ]party[-_ ](?:licen[cs]es?|notices?))(?:$|[._ -])/i;
 const header = "QRed third-party notices\n\n"
-  + "Reviewed root notices for packages associated with the browser, Vite workers and Pages Worker bundles.\n"
+  + "Reviewed root notices for packages associated with the browser, Vite workers, Pages Worker and Wrangler Worker bundles.\n"
   + "This is a partial distribution inventory, not a declaration of complete licensing coverage.\n"
   + "Additional component notices accompany OCR and PDF.js assets.\n"
   + "These upstream terms apply to their respective components; QRed's own license is unchanged.\n";

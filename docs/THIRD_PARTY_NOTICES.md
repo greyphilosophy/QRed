@@ -66,3 +66,23 @@ raw module paths or source. Default non-evidence builds keep the same worker
 configuration. This does not inspect opaque copied PDF.js/Tesseract bundles,
 embedded/vendored code or actual Wrangler output; those remain separate work
 under #312.
+
+## Actual Wrangler dry-run bundle
+
+CI compiles the checked-in repository-root Workers configuration using the
+isolated Wrangler 4.171.0 CLI ([release](https://github.com/cloudflare/workers-sdk/releases/tag/wrangler%404.171.0))
+with `deploy --dry-run --outdir ... --metafile ...` ([command documentation](https://developers.cloudflare.com/workers/wrangler/commands/workers/)).
+It does not upload or deploy anything. The exact tool version is checked;
+its transitive test-tool installation is isolated from application lockfiles.
+CI requires a fifth exact-revision/lock report derived from the emitted JS
+bundle inputs, checks the QRed Worker entry and existing output files, and
+requires reviewed notices for all identified frontend package locations.
+Raw metadata, bundle files and source maps stay in the runner's temporary
+directory; only the existing sanitized package/count report is retained.
+This checks an actual local Wrangler compilation, not the Pages esbuild
+substitute. It does not establish the dashboard's Wrangler version or active
+production configuration, the alternate frontend-root build, the provenance
+of tool-injected/unclassified inputs, or licensing of opaque copied bundles.
+Those obligations, the three missing-root-notice flags, and final deployed
+notice verification remain open under #312. Do not interpret an empty package
+list or unclassified count as proof of absence of third-party code.

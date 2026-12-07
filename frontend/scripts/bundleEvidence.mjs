@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
@@ -59,7 +59,7 @@ const workerEntries = new Map([
   ["src/qr/photoScan.worker.js", "photo-scan-worker"],
   ["src/verifier/inkDiscovery.worker.js", "ink-discovery-worker"],
 ]);
-export const bundleEvidenceKinds = Object.freeze(["browser", "pages-worker", ...workerEntries.values()]);
+export const bundleEvidenceKinds = Object.freeze(["browser", "pages-worker", ...workerEntries.values(), "wrangler-worker"]);
 const revision = () => /^[0-9a-f]{40}$/.test(process.env.GITHUB_SHA ?? "")
   ? process.env.GITHUB_SHA : null;
 const nonnegative = n => Number.isSafeInteger(n) && n >= 0;
@@ -117,6 +117,45 @@ export function writeBundleEvidence(kind, ids) {
   writeFileSync(resolve(evidenceDir, kind + ".json"), JSON.stringify(report, null, 2) + "\n");
 }
 
+// Wrangler uses the configuration's project root as esbuild's absWorkingDir.
+// Use output inputs, not the full dependency graph, and never retain raw metadata.
+export function identifyWranglerBundle(meta, root, outputDir) {
+  if (!meta || typeof meta !== "object" || !meta.inputs || !meta.outputs
+      || typeof meta.inputs !== "object" || typeof meta.outputs !== "object"
+      || Array.isArray(meta.inputs) || Array.isArray(meta.outputs)) {
+    throw Error("Invalid Wrangler metafile");
+  }
+  const ids = new Set();
+  let workerEntry = false;
+  let outputs = 0;
+  for (const [filename, output] of Object.entries(meta.outputs)) {
+    if (!/\.(?:m?js|cjs)$/.test(filename)) continue;
+    const path = resolve(root, filename);
+    const local = relative(outputDir, path);
+    if (!local || local === ".." || local.startsWith(".." + sep) || isAbsolute(local)
+        || !lstatSync(path).isFile() || lstatSync(path).size === 0) {
+      throw Error("Missing or unexpected Wrangler bundle output");
+    }
+    if (!output || !output.inputs || typeof output.inputs !== "object"
+        || Array.isArray(output.inputs) || !Object.keys(output.inputs).length) {
+      throw Error("Missing Wrangler output inputs");
+    }
+    outputs++;
+    for (const [id, contribution] of Object.entries(output.inputs)) {
+      if (!id || !Object.hasOwn(meta.inputs, id) || !nonnegative(contribution?.bytesInOutput)) {
+        throw Error("Invalid Wrangler output input");
+      }
+      const resolved = resolve(root, id);
+      ids.add(resolved);
+      if (resolved === resolve(root, "frontend/worker/index.js") && contribution.bytesInOutput > 0) {
+        workerEntry = true;
+      }
+    }
+  }
+  if (!outputs || !workerEntry) throw Error("Wrangler bundle does not contain the QRed Worker entry");
+  return [...ids];
+}
+
 export function identifyWorkerBundle(bundle, root) {
   const chunks = Object.values(bundle).filter(output => output.type === "chunk");
   const entries = chunks.filter(output => output.isEntry);
@@ -154,15 +193,21 @@ export function browserBundleEvidence() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  if (process.argv.length !== 3 || process.argv[2] !== "--validate") {
-    throw Error("Usage: node frontend/scripts/bundleEvidence.mjs --validate");
-  }
   if (process.env.GITHUB_ACTIONS === "true" && revision() === null) {
     throw Error("Missing valid CI revision for bundle evidence");
   }
-  const lockText = readFileSync(resolve(frontend, "package-lock.json"), "utf8");
-  for (const kind of bundleEvidenceKinds) {
-    const report = JSON.parse(readFileSync(resolve(evidenceDir, kind + ".json"), "utf8"));
-    console.log(JSON.stringify(validateBundleEvidence(report, kind, lockText, revision())));
+  if (process.argv.length === 5 && process.argv[2] === "--collect-wrangler") {
+    if (!evidenceEnabled) throw Error("Enable QRED_BUNDLE_EVIDENCE for Wrangler collection");
+    const meta = JSON.parse(readFileSync(resolve(process.argv[3]), "utf8"));
+    const ids = identifyWranglerBundle(meta, resolve(frontend, ".."), resolve(process.argv[4]));
+    writeBundleEvidence("wrangler-worker", ids);
+  } else if (process.argv.length === 3 && process.argv[2] === "--validate") {
+    const lockText = readFileSync(resolve(frontend, "package-lock.json"), "utf8");
+    for (const kind of bundleEvidenceKinds) {
+      const report = JSON.parse(readFileSync(resolve(evidenceDir, kind + ".json"), "utf8"));
+      console.log(JSON.stringify(validateBundleEvidence(report, kind, lockText, revision())));
+    }
+  } else {
+    throw Error("Usage: node frontend/scripts/bundleEvidence.mjs --validate | --collect-wrangler METAFILE OUTDIR");
   }
 }
