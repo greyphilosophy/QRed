@@ -17,11 +17,12 @@ No QRed license terms are changed.
 This is an incremental publication, not a complete compliance inventory.
 Existing component notices under `ocr/v1/` and `pdfjs/<version>/` remain intact.
 The copied Tesseract worker and core/model data, PDF.js separate workers and
-fonts/CMaps/WASM, actual Wrangler Workers bundle, vendor/injected code and
-additional subdirectory notices require separate examination. The three
+fonts/CMaps/WASM, vendor/injected code and additional subdirectory notices
+require separate examination. The root-config Wrangler bundle is now covered
+for identified frontend packages as described below. The three
 missing-root-notice flags (@napi-rs/canvas-linux-x64-gnu, @tesseract.js-data/eng,
 tr46 nested under node-fetch) remain open until exact upstream provenance and
-distribution are established; absence from the two bundle reports does not
+distribution are established; absence from the covered bundle reports does not
 prove absence from all shipped files. Track remaining work in
 [issue #312](https://github.com/greyphilosophy/QRed/issues/312).
 
@@ -43,14 +44,15 @@ This guard preserves existing attribution rather than asserting that it is
 legally exhaustive. In particular, the English model's package identity and
 byte match do not resolve its upstream model licensing provenance, and the
 generated OCR attribution is not a substitute for required upstream text.
-Actual Wrangler output, embedded/vendored notices and the
-three original review flags remain open under #312.
+Alternate Wrangler configurations, injected/unclassified inputs,
+embedded/vendored notices and the three original review flags remain open
+under #312.
 
 ## English model upstream provenance
 
 The compressed model installed by `@tesseract.js-data/eng@1.0.0` matches the exact [Naptha model blob](https://github.com/naptha/tessdata/blob/b86746569320a6103cea84cc2b8d9ee74f0f45d3/4.0.0_best_int/eng.traineddata.gz) byte for byte by SHA-256 (`45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91`, 2,952,873 bytes). The pinned [integerization script](https://github.com/naptha/tessdata/blob/b86746569320a6103cea84cc2b8d9ee74f0f45d3/gzip-integerize-traineddata.sh) and its [tessdata_best submodule](https://github.com/tesseract-ocr/tessdata_best/tree/e9f15884bc503cf905c8a1dbbc9cb14458152628) establish provenance. Production now copies the verbatim [source model LICENSE](https://github.com/tesseract-ocr/tessdata_best/blob/e9f15884bc503cf905c8a1dbbc9cb14458152628/LICENSE) and [Naptha LICENSE](https://github.com/naptha/tessdata/blob/9c2fee3df42e6cdc19ebc1e4fb05a5bafa48dab0/LICENSE), plus a separate provenance notice. The latter LICENSE was added after the model commit. The exact copied bytes are pinned and verified in both production build paths and CI. Existing notices remain intact.
 
-The package manifest declares MIT (and is retained verbatim), but the package does not provide a separate root MIT notice. Preserve the Apache-2.0 model licenses; do not manufacture a copyright notice or treat the MIT metadata as overriding upstream terms. The separate wrapper attribution question remains open, as do the other missing-root-notice flags and actual Workers/embedded-code coverage in #312.
+The package manifest declares MIT (and is retained verbatim), but the package does not provide a separate root MIT notice. Preserve the Apache-2.0 model licenses; do not manufacture a copyright notice or treat the MIT metadata as overriding upstream terms. The separate wrapper attribution question remains open, as do the other missing-root-notice flags and remaining Workers/embedded-code coverage in #312.
 
 ## Separate Vite worker bundles
 
@@ -64,5 +66,30 @@ worker are counted, including any shared chunks. The reports contain only
 lockfile-relative package identities, counts and build/lock identities, not
 raw module paths or source. Default non-evidence builds keep the same worker
 configuration. This does not inspect opaque copied PDF.js/Tesseract bundles,
-embedded/vendored code or actual Wrangler output; those remain separate work
-under #312.
+or embedded/vendored code. Root-config Wrangler compilation is covered
+separately below; remaining coverage gaps are tracked in #312.
+
+## Actual Wrangler dry-run bundle
+
+CI compiles the checked-in repository-root Workers configuration using the
+isolated Wrangler 4.171.0 CLI ([release](https://github.com/cloudflare/workers-sdk/releases/tag/wrangler%404.171.0))
+with `deploy --dry-run --outdir ... --metafile ...` ([command documentation](https://developers.cloudflare.com/workers/wrangler/commands/workers/)).
+It does not upload or deploy anything. CI saves the Pages build, runs the
+separate repository-root `npm run build:worker` command, requires no Pages
+`_worker.js` in Workers assets, and compares all other assets byte for byte
+before the dry-run. Both outputs are checked for the reviewed notices. The
+first dry-run demonstrated that Wrangler correctly rejects the Pages bundle
+as a Workers static asset; this guard is not suppressed. The exact tool version is checked;
+its transitive test-tool installation is isolated from application lockfiles.
+CI requires a fifth exact-revision/lock report derived from the emitted JS
+bundle inputs, checks the QRed Worker entry and existing output files, and
+requires reviewed notices for all identified frontend package locations.
+Raw metadata, bundle files and source maps stay in the runner's temporary
+directory; only the existing sanitized package/count report is retained.
+This checks an actual local Wrangler compilation, not the Pages esbuild
+substitute. It does not establish the dashboard's Wrangler version or active
+production configuration, the alternate frontend-root build, the provenance
+of tool-injected/unclassified inputs, or licensing of opaque copied bundles.
+Those obligations, the three missing-root-notice flags, and final deployed
+notice verification remain open under #312. Do not interpret an empty package
+list or unclassified count as proof of absence of third-party code.

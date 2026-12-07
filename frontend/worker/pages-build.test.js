@@ -13,10 +13,10 @@ describe("Cloudflare Pages build wiring", () => {
     expect(frontendPackage.scripts["build:pages"]).toBe("npm run build && node scripts/buildPagesWorker.mjs");
   });
 
-  it("uses the Pages-ready build from repository-root scripts", () => {
+  it("uses distinct Pages and Workers builds from repository-root scripts", () => {
     const rootPackage = readJson("../../package.json");
 
     expect(rootPackage.scripts.build).toBe("cd frontend && npm ci && npm run build:pages");
-    expect(rootPackage.scripts["build:worker"]).toBe("cd frontend && npm ci && npm run build:pages");
+    expect(rootPackage.scripts["build:worker"]).toBe("cd frontend && npm ci && npm run build:worker");
   });
 });

@@ -52,7 +52,37 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Validate browser, separate Vite workers and Pages Worker evidence against build revision and lockfile
+      - name: Collect actual Wrangler Worker build inputs without deployment
+        env:
+          WRANGLER_SEND_METRICS: "false"
+          QRED_BUNDLE_EVIDENCE: "1"
+        run: |
+          set -euo pipefail
+          tool="$RUNNER_TEMP/qred-wrangler"
+          out="$RUNNER_TEMP/qred-wrangler-output"
+          meta="$RUNNER_TEMP/qred-wrangler-meta.json"
+          # Pages embeds _worker.js, which Wrangler correctly rejects as a
+          # public Workers asset. Exercise the separate real Workers build
+          # without disabling that protection or dropping Pages coverage.
+          pages="$RUNNER_TEMP/qred-pages-build"
+          test -f frontend/build/_worker.js
+          mv frontend/build "$pages"
+          restore_pages() {
+            if test -d frontend/build; then
+              mv frontend/build "$RUNNER_TEMP/qred-workers-build"
+            fi
+            mv "$pages" frontend/build
+          }
+          trap restore_pages EXIT
+          QRED_BUNDLE_EVIDENCE=0 npm run build:worker
+          test ! -e frontend/build/_worker.js
+          diff -qr --exclude=_worker.js "$pages" frontend/build
+          npm install --prefix "$tool" --save-exact --ignore-scripts --no-audit --no-fund wrangler@4.171.0
+          node -e 'const assert = require("node:assert/strict"); assert.equal(require(process.argv[1]).version, "4.171.0");' "$tool/node_modules/wrangler/package.json"
+          node "$tool/node_modules/wrangler/bin/wrangler.js" deploy --config wrangler.jsonc --dry-run --outdir "$out" --metafile "$meta"
+          node frontend/scripts/bundleEvidence.mjs --collect-wrangler "$meta" "$out"
+          node frontend/scripts/distributionNotices.mjs --check-ci
+      - name: Validate browser, separate Vite workers, Pages and Wrangler Worker evidence against build revision and lockfile
         run: node frontend/scripts/bundleEvidence.mjs --validate
       - name: Verify production notices and covered package identities
         run: node frontend/scripts/distributionNotices.mjs --check-ci

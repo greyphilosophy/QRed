@@ -19,6 +19,15 @@ describe("QRed public assets and routing", () => {
     }
   });
 
+  it("keeps root Workers and Pages builds separate", () => {
+    const root = JSON.parse(read("../../package.json")).scripts;
+    const frontend = JSON.parse(read("../package.json")).scripts;
+    expect(root.build).toBe("cd frontend && npm ci && npm run build:pages");
+    expect(root["build:worker"]).toBe("cd frontend && npm ci && npm run build:worker");
+    expect(frontend["build:worker"]).toBe("npm run build");
+    expect(frontend["build:pages"]).toContain("node scripts/buildPagesWorker.mjs");
+  });
+
   it("serves a genuine 404 instead of the app shell for unknown paths", () => {
     for (const config of ["../../wrangler.jsonc", "../wrangler.jsonc"]) {
       expect(read(config)).toContain('"not_found_handling": "404-page"');

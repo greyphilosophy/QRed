@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateAuditReport } from "./npm-audit-report.mjs";
-import { bundleEvidenceKinds, identifyWorkerBundle, summarizeBundleInputs, validateBundleEvidence } from "../../frontend/scripts/bundleEvidence.mjs";
+import { bundleEvidenceKinds, identifyWorkerBundle, identifyWranglerBundle, summarizeBundleInputs, validateBundleEvidence } from "../../frontend/scripts/bundleEvidence.mjs";
 import { renderNotices, verifyNoticeOutput, verifyCoveredPackages, verifyCopiedComponentNotices } from "../../frontend/scripts/distributionNotices.mjs";
 
 function auditReport(vulnerabilities = {}, counts = {}) {
@@ -213,12 +213,52 @@ test("separate Vite workers have distinct required evidence and reject unknown e
     assert.throws(() => verifyCoveredPackages([report], []), /needs notice review/);
     assert.throws(() => validateBundleEvidence(report, "browser", lockText, revision), /bundle evidence/);
   }
-  assert.equal(new Set(bundleEvidenceKinds).size, 4);
+  assert.equal(new Set(bundleEvidenceKinds).size, 5);
   assert.throws(() => identifyWorkerBundle(createBundle("src/new.worker.js"), root), /Unreviewed/);
   assert.throws(() => identifyWorkerBundle({}, root), /one identifiable/);
   const ambiguous = createBundle("src/qr/photoScan.worker.js");
   ambiguous.second = { ...ambiguous.entry };
   assert.throws(() => identifyWorkerBundle(ambiguous, root), /one identifiable/);
+});
+
+test("Wrangler evidence requires actual output and the QRed Worker entry, and covers emitted package inputs", async t => {
+  const root = await mkdtemp(join(tmpdir(), "qred-wrangler-evidence-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const out = join(root, "out");
+  await mkdir(out);
+  const entry = "frontend/worker/index.js";
+  const dependency = "frontend/node_modules/parent/index.js";
+  const injected = "external-injected/middleware.js";
+  const unused = "frontend/node_modules/unused/index.js";
+  const meta = { inputs: { [entry]: {}, [dependency]: {}, [injected]: {}, [unused]: {} },
+    outputs: { "out/index.js": { inputs: { [entry]: { bytesInOutput: 100 },
+      [dependency]: { bytesInOutput: 20 }, [injected]: { bytesInOutput: 4 } } },
+      "out/index.js.map": { inputs: {} } } };
+  assert.throws(() => identifyWranglerBundle(meta, root, out), /ENOENT/);
+  await writeFile(join(out, "index.js"), "synthetic worker");
+  const ids = identifyWranglerBundle(meta, root, out);
+  const packages = { "node_modules/parent": { version: "1.0.0" } };
+  const lockText = JSON.stringify({ packages });
+  const revision = "a".repeat(40);
+  const kind = "wrangler-worker";
+  const report = { ...summarizeBundleInputs(ids, join(root, "frontend"), packages), kind, schema: 2,
+    revision, lockSha256: createHash("sha256").update(lockText).digest("hex") };
+  assert.deepEqual(report.counts, { package: 1, project: 1, unclassified: 1 });
+  assert.equal(validateBundleEvidence(report, kind, lockText, revision).packageLocations, 1);
+  assert.throws(() => verifyCoveredPackages([report], []), /needs notice review/);
+  assert.doesNotThrow(() => verifyCoveredPackages([report], [{ location: "node_modules/parent",
+    name: "parent", version: "1.0.0" }]));
+  assert.throws(() => validateBundleEvidence(report, "pages-worker", lockText, revision), /bundle evidence/);
+  const absent = structuredClone(meta);
+  delete absent.outputs["out/index.js"].inputs[entry];
+  assert.throws(() => identifyWranglerBundle(absent, root, out), /does not contain/);
+  const malformed = structuredClone(meta);
+  malformed.outputs["out/index.js"].inputs[dependency].bytesInOutput = -1;
+  assert.throws(() => identifyWranglerBundle(malformed, root, out), /Invalid Wrangler output input/);
+  const outside = structuredClone(meta);
+  outside.outputs["other.js"] = outside.outputs["out/index.js"];
+  assert.throws(() => identifyWranglerBundle(outside, root, out), /unexpected Wrangler bundle/);
+  assert.throws(() => identifyWranglerBundle({}, root, out), /Invalid Wrangler metafile/);
 });
 
 test("production notice generation preserves exact upstream bytes and rejects missing or stale output", async t => {
