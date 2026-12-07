@@ -59,7 +59,8 @@ jobs:
           trap 'rm -rf "$archive_dir"' EXIT
           # Retrieve the exact locked npm release separately from the installed tree.
           npm pack --ignore-scripts --pack-destination "$archive_dir" https://registry.npmjs.org/tesseract.js/-/tesseract.js-6.0.1.tgz
-          node tools/ci/ocr-worker-provenance.mjs frontend test-artifacts/ocr-worker-provenance/report.json "$archive_dir/tesseract.js-6.0.1.tgz"
+          npm pack --ignore-scripts --pack-destination "$archive_dir" https://registry.npmjs.org/idb-keyval/-/idb-keyval-6.2.1.tgz https://registry.npmjs.org/webpack/-/webpack-5.98.0.tgz
+          node tools/ci/ocr-worker-provenance.mjs frontend test-artifacts/ocr-worker-provenance/report.json "$archive_dir/tesseract.js-6.0.1.tgz" "$archive_dir"
       - name: Retain OCR worker module provenance for notice review
         uses: actions/upload-artifact@v4
         with:

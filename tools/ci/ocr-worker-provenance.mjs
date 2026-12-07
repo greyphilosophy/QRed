@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -28,9 +28,9 @@ export function summarizeWorkerMap(map) {
       part => /^[a-zA-Z0-9_.@+-]+$/.test(part) && part !== "." && part !== "..");
     // Safe classification hints, not proof of module ownership. Never emit
     // unclassified raw names; fixed categories also cover path-like variants.
-    const own = /^webpack:\/\/Tesseract\/\.\/src\/[a-zA-Z0-9_.@+/-]+$/.test(name) &&
+    const own = /^webpack:\/\/(?:Tesseract|tesseract\.js)\/\.\/src\/[a-zA-Z0-9_.@+/-]+$/.test(name) &&
       !name.split("/").includes("..");
-    const runtime = /^webpack:\/\/Tesseract\/webpack\/[a-zA-Z0-9_.+ /-]+$/.test(name) &&
+    const runtime = /^webpack:\/\/(?:Tesseract|tesseract\.js)\/webpack\/[a-zA-Z0-9_.+ /-]+$/.test(name) &&
       !name.split("/").includes("..");
     const flaggedNameHints = ["tr46", "node-fetch", "whatwg-url", "@napi-rs/canvas", "@tesseract.js-data/eng"]
       .filter(candidate => name.includes(candidate));
@@ -101,9 +101,92 @@ export async function collectWorkerProvenance(frontend, archive) {
     sourceMapSha256: hash(map), modules };
 }
 
+
+// Only exact root notice names are read; archive members never extract to disk.
+const noticeName = /^(?:licen[cs]e|notice|copying)(?:[.-][a-zA-Z0-9_.-]+)?$/i;
+const observed = [["bmp-js", "0.1.0", 3], ["is-url", "1.2.4", 1], ["wasm-feature-detect", "1.8.0", 1]];
+const idbHash = "541fcbcdaeb77fa87250844fd40e1ed0faf79be2e7f29be1aefb8b9ca19f7ce5";
+
+export function assertReviewedWorkerModules(modules) {
+  assert.equal(modules.length, 30, "Changed reviewed worker module count");
+  for (const [category, count] of [["package", 11], ["tesseract-source-candidate", 13], ["webpack-runtime-candidate", 6]]) {
+    assert.equal(modules.filter(row => row.classification === category).length, count, "Changed worker source category: " + category);
+  }
+  assert.ok(modules.every(row => row.flaggedNameHints.length === 0), "Previously excluded worker dependency name observed");
+  for (const [name, version, count] of observed) {
+    const rows = modules.filter(row => row.package === name);
+    assert.equal(rows.length, count, "Changed observed worker modules: " + name);
+    assert.ok(rows.every(row => row.exactInstalledMatches.some(match => match.location === "node_modules/" + name && match.version === version)),
+      "Missing exact locked source match: " + name);
+  }
+  const idb = modules.filter(row => row.package === "idb-keyval");
+  assert.equal(idb.length, 1);
+  assert.equal(idb[0].module, "dist/index.js");
+  assert.equal(idb[0].sourceSha256, idbHash, "Changed idb-keyval source");
+}
+
+export function requireNoticeBytes(notice, label, bytes) {
+  assert.ok(bytes.length > 0, "Empty upstream notice: " + label);
+  const marker = "========== " + label + " ==========\n";
+  const start = notice.indexOf(marker);
+  assert.ok(start >= 0 && notice.indexOf(marker, start + marker.length) === -1, "Missing or duplicate notice section: " + label);
+  const end = notice.indexOf("\n========== ", start + marker.length);
+  const section = Buffer.from(notice.slice(start + marker.length, end === -1 ? undefined : end));
+  assert.ok(section.includes(bytes), "Missing or changed upstream notice bytes: " + label);
+}
+
+async function verifyArchiveSRI(archive, integrity) {
+  const actual = "sha512-" + createHash("sha512").update(await readFile(archive)).digest("base64");
+  assert.equal(actual, integrity, "Reviewed dependency archive integrity mismatch");
+}
+
+function archiveMember(archive, member) {
+  return execFileSync("tar", ["-xOf", archive, member], { maxBuffer: 16 * 1024 * 1024 });
+}
+
+async function verifyArchivedNotices(archive, integrity, label, notice, source) {
+  await verifyArchiveSRI(archive, integrity);
+  if (source) assert.equal(hash(archiveMember(archive, source[0])), source[1], "Published dependency source does not match pinned worker map");
+  const files = execFileSync("tar", ["-tzf", archive], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 })
+    .split("\n").filter(name => name.startsWith("package/") && noticeName.test(name.slice(8)));
+  assert.ok(files.length > 0, "No upstream root notice in archive: " + label);
+  for (const file of files) requireNoticeBytes(notice, label, archiveMember(archive, file));
+  return files.length;
+}
+
+export async function verifyObservedWorkerNotices(frontend, report, archiveDir) {
+  assert.equal(report.npmArchiveVerified, true);
+  assertReviewedWorkerModules(report.modules);
+  const notice = await readFile(join(frontend, "build/OCR-WORKER-THIRD-PARTY-NOTICES.txt"), "utf8");
+  const checked = [];
+  for (const [name, version] of observed) {
+    const root = join(frontend, "node_modules", name);
+    const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+    assert.equal(pkg.name, name);
+    assert.equal(pkg.version, version);
+    const files = (await readdir(root, { withFileTypes: true })).filter(entry => entry.isFile() && noticeName.test(entry.name));
+    assert.ok(files.length > 0, "No locked installed root notice: " + name);
+    for (const file of files) requireNoticeBytes(notice, name + " " + version, await readFile(join(root, file.name)));
+    checked.push({ name, version, rootNoticeFiles: files.length });
+  }
+  // Tesseract 6.0.1's upstream release lock, not QRed's newer installed idb-keyval.
+  // The exact idb source hash must match; Webpack runtime version is corroborated
+  // by the release lock, not a claim of reproducible minifier output.
+  const idb = await verifyArchivedNotices(join(archiveDir, "idb-keyval-6.2.1.tgz"),
+    "sha512-8Sb3veuYCyrZL+VBt9LJfZjLUPWVvqn8tG28VqYNFCo43KHcKuq+b4EiXGeuaLAQWL2YmyDgMp2aSpH9JHsEQg==",
+    "idb-keyval 6.2.1", notice, ["package/dist/index.js", idbHash]);
+  const webpack = await verifyArchivedNotices(join(archiveDir, "webpack-5.98.0.tgz"),
+    "sha512-UFynvx+gM44Gv9qFgj0acCQK2VE1CtdfwFdimkapco3hlPCJ/zeq73n2yVKimVbtm+TnApIugGhLJnkU6gjYXA==",
+    "webpack 5.98.0", notice);
+  checked.push({ name: "idb-keyval", version: "6.2.1", rootNoticeFiles: idb, sourceMatched: true },
+    { name: "webpack", version: "5.98.0", rootNoticeFiles: webpack, versionBasis: "upstream release lock" });
+  return checked;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  assert.equal(process.argv.length, 5, "Usage: node ocr-worker-provenance.mjs FRONTEND OUTPUT EXACT_NPM_ARCHIVE");
+  assert.equal(process.argv.length, 6, "Usage: node ocr-worker-provenance.mjs FRONTEND OUTPUT EXACT_NPM_ARCHIVE EMBEDDED_ARCHIVE_DIR");
   const report = await collectWorkerProvenance(resolve(process.argv[2]), resolve(process.argv[4]));
+  report.reviewedEmbeddedNotices = await verifyObservedWorkerNotices(resolve(process.argv[2]), report, resolve(process.argv[5]));
   await mkdir(dirname(process.argv[3]), { recursive: true });
   await writeFile(process.argv[3], JSON.stringify(report, null, 2) + "\n");
 }
