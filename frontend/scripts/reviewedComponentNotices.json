@@ -109,6 +109,18 @@
     [
       "ocr/v1/NOTICE.txt",
       "8f44e38ff52f0eca05c419f8cc97edc8940fb9e204aeadbe2454f3f6015698b2"
+    ],
+    [
+      "ocr/v1/LICENSE-tessdata-best.txt",
+      "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+    ],
+    [
+      "ocr/v1/LICENSE-naptha-tessdata.txt",
+      "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    ],
+    [
+      "ocr/v1/NOTICE-english-model.txt",
+      "d1fa9b040a4611901209e90eeada14c1a1eb2a6a588d73e64c855b23ffbcb1bf"
     ]
   ]
 }

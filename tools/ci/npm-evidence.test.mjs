@@ -254,3 +254,29 @@ test("copied component notices require exact locked sources and complete product
   await writeFile(join(directory, "package.json"), JSON.stringify({ name: "parent", version: "2.0.0" }));
   await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /changed copied component/);
 });
+
+
+test("English model upstream notices are retained and reject missing or changed output", async t => {
+  const root = await fixture(t, {});
+  const output = join(root, "build");
+  const directory = join(output, "ocr/v1");
+  await mkdir(directory, { recursive: true });
+  const source = new URL("../../frontend/scripts/third-party/english-model/", import.meta.url);
+  const names = ["LICENSE-tessdata-best.txt","LICENSE-naptha-tessdata.txt","NOTICE-english-model.txt"];
+  const manifest = JSON.parse(await readFile(new URL("../../frontend/scripts/reviewedComponentNotices.json", import.meta.url), "utf8"));
+  const generated = manifest.generated.filter(([path]) => names.includes(path.split("/").at(-1)));
+  assert.equal(generated.length, names.length);
+  const reviewed = { packages: [], generated };
+  for (const name of names) await writeFile(join(directory, name), await readFile(new URL(name, source)));
+  await verifyCopiedComponentNotices(root, output, reviewed);
+  for (const name of names) {
+    const path = join(directory, name);
+    const bytes = await readFile(path);
+    await rm(path);
+    await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /ENOENT/);
+    await writeFile(path, Buffer.concat([bytes, Buffer.from("changed")]));
+    await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /changed generated/);
+    await writeFile(path, bytes);
+  }
+  await verifyCopiedComponentNotices(root, output, reviewed);
+});
