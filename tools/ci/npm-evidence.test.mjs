@@ -483,9 +483,9 @@ test("full OCR worker notices are pinned and missing or stale output is rejected
   const source = new URL("../../frontend/public/" + name, import.meta.url);
   const manifest = JSON.parse(await readFile(new URL("../../frontend/scripts/reviewedComponentNotices.json", import.meta.url), "utf8"));
   const expected = manifest.generated.filter(([path]) => path === name);
-  assert.deepEqual(expected, [[name, "be1ce3771132260f652cc47944466e9ec2861596caa854ef8f5f03638acf14fc"]]);
+  assert.deepEqual(expected, [[name, "967a876a22bf074fe2d2a549fe004ac7112bf6ef95e23471b74fc408d7173f8d"]]);
   const bytes = await readFile(source);
-  for (const section of ["buffer 6.0.3", "ieee754 1.2.1", "zlibjs 0.3.1"]) {
+  for (const section of ["buffer 6.0.3", "ieee754 1.2.1", "zlibjs 0.3.1", "base64-js 1.5.1"]) {
     assert.ok(bytes.includes(Buffer.from("========== " + section + " ==========")));
   }
   const reviewed = { packages: [], generated: expected };
