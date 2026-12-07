@@ -79,7 +79,8 @@ export async function verifyCopiedComponentNotices(root, output, reviewed) {
     const directory = join(root, location);
     const installed = JSON.parse(await regularBytes(join(directory, "package.json")));
     if (!Object.hasOwn(lock.packages, location) || lock.packages[location].version !== entry.version
-        || installed.name !== entry.name || installed.version !== entry.version) {
+        || installed.name !== entry.name || installed.version !== entry.version
+        || (entry.integrity !== undefined && lock.packages[location].integrity !== entry.integrity)) {
       throw Error("Review changed copied component: " + entry.name);
     }
     for (const [source, destination, sha256] of entry.files) {
@@ -98,7 +99,7 @@ export async function verifyCopiedComponentNotices(root, output, reviewed) {
 
 // Pin the complete public copied-component trees, not just their notices.
 // Include filenames, lengths and hashes; reject stale or additional files and links.
-export async function verifyCopiedComponentTree(directory, expected, additional = []) {
+export async function verifyCopiedComponentTree(directory, expected) {
   if (!expected || !Number.isSafeInteger(expected.files) || expected.files < 1
       || !/^[0-9a-f]{64}$/.test(expected.sha256 ?? "")) {
     throw Error("Invalid reviewed component tree");
@@ -117,15 +118,6 @@ export async function verifyCopiedComponentTree(directory, expected, additional 
     }
   }
   await walk("");
-  // A newly published companion notice must match its exact locked source.
-  // The previously reviewed tree is still independently checked in full.
-  for (const entry of additional) {
-    const index = rows.findIndex(row => row.path === entry.path);
-    if (index < 0 || rows[index].bytes !== entry.bytes || rows[index].sha256 !== entry.sha256) {
-      throw Error("Missing or stale additional component file: " + entry.path);
-    }
-    rows.splice(index, 1);
-  }
   rows.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   const identity = digest(rows.map(row => row.path + "\0" + row.bytes + "\0" + row.sha256 + "\n").join(""));
   if (rows.length !== expected.files || identity !== expected.sha256) {
@@ -133,32 +125,10 @@ export async function verifyCopiedComponentTree(directory, expected, additional 
   }
 }
 
-// The published 6.0.1 webpack sidecar is not included in the original tree pin.
-// Preserve and verify it without guessing a raw-byte hash from rendered HTML.
-// Once the production artifact supplies that hash, fold it into the tree pin
-// and the live notice manifest before merging this increment.
-export async function verifyTesseractWorkerNotice(root, output) {
-  const lock = JSON.parse(await readFile(join(root, "package-lock.json"), "utf8"));
-  const location = "node_modules/tesseract.js";
-  const entry = lock.packages[location];
-  const installed = JSON.parse(await regularBytes(join(root, location, "package.json")));
-  if (entry?.version !== "6.0.1" ||
-      entry.integrity !== "sha512-/sPvMvrCtgxnNRCjbTYbr7BRu0yfWDsMZQ2a/T5aN/L1t8wUQN6tTWv6p6FwzpoEBA0jrN2UD2SX4QQFRdoDbA==" ||
-      installed.name !== "tesseract.js" || installed.version !== entry.version) {
-    throw Error("Review changed Tesseract worker notice package");
+async function verifyAllCopiedComponentTrees(output, reviewed) {
+  for (const group of ["ocr", "pdfjs"]) {
+    await verifyCopiedComponentTree(join(output, group), reviewed.trees?.[group]);
   }
-  const path = "v1/worker.min.js.LICENSE.txt";
-  const source = await regularBytes(join(root, location, "dist/worker.min.js.LICENSE.txt"));
-  if (source.length !== 466) throw Error("Review changed Tesseract worker notice size");
-  const actual = await regularBytes(join(output, "ocr", path));
-  if (!actual.equals(source)) throw Error("Missing or stale Tesseract worker notice");
-  return { path, bytes: source.length, sha256: digest(source) };
-}
-
-async function verifyAllCopiedComponentTrees(root, output, reviewed) {
-  const sidecar = await verifyTesseractWorkerNotice(root, output);
-  await verifyCopiedComponentTree(join(output, "ocr"), reviewed.trees?.ocr, [sidecar]);
-  await verifyCopiedComponentTree(join(output, "pdfjs"), reviewed.trees?.pdfjs);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
@@ -170,11 +140,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     await writeFile(join(output, filename), await renderNotices(frontend, reviewed));
     await verifyNoticeOutput(frontend, output, reviewed, copied.consolidatedSha256);
     await verifyCopiedComponentNotices(frontend, output, copied);
-    await verifyAllCopiedComponentTrees(frontend, output, copied);
+    await verifyAllCopiedComponentTrees(output, copied);
   } else if (args.length === 1 && args[0] === "--check-ci") {
     await verifyNoticeOutput(frontend, output, reviewed, copied.consolidatedSha256);
     await verifyCopiedComponentNotices(frontend, output, copied);
-    await verifyAllCopiedComponentTrees(frontend, output, copied);
+    await verifyAllCopiedComponentTrees(output, copied);
     const lockText = await readFile(join(frontend, "package-lock.json"), "utf8");
     const revision = process.env.GITHUB_SHA;
     if (!/^[0-9a-f]{40}$/.test(revision ?? "")) throw Error("Missing CI checkout revision");

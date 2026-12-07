@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateAuditReport } from "./npm-audit-report.mjs";
 import { bundleEvidenceKinds, identifyWorkerBundle, identifyWranglerBundle, summarizeBundleInputs, validateBundleEvidence } from "../../frontend/scripts/bundleEvidence.mjs";
-import { renderNotices, verifyNoticeOutput, verifyCoveredPackages, verifyCopiedComponentNotices, verifyCopiedComponentTree, verifyTesseractWorkerNotice } from "../../frontend/scripts/distributionNotices.mjs";
+import { renderNotices, verifyNoticeOutput, verifyCoveredPackages, verifyCopiedComponentNotices, verifyCopiedComponentTree } from "../../frontend/scripts/distributionNotices.mjs";
 
 function auditReport(vulnerabilities = {}, counts = {}) {
   return { auditReportVersion: 2, vulnerabilities, metadata: {
@@ -420,38 +420,57 @@ test("copied component trees reject missing, modified and extra files even when 
 });
 
 
-test("Tesseract worker sidecar must be copied from the exact locked package and cannot mask tree changes", async t => {
+test("Tesseract worker sidecar is pinned and rejects coordinated source/output changes", async t => {
+  const manifest = JSON.parse(await readFile(new URL("../../frontend/scripts/reviewedComponentNotices.json", import.meta.url), "utf8"));
+  const entry = manifest.packages.find(component => component.name === "tesseract.js");
+  const sourcePath = "dist/worker.min.js.LICENSE.txt";
+  const destination = "ocr/v1/worker.min.js.LICENSE.txt";
+  const pinned = entry.files.find(row => row[0] === sourcePath);
+  assert.deepEqual(pinned, [sourcePath, destination, "45f54171aeaa1d10c0c1a66f374b7bba1f02472b1487fbe892eec04f840002ac"]);
+  assert.equal(entry.version, "6.0.1");
+  assert.equal(entry.integrity, "sha512-/sPvMvrCtgxnNRCjbTYbr7BRu0yfWDsMZQ2a/T5aN/L1t8wUQN6tTWv6p6FwzpoEBA0jrN2UD2SX4QQFRdoDbA==");
+  assert.equal(manifest.trees.ocr.files, 14);
   const location = "node_modules/tesseract.js";
-  const integrity = "sha512-/sPvMvrCtgxnNRCjbTYbr7BRu0yfWDsMZQ2a/T5aN/L1t8wUQN6tTWv6p6FwzpoEBA0jrN2UD2SX4QQFRdoDbA==";
-  const root = await fixture(t, { [location]: { version: "6.0.1", integrity } });
-  const directory = await install(root, location, "tesseract.js", { version: "6.0.1" });
+  const root = await fixture(t, { [location]: { version: entry.version, integrity: entry.integrity } });
+  const directory = await install(root, location, entry.name, { version: entry.version });
   const output = join(root, "build");
   await mkdir(join(directory, "dist"));
   await mkdir(join(output, "ocr/v1"), { recursive: true });
-  const source = join(directory, "dist/worker.min.js.LICENSE.txt");
-  const sidecar = join(output, "ocr/v1/worker.min.js.LICENSE.txt");
+  const source = join(directory, sourcePath);
+  const sidecar = join(output, destination);
   const bytes = Buffer.alloc(466, 65);
-  await writeFile(source, bytes);
-  await assert.rejects(verifyTesseractWorkerNotice(root, output), /ENOENT/);
-  await writeFile(sidecar, Buffer.alloc(466, 66));
-  await assert.rejects(verifyTesseractWorkerNotice(root, output), /stale Tesseract worker notice/);
-  await writeFile(sidecar, bytes);
-  const row = await verifyTesseractWorkerNotice(root, output);
+  const wrong = Buffer.alloc(466, 66);
   const hash = b => createHash("sha256").update(b).digest("hex");
-  const original = Buffer.from("Original worker");
+  const reviewed = { packages: [{ ...entry, files: [[sourcePath, destination, hash(bytes)]] }], generated: [] };
+  await writeFile(source, bytes);
+  await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /ENOENT/);
+  await writeFile(sidecar, wrong);
+  await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /stale copied/);
+  await writeFile(sidecar, bytes);
+  await verifyCopiedComponentNotices(root, output, reviewed);
+  // Matching source and destination are not sufficient, even at the exact size.
+  await writeFile(source, wrong);
+  await writeFile(sidecar, wrong);
+  await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /changed component source/);
+  await assert.rejects(verifyCopiedComponentNotices(root, output, { packages: [{ ...entry, files: [pinned] }], generated: [] }), /changed component source/);
+  await writeFile(source, bytes);
+  await writeFile(sidecar, bytes);
   const runtime = join(output, "ocr/v1/worker.min.js");
+  const original = Buffer.from("Original worker");
   await writeFile(runtime, original);
-  const expected = { files: 1, sha256: hash("v1/worker.min.js\0" + original.length + "\0" + hash(original) + "\n") };
-  await verifyCopiedComponentTree(join(output, "ocr"), expected, [row]);
+  const expected = { files: 2, sha256: hash(
+    "v1/worker.min.js\0" + original.length + "\0" + hash(original) + "\n" +
+    "v1/worker.min.js.LICENSE.txt\0" + bytes.length + "\0" + hash(bytes) + "\n") };
+  await verifyCopiedComponentTree(join(output, "ocr"), expected);
   await writeFile(runtime, "Changed worker");
-  await assert.rejects(verifyCopiedComponentTree(join(output, "ocr"), expected, [row]), /changed copied component tree/);
+  await assert.rejects(verifyCopiedComponentTree(join(output, "ocr"), expected), /changed copied component tree/);
   await writeFile(runtime, original);
-  await writeFile(sidecar, Buffer.alloc(466, 67));
-  await assert.rejects(verifyCopiedComponentTree(join(output, "ocr"), expected, [row]), /stale additional component file/);
+  await writeFile(sidecar, wrong);
+  await assert.rejects(verifyCopiedComponentTree(join(output, "ocr"), expected), /changed copied component tree/);
   await writeFile(sidecar, bytes);
   await writeFile(source, "Truncated");
-  await assert.rejects(verifyTesseractWorkerNotice(root, output), /changed Tesseract worker notice size/);
+  await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /changed component source/);
   await writeFile(source, bytes);
-  await writeFile(join(root, "package-lock.json"), JSON.stringify({ packages: { [location]: { version: "6.0.1", integrity: "changed" } } }));
-  await assert.rejects(verifyTesseractWorkerNotice(root, output), /changed Tesseract worker notice package/);
+  await writeFile(join(root, "package-lock.json"), JSON.stringify({ packages: { [location]: { version: entry.version, integrity: "changed" } } }));
+  await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /changed copied component/);
 });
