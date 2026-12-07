@@ -244,6 +244,12 @@
       "purpose": "test inventory"
     },
     {
+      "path": "docs/THIRD_PARTY_NOTICES.md",
+      "category": "development",
+      "status": "current",
+      "purpose": "Production third-party notice generation and distribution coverage"
+    },
+    {
       "path": "docs/USER_GUIDE.md",
       "category": "product",
       "status": "current",

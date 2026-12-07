@@ -54,6 +54,15 @@ jobs:
 
       - name: Validate both bundle evidence reports against build revision and lockfile
         run: node frontend/scripts/bundleEvidence.mjs --validate
+      - name: Verify production notices and covered package identities
+        run: node frontend/scripts/distributionNotices.mjs --check-ci
+      - name: Retain verified production notice text
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-third-party-notices
+          path: frontend/build/THIRD-PARTY-NOTICES.txt
+          if-no-files-found: error
+          retention-days: 14
       - name: Retain bundle package evidence
         uses: actions/upload-artifact@v4
         with:

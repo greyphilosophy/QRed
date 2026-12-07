@@ -1,0 +1,211 @@
+[
+  {
+    "location": "node_modules/@noble/ed25519",
+    "name": "@noble/ed25519",
+    "version": "3.1.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "394c2e6e5552e5dba202bee6390b9d6aa2754d657f5b9869e83b3d265a315501"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/@pdf-lib/standard-fonts",
+    "name": "@pdf-lib/standard-fonts",
+    "version": "1.0.0",
+    "files": [
+      {
+        "file": "LICENSE.md",
+        "sha256": "45cc2bb9957ed43f5c7f5eb1912f9f670730394d614079510477cae626194649"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/@pdf-lib/upng",
+    "name": "@pdf-lib/upng",
+    "version": "1.0.1",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "c1fb8861eca211bf5aea574358aba7039396c0c1824c2a1477cc126d398efd89"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/client-zip",
+    "name": "client-zip",
+    "version": "1.7.1",
+    "files": [
+      {
+        "file": "LICENSE.txt",
+        "sha256": "83a2636dca08f6f9449270dadebf88b54ff574198057c8764f019e23fd9dc596"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/dijkstrajs",
+    "name": "dijkstrajs",
+    "version": "1.0.3",
+    "files": [
+      {
+        "file": "LICENSE.md",
+        "sha256": "c46324e45a005413535a6fb7a97e9eacd3cc6bf30335b7d5c10b8ee3af9e60c2"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/jose",
+    "name": "jose",
+    "version": "6.2.13",
+    "files": [
+      {
+        "file": "LICENSE.md",
+        "sha256": "8078b0829d6c3e9ecde2f003e1966e4cad3efc6e7a640efbab0313cc166b1af1"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/jsqr",
+    "name": "jsqr",
+    "version": "1.4.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/pako",
+    "name": "pako",
+    "version": "1.0.11",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "a04665b3b2de56c66730c1f720f528175739e4104f79073614aa611da1e85539"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/pdf-lib",
+    "name": "pdf-lib",
+    "version": "1.17.1",
+    "files": [
+      {
+        "file": "LICENSE.md",
+        "sha256": "f2c9fc00fdb66eb99ac156ba52d734af66d8d309f65753ae809ad34ee2883bcb"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/pdfjs-dist",
+    "name": "pdfjs-dist",
+    "version": "6.5.438",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/qrcode",
+    "name": "qrcode",
+    "version": "1.5.4",
+    "files": [
+      {
+        "file": "license",
+        "sha256": "8df47c6ad9ac2c41eb9b2a72def9908959da0ede8dadd56c7b249c1bdb0c5ce6"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/qrcode/node_modules/pngjs",
+    "name": "pngjs",
+    "version": "5.0.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "176b07a18c0bb3836aaeb61088fd0bf11a38f66e6f15e3fbda85faa225250d6e"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/react",
+    "name": "react",
+    "version": "18.3.1",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/react-dom",
+    "name": "react-dom",
+    "version": "18.3.1",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/regenerator-runtime",
+    "name": "regenerator-runtime",
+    "version": "0.13.11",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "51887a3d47051ac2fce1210562e5b9fe0830a8a8fabeb272c2d586eeb18a05fd"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/scheduler",
+    "name": "scheduler",
+    "version": "0.23.2",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/tesseract.js",
+    "name": "tesseract.js",
+    "version": "6.0.1",
+    "files": [
+      {
+        "file": "LICENSE.md",
+        "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/tslib",
+    "name": "tslib",
+    "version": "1.14.1",
+    "files": [
+      {
+        "file": "LICENSE.txt",
+        "sha256": "210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/unzipit",
+    "name": "unzipit",
+    "version": "2.1.1",
+    "files": [
+      {
+        "file": "LICENSE.md",
+        "sha256": "aca087d5c608c0bac12db2fc9e7b5743d4ac99ed43bb00be5a8719703c12139f"
+      }
+    ]
+  }
+]

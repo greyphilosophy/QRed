@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateAuditReport } from "./npm-audit-report.mjs";
 import { summarizeBundleInputs, validateBundleEvidence } from "../../frontend/scripts/bundleEvidence.mjs";
+import { renderNotices, verifyNoticeOutput, verifyCoveredPackages } from "../../frontend/scripts/distributionNotices.mjs";
 
 function auditReport(vulnerabilities = {}, counts = {}) {
   return { auditReportVersion: 2, vulnerabilities, metadata: {
@@ -183,4 +184,40 @@ test("bundle evidence validation reconciles exact lock bytes, revision, identiti
   }
   const local = { ...report, revision: null };
   assert.doesNotThrow(() => validateBundleEvidence(local, "browser", lockText, null));
+});
+
+test("production notice generation preserves exact upstream bytes and rejects missing or stale output", async t => {
+  const root = await fixture(t, { "node_modules/parent": metadata });
+  const directory = await install(root, "node_modules/parent", "parent");
+  const notice = Buffer.from("Synthetic notice with CRLF\r\nCopyright fixture\r\n");
+  await writeFile(join(directory, "LICENSE"), notice);
+  const reviewed = [{ location: "node_modules/parent", name: "parent", version: "1.0.0",
+    files: [{ file: "LICENSE", sha256: createHash("sha256").update(notice).digest("hex") }] }];
+  const output = join(root, "build");
+  await mkdir(output);
+  const rendered = await renderNotices(root, reviewed);
+  assert.ok(rendered.includes(notice));
+  await assert.rejects(verifyNoticeOutput(root, output, reviewed), /ENOENT/);
+  const destination = join(output, "THIRD-PARTY-NOTICES.txt");
+  await writeFile(destination, rendered);
+  await verifyNoticeOutput(root, output, reviewed);
+  await writeFile(destination, rendered.subarray(0, rendered.length - 5));
+  await assert.rejects(verifyNoticeOutput(root, output, reviewed), /Stale or incomplete/);
+  await writeFile(join(directory, "NOTICE"), "New upstream notice");
+  await assert.rejects(renderNotices(root, reviewed), /changed notice file list/);
+  await rm(join(directory, "NOTICE"));
+  await writeFile(join(directory, "LICENSE"), "Changed upstream notice");
+  await assert.rejects(renderNotices(root, reviewed), /changed notice bytes/);
+  await rm(join(directory, "LICENSE"));
+  await assert.rejects(renderNotices(root, reviewed), /changed notice file list/);
+  await writeFile(join(directory, "LICENSE"), notice);
+  await writeFile(join(directory, "package.json"), JSON.stringify({ name: "parent", version: "2.0.0" }));
+  await assert.rejects(renderNotices(root, reviewed), /changed package/);
+});
+
+test("every package observed in the covered build reports requires a matching reviewed notice", () => {
+  const entry = { location: "node_modules/parent", name: "parent", version: "1.0.0" };
+  assert.doesNotThrow(() => verifyCoveredPackages([{ packages: [entry] }], [entry]));
+  assert.throws(() => verifyCoveredPackages([{ packages: [entry] }], []), /needs notice review/);
+  assert.throws(() => verifyCoveredPackages([{ packages: [{ ...entry, version: "2.0.0" }] }], [entry]), /needs notice review/);
 });
