@@ -137,3 +137,7 @@ A two-minute overall request budget preserves diagnostics during partial outages
 without allowing any skipped request to count as successful. Successful mocked tests are not evidence that
 production is already serving these bytes, and a successful live check does
 not resolve unreviewed upstream attribution obligations.
+
+## Tesseract browser worker companion notice (draft validation)
+
+The exact published [Tesseract.js 6.0.1 distribution](https://app.unpkg.com/tesseract.js@6.0.1/files/dist/) includes a 466-byte [worker.min.js.LICENSE.txt](https://app.unpkg.com/tesseract.js@6.0.1/files/dist/worker.min.js.LICENSE.txt), containing extracted attribution for buffer, ieee754, regenerator-runtime and zlib.js. The existing copied worker did not preserve this companion file. This increment copies the verbatim installed companion at its adjacent original filename and checks the exact locked package integrity, version, size and source/output byte equality. All prior component tree entries remain independently hash-checked; only the new, separately checked file is additional. Before merge, obtain its raw hash from the actual production inventory artifact, update the full tree pin, and include the new file in live smoke expectations. This extracted comment file does not by itself establish complete MIT/BSD text or attribution for all embedded code. The remaining worker dependency and tr46 provenance questions are still open.
