@@ -63,6 +63,11 @@ function controlledReader({ lines = [[word("Pending")]], width = 600, height = 8
     close() { reader.dispose(); vi.unstubAllGlobals(); } };
 }
 
+// Stronger thresholding can leave an inverse-text line empty.
+// Reread the identical original-pixel crop with the page's
+// gentler setting, never with expected wording or glyph hints.
+// This is only empty-segmentation recovery; nonempty readings
+// still use the existing confidence and conflict checks.
 it("rereads identical original pixels after empty segmentation and preserves a conflicting first reading", async () => {
   const f = controlledReader({ reference: { text: "Approved" },
     recognizeCrop: (image, call) => call.parameters.thresholding_kfactor === "0.34" ? [] : [cropWord(image, "Settled")] });
@@ -212,6 +217,8 @@ it("does not publish a recovery which finishes after cancellation", async () => 
   } finally { vi.unstubAllGlobals(); }
 });
 
+// Parameter restoration also yields. Cancellation can arrive after the
+// last recognition, including when the retry deadline has just expired.
 it.each(["gentler switch", "stronger crop restoration", "page defaults restoration"])(
   "does not publish a reading cancelled during %s", async phase => {
     let now = 0, f, parameterCallsAtCancellation;

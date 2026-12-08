@@ -71,9 +71,6 @@ export function planTextRetries(words, comparison, signedLines, { width, height 
     const py = group.dateField ? Math.max(1, Math.round(h * .18)) : pad;
     const box = { x0: Math.max(0, Math.floor(base.x0 - px)), y0: Math.max(0, Math.floor(base.y0 - py)),
       x1: Math.min(width, Math.ceil(base.x1 + px)), y1: Math.min(height, Math.ceil(base.y1 + py)) };
-    // Padding must not bring in strips of a neighboring line. Checking only
-    // word centers misses these clipped glyphs, which single-line OCR can
-    // hallucinate as extra punctuation. Trim padding, never signed content.
     for (const word of words) {
       const b = word.bbox;
       if (!b || b.x1 <= box.x0 || b.x0 >= box.x1 || b.y1 <= box.y0 || b.y0 >= box.y1) continue;
@@ -145,9 +142,6 @@ function quality(words) {
 // Select the better OCR reading before comparing it with any signed wording.
 export function preferTextRetry(before, after) {
   if (!after.length || after.length > 120 || after.some(word => !word.bbox)) return false;
-  // A row's mean confidence can hide a newly hallucinated punctuation token.
-  // Require independent confidence for new tokens rather than letting long,
-  // unchanged words outvote them. Existing uncertain readings stay visible.
   const remaining = new Map();
   for (const word of before) {
     const token = String(word.text || "").normalize("NFC");
@@ -163,9 +157,6 @@ export function preferTextRetry(before, after) {
   const observed = after.map(word => word.text).join("").normalize("NFC").replace(/\s/gu, "");
   let retained = 0;
   for (const character of observed) if (character === original[retained]) retained++;
-  // A confident first pass can still omit a whole numeric column. Accept a
-  // confident, more complete reading that retains every original character,
-  // without consulting what the signed page says the missing text should be.
   const moreComplete = nextQuality.size > oldQuality.size && retained === original.length;
   // A measured but unread separator is still present beside the closer words.
   const charactersRead = nextQuality.size + (after[0]?.precedingSeparatorBox ? 1 : 0);
@@ -173,9 +164,6 @@ export function preferTextRetry(before, after) {
     && (!before.length || moreComplete || nextQuality.confidence >= oldQuality.confidence + 3);
 }
 
-// A noisy label can disqualify a whole-row reread while a separate numeric
-// column is clear. Anchor the row in both readings and keep the original
-// words. Neither the signed value nor similarity to it selects the number.
 function omittedNumericFields(before, reading, candidate) {
   if (!candidate.signedLine || !before.length || before.some(word => !word.bbox) || reading.length > 120 ||
       reading.some(word => !word.bbox)) return [];
@@ -195,8 +183,6 @@ function omittedNumericFields(before, reading, candidate) {
   });
 }
 
-// A stronger threshold can erase a faint extra word. A crop only settles a
-// first reading if all of its words are still accounted for at that location.
 export function accountsForFirstReading(before, after) {
   return after.every(word => word.confidence >= OCR_REVIEW_THRESHOLD) && before.every(first => {
     const a = first.bbox;
@@ -207,9 +193,6 @@ export function accountsForFirstReading(before, after) {
     // Prose has its own independently anchored multi-row reconstruction.
     // This extra coverage guard concerns punctuation-shaped fill artifacts.
     if (!/^[\p{P}\p{S}]+$/u.test(first.text)) return overlaps.length > 0;
-    // A tiny overlap at the edge of a broad OCR box does not account for
-    // its contents. Measure the union: split words can cover one original,
-    // but duplicated/overlapping boxes cannot inflate that coverage.
     const xs = [...new Set([a.x0, a.x1, ...overlaps.flatMap(({ bbox: b }) =>
       [Math.max(a.x0, b.x0), Math.min(a.x1, b.x1)])])].sort((x, y) => x - y);
     let covered = 0;
@@ -226,8 +209,6 @@ export function accountsForFirstReading(before, after) {
 
 function settlesFirstReading(candidate, before, after, matchedPageWords) {
   if (candidate.dateField) return after.length === 1 && after[0].text === candidate.signedDate;
-  // A value both passes read in the same place will still get its own
-  // difference card. It does not make a corrected word elsewhere a conflict.
   const unchangedAtLocation = word => {
     const x = (word.bbox.x0 + word.bbox.x1) / 2, y = (word.bbox.y0 + word.bbox.y1) / 2;
     return before.some(first => first.text === word.text && first.bbox &&

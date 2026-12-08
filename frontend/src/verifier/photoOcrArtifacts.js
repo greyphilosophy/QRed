@@ -114,10 +114,6 @@ export function mergeArtifactRetries(planned, fills, limit) {
   }).slice(0, limit);
 }
 
-// Inversion preserves every color difference, including faint foreground.
-// Apply it only to the measured solid rectangle, leaving surrounding paper
-// and any extra lettering in the crop untouched. The retained page is never
-// edited; this is an independent OCR input with a reversible pixel mapping.
 export function invertSolidFill(image, crop, fill) {
   const sx = image.width / (crop.x1 - crop.x0), sy = image.height / (crop.y1 - crop.y0);
   for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {

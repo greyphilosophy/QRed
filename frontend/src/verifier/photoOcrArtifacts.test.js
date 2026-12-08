@@ -33,6 +33,10 @@ it("retries the whole connected inverse banner without clipping any original rea
   expect(f.canvas.toBuffer("image/png")).toEqual(pixels);
 });
 
+// Inversion preserves every color difference, including faint foreground.
+// Apply it only to the measured solid rectangle, leaving surrounding paper
+// and any extra lettering in the crop untouched. The retained page is never
+// edited; this is an independent OCR input with a reversible pixel mapping.
 it("inverts every original color without erasing faint ink or touching pixels outside the banner", () => {
   const f = fixture();
   f.context.fillStyle = "rgb(1,2,3)"; f.context.fillRect(100, 220, 5, 1);

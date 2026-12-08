@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { applyTextRetries, MAX_TEXT_RETRIES, planTextRetries, preferTextRetry } from "./photoOcrRetry.js";
+import { accountsForFirstReading, applyTextRetries, MAX_TEXT_RETRIES, planTextRetries, preferTextRetry } from "./photoOcrRetry.js";
 import { comparePageReading } from "./photoReading.js";
 import { compareLocatedPhotoText } from "./photoTextLayout.js";
 import { createReviewItems } from "./reviewFindings.js";
@@ -92,6 +92,9 @@ it("preserves unrelated words and rejects empty or substantially incomplete retr
   expect(preferTextRetry([word("Do not pay", 40)], [word("Do", 99)])).toBe(false);
 });
 
+// A confident first pass can still omit a whole numeric column. Accept a
+// confident, more complete reading that retains every original character,
+// without consulting what the signed page says the missing text should be.
 it("can recover an omitted column even when the first pass was confident about its row label", () => {
   const merged = applyTextRetries([word("Room", 98)], [{ candidate,
     words: [word("Room", 96), word("125.50", 96, 100, 150)] }]);
@@ -99,8 +102,12 @@ it("can recover an omitted column even when the first pass was confident about i
   expect(merged.retryReviews[0]).toMatchObject({ original: "Room", observed: "Room 125.50" });
   expect(comparePageReading("Room 125.50", merged, size).status).toBe("uncertain");
   expect(preferTextRetry([word("Room", 98)], [word("Room extra", 70)])).toBe(false);
+  expect(preferTextRetry([word("Room", 98)], [word("Roof", 96), word("125.50", 96, 100, 150)])).toBe(false);
 });
 
+// A noisy label can disqualify a whole-row reread while a separate numeric
+// column is clear. Anchor the row in both readings and keep the original
+// words. Neither the signed value nor similarity to it selects the number.
 it("retains an independently read numeric column when a noisy row label prevents replacing the row", () => {
   const anchor = word("year", 96, 100, 170);
   const original = [word("Nextinspction", 34), anchor];
@@ -151,6 +158,8 @@ it("keeps only the missing colon after a focused crop recovers the printed page 
     .toEqual([expect.objectContaining({ expected: ":", observed: "" })]);
 });
 
+// A value both passes read in the same place will still get its own
+// difference card. It does not make a corrected word elsewhere a conflict.
 it.each([
   ["1 of 3", "‘dof", ["1", "of"], "2", "3"],
   ["California 2017", "Califomia", ["California"], "2012", "2017"],
@@ -171,6 +180,24 @@ it.each([
   }
 });
 
+// A tiny overlap at the edge of a broad OCR box does not account for
+// its contents. Measure the union: split words can cover one original,
+// but duplicated/overlapping boxes cannot inflate that coverage.
+it("requires half the punctuation box to be independently covered without double-counting overlaps", () => {
+  const located = (text, x0, y0, x1, y1, confidence = 97) =>
+    ({ text, confidence, bbox: { x0, y0, x1, y1 } });
+  const before = [located("~~", 0, 0, 100, 20, 40)];
+  const a = located("A", 0, 0, 30, 20), b = located("B", 30, 0, 50, 20);
+  expect(accountsForFirstReading(before, [a, b])).toBe(true);
+  expect(accountsForFirstReading(before, [a, located("C", 0, 0, 30, 20)])).toBe(false);
+  expect(accountsForFirstReading(before, [located("A", 95, 0, 100, 20)])).toBe(false);
+  expect(accountsForFirstReading(before, [located("A", 0, 0, 100, 6), located("B", 0, 0, 100, 6)])).toBe(false);
+  expect(accountsForFirstReading(before, [located("A", 0, 0, 100, 10)])).toBe(true);
+  expect(accountsForFirstReading(before, [{ ...a, confidence: 40 }, b])).toBe(false);
+});
+
+// A stronger threshold can erase a faint extra word. A crop only settles a
+// first reading if all of its words are still accounted for at that location.
 it("keeps a faint separate addition even when the closer reading matches the signed line", () => {
   const before = [word("Page", 93), word("VOID", 39, 100, 140), word("one", 98, 100, 280), word("of", 97, 100, 420),
     word("two", 97, 100, 560)];
@@ -182,6 +209,9 @@ it("keeps a faint separate addition even when the closer reading matches the sig
   expect(result.resolvedCrops).toEqual([]);
 });
 
+// Padding must not bring in strips of a neighboring line. Checking only
+// word centers misses these clipped glyphs, which single-line OCR can
+// hallucinate as extra punctuation. Trim padding, never signed content.
 it("trims retry padding before it clips the edge of the next line", () => {
   const words = [word("TotaI", 50), word("Following", 98, 127)];
   const comparison = comparePageReading("Total Following", { words }, size);
@@ -197,6 +227,9 @@ it("rejects a crop that clips a neighboring word even if its center is outside",
   expect(planTextRetries(words, comparison, null, size)).toEqual([]);
 });
 
+// A row's mean confidence can hide a newly hallucinated punctuation token.
+// Require independent confidence for new tokens rather than letting long,
+// unchanged words outvote them. Existing uncertain readings stay visible.
 it("does not let a confident row hide a newly hallucinated low-confidence token", () => {
   const before = [word("Service", 94), word("charge", 94), word("24.00", 94)];
   expect(preferTextRetry(before, [...before, word("~~", 40)])).toBe(false);

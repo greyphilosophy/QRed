@@ -62,8 +62,6 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
     async read(canvas, onProgress = () => {}, reference = {}) {
       let pass = 0;
       const current = await prepare(event => {
-        // Only the first whole-page reading has a useful percentage. Recovery
-        // and caption passes are additional work, not a restart of page progress.
         if (pass === 1) onProgress(event);
       });
       // The signed text is deliberately never supplied to the recognition engine.
@@ -342,11 +340,6 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                     context.putImageData(new ImageData(spaced.data, spaced.width, spaced.height), 0, 0);
                   }
                   let read = await recognizeRetry(detail);
-                  // Stronger thresholding can leave an inverse-text line empty.
-                  // Reread the identical original-pixel crop with the page's
-                  // gentler setting, never with expected wording or glyph hints.
-                  // This is only empty-segmentation recovery; nonempty readings
-                  // still use the existing confidence and conflict checks.
                   const cropPixels = detail.width * detail.height;
                   if (!read.length && !spaced && emptyRetries < MAX_EMPTY_CROP_RETRIES &&
                       retries < MAX_TEXT_RETRIES && pixels + cropPixels <= TEXT_RETRY_PIXELS &&
@@ -386,17 +379,12 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
             words = result.words; resolvedCrops = result.resolvedCrops; retryReviews.push(...result.retryReviews);
           }
         }
-        // Parameter restoration also yields. Cancellation can arrive after the
-        // last recognition, including when the retry deadline has just expired.
         controller.signal.throwIfAborted();
         let inkInspection;
         if (inspectInk) {
           const deadline = retryDeadline ?? performance.now() + TEXT_RETRY_MS;
           const maxPixels = Math.max(0, TEXT_RETRY_PIXELS - retryPixels);
           try {
-            // Read retained native pixels in bounded tiles when a source file
-            // is available. Never inspect the contrast-assisted canvas, resize
-            // a tile, or pass signed wording/layout into region discovery.
             if (reference.file && !source && maxPixels > 0 && performance.now() < deadline) {
               source = await openPhotoSource(reference.file, { signal: controller.signal, deadline });
               controller.signal.throwIfAborted();
@@ -428,8 +416,6 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
           } catch (error) {
             controller.signal.throwIfAborted();
             if (error?.name === "AbortError") throw error;
-            // Optional discovery cannot erase a completed OCR result or imply
-            // that unexamined regions were clear when its worker is unavailable.
             inkInspection = { regions: [], complete: false, reason: "unavailable" };
           }
         }
@@ -478,8 +464,6 @@ async function openPhotoSource(file, { signal, deadline = Infinity } = {}) {
       if (Number.isFinite(deadline)) timer = setTimeout(() => { resolve(false); release(); }, Math.max(0, deadline - performance.now()));
       if (signal?.aborted) abort();
     });
-    // Image.decode can stall independently of the processing worker. A late
-    // decoded image cannot extend a retry budget or delay cancellation.
     const decoded = await Promise.race([image.decode().then(() => true), stopped]);
     signal?.throwIfAborted();
     if (!decoded || performance.now() >= deadline) { release(); return null; }

@@ -71,6 +71,8 @@ it("labels the contrast fallback and releases its pixels after recognition", asy
   reader.dispose();
 });
 
+// Only the first whole-page reading has a useful percentage. Recovery
+// and caption passes are additional work, not a restart of page progress.
 it("reports first-pass recognition progress without restarting it for a recovery pass", async () => {
   let logger;
   const engine = worker(), progress = vi.fn();
