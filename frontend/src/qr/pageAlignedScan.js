@@ -594,9 +594,6 @@ export function refineSingles(image, singles, shouldContinue = () => true, accep
     for (const { mapping, fullMapping, region, candidates: versions } of candidates) {
       const version = versions[rank];
       if (version === undefined) continue;
-      // Finder/timing evidence at 97% scale can identify the version even
-      // when the local alignment search needs the full-size starting grid.
-      // Both guesses consume the existing page-wide single-code budget.
       for (const candidate of mapping === fullMapping ? [mapping] : [mapping, fullMapping]) {
         if (budget-- <= 0 || !shouldContinue()) return [];
         const recovered = recoverRefinedQrRegion(image, candidate, region, version);

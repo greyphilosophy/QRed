@@ -82,6 +82,45 @@ it("keeps a single 16-region limit across competing mappings and versions", () =
   expect(recoverRefinedQrRegion).toHaveBeenCalledTimes(16);
 });
 
+// Finder/timing evidence at 97% scale can identify the version even
+// when the local alignment search needs the full-size starting grid.
+// Both guesses consume the existing page-wide single-code budget.
+it("retries the full-scale grid after rejecting a reduced-scale optical candidate", () => {
+  const candidate = hypothesis(0.9), image = {};
+  const rejected = { seal: "rejected-optical-candidate", code: { version: 28 } };
+  const accepted = { seal: "accepted-optical-candidate", code: { version: 28 } };
+  recoverRefinedQrRegion.mockImplementation((_image, mapping, _region, version) =>
+    version === 28 ? (mapping === candidate.mapping ? rejected : accepted) : null);
+  const acceptPayload = vi.fn(seal => seal === accepted.seal);
+  expect(refineSingles(image, [candidate], () => true, acceptPayload)).toEqual([accepted]);
+  expect(recoverRefinedQrRegion.mock.calls).toEqual([
+    [image, candidate.mapping, candidate.region, 28],
+    [image, candidate.fullMapping, candidate.region, 28],
+  ]);
+  expect(acceptPayload.mock.calls).toEqual([[rejected.seal], [accepted.seal]]);
+});
+
+it("charges both scales to the same budget and widens versions only after competing grids", () => {
+  const candidates = Array.from({ length: 4 }, () => hypothesis(0.9));
+  const image = {};
+  expect(refineSingles(image, candidates)).toEqual([]);
+  const expected = [28, 27].flatMap(version => candidates.flatMap(candidate => [
+    [image, candidate.mapping, candidate.region, version],
+    [image, candidate.fullMapping, candidate.region, version],
+  ]));
+  expect(expected).toHaveLength(16);
+  expect(recoverRefinedQrRegion.mock.calls).toEqual(expected);
+});
+
+it("does not repeat an identical full-scale grid", () => {
+  const candidate = hypothesis(0.9), image = {};
+  candidate.fullMapping = candidate.mapping;
+  candidate.versions = [{ version: 28, score: 0.9 }];
+  expect(refineSingles(image, [candidate])).toEqual([]);
+  expect(recoverRefinedQrRegion.mock.calls).toEqual([28, 27, 29, 26, 30].map(version =>
+    [image, candidate.mapping, candidate.region, version]));
+});
+
 it("stops refinement between candidates when the photo deadline expires", () => {
   let checks = 0;
   expect(refineSingles({}, [hypothesis(0.9)], () => checks++ < 1)).toEqual([]);
