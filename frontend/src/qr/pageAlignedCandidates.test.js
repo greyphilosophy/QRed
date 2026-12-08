@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import QRCode from "qrcode";
-import { chooseVersions, locatePaper, pageWatermarkRegions, refineSingles, refineQuadrants } from "./pageAlignedScan.js";
+import { chooseVersions, locatePaper, pageHomography, pageWatermarkRegions, refineSingles, refineQuadrants } from "./pageAlignedScan.js";
 import { recoverRefinedQrRegion } from "./pageAlignedRecovery.js";
 
 vi.mock("./pageAlignedRecovery.js", () => ({ recoverRefinedQrRegion: vi.fn() }));
@@ -165,4 +165,28 @@ it("checkpoints a refined quadrant before a later recovery attempt can block", (
     versions: Array.from({ length: 4 }, () => [{ version: 28, score: 0.8 }]), codes: [] }];
   expect(() => refineQuadrants({}, quadrants, [], () => true, onSeal)).toThrow("terminated");
   expect(onSeal).toHaveBeenCalledTimes(1);
+});
+
+// Correcting by the physical 8.5/11 ratio alone would not remove camera
+// perspective distortion. Interior points must follow the projective map,
+// in every orientation, and a degenerate outline is not a usable page.
+it("maps perspective-distorted paper in all four orientations and rejects a degenerate outline", () => {
+  const project = (u, v) => ({
+    x: (30 + 400 * u + 20 * v) / (1 + 0.2 * u + 0.3 * v),
+    y: (40 + 15 * u + 550 * v) / (1 + 0.2 * u + 0.3 * v),
+  });
+  const quad = [project(0, 0), project(1, 0), project(1, 1), project(0, 1)];
+  const orientations = [(u, v) => [u, v], (u, v) => [1 - v, u],
+    (u, v) => [1 - u, 1 - v], (u, v) => [v, 1 - u]];
+  for (const [orientation, rotate] of orientations.entries()) {
+    const map = pageHomography(quad.map((_, i) => quad[(i + orientation) % 4]));
+    expect(map).not.toBeNull();
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1], [.23, .71], [.5, .5], [.81, .19]]) {
+      const actual = map(u, v), expected = project(...rotate(u, v));
+      expect(actual.x).toBeCloseTo(expected.x, 8);
+      expect(actual.y).toBeCloseTo(expected.y, 8);
+    }
+  }
+  expect(pageHomography([{ x: 0, y: 0 }, { x: 1, y: 1 },
+    { x: 2, y: 2 }, { x: 3, y: 3 }])).toBeNull();
 });

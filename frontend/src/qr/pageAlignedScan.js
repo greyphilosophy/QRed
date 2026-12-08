@@ -238,8 +238,7 @@ export function locatePaper(image, { nativeResolution = false, shouldContinue = 
   }));
 }
 
-// Unit-square-to-quadrilateral projective transform; correcting by the
-// physical 8.5/11 ratio alone would not remove camera perspective distortion.
+// Unit-square-to-quadrilateral projective transform.
 export function pageHomography([tl, tr, br, bl]) {
   const dx3 = tl.x - tr.x + br.x - bl.x;
   const dy3 = tl.y - tr.y + br.y - bl.y;
