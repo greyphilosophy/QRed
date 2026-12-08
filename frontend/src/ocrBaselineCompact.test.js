@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { attestationMessage, pageCommitment } from "./attestation.js";
 import { createDocumentBundle } from "./documentBundle.js";
 import { verifySealCollection } from "./sealCollection.js";
+import { encodeOcrBaseline, decodeOcrBaseline } from "./ocrBaseline.js";
 import { encodeCompactOcrBaseline, decodeCompactOcrBaseline } from "./ocrBaselineCompact.js";
 import { decodePageEvidence, encodePageEvidence } from "./pageEvidence.js";
 import { encodedBodyLength, planPageEvidence } from "./pdf/pageEvidencePlan.js";
@@ -45,6 +46,56 @@ it("round-trips v3 observations losslessly and still reads and re-encodes v1/v2"
   expect(decoded).toMatchObject({ ocrBaseline: source, ocrReadings: base.ocrReadings, ocrBaselineEncoding: 3 });
   expect(encodePageEvidence(decoded)).toEqual(version3);
   expect(version3.length).toBeLessThan(version2.length);
+});
+
+it.each([
+  ["v2", encodeOcrBaseline, decodeOcrBaseline],
+  ["v3", encodeCompactOcrBaseline, decodeCompactOcrBaseline],
+])("retains repeated OCR text and witnesses at distinct footprints in their original order (%s)", (_version, encode, decode) => {
+  const words = [2, 0, 1].map(i => ({
+    ...observation(i), text: "REPEATED", confidence: 57,
+  }));
+  const source = { ...baseline(3), words };
+  expect(decode(encode(source, 1), 1)).toEqual(source);
+});
+
+it("accepts a canonical compact record but rejects alternate encodings of the same observations", () => {
+  // Independent small wire fixture: profile, raster dimensions, observation
+  // count, witness count; each record uses a signed row reference, absolute
+  // position, size, confidence, one ASCII byte, and witness index.
+  const header = [1, 20, 20, 2, 2];
+  const hashA = Array(32).fill(0x12), hashB = Array(32).fill(0x34);
+  const first = [2, 1, 1, 2, 2, 60, 1, 65, 0];
+  const second = [2, 5, 5, 2, 2, 60, 1, 66, 1];
+  const wire = (hashes, a, b) => Uint8Array.from([...header, ...hashes, ...a, ...b]);
+  const canonical = wire([...hashA, ...hashB], first, second);
+  const source = {
+    profile: 1, width: 20, height: 20, words: [
+      { line: 0, text: "A", confidence: 60, bbox: { x0: 1, y0: 1, x1: 3, y1: 3 }, inkHash: "12".repeat(32) },
+      { line: 0, text: "B", confidence: 60, bbox: { x0: 5, y0: 5, x1: 7, y1: 7 }, inkHash: "34".repeat(32) },
+    ],
+  };
+  expect(decodeCompactOcrBaseline(canonical, 1)).toEqual(source);
+  expect(encodeCompactOcrBaseline(source, 1)).toEqual(canonical);
+
+  const index = (word, value) => [...word.slice(0, -1), value];
+  // Both observations still resolve to their original hashes, but the
+  // dictionary no longer follows first-use order.
+  const reordered = wire([...hashB, ...hashA], index(first, 1), index(second, 0));
+  // A redundant dictionary entry is not a second valid representation.
+  const unused = wire([...hashA, ...hashB], first, index(second, 0));
+  const shared = { ...source, words: [source.words[0], { ...source.words[1], inkHash: source.words[0].inkHash }] };
+  expect(decodeCompactOcrBaseline(encodeCompactOcrBaseline(shared, 1), 1)).toEqual(shared);
+  // Relative (+4,+4) is representable but costs the same as absolute (5,5).
+  // The encoder requires an actual saving before using relative positions.
+  const tiedRelative = wire([...hashA, ...hashB], first, [3, 8, 8, ...second.slice(3)]);
+  for (const invalid of [reordered, unused, tiedRelative]) {
+    expect(() => decodeCompactOcrBaseline(invalid, 1)).toThrow(/Invalid compact source OCR baseline/);
+  }
+  // Changing a word or its witness does not make an identical footprint a
+  // distinct original observation. Reject it on input, not just on encoding.
+  const duplicateFootprint = wire([...hashA, ...hashB], first, [2, 1, 1, ...second.slice(3)]);
+  expect(() => decodeCompactOcrBaseline(duplicateFootprint, 1)).toThrow(/Invalid source OCR baseline/);
 });
 
 it("chooses the wire format with the fewest actual compressed bytes", async () => {
