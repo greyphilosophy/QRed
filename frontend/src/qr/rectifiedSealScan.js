@@ -122,10 +122,6 @@ function recoverExposed(image, moduleMap, version, shouldContinue, inner = false
   return recoverSampledQrMatrix(exposed, moduleMap, version, { bitReliability: exposed.reliability, shouldContinue });
 }
 
-// Share only measured preparation within one frozen photo request. The wider
-// retry must not rebuild the same page warp, normalized pixels and finder
-// observations after the earlier narrow search has already paid for them.
-// This closure is never retained across photographs or camera frames.
 export function createRectifiedSealScanner(source, { pageMapping = null, onMapping, regions, preparation } = {}) {
   if (preparation && preparation.source !== source) {
     throw new Error("Photo scan preparation belongs to another image.");
@@ -172,8 +168,6 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
         image = observed.image;
         mapping = observed.mapping;
       } else {
-        // An explicit curved/quadrant mapping already supplies geometry and
-        // must not require a successful straight-paper observation.
         image = { data: source.data, width: source.width, height: source.height,
           paperColor: estimatePaperColor(source) };
         if (!mapping) {
@@ -252,11 +246,6 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
           const recovered = recoverObservations(observations, photoMap, version, thresholds, shouldContinue);
           if (recovered) return recovered;
           if (!shouldContinue()) return null;
-          // Keep fitting public QR patterns on the bounded square copy, but do
-          // not require its resampling blur to determine the observed modules.
-          // Smaller camera frames can lose the narrow gap between pale QR ink
-          // and text when warped a second time. Read the original pixels through
-          // that same measured map only after the established fast path misses.
           if (image.width * image.height > MAX_NATIVE_SAMPLE_PIXELS) continue;
           originalGray ??= normalizeWatermarkLuminance(image.data, image.width, image.height);
           if (!shouldContinue()) return null;
@@ -264,8 +253,6 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
           const nativeRecovered = recoverObservations(native, photoMap, version, thresholds, shouldContinue);
           if (nativeRecovered) return nativeRecovered;
           if (!shouldContinue()) return null;
-          // Bilinear camera resizing can soften the native modules too. Allow
-          // one measured edge-emphasis retry, still under the shared deadline.
           sharpenedGray ??= sharpenModuleLuminance(originalGray, image.width, image.height, { shouldContinue });
           if (!sharpenedGray || !shouldContinue()) return null;
           const sharp = collectModuleSamples(sharpenedGray, image.width, image.height, photoMap, version);
@@ -293,8 +280,7 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
       : { status: "miss", reason: hadSampling ? "sampling-miss" : "alignment-miss" };
     return result;
   }
-  // Expose only the latest preparation/outcome category, never source pixels
-  // or recovered data. A narrow miss stays eligible for a wider later pass.
+  // A narrow miss stays eligible for a wider later pass.
   scan.assessment = () => ({ ...lastAssessment });
   return scan;
 }

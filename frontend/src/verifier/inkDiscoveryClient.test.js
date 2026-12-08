@@ -21,12 +21,21 @@ function acceptTile(regions = [], options = {}) {
     processedPixels: tile.pixels, scannedPixels: (b.x1 - b.x0) * (b.y1 - b.y0), ...options } } });
 }
 
+// Do not transfer recognized text, caller functions, or a signed record.
 it("transfers one bounded original tile at a time and never sends OCR or signed wording", async () => {
   const page = source(1344, 1704);
   const pending = discoverUnobservedInk(page, [{ text: "private observed text", signedText: "not allowed",
     confidence: 90, bbox: { x0: 10, y0: 10, x1: 100, y1: 29 } }]);
   expect(worker.postMessage.mock.calls).toHaveLength(1);
-  expect(JSON.stringify(worker.postMessage.mock.calls[0][0])).not.toContain("text");
+  const start = worker.postMessage.mock.calls[0][0];
+  expect(Object.keys(start).sort()).toEqual(["plan", "scratch", "type"]);
+  expect(Object.keys(start.plan).sort()).toEqual(["glyphHeight", "height", "horizontal", "kernel", "observations", "pad", "width"]);
+  expect(JSON.stringify(start)).not.toContain("private observed text");
+  expect(JSON.stringify(start)).not.toContain("not allowed");
+  expect(JSON.stringify(start)).not.toContain("text");
+  const hasFunction = value => typeof value === "function" ||
+    Boolean(value && typeof value === "object" && Object.values(value).some(hasFunction));
+  expect(hasFunction(start)).toBe(false);
   expect(page.getImageData).not.toHaveBeenCalled();
   worker.onmessage({ data: { type: "ready" } }); await flush();
   expect(page.getImageData).toHaveBeenCalledTimes(1);
@@ -64,17 +73,23 @@ it("does not start for an already aborted signal or exhausted allowance", async 
   expect(Worker).not.toHaveBeenCalled();
 });
 
+// A requested tile can have consumed its pixel allocation before a hard
+// timeout/error. Count that bounded work, but never claim its area scanned.
 it("keeps completed candidates and accounts for the in-flight tile when the external watchdog expires", async () => {
   vi.useFakeTimers();
   const pending = discoverUnobservedInk(source(1344, 1704), [], { timeBudgetMs: 50 });
   worker.onmessage({ data: { type: "ready" } }); await flush();
   const region = { bbox: { x0: 10, y0: 200, x1: 150, y1: 230 }, ink: 150, glyphs: 8 };
+  const first = worker.postMessage.mock.calls.at(-1)[0].tile;
   acceptTile([region]); await flush();
+  const second = worker.postMessage.mock.calls.at(-1)[0].tile;
+  expect(second.index).not.toBe(first.index);
   const receive = worker.onmessage;
   vi.advanceTimersByTime(50);
   const result = await pending;
   expect(result).toMatchObject({ complete: false, reason: "deadline", regions: [region] });
-  expect(result.coverage.processedPixels).toBeGreaterThan(result.coverage.scannedPixels);
+  expect(result.coverage.processedPixels).toBe(first.pixels + second.pixels);
+  expect(result.coverage.scannedPixels).toBe((first.core.x1 - first.core.x0) * (first.core.y1 - first.core.y0));
   expect(result.coverage.scannedPixels).toBeLessThan(1344 * 1704);
   expect(worker.terminate).toHaveBeenCalledTimes(1);
   receive({ data: { type: "ready" } });

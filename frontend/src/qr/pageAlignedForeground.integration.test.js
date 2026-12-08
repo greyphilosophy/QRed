@@ -23,8 +23,22 @@ it("recovers the exact signed watermark from Chromium pixels after a visible yea
 
   // Keep a direct guard on the failing sampler so a regression reports its
   // missing payload before the slower, independent finder-based fallback.
-  const aligned = scanPageAlignedImage(image);
-  expect(aligned.map(found => found.seal)).toEqual(reference.seals);
+  // Native ImageData dimensions are prototype getters. Keep the original
+  // pixels and PDF crop metadata when materializing this working view.
+  // Exercise the scanner's own materialization, without shared preparation.
+  // The ordinary object is the positive control; inherited properties model
+  // browser ImageData without requiring a browser constructor in this suite.
+  const inherited = Object.assign(Object.create({
+    get width() { return image.width; },
+    get height() { return image.height; },
+    get data() { return image.data; },
+  }), { bounds: image.bounds, scale: image.scale });
+  expect(Object.keys(inherited)).toEqual(["bounds", "scale"]);
+  for (const source of [image, inherited]) {
+    const aligned = scanPageAlignedImage(source);
+    expect(aligned.map(found => found.seal)).toEqual(reference.seals);
+    expect(hash(image.data)).toBe(reference.pixelSha256);
+  }
 
   // This is the complete verifier path at its ordinary allowance. Neither
   // expected payloads nor source text/layout are supplied to the decoder.

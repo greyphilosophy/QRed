@@ -40,8 +40,6 @@ export function discoverUnobservedInk(source, observedWords, {
         worker.onmessage = worker.onerror = worker.onmessageerror = null;
         worker.terminate(); worker = null;
       }
-      // A requested tile can have consumed its pixel allocation before a hard
-      // timeout/error. Count that bounded work, but never claim its area scanned.
       if (pendingIndex !== null && !results.some(row => row.index === pendingIndex)) {
         results.push({ index: pendingIndex, regions: [], complete: false, reason: reason || "incomplete",
           processedPixels: plan.tiles[pendingIndex].pixels, scannedPixels: 0 });
@@ -107,7 +105,6 @@ export function discoverUnobservedInk(source, observedWords, {
       };
       worker.onerror = event => { event.preventDefault?.(); finish("worker-error"); };
       worker.onmessageerror = () => finish("worker-error");
-      // Do not transfer recognized text, caller functions, or a signed record.
       const { width, height, glyphHeight, kernel, horizontal, pad, observations } = plan;
       const scratch = { pixels: Math.max(...plan.tiles.map(tile => tile.pixels)),
         dimension: Math.max(...plan.tiles.flatMap(({ box }) => [box.x1 - box.x0, box.y1 - box.y0])) };
