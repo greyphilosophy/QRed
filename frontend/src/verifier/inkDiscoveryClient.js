@@ -72,8 +72,7 @@ export function discoverUnobservedInk(source, observedWords, {
         if (!owned) throw new Error("Invalid tile");
         if (signal?.aborted) { discard(image); abort(); return; }
         if (remaining() <= 0) { discard(image); finish("deadline"); return; }
-        // Ownership of a fresh tile only is transferred. An adapter must never
-        // return a view into its retained source image, even if it happens to fit.
+        // readTile contract: the adapter supplies independently owned, disposable pixels.
         worker.postMessage({ type: "tile", image: { data: image.data, width, height }, tile, remainingMs: remaining() }, [image.data.buffer]);
       } catch (error) {
         if (owned) discard(image);
