@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { startCameraSession } from "./cameraSession.js";
+import { applyCameraQualityControls } from "./cameraControls.js";
 import { createPhotoScanProgress } from "./photoScanProgress.js";
 import { forgetPreferredCamera, preferredCameraId } from "./cameraPreference.js";
 
@@ -389,3 +390,101 @@ it.each(["photo", "cancel", "close"])("owns one isolated phone picker through %s
     second?.camera.stop();
   }
 });
+
+// An exact device may disappear while the system camera or tab is away.
+// Only recover from a non-permission failure; forget that exact device.
+// The alternate's torch constraints include the same focus, exposure and
+// zoom preferences. A concurrent second request could reset its light.
+it.each(["available", "NotFoundError", "NotAllowedError", "SecurityError"])(
+  "probes a lit alternate once and handles its %s on tab return", async outcome => {
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal("document", page);
+    vi.stubGlobal("ImageCapture", undefined);
+    const makeCamera = (deviceId, supportsTorch) => {
+      const stream = makeStream();
+      let torch = false;
+      const track = {
+        getSettings: () => ({ deviceId, torch, facingMode: "environment" }),
+        getCapabilities: () => supportsTorch ? {
+          torch: true, focusMode: ["continuous"], exposureMode: ["continuous"],
+          whiteBalanceMode: ["continuous"], zoom: { min: 1, max: 2, step: 0.1 },
+        } : { torch: false },
+        applyConstraints: vi.fn(async request => {
+          if (request.torch?.exact !== undefined) torch = request.torch.exact;
+          else torch = false;
+        }),
+      };
+      stream.getVideoTracks = () => [track];
+      return stream;
+    };
+    const initial = makeCamera("initial", false), alternate = makeCamera("alternate", true);
+    const reopened = makeCamera("alternate", true), fallback = makeCamera("fallback", false);
+    const error = new DOMException("Fictional camera failure", outcome === "available" ? "NotFoundError" : outcome);
+    const getUserMedia = vi.fn().mockResolvedValueOnce(alternate);
+    if (outcome === "available") getUserMedia.mockResolvedValueOnce(reopened);
+    else getUserMedia.mockRejectedValueOnce(error);
+    vi.stubGlobal("navigator", { mediaDevices: {
+      getUserMedia,
+      enumerateDevices: async () => [{ kind: "videoinput", deviceId: "alternate", label: "Back Camera" }],
+    } });
+    const button = Object.assign(new EventTarget(), {
+      ownerDocument: { getElementById: () => null }, setAttribute() {}, getAttribute: () => null,
+    });
+    const nextFallback = makeCamera("fallback-next", false);
+    const requestStream = vi.fn().mockResolvedValueOnce(initial).mockResolvedValueOnce(fallback).mockResolvedValueOnce(nextFallback);
+    const prepareStream = vi.fn(applyCameraQualityControls);
+    const test = setup({ requestStream, prepareStream, lightButton: button });
+    const hide = hidden => { page.hidden = hidden; page.dispatchEvent(new Event("visibilitychange")); };
+    try {
+      await vi.waitFor(() => expect(test.video.srcObject).toBe(initial));
+      button.dispatchEvent(new Event("click"));
+      await vi.waitFor(() => expect(button.textContent).toBe("Flashlight on"));
+      expect(test.video.srcObject).toBe(alternate);
+      expect(initial.stop).toHaveBeenCalledOnce();
+      expect(getUserMedia).toHaveBeenCalledOnce();
+      expect(getUserMedia.mock.calls[0][0].video.deviceId).toEqual({ exact: "alternate" });
+      expect(preferredCameraId()).toBe("alternate");
+      expect(prepareStream.mock.calls).toEqual([[initial]]);
+      const track = alternate.getVideoTracks()[0];
+      expect(track.applyConstraints).toHaveBeenCalledOnce();
+      expect(track.applyConstraints).toHaveBeenCalledWith({
+        torch: { exact: true },
+        advanced: [{ focusMode: "continuous" }, { exposureMode: "continuous" },
+          { whiteBalanceMode: "continuous" }, { zoom: 1 }],
+      });
+      expect(track.getSettings().torch).toBe(true);
+      hide(true);
+      expect(alternate.stop).toHaveBeenCalledOnce();
+      expect(test.video.srcObject).toBeNull();
+      hide(false);
+      await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
+      expect(getUserMedia.mock.calls[1][0].video.deviceId).toEqual({ exact: "alternate" });
+      if (outcome === "available") {
+        await vi.waitFor(() => expect(test.video.srcObject).toBe(reopened));
+        expect(preferredCameraId()).toBe("alternate");
+        expect(requestStream).toHaveBeenCalledOnce();
+        expect(prepareStream.mock.calls).toEqual([[initial], [reopened]]);
+        expect(test.onError).not.toHaveBeenCalled();
+      } else if (outcome === "NotFoundError") {
+        await vi.waitFor(() => expect(test.video.srcObject).toBe(fallback));
+        expect(preferredCameraId()).toBeNull();
+        expect(requestStream).toHaveBeenCalledTimes(2);
+        expect(prepareStream.mock.calls).toEqual([[initial], [fallback]]);
+        expect(test.onError).not.toHaveBeenCalled();
+        hide(true); hide(false);
+        await flush();
+        expect(getUserMedia).toHaveBeenCalledTimes(2);
+        expect(requestStream).toHaveBeenCalledTimes(3);
+        expect(test.video.srcObject).toBe(nextFallback);
+      } else {
+        await vi.waitFor(() => expect(test.onError).toHaveBeenCalledWith(error, "access"));
+        expect(test.video.srcObject).toBeNull();
+        expect(requestStream).toHaveBeenCalledOnce();
+        hide(true); hide(false);
+        await flush();
+        expect(getUserMedia).toHaveBeenCalledTimes(2);
+        expect(requestStream).toHaveBeenCalledOnce();
+      }
+    } finally { test.camera.stop(); }
+  },
+);

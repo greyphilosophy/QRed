@@ -101,7 +101,6 @@ export function startCameraSession(options) {
     }, controller.signal, (error, stage) => {
       if (!["NotAllowedError", "SecurityError"].includes(error.name)) {
         if (lightSearch) { nextLightCamera(); return; }
-        // An exact device may disappear while the system camera or tab is away.
         if (deviceId) {
           forgetPreferredCamera(deviceId);
           selectedId = null; restoreLight = false; open(); return;
@@ -201,8 +200,6 @@ async function openPreview({ video, requestStream = signal => getPreferredCamera
       enableOnPlayback: waitingForLight, preferPhoneCamera, onPhoneCamera, onLightUnavailable, onTorchStuck,
       onProbeFinished: enabled => { waitingForLight = false; onProbeFinished(enabled, stream?.getVideoTracks?.()[0]); },
     });
-    // The alternate's torch constraints include the same focus, exposure and
-    // zoom preferences. A concurrent second request could reset its light.
     if (!seekingLight && !restoreLight) {
       try { await prepareStream?.(stream); } catch { /* The preview can continue. */ }
       if (!signal.aborted) controls?.refresh();
