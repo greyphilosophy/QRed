@@ -2,12 +2,9 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { changedCharacters, findingBoxes, sealedPassage, REVIEW_DECISIONS } from "./reviewFindings.js";
 import { ImageZoom } from "./ImageZoom.jsx";
 
-const INSPECTION_DECISIONS = { matches: "No discrepancy seen", differs: "Concern found", unsure: "Can't tell" };
-
 export function ReviewReading({ page, item, decision, onDecision, onEnlarge }) {
   const { difference: d } = item;
   const parts = changedCharacters(d.expected, d.observed);
-  const choices = item.inspection ? INSPECTION_DECISIONS : REVIEW_DECISIONS;
   const passage = sealedPassage(d, page.page.content);
   return <li className={`review-reading ${decision || "pending"}`}>
     <DifferenceCrop page={page} difference={d} decision={decision} onEnlarge={onEnlarge}>
@@ -16,17 +13,17 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge }) {
           <span className="review-reference">{passage.before}<ChangedText parts={parts.expected}
             empty="(no corresponding text in the seal)" />{passage.after}</span></div>}
         {item.inspection && <><p className="review-reason">{item.reason}</p>
-            {item.notes[0] && <p className="photo-note">{item.notes[0]}</p>}
+            <p className="photo-note">{item.notes[0] && `${item.notes[0]} `}Count unexpected marks as differences, too.</p>
             {!d.expected && <details className="review-context"><summary>Sealed page text</summary>
               <p className="review-reference">{page.page.content}</p></details>}</>}
       </div>
     </DifferenceCrop>
-    <fieldset className="review-decisions"><legend>{item.inspection ? "Your decision" : "Does the photo or paper match the sealed text?"}</legend>
-      <div>{Object.entries(choices).map(([value, label]) => <button type="button" key={value}
+    <fieldset className="review-decisions"><legend>Is there an actual difference in the text?</legend>
+      <div>{Object.entries(REVIEW_DECISIONS).map(([value, label]) => <button type="button" key={value}
         className={`review-choice ${value}`} aria-pressed={decision === value}
         onClick={() => onDecision(decision === value ? undefined : value)}>{label}</button>)}</div>
     </fieldset>
-    <span className="sr-only" role="status">{decision ? `Recorded: ${choices[decision]}. Select again to clear.` : "No decision recorded."}</span>
+    <span className="sr-only" role="status">{decision ? `Recorded: ${REVIEW_DECISIONS[decision]}. Select again to clear.` : "No decision recorded."}</span>
     <details key={item.id} className="review-context review-machine-reading"><summary>Why this was flagged</summary>
       {!item.inspection && <><p className="review-reason">{item.reason}</p>
         <div className="review-wording"><strong>Flagged sealed text:</strong>{" "}

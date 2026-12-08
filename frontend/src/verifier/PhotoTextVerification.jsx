@@ -6,7 +6,7 @@ import { createPageTextChecks } from "./pageTextChecks.js";
 import { decodeSeal } from "../qredVerifier.js";
 import { photoProcessingMessage } from "./photoStatus.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
-import { createReviewItems, currentReview, reviewCounts } from "./reviewFindings.js";
+import { createReviewItems, currentReview, reviewCounts, REVIEW_DECISIONS } from "./reviewFindings.js";
 import { ReadingViewer, ReviewReading } from "./ReviewReading.jsx";
 import { ImageZoom } from "./ImageZoom.jsx";
 import { ExactPdfVerification } from "./ExactPdfVerification.jsx";
@@ -326,9 +326,9 @@ function ReviewSummary({ pages, queues, reviews, headingRef, incomplete, validCo
       <h4>Your observations</h4>
       <p>{total.reviewed} of {total.total} review decisions recorded.</p>
       <dl className="review-totals">
-        <div><dt>No discrepancy seen</dt><dd>{total.matches}</dd></div>
-        <div><dt>Discrepancy or concern</dt><dd>{total.differs}</dd></div>
-        <div><dt>Can't tell</dt><dd>{total.unsure}</dd></div>
+        <div><dt>{REVIEW_DECISIONS.matches}</dt><dd>{total.matches}</dd></div>
+        <div><dt>{REVIEW_DECISIONS.differs}</dt><dd>{total.differs}</dd></div>
+        <div><dt>{REVIEW_DECISIONS.unsure}</dt><dd>{total.unsure}</dd></div>
         <div><dt>No decision yet</dt><dd>{total.pending}</dd></div>
       </dl>
     </>}

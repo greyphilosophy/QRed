@@ -85,7 +85,7 @@ it("presents unread ink as an original-photo inspection and keeps incomplete cov
   expect(card.textContent).not.toContain("Photo reading:");
   expect(card.querySelector("image").getAttribute("href")).toBe("blob:page-photo");
   expect(card.querySelector("rect").getAttribute("x")).toBe("15");
-  fireEvent.click(within(card).getByRole("button", { name: "No discrepancy seen", exact: true }));
+  fireEvent.click(within(card).getByRole("button", { name: "No difference", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Next reading", exact: true }));
   expect(currentCard(view.container).textContent).toContain("Inspect remaining areas");
   expect(currentCard(view.container).textContent).toContain("did not cover every area");
@@ -298,7 +298,7 @@ it("reviews the wording and crop before navigation, links full-page highlights, 
   fireEvent.click(within(first).getByRole("button", { name: "Back to reading" }));
   expect(document.activeElement).toBe(within(first).getByRole("heading", { name: "Reading 1 of 2" }));
   fireEvent.click(within(first).getByRole("button", { name: "Next reading" }));
-  fireEvent.click(within(first).getByRole("button", { name: "Printed text differs" }));
+  fireEvent.click(within(first).getByRole("button", { name: "Difference found" }));
   fireEvent.click(within(first).getByRole("button", { name: "200%" }));
   fireEvent.click(screen.getByRole("button", { name: /Page 2 of 2 · Seal authenticated/ }));
   const second = screen.getByRole("region", { name: "Review Page 2 of 2" });
@@ -308,7 +308,7 @@ it("reviews the wording and crop before navigation, links full-page highlights, 
   expect(view.container.querySelector(".photo-scroll.zoomed")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /Page 1 of 2 · Seal authenticated/ }));
   expect(screen.getByText("Reading 2 of 2")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Printed text differs" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "Difference found" }).getAttribute("aria-pressed")).toBe("true");
   expect(boxes(screen.getByRole("img", { name: "Page thumbnail showing text location" }), ".difference-location-mark")).not.toEqual(missingLocation);
 });
 
@@ -331,7 +331,7 @@ it("shows reported processing progress without claiming completion before the co
   expect(screen.queryByRole("progressbar")).toBeNull();
   expect(screen.queryByText(/1 reading to review/)).toBeNull();
   expect(screen.getByText("Reading 1 of 1")).toBeTruthy();
-  expect(screen.getByRole("group", { name: "Does the photo or paper match the sealed text?" })).toBeTruthy();
+  expect(screen.getByRole("group", { name: "Is there an actual difference in the text?" })).toBeTruthy();
 });
 it("opens a later difference ahead of an earlier uncertain reading", async () => {
   ocr.read.mockImplementation(async canvas => [{ ...word(canvas.text), confidence: canvas.text === "Friday" ? 70 : 99 }]);
@@ -375,7 +375,7 @@ it("releases a retake when leaving the task while preserving decisions and the r
   const view = render(<PhotoTextVerification {...props} />);
   await screen.findByText("Reading 1 of 2");
   fireEvent.click(screen.getByRole("button", { name: "Next reading", exact: true }));
-  fireEvent.click(screen.getByRole("button", { name: "Matches sealed text", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Retake this page", exact: true }));
   expect(screen.getByRole("dialog", { name: "Retake Page 1 of 1" })).toBeTruthy();
   expect(retakeCamera.start).toHaveBeenCalledTimes(1);
@@ -387,7 +387,7 @@ it("releases a retake when leaving the task while preserving decisions and the r
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(retakeCamera.start).toHaveBeenCalledTimes(1);
   expect(screen.getByText("Reading 2 of 2")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Matches sealed text", exact: true }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "No difference", exact: true }).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: "Retake this page", exact: true }));
   expect(retakeCamera.start).toHaveBeenCalledTimes(2);
 });
@@ -395,7 +395,7 @@ it("releases a retake when leaving the task while preserving decisions and the r
 it("closes the enlarged viewer and restores scrolling when the task becomes inactive", async () => {
   const props = { results: [page], scanPhotos: [capture(1, "first", "Monday")] };
   const view = render(<PhotoTextVerification {...props} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Printed text differs", exact: true }));
+  fireEvent.click(await screen.findByRole("button", { name: "Difference found", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Enlarge close-up", exact: true }));
   expect(screen.getByRole("dialog", { name: "Enlarged close-up" })).toBeTruthy();
   expect(document.body.style.overflow).toBe("hidden");
@@ -404,7 +404,7 @@ it("closes the enlarged viewer and restores scrolling when the task becomes inac
   expect(document.body.style.overflow).toBe("");
   view.rerender(<PhotoTextVerification {...props} active />);
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.getByRole("button", { name: "Printed text differs", exact: true }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "Difference found", exact: true }).getAttribute("aria-pressed")).toBe("true");
 });
 
 it("finishes OCR in an inactive task without moving focus or scrolling the visible view", async () => {
@@ -445,20 +445,22 @@ it("tracks decisions across pages, leaves skipped readings pending, and allows c
   fireEvent.click(screen.getByRole("button", { name: "Can't tell", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Next page to review", exact: true }));
   expect(screen.getByRole("region", { name: "Review Page 2 of 2" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Matches sealed text", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
   const summary = screen.getByRole("region", { name: "Review summary", exact: true });
   expect(summary.textContent).toContain("2 of 3 review decisions recorded");
   expect(summary.textContent).toContain("Review in progress");
+  expect(within(summary).getByText("No difference").nextElementSibling.textContent).toBe("1");
+  expect(within(summary).getByText("Difference found").nextElementSibling.textContent).toBe("0");
   expect(within(summary).getByText("Can't tell").nextElementSibling.textContent).toBe("1");
   expect(within(summary).getByText("No decision yet").nextElementSibling.textContent).toBe("1");
   expect(document.activeElement).toBe(within(summary).getByRole("heading", { name: "Review summary" }));
   fireEvent.click(within(summary).getByRole("button", { name: "Continue review" }));
   expect(screen.getByText("Reading 1 of 2")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Printed text differs", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Difference found", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Next reading", exact: true }));
   expect(screen.getByRole("button", { name: "Can't tell", exact: true }).getAttribute("aria-pressed")).toBe("true");
-  fireEvent.click(screen.getByRole("button", { name: "Matches sealed text", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
   expect(screen.getByText("Review finished — discrepancies recorded")).toBeTruthy();
   expect(screen.getByText("3 of 3 review decisions recorded.")).toBeTruthy();
@@ -466,7 +468,7 @@ it("tracks decisions across pages, leaves skipped readings pending, and allows c
   expect(screen.getByText("Reading 2 of 2")).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: /Page 1 of 2/ }));
   fireEvent.click(screen.getByRole("button", { name: "Previous reading", exact: true }));
-  fireEvent.click(screen.getByRole("button", { name: "Matches sealed text", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }));
   expect(view.container.querySelector(".photo-summary.differences")).toBeNull();
   expect(view.container.querySelector(".review-progress")).toBeTruthy();
   expect(view.container.querySelector(".page-check-status.differences")).toBeTruthy();
@@ -496,19 +498,19 @@ it("reports unclear decisions and incomplete documents honestly", async () => {
 it("clears only the retaken page's decisions and clears all decisions in a new session", async () => {
   const results = [page, other], firstCapture = capture(1, "first", "Monday"), secondCapture = capture(2, "second", "Monday");
   const view = render(<PhotoTextVerification results={results} scanPhotos={[firstCapture, secondCapture]} />);
-  await screen.findByRole("button", { name: "Matches sealed text", exact: true });
-  fireEvent.click(screen.getByRole("button", { name: "Matches sealed text", exact: true }));
+  await screen.findByRole("button", { name: "No difference", exact: true });
+  fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: /Page 2 of 2 · Seal authenticated/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Printed text differs", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Difference found", exact: true }));
   view.rerender(<PhotoTextVerification results={results} scanPhotos={[capture(3, "first", "Saturday"), secondCapture]} />);
   await waitFor(() => expect(ocr.read).toHaveBeenCalledTimes(3));
-  expect(screen.getByRole("button", { name: "Printed text differs", exact: true }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "Difference found", exact: true }).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: /Page 1 of 2 · Seal authenticated/ }));
   expect(view.container.querySelector(".review-progress").textContent).toContain("0/1 reviewed");
   expect(currentCard(view.container).textContent).toContain("Saturday");
-  expect(screen.getByRole("button", { name: "Matches sealed text", exact: true }).getAttribute("aria-pressed")).toBe("false");
+  expect(screen.getByRole("button", { name: "No difference", exact: true }).getAttribute("aria-pressed")).toBe("false");
   view.rerender(<PhotoTextVerification session={1} results={results} scanPhotos={[firstCapture, secondCapture]} />);
-  await screen.findByRole("button", { name: "Matches sealed text", exact: true });
+  await screen.findByRole("button", { name: "No difference", exact: true });
   expect(view.container.querySelector(".review-progress").textContent).toContain("0/1 reviewed");
 });
 
@@ -541,7 +543,7 @@ it("adds missing pages from review or summary while retaining existing decisions
   const onScanMore = vi.fn(), onChooseMore = vi.fn();
   const props = { results: [page], scanPhotos: [capture(1, "first", "Monday")], onScanMore, onChooseMore };
   const view = render(<PhotoTextVerification {...props} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Printed text differs", exact: true }));
+  fireEvent.click(await screen.findByRole("button", { name: "Difference found", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Scan next page" }));
   expect(onScanMore).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
@@ -551,7 +553,7 @@ it("adds missing pages from review or summary while retaining existing decisions
   await screen.findByText("Review finished — discrepancies recorded");
   expect(screen.queryByRole("group", { name: "Add missing pages" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Revisit readings" }));
-  expect(screen.getByRole("button", { name: "Printed text differs", exact: true }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "Difference found", exact: true }).getAttribute("aria-pressed")).toBe("true");
 });
 
 it("opens the nearest reading from beside a small highlight at fit and enlarged sizes", async () => {
@@ -672,12 +674,12 @@ it("never presents a success stamp for pending or disputed reading decisions", a
   const signed = { ...page, page_count: 1 };
   render(<PhotoTextVerification results={[signed]}
     scanPhotos={[capture(1, "first", "Monday")]} />);
-  await screen.findByRole("button", { name: "Printed text differs", exact: true });
+  await screen.findByRole("button", { name: "Difference found", exact: true });
   fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
   expect(screen.queryByRole("region", { name: "Verification outcome" })).toBeNull();
   expect(screen.getByText("Review in progress")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Continue review" }));
-  fireEvent.click(screen.getByRole("button", { name: "Printed text differs", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Difference found", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
   const outcome = screen.getByRole("region", { name: "Verification outcome" });
   expect(outcome.dataset.outcome).toBe("concerns");

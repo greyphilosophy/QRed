@@ -84,13 +84,13 @@ def test_guided_pages_find_changed_word_and_clear_without_persistence(browser, s
         expect(review.locator(".photo-differences")).to_contain_text("Monday")
         expect(review.get_by_role("button", name="Different or extra text: Monday", exact=True)).to_be_visible()
         expect(review.get_by_role("img", name="Magnified photo difference").first).to_be_visible()
-        review.get_by_role("button", name="Printed text differs", exact=True).click()
-        expect(review.get_by_role("button", name="Printed text differs", exact=True)).to_have_attribute("aria-pressed", "true")
+        review.get_by_role("button", name="Difference found", exact=True).click()
+        expect(review.get_by_role("button", name="Difference found", exact=True)).to_have_attribute("aria-pressed", "true")
         page.get_by_role("button", name=re.compile("Page 1 of 2.*Recognized text matches")).click()
         expect(page.get_by_role("region", name="Review Page 1 of 2", exact=True)).to_be_visible()
         page.get_by_role("button", name=re.compile("Page 2 of 2.*Review needed")).click()
         expect(review).to_be_visible()
-        expect(review.get_by_role("button", name="Printed text differs", exact=True)).to_have_attribute("aria-pressed", "true")
+        expect(review.get_by_role("button", name="Difference found", exact=True)).to_have_attribute("aria-pressed", "true")
         review.get_by_role("button", name="Review summary", exact=True).click()
         summary = page.get_by_role("region", name="Review summary", exact=True)
         expect(summary).to_contain_text("Review finished — discrepancies recorded")
@@ -98,7 +98,7 @@ def test_guided_pages_find_changed_word_and_clear_without_persistence(browser, s
         summary.get_by_role("button", name="Revisit readings", exact=True).click()
         # Revisit may open the clean first page; the page buttons return to the recorded finding.
         page.get_by_role("button", name=re.compile("Page 2 of 2.*Review needed")).click()
-        expect(review.get_by_role("button", name="Printed text differs", exact=True)).to_have_attribute("aria-pressed", "true")
+        expect(review.get_by_role("button", name="Difference found", exact=True)).to_have_attribute("aria-pressed", "true")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert page.locator("input[capture]").count() == 0
         assert persistent_state(page) == baseline
@@ -177,9 +177,11 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
             thumbnail = review.get_by_role("img", name="Page thumbnail showing text location").first
             location = thumbnail.bounding_box()
             navigation = review.get_by_role("group", name="Reading navigation").bounding_box()
-            choices = review.get_by_role("group", name="Does the photo or paper match the sealed text?").bounding_box()
+            choices = review.get_by_role("group", name="Is there an actual difference in the text?").bounding_box()
             assert choices["y"] + choices["height"] <= navigation["y"], (choices, navigation)
-            for choice in review.get_by_role("group", name="Does the photo or paper match the sealed text?").get_by_role("button").all():
+            decision_buttons = review.get_by_role("group", name="Is there an actual difference in the text?").get_by_role("button")
+            expect(decision_buttons).to_have_text(["No difference", "Difference found", "Can't tell"])
+            for choice in decision_buttons.all():
                 assert choice.bounding_box()["height"] >= 44
             # The wording, photo crop, and navigation must be visible together.
             # A visible button alone does not make review usable.
@@ -210,15 +212,15 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
             assert thumbnail.locator("image").get_attribute("href") == closeup.locator("image").get_attribute("href")
             return regions
         first_location = assert_review_visible()
-        choices = review.get_by_role("group", name="Does the photo or paper match the sealed text?").get_by_role("button")
+        choices = review.get_by_role("group", name="Is there an actual difference in the text?").get_by_role("button")
         before_choices = [choice.bounding_box() for choice in choices.all()]
         before_navigation = review.get_by_role("group", name="Reading navigation").bounding_box()
-        for label in ["Printed text differs", "Matches sealed text", "Can't tell", "Can't tell"]:
+        for label in ["Difference found", "No difference", "Can't tell", "Can't tell"]:
             review.get_by_role("button", name=label, exact=True).tap()
             assert [choice.bounding_box() for choice in choices.all()] == before_choices
             assert review.get_by_role("group", name="Reading navigation").bounding_box() == before_navigation
         expect(review.get_by_role("button", name="Previous reading", exact=True)).to_be_disabled()
-        review.get_by_role("button", name="Printed text differs", exact=True).tap()
+        review.get_by_role("button", name="Difference found", exact=True).tap()
         review.get_by_role("button", name="Next reading", exact=True).click()
         expect(review.locator(".photo-differences > ol")).to_contain_text("Monday")
         assert assert_review_visible() != first_location
@@ -226,13 +228,13 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
         # move the active controls.
         before_choices = [choice.bounding_box() for choice in choices.all()]
         before_navigation = review.get_by_role("group", name="Reading navigation").bounding_box()
-        for label in ["Printed text differs", "Matches sealed text", "Can't tell", "Can't tell"]:
+        for label in ["Difference found", "No difference", "Can't tell", "Can't tell"]:
             review.get_by_role("button", name=label, exact=True).tap()
             assert [choice.bounding_box() for choice in choices.all()] == before_choices
             assert review.get_by_role("group", name="Reading navigation").bounding_box() == before_navigation
         expect(review.get_by_role("button", name="Review summary", exact=True)).to_be_enabled()
         review.get_by_role("button", name="Previous reading", exact=True).click()
-        review.get_by_role("button", name="Printed text differs", exact=True).tap()
+        review.get_by_role("button", name="Difference found", exact=True).tap()
         expect(review.locator(".photo-differences > ol")).to_contain_text("923.45")
         assert assert_review_visible() == first_location
         review.get_by_role("button", name="All page highlights", exact=True).click()
@@ -269,7 +271,7 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
         expect(summary).to_contain_text("1 of 2 review decisions recorded")
         summary.get_by_role("button", name="Continue review", exact=True).click()
         expect(review.get_by_role("heading", name="Reading 1 of 2", exact=True)).to_be_visible()
-        expect(review.get_by_role("button", name="Matches sealed text", exact=True)).to_have_attribute("aria-pressed", "false")
+        expect(review.get_by_role("button", name="No difference", exact=True)).to_have_attribute("aria-pressed", "false")
         # Resume via the file picker or camera directly from the partial summary.
         # The existing undecided/unclear observations must survive either path.
         review.get_by_role("button", name="Review summary", exact=True).click()
