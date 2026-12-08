@@ -1,8 +1,7 @@
 const MAX_GEOMETRY_PIXELS = 1_500_000;
 
 // Only page geometry uses this small preview. Fine watermark evidence stays
-// in the original photo. Keep the established four-neighbor average exactly,
-// including the Uint8ClampedArray rounding after each sample contribution.
+// in the original photo.
 export function previewForPaperEdges(image) {
   const { width, height, data, paperColor } = image;
   if (width * height <= MAX_GEOMETRY_PIXELS) return image;
@@ -11,8 +10,6 @@ export function previewForPaperEdges(image) {
   const h = Math.max(160, Math.floor(height * scale));
   const pixels = new Uint8ClampedArray(w * h * 4);
   // Channel correction depends only on its byte value and this photo's gain.
-  // Cache the exact quarter-contribution, not the final average: each write
-  // below must still perform the original intermediate clamped rounding.
   const contributions = [0, 1, 2].map(channel => Float64Array.from(
     { length: 256 }, (_, value) => (paperColor
       ? Math.min(255, Math.round(value * paperColor[channel])) : value) / 4));

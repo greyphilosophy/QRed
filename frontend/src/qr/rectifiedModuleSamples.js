@@ -2,9 +2,6 @@ const OFFSETS = [-0.3, -0.15, 0, 0.15, 0.3];
 const INNER_OFFSETS = [-.25, -.125, 0, .125, .25];
 const SAMPLES_PER_MODULE = OFFSETS.length ** 2;
 
-// Geometry is independent of the ink/foreground thresholds. Read it once
-// per candidate grid and reuse these observations for every threshold retry.
-// This buffer is local to one scan; it never changes the retained photo.
 export function collectModuleSamples(pixels, width, height, moduleMap, version, { inner = false } = {}) {
   const size = 17 + 4 * version, values = new Uint8Array(size * size * SAMPLES_PER_MODULE);
   const rgba = pixels.length === width * height * 4;
@@ -26,8 +23,6 @@ export function collectModuleSamples(pixels, width, height, moduleMap, version, 
   return { values, size };
 }
 
-// Vote only exposed pixels. Dark text and ambiguous votes remain erasures;
-// QR parity must resolve them before the normal signature check can succeed.
 export function classifyModuleSamples({ values, size }, threshold, foreground) {
   const bits = new Uint8Array(size * size), unknown = new Uint8Array(bits.length);
   const confidence = new Uint8Array(bits.length);
@@ -48,10 +43,6 @@ export function classifyModuleSamples({ values, size }, threshold, foreground) {
   return { bits, unknown, confidence, size };
 }
 
-// A shadowed print can have pale ink near 220 in one corner and near 170 in
-// another, even after paper normalization. Calibrate both ink and foreground
-// locally instead of calling all pixels below a fixed level opaque text.
-// Only observed pixels enter this estimate, never expected document bytes.
 export function measureLocalModuleContrast({ values, size }, {
   shouldContinue = () => true, radius = 8,
 } = {}) {
@@ -109,9 +100,6 @@ export function measureLocalModuleContrast({ values, size }, {
   return { inkLevels, paperLevels };
 }
 
-// Reuse the measured local levels for a bounded nearby-threshold retry.
-// Resampling can move antialiased strokes across the midpoint without
-// changing the observed ink and paper clusters or the measured QR geometry.
 export function classifyLocalModuleSamples(samples, {
   shouldContinue = () => true, contrast = null, thresholdFraction = 0.5,
 } = {}) {
@@ -135,7 +123,6 @@ export function classifyLocalModuleSamples(samples, {
       }
       const margin = Math.abs(dark - white);
       bits[index] = Number(dark > white);
-      // Uniform/fully covered neighborhoods have no usable contrast.
       unknown[index] = Number(light - ink < 8 || missing > 0 || margin < 5);
       confidence[index] = missing + Math.max(0, 5 - margin);
     }
@@ -143,9 +130,6 @@ export function classifyLocalModuleSamples(samples, {
   return { bits, unknown, confidence, size };
 }
 
-// One bounded edge-emphasis retry for camera/resize interpolation. Work only
-// from measured luminance: no expected QR bits or source document are used.
-// The retained photo and the ordinary native observations remain unchanged.
 export function sharpenModuleLuminance(gray, width, height, { shouldContinue = () => true } = {}) {
   if (!shouldContinue()) return null;
   const sharpened = gray.slice();

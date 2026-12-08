@@ -5,7 +5,9 @@ import { paperColorChannel } from "./paperColor.js";
 
 // Deliberately keep the straightforward previous implementation as an oracle.
 // Edge coordinates depend on its intermediate clamped rounding, not merely
-// the mathematical average. A faster implementation must preserve every byte.
+// the mathematical average. Cache the exact quarter-contribution, not the
+// final average: each write must still perform the original intermediate
+// Uint8ClampedArray rounding. A faster implementation must preserve every byte.
 function referencePreview(image) {
   const { width, height, data } = image;
   const scale = Math.sqrt(1_500_000 / (width * height));
