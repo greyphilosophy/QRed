@@ -9,15 +9,12 @@ const MAX_ALIGNMENT_CELLS = 4_000_000;
 export const OCR_REVIEW_THRESHOLD = 85; // A review heuristic, NOT a probability of authenticity.
 
 function tokenize(text) {
-  // A changed digit in an amount or date should show both complete values.
   return [...text.normalize("NFC").matchAll(/\p{N}+(?:[.,:/-]\p{N}+)+(?![\p{L}\p{M}\p{N}])|[\p{L}\p{M}\p{N}]+|[^\s]/gu)]
     .map(match => ({ value: match[0], start: match.index, end: match.index + match[0].length }));
 }
 
 function typographyKey(text) {
   const ligatures = { "ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st" };
-  // Deliberately narrower than NFKC: currency, fractions, superscripts,
-  // circled digits, accents and alphabet lookalikes keep their distinctions.
   const normalized = text.replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"')
     .replace(/[‐‑–—−]/g, "-").replace(/[ﬀ-ﬆ]/g, value => ligatures[value]);
   return tokenize(normalized).map(token => token.value).join("\u0000");
@@ -70,8 +67,6 @@ export function comparePhotoText(expectedText, words, dimensions = {}, sourceRea
   const observedKeys = observed.map(token => typographyKey(token.value));
   const columns = observed.length + 1;
 
-  // Bounded sequence alignment: repeated words must occur the right number of
-  // times and in the right reading order. A word-set comparison would miss edits.
   const table = new Uint16Array((reference.length + 1) * columns);
   for (let i = reference.length - 1; i >= 0; i -= 1) {
     for (let j = observed.length - 1; j >= 0; j -= 1) {
@@ -137,9 +132,6 @@ export function comparePhotoText(expectedText, words, dimensions = {}, sourceRea
       }
     }
     const typography = signed.length > 0 && readTokens.length > 0 && typographyKey(signed) === typographyKey(readTokens);
-    // Do not edit characters or discard punctuation. Even an exact character
-    // sequence with different word boundaries still needs a person's review
-    // ("now here" and "nowhere" need not mean the same thing).
     const spacing = !typography && signed.length > 0 && readTokens.length > 0
       && signed.replace(/\s/gu, "") === readTokens.replace(/\s/gu, "");
     if (typography || spacing) pending.tokenIndices.forEach(index => typographyTokens.add(index));

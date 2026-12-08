@@ -168,8 +168,6 @@ export async function captureCameraPhoto(video, canvas, { signal, timeoutMs = NA
       let capabilities;
       try { capabilities = await camera.getPhotoCapabilities?.(); }
       catch (error) {
-        // Optional capability discovery must not prevent a supported still.
-        // Do not retry permission/security or other camera failures.
         if (!unsupportedOptions(error)) throw error;
       }
       if (!active || signal?.aborted) return fallback("capture-failed");
@@ -188,8 +186,6 @@ export async function captureCameraPhoto(video, canvas, { signal, timeoutMs = NA
         blob = await camera.takePhoto(settings);
       }
       catch (error) {
-        // Some devices advertise dimensions they reject together. Retry once
-        // without optional sizing, preserving the light choice and deadline.
         if (!active || signal?.aborted || !settings.imageWidth || !unsupportedOptions(error)) throw error;
         snapshot = snapshotPhotoSettings(track, lighting);
         blob = await camera.takePhoto(lighting);
@@ -208,8 +204,6 @@ export async function captureCameraPhoto(video, canvas, { signal, timeoutMs = NA
       replacingFrame = true;
       return { ...readPhotoPixels(bitmap, canvas, context, "native-still", started), blob, snapshot };
     } catch (error) {
-      // Once replacing the retained canvas begins, a drawing failure must
-      // surface instead of pairing old decoder pixels with a different photo.
       if (replacingFrame) throw error;
       // Unsupported/rejected still capture retains the already frozen preview.
       return fallback("capture-failed");
@@ -300,7 +294,6 @@ export async function readCameraPhotoFile(file, canvas, { signal, onDiagnostic, 
     if (requireHighResolution && !hasDocumentPhotoDetail(width, height)) return failure("low-resolution");
     const context = canvas.getContext("2d", { willReadFrequently: true });
     if (!context) return failure("invalid-photo");
-    // As with native capture, do not fall back to old pixels if drawing fails.
     const { image, diagnostic } = readPhotoPixels(photo, canvas, context, "selected-photo", started);
     rememberScanMetadata(original, importedMetadata);
     onDiagnostic?.(diagnostic);

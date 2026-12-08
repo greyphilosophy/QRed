@@ -112,6 +112,8 @@ it("stops exactly once and releases a late alternate lens after closing during a
   expect(preferredCameraId()).toBeNull();
 });
 
+// Some camera drivers wait for playback before applying focus or zoom.
+// These controls are optional and must never gate the preview or frame loop.
 it("plays and scans while camera controls are pending and leaves a replacement session untouched", async () => {
   const controls = deferred();
   const first = setup({ prepareStream: () => controls.promise });
@@ -132,6 +134,8 @@ it("plays and scans while camera controls are pending and leaves a replacement s
   expect(first.video.srcObject).toBeNull();
 });
 
+// Keep the scanner session while the user changes tabs, but own a camera
+// only while visible. Closing or leaving the page permanently ends the session.
 it("releases a hidden tab's stream and reopens only while the scanner is still open", async () => {
   const page = Object.assign(new EventTarget(), { hidden: true });
   vi.stubGlobal("document", page);
@@ -158,6 +162,8 @@ it("releases a hidden tab's stream and reopens only while the scanner is still o
   expect(requestStream).toHaveBeenCalledTimes(2);
 });
 
+// Some drivers ignore torch:false. Ending that stream turns off its
+// light even when the controls fail. Keep decoding the captured pixels.
 it.each(["resume", "close"])("releases a torch that ignores off and respects %s after processing", async outcome => {
   const page = Object.assign(new EventTarget(), { hidden: false });
   vi.stubGlobal("document", page);
@@ -247,6 +253,7 @@ it("releases tracks and scheduled decoding if video playback fails", async () =>
   expect(video.srcObject).toBeNull();
 });
 
+// Count from completion so expensive decoding still yields to input.
 it("starts cooldown at decode completion and cancels metadata/frame callbacks on stop", async () => {
   let now = 0, tick;
   vi.spyOn(performance, "now").mockImplementation(() => now);

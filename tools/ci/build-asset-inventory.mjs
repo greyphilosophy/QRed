@@ -1,4 +1,3 @@
-// Inventory only the completed deployment output; never publish the report itself.
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, mkdir, readFile, readdir, realpath, writeFile } from "node:fs/promises";
@@ -49,7 +48,6 @@ function inside(root, path) {
   return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep));
 }
 
-// Check an existing ancestor before recursive mkdir can follow a directory alias.
 async function existingAncestor(path) {
   for (;;) {
     try {
@@ -79,7 +77,6 @@ export async function writeInventory(root, output) {
   if (inside(canonicalRoot, await realpath(dirname(destination)))) {
     throw Error("Inventory must be outside the deployment directory");
   }
-  // Exclusive creation also prevents following or overwriting a destination symlink.
   await writeFile(destination, JSON.stringify(report, null, 2) + "\n", { flag: "wx" });
   return report;
 }

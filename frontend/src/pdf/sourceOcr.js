@@ -72,8 +72,6 @@ export function createSourceOcr(workerFactory = createWorker) {
           y0: word.bbox.y0 / height, y1: word.bbox.y1 / height } })));
     },
     readBaseline(page, factory, readings, signal) {
-      // A long vertical text row on a rotated page cannot register with the
-      // verifier. Use the same limit after mode-3 height quantization.
       if (!readings.lines.length || !readings.text.trim() || readings.lines.some(line =>
         Math.round(line.height * 65535) / 65535 > MAX_PHOTO_LINE_HEIGHT)) return;
       return readRaster(page, factory, pdfOcrViewport(page), Math.ceil, signal,
@@ -125,8 +123,6 @@ export function addSourceReadings(text, lines, words) {
   const additions = [], groups = new Map();
   for (const [index, word] of words.entries()) {
     const { bbox: b } = word;
-    // Exclude any partial overlap too: a native word protruding from its
-    // nominal PDF line box must not be signed a second time as artwork.
     const overlaps = covered.has(index) || native.some(({ bbox: a }) =>
       Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0) && Math.min(a.y1, b.y1) > Math.max(a.y0, b.y0));
     if (!groups.has(word.lineId)) groups.set(word.lineId, []);
@@ -145,8 +141,6 @@ export function addSourceReadings(text, lines, words) {
     if (width > 0 && height > 0) additions.push({ content, box: { x, y, width, height } });
   };
   const finish = group => {
-    // Apply the isolated-glyph filter before splitting. A legitimate value,
-    // grade or sign must not disappear merely because it is far from its label.
     if (!/[\p{L}\p{N}]{2}/u.test(group.map(word => word.text).join(" "))) return;
     splitOcrLine(group).forEach(addFragment);
   };

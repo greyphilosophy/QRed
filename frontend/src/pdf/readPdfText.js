@@ -20,10 +20,6 @@ async function pdfAssetBase() {
 }
 
 async function assertReadableFonts(page, pageNumber) {
-  // PDF.js can replace a failed font with ErrorFont and return partial text
-  // even with stopAtErrors. Its operator list still references that font;
-  // commonObjs resolves it to an error string instead of a font object.
-  // Keep this check covered by real malformed-font tests when upgrading PDF.js.
   const { fnArray, argsArray } = await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE });
   const ids = new Set();
   fnArray.forEach((operation, index) => {

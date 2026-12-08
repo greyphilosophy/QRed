@@ -136,6 +136,8 @@ describe("final PDF byte receipts", () => {
     await rejected(account.bytes, await makeRecords(4, timestamp, { ...identity, subject: "another-account" }));
   });
 
+  // Even unsupported inputs retain their exact immutable upload for the normal
+  // PDF/content path. No stripped or repaired file is returned after failure.
   it("separates absent, unsupported and damaged recognizable receipts without changing fallback bytes", async () => {
     expect((await rejected(base)).status).toBe("absent");
     expect((await rejected(concatenate([base, new Uint8Array([10])]))).status).toBe("unsupported");
@@ -146,6 +148,7 @@ describe("final PDF byte receipts", () => {
     expect((await rejected(oversized)).status).toBe("invalid");
   });
 
+  // `$` may match before a final LF. Issued files have no bytes after %%EOF.
   it("rejects changed bytes, duplicated/copied receipts and appended data", async () => {
     for (const offset of [7, 20, Math.floor(base.length / 2), tailAt(local.bytes) + 10]) {
       const changed = local.bytes.slice(); changed[offset] ^= 1;

@@ -37,6 +37,10 @@ it("signs both Latin and CJK text and preserves them in the stamped PDF", async 
   expect(await extractPdfText(blob)).toContain(japanese);
 });
 
+// PDF.js can replace a failed font with ErrorFont and return partial text
+// even with stopAtErrors. Its operator list still references that font;
+// commonObjs resolves it to an error string instead of a font object.
+// Keep this check covered by real malformed-font tests when upgrading PDF.js.
 it.each([false, true])("rejects a partly readable page with a failed font (embedded form: %s)", async (embedded) => {
   const pdf = await PDFDocument.load(readFileSync("../tests/fixtures/cjk-text.pdf"));
   const fonts = pdf.getPage(0).node.Resources().lookup(PDFName.of("Font"), PDFDict);
@@ -93,6 +97,8 @@ it.each(["filled", "blank", "missing-appearance", "multiline", "repeated-widget"
   if (kind === "blank") expect(text).not.toContain("12345.67 dollars");
 }, 30000); // Includes two-page watermark placement and rendered recovery.
 
+// Preserve existing fonts/appearances, including Unicode. Generate missing
+// appearances only; unsupported characters then fail instead of vanishing.
 it.each([true, false])("handles Unicode form text without dropping characters (saved appearance: %s)", async (hasAppearance) => {
   const pdf = await makeForm();
   const field = pdf.getForm().getTextField("amount");
@@ -123,6 +129,11 @@ it.each([true, false])("handles Unicode form text without dropping characters (s
   expect(output.getForm().getTextField("amount").getText()).toBe(japanese);
 });
 
+// pdf-lib's flattener translates appearances into the widget rectangle; it
+// does not rescale their BBox. Reject geometry that would change on flattening.
+// getForm() silently deletes XFA; check before calling it.
+// The library flattens in field order, which can differ from annotation
+// stacking order. Overlapping widgets must not silently change appearance.
 it.each(["orphan-widget", "xfa", "password", "hidden", "signature", "stale-appearance", "bad-geometry", "overlapping"])("rejects %s forms instead of changing or losing values", async (kind) => {
   const pdf = await makeForm();
   const field = pdf.getForm().getTextField("amount");

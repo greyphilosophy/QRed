@@ -246,8 +246,6 @@ export function planWatermarks(image, symbols, entry = null,
     const boxes = symbols.map((_, index) => ({ x: x + (index % columns) * (size + GAP),
       y: y + (rows - 1 - Math.floor(index / columns)) * (size + GAP), width: size, height: size }));
     if (keepout && boxes.some(box => overlaps(box, keepout))) return;
-    // A failed first attempt should not retry nearly identical geometry.
-    // Reject candidates overlapping >70% of each previous symbol's footprint.
     if (excludeBoxes?.length === boxes.length && boxes.every((box, index) => {
       const prior = excludeBoxes[index];
       const overlapWidth = Math.max(0, Math.min(box.x + box.width, prior.x + prior.width) - Math.max(box.x, prior.x));

@@ -21,7 +21,7 @@ beforeAll(() => vi.stubGlobal("crypto", webcrypto));
 
 function fixture(provider) {
   const jar = new Map(), sent = [];
-  let authorization, idTokenClaims;
+  let authorization, idTokenClaims, time = epoch;
   const receive = response => {
     for (const header of response.headers.getSetCookie()) {
       const pair = header.split(";")[0], index = pair.indexOf("=");
@@ -46,7 +46,7 @@ function fixture(provider) {
     return Response.json(provider === "amazon" ? { access_token: "opaque-amazon-token", token_type: "bearer", expires_in: 3600 } :
       { id_token: "synthetic-id-token" });
   });
-  const handle = (request, config = env) => createAccountAuth({ fetchImpl: exchange, trusted, now: () => epoch,
+  const handle = (request, config = env) => createAccountAuth({ fetchImpl: exchange, trusted, now: () => time,
     verifyTokens: { [provider]: async () => idTokenClaims } })(request, config);
   const post = async (path, body, config) => receive(await handle(new Request(origin + path, {
     method: "POST", headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie() }, body: JSON.stringify(body),
@@ -75,7 +75,7 @@ function fixture(provider) {
     if (path.endsWith("/start")) await login(await response.clone().json());
     return response;
   };
-  return { jar, sent, post, handle, login, clientFetch, exchange, cookie };
+  return { jar, sent, post, handle, login, clientFetch, exchange, cookie, receive, at: next => { time = next; } };
 }
 
 describe.each(providers)("%s document attestations", provider => {
@@ -143,6 +143,75 @@ describe.each(providers)("%s document attestations", provider => {
     expect(popup.close).toHaveBeenCalledOnce();
     expect(paths).toEqual(["/api/auth/" + provider + "/start", "/api/auth/" + provider + "/finish"]);
   });
+});
+
+// A duplicate callback with a completed cookie cannot renew the timestamp.
+// Retain the old pending cookie too, so the regression exercises precedence
+// rather than merely failing because a duplicate lacks its pending request.
+it.each(providers)("does not re-exchange %s callbacks or renew a completed receipt", async provider => {
+  const flow = fixture(provider), auth = "/api/auth/" + provider;
+  const session = await (await flow.post(auth + "/start", { commitments: [fingerprint] })).json();
+  const pendingCookie = flow.cookie();
+  await flow.login(session);
+  const readyCookie = flow.cookie(), credentials = { id: session.id, secret: session.secret };
+  const before = await (await flow.post(auth + "/status", credentials)).json();
+  expect(before).toMatchObject({ status: "ready", timestamp: new Date(epoch).toISOString() });
+  const first = await flow.post("/api/attest/" + provider, { ...credentials, commitments: [fingerprint], index: 0 });
+  expect(first.status).toBe(200);
+  const attestation = await first.json(), exchanges = flow.exchange.mock.calls.length;
+  flow.at(epoch + 25_000);
+  for (const suffix of ["&code=one-use-code", "&error=access_denied"]) {
+    const duplicate = await flow.handle(new Request(origin + auth + "/callback?state=" + session.id + suffix,
+      { headers: { Cookie: readyCookie + "; " + pendingCookie } }));
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.text()).toContain("Sign-in completed.");
+    expect(duplicate.headers.getSetCookie()).toEqual([]);
+    expect(flow.exchange).toHaveBeenCalledTimes(exchanges);
+  }
+  expect(await (await flow.post(auth + "/status", credentials)).json()).toEqual(before);
+  expect(await (await flow.post("/api/attest/" + provider, { ...credentials, commitments: [fingerprint], index: 0 })).json())
+    .toEqual(attestation);
+  expect(flow.cookie()).toBe(readyCookie);
+  flow.at(epoch + SESSION_SECONDS * 1000);
+  expect((await flow.post(auth + "/status", credentials)).status).toBe(403);
+});
+
+// Keep the success cookie separate: a concurrent failed code exchange
+// must not overwrite a successful result. The provider enforces code single-use.
+it.each(["google", "amazon"])("keeps the %s receipt after a concurrent failed code exchange", async provider => {
+  const flow = fixture(provider), auth = "/api/auth/" + provider;
+  const session = await (await flow.post(auth + "/start", { commitments: [fingerprint] })).json();
+  const pendingCookie = flow.cookie(), credentials = { id: session.id, secret: session.secret };
+  let release, started;
+  const entered = new Promise(resolve => { started = resolve; });
+  const delayed = new Promise(resolve => { release = resolve; });
+  flow.exchange.mockImplementationOnce(async () => { started(); return delayed; });
+  const losingRequest = flow.handle(new Request(origin + auth + "/callback?state=" + session.id + "&code=one-use-code",
+    { headers: { Cookie: pendingCookie } }));
+  await entered;
+  try {
+    await flow.login(session);
+    const readyCookie = flow.cookie(), status = await (await flow.post(auth + "/status", credentials)).json();
+    expect(status).toMatchObject({ status: "ready", timestamp: new Date(epoch).toISOString() });
+    const first = await flow.post("/api/attest/" + provider, { ...credentials, commitments: [fingerprint], index: 0 });
+    expect(first.status).toBe(200);
+    const attestation = await first.json();
+    flow.at(epoch + 25_000);
+    release(Response.json({ error: "invalid_grant", error_description: "PRIVATE CODE" }, { status: 400 }));
+    const losingResponse = await losingRequest;
+    expect(await losingResponse.clone().text()).toContain("Sign-in could not be completed.");
+    const failureCookies = losingResponse.headers.getSetCookie();
+    expect(failureCookies).toHaveLength(1);
+    expect(failureCookies[0].split("=")[0]).toBe(pendingCookie.split("=")[0]);
+    flow.receive(losingResponse);
+    expect(flow.cookie()).toContain(readyCookie);
+    expect(await (await flow.post(auth + "/status", credentials)).json()).toEqual(status);
+    expect(await (await flow.post("/api/attest/" + provider, { ...credentials, commitments: [fingerprint], index: 0 })).json())
+      .toEqual(attestation);
+  } finally {
+    release(Response.json({ error: "invalid_grant" }, { status: 400 }));
+    await losingRequest;
+  }
 });
 
 it("advertises providers independently and rejects unknown routes", async () => {

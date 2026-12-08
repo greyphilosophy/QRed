@@ -52,6 +52,14 @@ function fixture() {
   };
 }
 
+// The signed, exact-match nonce binds this token to this document.
+// Microsoft documents iat as when authentication occurred, so a fresh
+// code exchange can legitimately carry an older timestamp. Do not use it
+// as this request's age. Signature, issuer, audience, exp and nbf were
+// checked above; the authenticated pending cookie enforces the absolute
+// five-minute document deadline before AND after verification in accountAuth.
+// A cached token from any other attempt cannot match this random nonce.
+// https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference
 it("accepts earlier Microsoft authentication time without renewing the document deadline or receipt", async () => {
   const flow = fixture(), session = await flow.start(), idToken = await flow.token(session);
   flow.at(epoch + 299_000);
@@ -64,10 +72,27 @@ it("accepts earlier Microsoft authentication time without renewing the document 
   expect(receipt.iat).toBe(epoch / 1000 + 299);
   expect(receipt.provider_iat).toBe(epoch / 1000 - 35 * 60);
   expect(receipt.issued_at).toBe(new Date(epoch + 299_000).toISOString());
-  // Duplicate completion cannot mint a new timestamp or extend the session.
-  const duplicate = await flow.post("complete", { id: session.id, id_token: idToken }, cookie);
-  expect(duplicate.status).toBe(200);
-  expect(duplicate.headers.getSetCookie()).toEqual([]);
+  // An already completed session cannot be replaced or extended by a
+  // duplicate code callback, including a failure arriving out of order.
+  flow.at(epoch + 299_500);
+  const credentials = { id: session.id, secret: session.secret };
+  const both = cookie + "; " + session.cookie;
+  for (const body of [{ id: session.id, id_token: idToken }, { id: session.id, error: "failed" }]) {
+    const duplicate = await flow.post("complete", body, both);
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toEqual({ status: "ready" });
+    expect(duplicate.headers.getSetCookie()).toEqual([]);
+  }
+  expect(flow.verify).toHaveBeenCalledOnce();
+  // A failure sent before the success cookie existed may still arrive later.
+  const late = await flow.post("complete", { id: session.id, error: "failed" }, session.cookie);
+  expect(late.status).toBe(403);
+  const failure = late.headers.getSetCookie();
+  expect(failure).toHaveLength(1);
+  expect(failure[0].split("=")[0]).toBe(session.cookie.split("=")[0]);
+  const status = await flow.post("status", credentials, cookie + "; " + failure[0].split(";")[0]);
+  expect(status.status).toBe(200);
+  expect(await status.json()).toMatchObject({ status: "ready", timestamp: receipt.issued_at });
   expect(flow.verify).toHaveBeenCalledOnce();
   flow.at(epoch + 300_000);
   expect((await flow.post("status", { id: session.id, secret: session.secret }, cookie)).status).toBe(403);

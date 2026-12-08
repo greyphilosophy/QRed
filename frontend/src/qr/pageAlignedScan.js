@@ -121,9 +121,6 @@ function locatePaperAtResolution(image, shouldContinue = () => true) {
   // glyphs obscure the interior. Do not invent an edge when no distinguishable
   // border exists; old finder-based scanning remains the fallback.
   const cornerOffsets = [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]];
-  // A patterned table can have two almost-black corners. Averaging their
-  // colours with the bright pattern hides its chroma and mistakes that
-  // pattern for paper. Require chromatic evidence from two corners instead.
   const cornerChroma = cornerOffsets.map(([x, y]) => {
     const offset = (y * width + x) * 4;
     const rgb = [0, 1, 2].map(channel => channelAt(offset, channel));
@@ -431,10 +428,6 @@ export function chooseVersions(image, mapping, region, shouldContinue = () => tr
   for (let version = 1; version <= 40; version++) {
     if (!shouldContinue()) break;
     const score = scoreVersion(image, mapping, region, version);
-    // Slight camera roll can move coarse finder/timing samples across ink
-    // edges and favor a neighboring size. Let either public BCH version
-    // field support the ranking BEFORE the bounded alignment retries. This
-    // is a positive hint only: obscured fields retain the existing fallback.
     if (score > 0.58) candidates.push({ version,
       score: score + (versionPatternMatches(image, mapping, region, version) ? 0.2 : 0) });
   }
@@ -600,9 +593,6 @@ function refinementScore(versions) {
 
 export function refineSingles(image, singles, shouldContinue = () => true, acceptPayload = () => true) {
   let budget = 16;
-  // Nearby orientation/format scores are not reliable enough to let one
-  // hypothesis spend every retry on neighboring versions. Give the four
-  // strongest viable hypotheses their first version before widening each.
   const candidates = singles.map(single => ({ ...single,
     candidates: refinementVersions(single.versions).slice(0, 8) }))
     .filter(single => single.candidates.length).slice(0, 4);
@@ -763,8 +753,6 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
         }
       }
     }
-    // One score calculation is cancellable. Only its completed list may be
-    // reused; an interrupted chooseVersions result can be a truncated list.
     const score = (sampledImage, mapping, region) => {
       let cancelled = false;
       const continuing = () => { cancelled ||= !shouldContinue(); return !cancelled; };
@@ -807,8 +795,6 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
       const best = entry.singleVersions[0];
       if (best?.score > bestScore) { bestScore = best.score; bestVersion = best.version; }
     }
-    // Zero full-page candidates is uncertainty, not evidence against a
-    // compact watermark, a four-piece page or later local refinement.
     return { status: "ready", candidateCount, bestScore, bestVersion };
   };
 

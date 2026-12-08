@@ -11,8 +11,6 @@ import "./app.css";
 
 const titles = { home: "Document Verifier", check: "Document check", camera: "Camera", seal: "Seal PDF", about: "About QRed", example: "Try an example" };
 
-// These values are compiled into this application's own content-hashed bundle.
-// Never fetch the server's current build-info.json to label an older cached client.
 export function BuildVersion({ commit = import.meta.env.QRED_BUILD_ID,
   revisionDate = import.meta.env.QRED_BUILD_DATE } = {}) {
   if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) {

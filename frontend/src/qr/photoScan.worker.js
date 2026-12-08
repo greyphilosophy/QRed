@@ -24,11 +24,7 @@ self.onmessage = async ({ data: { image, returnPayload, publicKey, live = false,
       self.postMessage({ captured: true, captureOnly: true, quality });
       return;
     }
-    // The submitted frame is already frozen in the worker and the caller's
-    // canvas. Acknowledge it before decoding so moving the phone cannot spoil it.
     if (quality?.ready) self.postMessage({ captured: true, quality });
-    // Captured pages enter the bounded photo pipeline once. Repeating a live
-    // preview first adds latency and can spend the whole attempt on a miss.
     let action = quality && !quality.ready ? { status: "continue" } : quality?.ready || !live
       ? await decodePhotoWithRecovery(image, { returnPayload, publicKey, ...(sealOnly ? { sealOnly } : {}),
         onProgress: action => self.postMessage({ progress: action }),

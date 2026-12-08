@@ -43,6 +43,7 @@ test("reject a symlink instead of following paths outside the build", async t =>
   await assert.rejects(inventoryBuild(root), /non-regular/);
 });
 
+// Inventory only the completed deployment output; never publish the report itself.
 test("report is outside deployment output and cannot overwrite an existing file", async t => {
   const { root, dir } = await fixture(t);
   await writeFile(join(root, "index.html"), "test");
@@ -56,6 +57,20 @@ test("report is outside deployment output and cannot overwrite an existing file"
   assert.equal((await inventoryBuild(root)).fileCount, 1);
 });
 
+// Exclusive creation also prevents following or overwriting a destination symlink.
+test("reject a symlink at the report destination without modifying its target", async t => {
+  const { root, dir } = await fixture(t);
+  await writeFile(join(root, "index.html"), "test");
+  const target = join(dir, "keep.json");
+  const output = join(dir, "alias.json");
+  await writeFile(target, "unchanged");
+  await symlink(target, output);
+  await assert.rejects(writeInventory(root, output), { code: "EEXIST" });
+  assert.equal(await readFile(target, "utf8"), "unchanged");
+  assert.deepEqual(await readdir(root), ["index.html"]);
+});
+
+// Check an existing ancestor before recursive mkdir can follow a directory alias.
 test("reject nested report paths through an alias before creating directories in the build", async t => {
   const { root, dir } = await fixture(t);
   await writeFile(join(root, "index.html"), "test");

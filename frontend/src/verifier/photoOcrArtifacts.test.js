@@ -59,6 +59,10 @@ it("bounds inspection work when repeated punctuation candidates have no enclosin
   expect(calls).toBeLessThanOrEqual(4);
 });
 
+// An absent OCR fragment is resolved only if the independent closer reading
+// accounts for EVERY nonuniform pixel. A real minus, punctuation stroke or
+// faint addition anywhere outside those actual word boxes prevents removal.
+// Confidence alone, an empty reread, or agreement with the seal cannot do so.
 it("settles spurious punctuation only after a confident reread covers every actual foreground pixel", () => {
   const f = fixture(), candidate = solidFillRetries(f.canvas, f.before)[0];
   const nonText = uniformPunctuationArtifacts(f.canvas, f.before, f.after);
@@ -71,6 +75,9 @@ it("settles spurious punctuation only after a confident reread covers every actu
   expect(noProof.retryReviews).toHaveLength(1);
 });
 
+// Replacements are applied to the same original word array. A broader crop
+// and a narrower fill crop must never both remove the same source indices:
+// otherwise their insertions could overwrite one another and lose extra ink.
 it("retains an added word outside a fill when a broader retry overlaps the same source words", () => {
   const before = ["Status", "Complete", "VOID"].map((text, index) => ({ text, confidence: index === 2 ? 97 : 70,
     bbox: { x0: 100 + index * 100, x1: 180 + index * 100, y0: 100, y1: 120 } }));

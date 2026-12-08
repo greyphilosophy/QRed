@@ -122,14 +122,6 @@ export async function verifyMicrosoftIdToken(token, clientId, now, keys = micros
 export async function validateMicrosoftSpaToken(token, config, pending, now, verifyTokens = {}) {
   if (typeof token !== "string" || !token || token.length > 16384) throw new RequestError("Invalid Microsoft identity token", 403);
   const payload = await (verifyTokens.microsoft || verifyMicrosoftIdToken)(token, config.clientId, now());
-  // The signed, exact-match nonce binds this token to this document.
-  // Microsoft documents iat as when authentication occurred, so a fresh
-  // code exchange can legitimately carry an older timestamp. Do not use it
-  // as this request's age. Signature, issuer, audience, exp and nbf were
-  // checked above; the authenticated pending cookie enforces the absolute
-  // five-minute document deadline before AND after verification in accountAuth.
-  // A cached token from any other attempt cannot match this random nonce.
-  // https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference
   if (payload.nonce !== pending.nonce) {
     throw new RequestError("Microsoft identity nonce did not match this document sign-in request", 403);
   }
@@ -137,9 +129,6 @@ export async function validateMicrosoftSpaToken(token, config, pending, now, ver
   return { identity: providerIdentity("microsoft", payload), provider_iat: payload.iat };
 }
 
-// The browser may show Microsoft sign-in verification diagnostics, but never
-// third-party prose, JWTs, key material, authorization codes, or exception text.
-// Only QRed-owned, fixed messages and known jose error codes are disclosed.
 const MICROSOFT_REQUEST_DIAGNOSTICS = new Set([
   "Invalid Microsoft identity token",
   "Invalid Microsoft token issuer",
@@ -172,9 +161,6 @@ export function safeMicrosoftVerificationReason(error) {
 
 const tokenVerifiers = { google: verifyGoogleIdToken };
 
-// Google returns a standard OAuth error on a rejected code exchange. Only
-// fixed, documented protocol identifiers may reach the browser; the provider's
-// free-form error_description can echo URLs, codes or client credentials.
 const GOOGLE_OAUTH_ERRORS = new Set([
   "invalid_request", "invalid_client", "invalid_grant", "unauthorized_client",
   "unsupported_grant_type", "invalid_scope", "access_denied", "expired_token",
@@ -192,9 +178,6 @@ export function safeGoogleTokenErrorDetails(responseStatus, data) {
   return details.length ? " (" + details.join("; ") + ")" : "";
 }
 
-// Amazon's authorization-code endpoint uses OAuth protocol errors, but the
-// provider's error_description may contain a code, redirect or other secrets.
-// Only bounded status codes and these fixed protocol identifiers are surfaced.
 const AMAZON_OAUTH_ERRORS = new Set([
   "invalid_request", "invalid_client", "invalid_grant", "unauthorized_client",
   "unsupported_grant_type", "invalid_scope", "access_denied",
@@ -232,21 +215,11 @@ async function providerJson(fetchImpl, url, options = {},
   diagnosticsProvider = null) {
   let response;
   try {
-    // Cloudflare Workers supports "manual" but NOT redirect: "error":
-    // https://developers.cloudflare.com/workers/runtime-apis/request/
-    // "error" throws TypeError before a network request is sent, preventing
-    // every confidential Google, Meta and Amazon authorization-code exchange.
-    // Never follow an OAuth redirect (it can leak codes, tokens or secrets).
     response = await fetchImpl(url, { ...options, redirect: "manual", signal: AbortSignal.timeout(10000) });
   } catch {
-    // Fetch exceptions can include the OAuth code and client secret in the
-    // request URL. Never copy the raw exception or request URL into a response.
     throw new RequestError(failureMessage +
       (diagnosticsProvider ? " (could not contact the provider or request timed out)" : ""), 403);
   }
-  // Cloudflare's "manual" mode returns a 3xx response. Treat ANY such
-  // response as an authentication failure; do not fetch its Location URL,
-  // include it in an error, or accept a redirected token response.
   if (response.status >= 300 && response.status < 400) {
     throw new RequestError(failureMessage + " (unexpected provider redirect)", 403);
   }
@@ -297,9 +270,6 @@ export async function exchangeIdentity(provider, config, { code, origin, pending
       payload = await (verifyTokens[provider] || tokenVerifiers[provider])(tokens.id_token, config.clientId, now());
     } catch (error) {
       if (error instanceof RequestError || provider !== "google") throw error;
-      // jose/JWKS errors otherwise escaped to the callback's catch-all as
-      // "Authentication failed", hiding which step rejected Google sign-in.
-      // Report only fixed error categories, never exception messages/tokens.
       throw new RequestError("Google identity token verification failed (" +
         safeGoogleIdTokenErrorReason(error) + "). Please try again.", 403);
     }

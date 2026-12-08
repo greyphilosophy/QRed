@@ -54,6 +54,8 @@ describe("QrScanner route lifecycle", () => {
     expect(screen.getByRole("button", { name: "Capture now" })).toBeTruthy();
   });
 
+  // A cancelled mount (including Strict Mode's effect rehearsal) must not
+  // prepare twice or open a camera after its route has already been left.
   it("prepares only once under Strict Mode and cannot open a camera after unmount", async () => {
     const preparation = deferred(), beforeScan = vi.fn(() => preparation.promise), onScanningChange = vi.fn();
     const view = render(<StrictMode><QrScanner autoStart compact beforeScan={beforeScan} onScanningChange={onScanningChange} /></StrictMode>);

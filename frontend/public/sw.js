@@ -68,11 +68,7 @@ self.addEventListener("fetch", (event) => {
           if (cached && VERSIONED_ASSET_RE.test(url.pathname)) return cached;
           const fetchPromise = fetch(request)
             .then(async (response) => {
-              // Explicit offline preparation relies on a resolved response
-              // also having finished its public-resource cache write.
               if (response && response.ok) {
-                // A full cache must not break otherwise available online code.
-                // The explicit preparation action separately verifies storage.
                 try { await cache.put(request, response.clone()); } catch { /* Online response remains usable. */ }
               }
               return response;

@@ -52,8 +52,6 @@ function checkWidgetGeometry(pdf, widget, appearance) {
     .map(([x, y]) => [a * x + c * y + e, b * x + d * y + f]);
   const actual = [Math.min(...points.map(([x]) => x)), Math.min(...points.map(([, y]) => y)),
     Math.max(...points.map(([x]) => x)), Math.max(...points.map(([, y]) => y))];
-  // pdf-lib's flattener translates appearances into the widget rectangle; it
-  // does not rescale their BBox. Reject geometry that would change on flattening.
   if (!(width > 0 && height > 0) || actual.some((value, i) => !Number.isFinite(value) || Math.abs(value - [0, 0, width, height][i]) > 0.01)) {
     throw cannotFlatten("a form field has unsupported appearance geometry");
   }
@@ -63,7 +61,6 @@ function checkWidgetGeometry(pdf, widget, appearance) {
 export async function flattenPdfForSealing(file) {
   const pdf = await PDFDocument.load(await file.arrayBuffer());
   const acroForm = pdf.catalog.lookupMaybe(name("AcroForm"), PDFDict);
-  // getForm() silently deletes XFA; check before calling it.
   if (acroForm?.has(name("XFA"))) throw cannotFlatten("XFA forms are not supported");
   const form = acroForm ? pdf.getForm() : null;
   const fields = form?.getFields() || [];
@@ -90,8 +87,6 @@ export async function flattenPdfForSealing(file) {
       const { widget } = widgets.get(annotation);
       if (widget.P() && widget.P() !== page.ref) throw cannotFlatten("a form widget points to a different page");
       const rect = widget.getRectangle();
-      // The library flattens in field order, which can differ from annotation
-      // stacking order. Overlapping widgets must not silently change appearance.
       if (rectangles.some((other) => rect.x < other.x + other.width && rect.x + rect.width > other.x && rect.y < other.y + other.height && rect.y + rect.height > other.y)) {
         throw cannotFlatten("overlapping form fields cannot be flattened without a visual review");
       }
@@ -104,8 +99,6 @@ export async function flattenPdfForSealing(file) {
   if (!fields.length) return { file, flattenedFieldCount: 0 };
 
   try {
-    // Preserve existing fonts/appearances, including Unicode. Generate missing
-    // appearances only; unsupported characters then fail instead of vanishing.
     form.updateFieldAppearances();
     await pdf.flush();
     for (const field of fields) {

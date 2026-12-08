@@ -18,6 +18,8 @@ function setup({ cached, put = vi.fn().mockResolvedValue() } = {}) {
   return { request, cache, fetch, response };
 }
 
+// Explicit offline preparation relies on a resolved response
+// also having finished its public-resource cache write.
 it.each(["/assets/readPdfText-abcdefgh.js", "/assets/pdf.worker.min-abcdefgh.mjs", "/pdfjs/6.1.200/offline.json", "/pdfjs/6.1.200/cmaps/UniJIS-UTF16-H.bcmap"])(
   "waits for a persistent public cache write before completing %s", async path => {
     const stored = deferred(), put = vi.fn(() => stored.promise), test = setup({ put }), finished = vi.fn();
@@ -27,6 +29,8 @@ it.each(["/assets/readPdfText-abcdefgh.js", "/assets/pdf.worker.min-abcdefgh.mjs
     expect(finished).toHaveBeenCalledWith(test.response);
   });
 
+// A full cache must not break otherwise available online code.
+// The explicit preparation action separately verifies storage.
 it("preserves online resource delivery if the public cache is full", async () => {
   const test = setup({ put: vi.fn().mockRejectedValue(new Error("Cache full")) });
   await expect(test.request("/pdfjs/6.1.200/offline.json")).resolves.toBe(test.response);

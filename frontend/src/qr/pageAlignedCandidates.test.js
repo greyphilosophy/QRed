@@ -13,6 +13,9 @@ function hypothesis(score) {
     versions: [{ version: 28, score }, { version: 30, score: score - 0.02 }] };
 }
 
+// Nearby orientation/format scores are not reliable enough to let one
+// hypothesis spend every retry on neighboring versions. Give the four
+// strongest viable hypotheses their first version before widening each.
 it("reaches a close-scoring orientation before neighboring versions exhaust the retry budget", () => {
   const candidates = [hypothesis(0.73), hypothesis(0.725), hypothesis(0.72), hypothesis(0.71)];
   const recovered = { seal: "scheduler-test-result", code: { version: 28 } };
@@ -34,6 +37,9 @@ it("stops refinement between candidates when the photo deadline expires", () => 
   expect(recoverRefinedQrRegion).toHaveBeenCalledTimes(1);
 });
 
+// A patterned table can have two almost-black corners. Averaging their
+// colours with the bright pattern hides its chroma and mistakes that
+// pattern for paper. Require chromatic evidence from two corners instead.
 it("finds mildly tinted paper on a patterned desk with two dark corners", () => {
   const width = 400, height = 520, data = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -52,6 +58,10 @@ it("finds mildly tinted paper on a patterned desk with two dark corners", () => 
   });
 });
 
+// Slight camera roll can move coarse finder/timing samples across ink
+// edges and favor a neighboring size. Let either public BCH version
+// field support the ranking BEFORE the bounded alignment retries. This
+// is a positive hint only: obscured fields retain the existing fallback.
 it("uses a visible version field to disambiguate nearby grid sizes, without requiring it", () => {
   const symbol = QRCode.create("QRed public version evidence ranking fixture", {
     version: 28, errorCorrectionLevel: "L",

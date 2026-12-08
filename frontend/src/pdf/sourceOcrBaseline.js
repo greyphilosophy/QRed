@@ -64,8 +64,6 @@ export async function buildSourceOcrBaseline({ text, lines }, words, context, si
     word.inkHash = witnesses.get(key);
   }
   signal?.throwIfAborted();
-  // Apply the actual wire limit including hashes; never truncate a disputed
-  // region or attach only the convenient portion of a page's observations.
   try { encodeOcrBaseline(baseline, rows.length); }
   catch (error) { if (error instanceof RangeError) return; throw error; }
   return baseline;

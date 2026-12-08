@@ -20,6 +20,12 @@ describe("standard QR byte payloads", () => {
     expect(qredPayloadFromScanResult({ data: "QRED4:invalid" })).toBeNull();
   });
 
+  // Reject damaged compressed candidates before they can stop optical recovery.
+  // Framing alone is insufficient: an over-corrected QR can retain its header
+  // but contain invalid DEFLATE data or a wrong checksum. This bounded check
+  // never authenticates content; normal native decoding/signatures still run.
+  // Without forced finalization, ended is true only after the actual stream
+  // terminator and checksum. Otherwise a truncated stream could look finished.
   it.each(["zlib", "gzip"])("keeps searching after a damaged %s stream in a recovered candidate", async encodingStrategy => {
     const { seals } = await createQRedSeals({
       content: "Synthetic compressed photo regression. ".repeat(8), encodingStrategy,
@@ -43,6 +49,8 @@ describe("standard QR byte payloads", () => {
     }
   });
 
+  // Read the single ordinary byte segment emitted by QRed after Reed-Solomon
+  // recovery. Never search padding, skip a terminator, or infer a hidden length.
   it("reads only the declared message and ignores bytes beyond its terminator", () => {
     const qr = createQRedQrData("Hi");
     const altered = qr.bytes.slice();

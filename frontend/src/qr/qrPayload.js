@@ -12,8 +12,6 @@ export function isQRedSealText(text) {
   return typeof text === "string" && /^(?:[^#]*#)?QRED[345]:/.test(text);
 }
 
-// Read the single ordinary byte segment emitted by QRed after Reed-Solomon
-// recovery. Never search padding, skip a terminator, or infer a hidden length.
 export function bytePayloadFromCodewords(data, version) {
   if (!data?.length || !Number.isInteger(version) || version < 1 || version > 40) return null;
   let offset = 0;
@@ -47,10 +45,6 @@ function validateScannedPayload(bytes) {
     if (record.page_evidence) decodePageEvidence(data);
     else strictUtf8.decode(data);
   }
-  // Reject damaged compressed candidates before they can stop optical recovery.
-  // Framing alone is insufficient: an over-corrected QR can retain its header
-  // but contain invalid DEFLATE data or a wrong checksum. This bounded check
-  // never authenticates content; normal native decoding/signatures still run.
   if (record.encoding === "zlib" && (data.length < 6 || (data[0] & 15) !== 8
     || (data[0] >>> 4) > 7 || (data[0] * 256 + data[1]) % 31 !== 0 || (data[1] & 32))) {
     throw new Error("Invalid zlib header");
@@ -64,8 +58,6 @@ function validateScannedPayload(bytes) {
       length += chunk.length;
       if (length > MAX_SEAL_TEXT_BYTES) throw new Error("Compressed seal exceeds the text limit");
     };
-    // Without forced finalization, ended is true only after the actual stream
-    // terminator and checksum. Otherwise a truncated stream could look finished.
     if (!inflater.push(data, false) || !inflater.ended || inflater.err || inflater.strm.avail_in) {
       throw new Error("Invalid compressed seal");
     }

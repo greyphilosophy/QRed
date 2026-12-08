@@ -68,8 +68,6 @@ export async function checkAccountSignInStatus(provider, session, { fetchImpl = 
 
 export async function finishAccountSignIn(provider, session, { fetchImpl = apiFetch } = {}) {
   if (!session?.id || !session?.secret) return;
-  // Do not use the cancelled request's signal: clearing cookies must still work
-  // after a cancellation or failed photo/PDF render.
   await fetchImpl("/api/auth/" + provider + "/finish", {
     method: "POST", credentials: "same-origin", keepalive: true,
     signal: AbortSignal.timeout(5000),
@@ -145,8 +143,6 @@ export async function attestPagesWithAccount(provider, pages, { popup, signal, o
           receipt.timestamp !== timestamp || (receipts.length && receipt.key_id !== receipts[0].key_id)) throw new Error("Inconsistent document attestation");
       receipts.push({ ...receipt, public_key: trusted[receipt.key_id] });
     }
-    // Preserve the sign-in tab's previous success lifetime. Only the encrypted
-    // session remains open while local rendering and final-file signing finish.
     closePopup();
     if (!complete) return receipts;
     completionActive = true;

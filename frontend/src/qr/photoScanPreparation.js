@@ -4,9 +4,6 @@ import { estimatePaperColor } from "./paperColor.js";
 
 const interrupted = () => ({ status: "interrupted", reason: "deadline" });
 
-// Keep measured geometry inside one frozen-photo request. Readers receive
-// this object explicitly; camera frames and later photographs cannot inherit
-// a previous page outline or a budget-limited negative result.
 export function createPhotoScanPreparation(source) {
   let image, paperResult, curvedResult;
   const valid = () => Number.isInteger(source?.width) && Number.isInteger(source?.height)
@@ -18,8 +15,6 @@ export function createPhotoScanPreparation(source) {
     if (paperResult) return paperResult;
     if (!valid()) return (paperResult = { status: "unavailable", reason: "invalid-image" });
     if (!image) {
-      // Native ImageData dimensions are prototype getters. Preserve the
-      // source pixels and PDF crop fields while materializing those getters.
       image = { ...source, data: source.data, width: source.width, height: source.height };
       if (!image.bounds) {
         const paperColor = estimatePaperColor(image);

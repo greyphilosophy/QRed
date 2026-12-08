@@ -9,6 +9,9 @@ function words(text, confidence = 97) {
 }
 
 describe("photo comparison against signed text", () => {
+  // Do not edit characters or discard punctuation. Even an exact character
+  // sequence with different word boundaries still needs a person's review
+  // ("now here" and "nowhere" need not mean the same thing).
   it.each([["Account 123456", "Account123456"], ["Payment due", "Paym entdue"],
     ["Customer", "Custom er"], ["now here", "nowhere"], ["1 000", "1000"]])(
     "keeps word-boundary differences from %s to %s as visible spacing review", (signed, observed) => {
@@ -34,6 +37,8 @@ describe("photo comparison against signed text", () => {
   });
 
   it.each([
+    // Deliberately narrower than NFKC: currency, fractions, superscripts,
+    // circled digits, accents and alphabet lookalikes keep their distinctions.
     ["Pay €100", "Pay $100"], ["Pay 123.45", "Pay 12345"],
     ["Amount −100", "Amount 100"], ["Dose ½", "Dose 1"],
     ["Café", "Cafe"], ["Item ①", "Item 1"], ["Area m²", "Area m2"],
@@ -51,6 +56,7 @@ describe("photo comparison against signed text", () => {
       expect.objectContaining({ expected: "100", observed: "900" }),
     ]);
   });
+  // A changed digit in an amount or date should show both complete values.
   it.each([["47.85", "42.85"], ["03-17-29", "03-12-29"]])(
     "shows the complete signed and photographed values for a change in %s", (signed, read) => {
       expect(comparePhotoText("Value " + signed, words("Value " + read), size).differences)
@@ -63,6 +69,8 @@ describe("photo comparison against signed text", () => {
     expect(result.words[1].bbox).toEqual({ x0: 10, y0: 20, x1: 200, y1: 35 });
   });
   it.each([
+    // Bounded sequence alignment: repeated words must occur the right number of
+    // times and in the right reading order. A word-set comparison would miss edits.
     ["Account 123456", "Account 123457"],
     ["Pay $123.45", "Pay $12345"],
     ["Amount -100", "Amount 100"],

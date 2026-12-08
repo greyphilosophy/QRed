@@ -38,6 +38,9 @@ describe.each(["microsoft"])("%s identity tokens", provider => {
 });
 
 
+// The browser may show Microsoft sign-in verification diagnostics, but never
+// third-party prose, JWTs, key material, authorization codes, or exception text.
+// Only QRed-owned, fixed messages and known jose error codes are disclosed.
 it("categorizes Microsoft verification failures without reflecting private tokens or provider errors", () => {
   expect(safeMicrosoftVerificationReason(new RequestError("Microsoft did not share an email address. Allow email access or choose another sealing method.")))
     .toContain("email address");
@@ -170,6 +173,9 @@ describe("sanitized Login with Amazon diagnostics", () => {
   const tokens = { access_token: "private-amazon-access-token", token_type: "bearer", expires_in: 3600 };
   const tokenInfo = { iss: "https://www.amazon.com", aud: "amazon-app", user_id: "amazon-account", exp: 3500 };
 
+  // Amazon's authorization-code endpoint uses OAuth protocol errors, but the
+  // provider's error_description may contain a code, redirect or other secrets.
+  // Only bounded status codes and these fixed protocol identifiers are surfaced.
   it("only reports bounded Amazon HTTP statuses and known OAuth codes", () => {
     expect(safeAmazonTokenErrorDetails(400, { error: "invalid_grant", error_description: "PRIVATE" }))
       .toBe(" (HTTP 400; OAuth invalid_grant)");
@@ -295,6 +301,9 @@ describe("redacted Google token-exchange and verification diagnostics", () => {
     expect(message).not.toContain("incident_detail");
   });
 
+  // Google returns a standard OAuth error on a rejected code exchange. Only
+  // fixed, documented protocol identifiers may reach the browser; the provider's
+  // free-form error_description can echo URLs, codes or client credentials.
   it("never echoes unknown Google error values, request URLs or provider prose", () => {
     expect(safeGoogleTokenErrorDetails(400, {
       error: "invalid_grant;google-server-secret", error_description: "secrets",
@@ -307,6 +316,8 @@ describe("redacted Google token-exchange and verification diagnostics", () => {
     expect(safeGoogleTokenErrorDetails(403, { error: ["invalid_grant"] })).toBe(" (HTTP 403)");
   });
 
+  // Fetch exceptions can include the OAuth code and client secret in the
+  // request URL. Never copy the raw exception or request URL into a response.
   it("distinguishes unreachable Google token endpoint from a rejected credential", async () => {
     for (const fetchImpl of [
       async () => { throw new Error("private code=one-time-authorization-code, client_secret=google-server-secret"); },
@@ -330,6 +341,9 @@ describe("redacted Google token-exchange and verification diagnostics", () => {
     })).rejects.toThrow("invalid provider JSON response");
   });
 
+  // jose/JWKS errors otherwise escaped to the callback's catch-all as
+  // "Authentication failed", hiding which step rejected Google sign-in.
+  // Report only fixed error categories, never exception messages/tokens.
   it("identifies unexpected Google identity-token signature/JWKS failures without exposing error messages", async () => {
     const malicious = "google-server-secret & one-time-authorization-code";
     for (const [code, expected] of [
@@ -352,6 +366,9 @@ describe("Cloudflare Workers-compatible confidential OAuth subrequests", () => {
   // Cloudflare Workers does not implement the Fetch redirect mode "error": it
   // throws TypeError before contacting OAuth providers. This regression would
   // have caught the shared Google/Amazon exchange failure.
+  // Cloudflare Workers supports redirect: "manual", not "error". Never
+  // follow an OAuth redirect: it can leak codes, tokens or secrets.
+  // https://developers.cloudflare.com/workers/runtime-apis/request/
   it.each(["google", "amazon"])("uses supported manual redirect handling for %s token exchanges", async provider => {
     const config = { clientId: "app-id", clientSecret: "private-client-secret" };
     const seen = [];
@@ -375,6 +392,9 @@ describe("Cloudflare Workers-compatible confidential OAuth subrequests", () => {
     expect(seen[0].init.redirect).toBe("manual");
   });
 
+  // Cloudflare's "manual" mode returns a 3xx response. Treat ANY such
+  // response as an authentication failure; do not fetch its Location URL,
+  // include it in an error, or accept a redirected token response.
   it.each(["google", "amazon"])("rejects unexpected 3xx redirects for %s without following or leaking credentials", async provider => {
     const config = { clientId: "app-id", clientSecret: "private-client-secret" };
     const fetchImpl = vi.fn(async (url, init) => {

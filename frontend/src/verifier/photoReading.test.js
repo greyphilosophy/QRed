@@ -118,6 +118,9 @@ it("requires confident neighboring words in the same row to qualify a conflictin
   expect(registeredReading("Allow 2 days", field, [], { originalField: row("Allow 2 days") }).status).toBe("differences");
 });
 
+// This is a second reading, never a replacement for the displayed original.
+// Removing a pale watermark can also remove pale writing: a result using this
+// copy must always require visual review, even when its dark text agrees.
 it("keeps a contrast-assisted agreement uncertain, and still detects changed or added text", () => {
   expect(comparePageReading("Friday", { words: text, contrastAssisted: true }, dimensions).status).toBe("uncertain");
   expect(comparePageReading("Monday", { words: text, contrastAssisted: true }, dimensions).status).toBe("differences");
@@ -134,6 +137,9 @@ it("retains a faint added word from the first reading even if the second agrees"
   expect(comparePageReading("Monday", { words: text, originalReading: first, contrastAssisted: true }, dimensions).status).toBe("differences");
 });
 
+// The whole-page fallback keeps a second copy of the comparison. Discard the
+// same misread there only if the close-up also resolves those original words.
+// Extra ink or a stronger contradictory first reading still gets its own review.
 it("discards the same resolved pagination misread in both page readings and retains unrelated original ink", () => {
   const garbage = { ...word("‘dof", 60, 100, 52), confidence: 42 };
   const last = word("2", 128, 100);

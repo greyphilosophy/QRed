@@ -27,8 +27,6 @@ function validate(word, width, height, lineCount, seen) {
   const { x0, y0, x1, y1 } = word.bbox;
   const area = ocrCropArea(word.bbox, width, height);
   if (!area) invalid();
-  // One original observation per exact footprint. Distinct occurrences of
-  // the same text are retained; geometry and order, never a word set, matter.
   const key = [x0, y0, x1, y1].join(":");
   if (seen.has(key)) invalid();
   seen.add(key);

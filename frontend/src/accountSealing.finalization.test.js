@@ -39,6 +39,8 @@ function fixture() {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("account final-PDF completion lifetime", () => {
+  // Preserve the sign-in tab's previous success lifetime. Only the encrypted
+  // session remains open while local rendering and final-file signing finish.
   it("keeps the same session open through rendering/finalization and sends only bounded fingerprints", async () => {
     const flow = fixture();
     const result = { blob: new Blob(["finished receipt-bearing PDF"]) };
@@ -116,6 +118,8 @@ describe("account final-PDF completion lifetime", () => {
     expect(flow.requests.at(-1).path).toBe("/api/auth/google/finish");
   });
 
+  // Do not use the cancelled request's signal: clearing cookies must still work
+  // after a cancellation or failed photo/PDF render.
   it.each(["before finalizing", "during finalizing", "before local completion"])("honors cancellation %s and still clears the session", async phase => {
     const flow = fixture(), controller = new AbortController();
     flow.state.finalize = () => {

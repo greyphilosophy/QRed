@@ -48,8 +48,6 @@ export async function verifySealCollection(seals, publicKey, verify = verifyQRed
   return orderSealResults([...unique.values()]);
 }
 
-// A chunk identifies its page record, not its PDF. Page membership becomes
-// available after reconstruction. Never combine different signing iterations.
 export function sealCollectionProgress(seals, results = []) {
   const activeSeal = seals.at(-1);
   const active = decodeSeal(activeSeal);

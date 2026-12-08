@@ -147,7 +147,6 @@ export function createAccountAuth({ fetchImpl = (...args) => fetch(...args), ver
     if (action === "callback" && request.method === "GET") {
       const id = url.searchParams.get("state");
       if (!/^[A-Za-z0-9_-]{43}$/.test(id || "")) throw new RequestError("Invalid sign-in request", 403);
-      // A duplicate callback with a completed cookie cannot renew the timestamp.
       const complete = await readSession(id, "receipt");
       if (complete?.status === "ready") return callbackPage(provider, id, origin, true);
       const pending = await readSession(id, "request");
@@ -173,8 +172,6 @@ export function createAccountAuth({ fetchImpl = (...args) => fetch(...args), ver
         const receipt = { status: "ready", secret_hash: pending.secret_hash, commitments_hash: pending.commitments_hash,
           identity, issued_at: new Date(time).toISOString(), provider_iat: authenticated.provider_iat,
           iat: Math.floor(time / 1000), exp: pending.exp };
-        // Keep the success cookie separate: a concurrent failed code exchange
-        // must not overwrite a successful result. The provider enforces code single-use.
         return callbackPage(provider, id, origin, true, [
           await sessions.write(id, "receipt", receipt), sessions.clear(id, "request"),
         ]);
@@ -199,8 +196,6 @@ export function createAccountAuth({ fetchImpl = (...args) => fetch(...args), ver
       if (provider !== "microsoft") throw new RequestError("Unknown endpoint", 404);
       onlyFields(body, ["id", "id_token", "error"]);
       if (typeof body.id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.id)) throw new RequestError("Invalid sign-in request", 403);
-      // An already completed session cannot be replaced or extended by a
-      // duplicate code callback, including a failure arriving out of order.
       const completed = await readSession(body.id, "receipt");
       if (completed?.status === "ready") return json({ status: "ready" });
       const pending = await readSession(body.id, "request");
@@ -283,9 +278,6 @@ export function createAccountAuth({ fetchImpl = (...args) => fetch(...args), ver
       const signatures = [];
       for (const commitment of body.commitments) {
         assertLive();
-        // Recreate exactly the page signatures issued by this account/session.
-        // A caller cannot substitute another account's records even when both
-        // accounts use the same authority key and source document commitments.
         signatures.push(new Uint8Array(await crypto.subtle.sign("Ed25519", key,
           attestationMessage(receipt, decodeFixedBase64(commitment, 32)))));
       }
@@ -293,8 +285,6 @@ export function createAccountAuth({ fetchImpl = (...args) => fetch(...args), ver
       const header = finalPdfReceiptHeader({ ...fields, recordRoot });
       assertLive();
       const signature = await crypto.subtle.sign("Ed25519", key, finalPdfReceiptMessage(header, pdfDigest));
-      // Crypto and other awaited work cannot silently extend the original
-      // document-bound five-minute authorization window.
       assertLive();
       return json({ ...receipt, signature: encodeBase64Url(new Uint8Array(signature)) });
     }

@@ -104,8 +104,6 @@ export function decodeCompactOcrBaseline(bytes, lineCount) {
   }
   if (offset !== bytes.length) invalid();
   const result = { profile, width, height, words };
-  // Also reject unused, reordered, or duplicate dictionary entries and
-  // noncanonical location modes. Signed bytes have one unique representation.
   const canonical = encodeCompactOcrBaseline(result, lineCount);
   if (canonical.length !== bytes.length || canonical.some((value, i) => value !== bytes[i])) invalid();
   return result;

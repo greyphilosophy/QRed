@@ -101,6 +101,8 @@ describe("adaptive transport fallback accounting", () => {
     expect((await PDFDocument.load(await result.blob.arrayBuffer())).getPageCount()).toBe(3);
   }, 20_000);
 
+  // If a later complete render rejects a previously tested candidate,
+  // restore the original transport before trying the compact placement.
   it("restores the original record and clean page if a later render rejects an adopted candidate", async () => {
     preflight.mode = "rollback";
     const file = await source(), first = await record("a".repeat(2547)), original = structuredClone(first);
@@ -117,6 +119,8 @@ describe("adaptive transport fallback accounting", () => {
     expect(first).toEqual(original);
   }, 20_000);
 
+  // A sheet can expose only the first four of many chunks. Never turn
+  // that incomplete subset into a purported complete four-part page.
   it("never repacks a first-four subset, and backs up every source chunk after partial placement", async () => {
     preflight.mode = "partial";
     const first = await record("a".repeat(12_000));

@@ -121,8 +121,6 @@ export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSeal
   useEffect(() => {
     if (!autoStart || autoStarted.current) return;
     let active = true;
-    // A cancelled mount (including Strict Mode's effect rehearsal) must not
-    // prepare twice or open a camera after its route has already been left.
     Promise.resolve().then(() => {
       if (!active || autoStarted.current) return;
       autoStarted.current = true;
@@ -525,8 +523,6 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
       onFrame: scanFrame,
       onError: (error, stage) => {
         diagnosticReport?.recordError("camera");
-        // A previously captured photo can finish even if reopening the
-        // preview fails after a tab switch. Keep its canvas mounted.
         if (!processingCapture) liveScan.stop();
         if (stage === "access" && error.name === "NotFoundError") {
           setError("No camera was found on this device.");

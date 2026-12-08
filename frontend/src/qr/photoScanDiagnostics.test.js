@@ -2,12 +2,17 @@ import { expect, it } from "vitest";
 import { scanDecisionDiagnostic, scanStageDiagnostic, scanStageFeedback } from "./photoScanDiagnostics.js";
 import { photoScanTimeoutAction } from "./photoScanBudget.js";
 
+// Timing checkpoints must never include pixels, payloads, exception text,
+// camera identifiers or arbitrary decoder strings.
 it("keeps only an allowlisted stage and finite rounded duration", () => {
-  const raw = { stage: "ordinary-qr", elapsedMs: 4123.6, text: "private text", pixels: [1, 2], deviceId: "private camera" };
+  const raw = { stage: "ordinary-qr", elapsedMs: 4123.6, text: "private text", pixels: [1, 2], deviceId: "private camera",
+    payload: "private payload", error: new Error("private error"), decoderMessage: "private decoder string" };
   expect(scanStageDiagnostic(raw)).toEqual({ stage: "ordinary-qr", elapsedMs: 4124 });
   expect(scanStageFeedback(raw)).toBe(" Last reported step: reading conventional QR codes (4.1 s into decoding).");
 });
 
+// Optional developer diagnostics remain separate from worker/UI progress.
+// Never forward preparation objects, image coordinates, pixels or payloads.
 it("keeps routing decisions separate from progress and strips all document evidence", () => {
   const raw = { stage: "page-aligned-preview", elapsedMs: 14.6, decision: "promising", reason: "page-patterns",
     text: "private seal", pixels: [1, 2, 3], mapping: { x: 12, y: 34 }, preparation: { source: "private image" } };

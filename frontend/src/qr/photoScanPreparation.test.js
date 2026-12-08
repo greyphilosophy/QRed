@@ -18,6 +18,9 @@ beforeEach(() => {
   estimatePaperColor.mockReset().mockReturnValue([1.1, 1, .9]);
 });
 
+// Keep measured geometry inside one frozen-photo request. Readers receive
+// this object explicitly; camera frames and later photographs cannot inherit
+// a previous page outline or a budget-limited negative result.
 it("shares completed calibration and paper geometry only within one photo request", () => {
   const preparation = createPhotoScanPreparation(source);
   expect(locatePaper).not.toHaveBeenCalled();
@@ -70,6 +73,8 @@ it("retries an interrupted curved outline and caches a completed negative", () =
   expect(curvedPaperMapping.mock.calls[0][0]).toBe(source);
 });
 
+// Native ImageData dimensions are prototype getters. Preserve the
+// source pixels and PDF crop fields while materializing those getters.
 it("preserves inherited dimensions and the known PDF crop without recalibrating it", () => {
   const imageData = Object.assign(Object.create({ get width() { return 180; }, get height() { return 240; } }),
     { data: source.data, bounds: { width: 612, height: 792 }, scale: 2 });

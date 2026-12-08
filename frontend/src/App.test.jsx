@@ -126,6 +126,8 @@ describe("App PDF signing keys", () => {
     expect(document.querySelector(".qred-home-footer .qred-build-version")).toBeTruthy();
   });
 
+  // These values are compiled into this application's own content-hashed bundle.
+  // Never fetch the server's current build-info.json to label an older cached client.
   it("shows the running build and source date without requesting server metadata", () => {
     const commit = "a".repeat(40);
     render(<BuildVersion commit={commit} revisionDate="2026-12-07" />);

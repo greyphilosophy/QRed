@@ -20,14 +20,9 @@ import { sealingCheckpoint } from "./sealingProgress.js";
 export const WATERMARK_GRAY = 0.90;
 const MARGIN = DEFAULT_WATERMARK_MARGIN_POINTS;
 
-// Count every visible nonwhite pixel, including graphics and annotations.
-// Never infer empty space from extracted text alone.
 export function findEntryPlacement(image, { avoidBoxes = [], textOnly = false } = {}) {
   const { data, width, height, scale, bounds } = image;
   const entryHeight = textOnly ? 14 : ENTRY_HEIGHT;
-  // An opaque backing may cover only exact white. Text alone can preserve
-  // uniform pale paper, but even a one-level change can be a real source glyph
-  // or antialias edge, so its background comparison has no color tolerance.
   const sampledPaper = Array.from(data.subarray(0, 3));
   const background = textOnly && sampledPaper.every(channel => channel >= 230) ? sampledPaper : [255, 255, 255];
   const stride = width + 1;

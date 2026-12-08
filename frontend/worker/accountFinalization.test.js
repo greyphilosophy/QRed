@@ -107,6 +107,9 @@ describe("account final PDF authority", () => {
     }
   });
 
+  // Recreate exactly the page signatures issued by this account/session.
+  // A caller cannot substitute another account's records even when both
+  // accounts use the same authority key and source document commitments.
   it("cannot finalize one account's records using another account with the same authority and source commitments", async () => {
     const alice = await fixture("google", "alice"), bob = await fixture("google", "bob");
     const aliceRecords = await Promise.all(pages.map(async (_, index) => (await alice.attest(index)).json()));
@@ -167,6 +170,8 @@ describe("account final PDF authority", () => {
     expect((await flow.finalize()).status).toBe(403);
   });
 
+  // Crypto and other awaited work cannot silently extend the original
+  // document-bound five-minute authorization window.
   it("rechecks the same deadline after asynchronous final signing", async () => {
     const flow = await fixture();
     const nativeSign = crypto.subtle.sign.bind(crypto.subtle);

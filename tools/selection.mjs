@@ -32,7 +32,6 @@ export function parseFilters(args) {
   return Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ""));
 }
 
-// Test paths must be complete inventoried paths, not arbitrary CLI fragments.
 const vitestFile = /^(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 export function isVitestFile(arg) {
@@ -59,8 +58,6 @@ export function repositoryNodeArgs(paths = inventory.suites["node-test"], data =
 
 export function validateExecutionPlan(data = inventory, selection = plan) {
   const known = new Set(data.suites.vitest.map(path => path.slice("frontend/".length)));
-  // Vitest CLI filters are substring matches. Prevent two inventoried paths
-  // from aliasing each other when selected by their full frontend-relative path.
   for (const file of known) {
     if (!isVitestFile(file)) throw Error("Invalid Vitest file path: " + file);
     if ([...known].some(other => other !== file && other.includes(file))) throw Error("Ambiguous Vitest path filter: " + file);
@@ -97,8 +94,6 @@ export function validateExecutionPlan(data = inventory, selection = plan) {
     if (new Set(profile.pytest).size !== profile.pytest.length ||
         profile.pytest.some(path => !browserFiles.has(path))) throw Error("Unknown or duplicate browser profile file: " + name);
   }
-  // The real pytest collection guard checks all node IDs and the inventory.
-  // Also reject switches capable of weakening the configured partition runs.
   for (const [name, args] of Object.entries(selection.e2e)) {
     if (!Array.isArray(args) || !args.length) throw Error("Empty browser partition: " + name);
     let targets = 0;
