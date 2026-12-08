@@ -242,7 +242,7 @@ try {
   await dialog.getByRole("button", { name: "Show full page", exact: true }).tap();
   await dialog.getByRole("heading", { name: "Page location", exact: true }).waitFor();
   await dialog.getByRole("button", { name: "Back to review", exact: true }).tap();
-  for (const label of ["No discrepancy seen", "Concern found", "Can't tell"]) {
+  for (const label of ["No difference", "Difference found", "Can't tell"]) {
     const button = card.getByRole("button", { name: label, exact: true });
     await button.tap(); assert.equal(await button.getAttribute("aria-pressed"), "true");
   }
@@ -251,7 +251,7 @@ try {
   await summary.waitFor();
   const totals = await summary.locator(".review-totals > div").evaluateAll(nodes => Object.fromEntries(nodes.map(node =>
     [node.querySelector("dt").textContent, Number(node.querySelector("dd").textContent)])));
-  assert.equal(totals["Can't tell"], 1); assert.equal(totals["No discrepancy seen"], 0); assert.equal(totals["Discrepancy or concern"], 0);
+  assert.equal(totals["Can't tell"], 1); assert.equal(totals["No difference"], 0); assert.equal(totals["Difference found"], 0);
   report.review.summaryTotals = totals; report.review.closeupViewBox = closeupViewBox;
   await layout("review summary"); await screenshot("review-summary.png", true);
   await summary.getByRole("button", { name: "Continue review", exact: true }).tap();
@@ -259,7 +259,7 @@ try {
   assert.equal(await card.getByRole("button", { name: "Can't tell", exact: true }).getAttribute("aria-pressed"), "true");
   await card.getByRole("button", { name: "Can't tell", exact: true }).tap();
   assert.equal(await card.getByRole("button", { name: "Can't tell", exact: true }).getAttribute("aria-pressed"), "false");
-  await card.getByRole("button", { name: "Concern found", exact: true }).tap();
+  await card.getByRole("button", { name: "Difference found", exact: true }).tap();
   await layout("returned review with changed decision");
   report.review.interactionsPassed = ["All three inspection decisions", "Decision replacement and clearing", "Full page and close-up from both entry buttons",
     "Highlight off and on", "200 percent zoom and fit", "Summary counts", "Back from summary with preserved decision"];

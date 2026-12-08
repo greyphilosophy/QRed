@@ -146,7 +146,7 @@ def test_mobile_example_teaches_comparison_and_returns_to_the_real_tasks(page):
     expect(viewer).to_have_count(0)
     expect(opener).to_be_focused()
     assert page.evaluate("document.body.style.overflow") == previous_overflow
-    decision = page.get_by_role("button", name="Printed text differs", exact=True)
+    decision = page.get_by_role("button", name="Difference found", exact=True)
     decision.click()
     expect(decision).to_have_attribute("aria-pressed", "true")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")

@@ -100,7 +100,11 @@ sensitive images; share intentionally. See [scan metadata](SCAN_PHOTO_METADATA.m
 
 A seal may authenticate even when paper has changed. Independently read
 wording is compared with signed evidence; inspect flagged, missing and
-additional text, and record whether it matches, differs or is unclear.
+additional text. Every flagged reading uses the same choices: **No difference**
+when the original document agrees with the sealed text (including when OCR
+invented text); **Difference found** for actual added, changed or missing
+text or unexpected marks; and **Can’t tell** if you cannot decide. These are
+visual observations, not changes to the seal authentication result.
 Original OCR observations can resolve ambiguity only after independent
 recognition. Signed wording is never a recognition hint.
 
