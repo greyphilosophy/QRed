@@ -11,7 +11,6 @@ function main() {
       "The optional prefix is case-sensitive and must contain 1–4 Base64URL characters.");
   }
   const destination = resolve(output);
-  // Fail before an expensive search; the exclusive write also checks at completion.
   if (existsSync(destination)) throw new Error("Refusing to overwrite existing private key: " + destination);
   accessSync(dirname(destination), constants.W_OK);
   const authoritiesFile = fileURLToPath(new URL("../src/trustedAuthorities.json", import.meta.url));
@@ -29,8 +28,6 @@ function main() {
   const start = Date.now();
   let lastReport = start, attempts = 0, match;
   do {
-    // Generate a fresh random Ed25519 pair each time. Only filter the public
-    // encoding; never edit key bytes or export rejected private seeds.
     const pair = generateKeyPairSync("ed25519");
     const publicJwk = pair.publicKey.export({ format: "jwk" });
     attempts++;
@@ -44,10 +41,8 @@ function main() {
   const privateJwk = match.privateKey.export({ format: "jwk" });
   const publicKey = match.publicJwk.x;
   const keyId = createHash("sha256").update(Buffer.from(publicKey, "base64url")).digest("hex").slice(0, 16);
-  // Re-read after the search so keys added while it ran are preserved.
   const authorities = readAuthorities();
   if (authorities[keyId] && authorities[keyId] !== publicKey) throw new Error("Authority key ID collision; generate another key");
-  // Never print the private seed or replace an existing key file.
   writeFileSync(destination, privateJwk.d + "\n", { flag: "wx", mode: 0o600 });
   console.log("Created authority key " + keyId + ". Private seed saved to " + destination + ".");
   console.log("Public key: " + publicKey);
