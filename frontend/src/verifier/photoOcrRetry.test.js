@@ -102,6 +102,7 @@ it("can recover an omitted column even when the first pass was confident about i
   expect(merged.retryReviews[0]).toMatchObject({ original: "Room", observed: "Room 125.50" });
   expect(comparePageReading("Room 125.50", merged, size).status).toBe("uncertain");
   expect(preferTextRetry([word("Room", 98)], [word("Room extra", 70)])).toBe(false);
+  expect(preferTextRetry([word("Room", 98)], [word("Roof", 96), word("125.50", 96, 100, 150)])).toBe(false);
 });
 
 // A noisy label can disqualify a whole-row reread while a separate numeric
