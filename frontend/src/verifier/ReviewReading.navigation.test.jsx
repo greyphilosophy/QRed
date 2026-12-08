@@ -22,7 +22,7 @@ it("shows the authenticated passage and both panel readings with the shared revi
   expect(reference?.textContent).toBe("Amount 7 units");
   expect(view.container.querySelector(".review-sealed-text").textContent).toContain("Sealed text:");
   expect(screen.getByText("QRed mark overlaps text")).toBeTruthy();
-  expect(screen.getByText("Check the signed text shown here against the original document. A QRed mark overlaps this area and may be hiding the words.")).toBeTruthy();
+  expect(screen.getByText("Check the signed text shown here against the original document. A QRed mark overlaps this area and may be hiding the words. Count unexpected marks as differences, too.")).toBeTruthy();
   expect(view.container.querySelector("image").getAttribute("href")).toBe("blob:original-document");
   fireEvent.click(screen.getByText("Why this was flagged"));
   const readings = view.container.querySelector(".review-rereads").textContent;
