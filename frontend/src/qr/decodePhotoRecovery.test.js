@@ -72,6 +72,9 @@ it("resumes the same optical iterator after a bad signature and keeps same-ID al
   expect(closed).toHaveBeenCalledOnce();
 });
 
+// Preserve the first rejected reading if no better optical candidate is
+// recovered, so the verifier still shows the failure instead of hiding
+// it behind "no seal found". Keep alternatives out of the seal set.
 it("preserves the rejected seal for normal verification if later recovery finds nothing", async () => {
   createPhotoScan.mockImplementation(function* () {
     yield found(bad);
@@ -104,6 +107,9 @@ it("keeps genuine multipart progress and collection distinct from a rejected ori
   expect((await verifyQRedSeals(chunks, keys.publicKey)).status).toBe("VALID");
 });
 
+// A missing authority or a different imported key cannot establish that
+// the optical reading is wrong. Keep the normal UNVERIFIED/INVALID UI
+// outcome; never manufacture a trusted key from the seal itself.
 it.each([true, false])("uses only already-trusted account authority keys (available=%s)", async available => {
   if (available) authorities[authorityId] = keys.publicKey;
   const resumed = vi.fn();
@@ -145,6 +151,9 @@ it("accepts ordinary non-seal scan results without inventing signature checks", 
   expect(await decodePhotoWithRecovery(image, { publicKey: keys.publicKey })).toEqual(found("A normal QR message"));
 });
 
+// Complete originals await signature/integrity checks. Incomplete chunks
+// still checkpoint promptly, while a rejected complete variant cannot
+// replace the watchdog checkpoint with an unvalidated apparent success.
 it("resumes a complete digest-invalid collection, withholds it from progress, and uses a later alternative", async () => {
   const partial = collection(chunks.slice(1)), first = collection([corrupt(chunks[0]), ...chunks.slice(1)]);
   const replies = [], progress = vi.fn(), rejected = vi.fn(), closed = vi.fn();
@@ -194,6 +203,9 @@ it.each([true, false])("uses the normal authority registry for recovered account
     signature_valid: available, identity_authenticated: available });
 });
 
+// A terminal partial reading must not hide a previously complete but
+// invalid multipart set, nor lose other legitimate records. It may also
+// provide exactly the missing alternative needed to resolve that set.
 it("retains a complete failure alongside a later incomplete independent record", async () => {
   const first = collection([corrupt(chunks[0]), ...chunks.slice(1)]);
   createPhotoScan.mockImplementation(function* () { yield first; return found(accountChunks[0]); });

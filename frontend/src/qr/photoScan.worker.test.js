@@ -18,6 +18,10 @@ beforeEach(() => {
 const image = { data: new Uint8ClampedArray(24), width: 2, height: 3 };
 const capture = () => scope.onmessage({ data: { image, live: true, requirePageQuality: true, returnPayload: true } });
 
+// The submitted frame is already frozen in the worker and the caller's
+// canvas. Acknowledge it before decoding so moving the phone cannot spoil it.
+// Captured pages enter the bounded photo pipeline once. Repeating a live
+// preview first adds latency and can spend the whole attempt on a miss.
 it("announces capture before any seal work and recovers from that same image", async () => {
   scan.photo.mockImplementation(() => {
     expect(scope.postMessage).toHaveBeenCalledWith({ captured: true, quality: { ready: true, state: "ready" } });

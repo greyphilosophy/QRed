@@ -44,9 +44,6 @@ function* combinations(parts) {
   const positions = new Array(parts.length).fill(0);
   const selected = () => parts.map((part, index) => part[positions[index]].text);
   yield selected();
-  // Most printed pieces were already read correctly. Prefer changing one
-  // piece at a time before combinations that replace several stable readings.
-  // Within a piece, new optical evidence gets the first opportunity.
   function* changes(start, remaining) {
     if (!remaining) { yield selected(); return; }
     for (let index = start; index <= parts.length - remaining; index++) {
@@ -81,8 +78,6 @@ export function createMultipartCandidateResolver({ publicKey = "", canAuthentica
     for (const group of groups.values()) {
       const parts = candidateParts(group);
       if (!parts) { output.push(...group.map(item => item.text)); continue; }
-      // Stable IDs preserve the first reading for each piece even when later
-      // stages return their new readings before the retained partials.
       for (const item of group) id(item.text);
       for (const part of parts) part.sort((a, b) => id(a.text) - id(b.text));
       let selected = null, signatureFailed = false;
@@ -94,10 +89,6 @@ export function createMultipartCandidateResolver({ publicKey = "", canAuthentica
           if (checks >= MAX_PHOTO_MULTIPART_CHECKS) { bounded = true; break; }
           checks++;
           const verified = await verifyQRedSeals(candidate, publicKey);
-          // record_id is produced only after the complete chunk digest,
-          // envelope format and body have passed normal verifier checks.
-          // A wrong/missing key still has the usual INVALID/UNVERIFIED result;
-          // it is never evidence that an optical reading must be discarded.
           const intact = typeof verified.record_id === "string";
           result = { intact, signatureFailed: intact && verified.status === "INVALID" &&
             Boolean(await canAuthenticate?.(verified)) };

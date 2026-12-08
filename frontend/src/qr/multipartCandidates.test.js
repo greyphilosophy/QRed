@@ -50,6 +50,11 @@ it("retains correct pieces and selects only an assembled digest-consistent alter
   await expect(verifyQRedSeals(result.action.texts, keys.publicKey)).resolves.toMatchObject({ status: "VALID" });
 });
 
+// Most printed pieces were already read correctly. Prefer changing one
+// piece at a time before combinations that replace several stable readings.
+// Within a piece, new optical evidence gets the first opportunity.
+// Stable IDs preserve the first reading for each piece even when later
+// stages return their new readings before the retained partials.
 it("tries a new piece against retained good pieces before replacing several pieces", async () => {
   const resolve = createMultipartCandidateResolver({ publicKey: keys.publicKey });
   const first = [corrupt(chunks[0]), ...chunks.slice(1)];
@@ -59,6 +64,10 @@ it("tries a new piece against retained good pieces before replacing several piec
   expect(await resolve(collection(next))).toMatchObject({ action: collection(chunks), retry: false, checks: 2 });
 });
 
+// record_id is produced only after the complete chunk digest,
+// envelope format and body have passed normal verifier checks.
+// A wrong/missing key still has the usual INVALID/UNVERIFIED result;
+// it is never evidence that an optical reading must be discarded.
 it.each([["", "UNVERIFIED"], ["Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI", "INVALID"]])(
   "resolves assembled integrity without inventing authority when the imported key is %s", async (publicKey, status) => {
     const resolve = createMultipartCandidateResolver({ publicKey, canAuthenticate: async () => false });

@@ -50,6 +50,8 @@ it("reuses completed full-page evidence and prepares quadrants only when request
   expect(recoverRefinedQrRegion).not.toHaveBeenCalled();
 }, 20000);
 
+// One score calculation is cancellable. Only its completed list may be
+// reused; an interrupted chooseVersions result can be a truncated list.
 it("resumes an interrupted ranking without caching truncated version lists", () => {
   const scanner = createPageAlignedScanner(page);
   let checks = 0;
@@ -61,6 +63,8 @@ it("resumes an interrupted ranking without caching truncated version lists", () 
   expect(jsQR).not.toHaveBeenCalled();
 });
 
+// Zero full-page candidates is uncertainty, not evidence against a
+// compact watermark, a four-piece page or later local refinement.
 it("keeps a zero-candidate full-page assessment uncertain for later quadrant refinement", () => {
   const image = framedBanner({ width: 180, height: 240,
     data: new Uint8ClampedArray(180 * 240 * 4).fill(255) });

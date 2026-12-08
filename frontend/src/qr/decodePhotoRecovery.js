@@ -41,18 +41,12 @@ export async function decodePhotoWithRecovery(image, { publicKey = "", onRejecte
     shouldContinue: () => performance.now() < deadline });
   const scan = createPhotoScan(image, { ...options, maxDurationMs,
     onProgress: action => {
-      // Complete originals await signature/integrity checks. Incomplete chunks
-      // still checkpoint promptly, while a rejected complete variant cannot
-      // replace the watchdog checkpoint with an unvalidated apparent success.
       if (!singleOriginal(action) && !hasCompleteMultipartCandidate(action)) onProgress?.(action);
     } });
   try {
     let step = scan.next();
     while (true) {
       let action = step.value;
-      // A terminal partial reading must not hide a previously complete but
-      // invalid multipart set, nor lose other legitimate records. It may also
-      // provide exactly the missing alternative needed to resolve that set.
       if (multipartFallback && actionTexts(action).some(text => decodeSeal(text))) {
         action = mergePhotoScanActions(action, fallback);
       }
@@ -80,17 +74,11 @@ export async function decodePhotoWithRecovery(image, { publicKey = "", onRejecte
         continue;
       }
       const { text, record } = candidate;
-      // A missing authority or a different imported key cannot establish that
-      // the optical reading is wrong. Keep the normal UNVERIFIED/INVALID UI
-      // outcome; never manufacture a trusted key from the seal itself.
       if (!await canAuthenticate(record)) return action;
       if (performance.now() >= deadline) return photoScanTimeoutAction(fallback || action);
       const verified = await verifyQRedSeals([text], publicKey);
       checked++;
       if (verified.status !== "INVALID" && verified.status !== "ERROR") return action;
-      // Preserve the first rejected reading if no better optical candidate is
-      // recovered, so the verifier still shows the failure instead of hiding
-      // it behind "no seal found". Keep alternatives out of the seal set.
       fallback ??= action;
       onRejectedCandidate?.(fallback);
       rejectedCharacters += text.length;
