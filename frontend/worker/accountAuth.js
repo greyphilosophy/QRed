@@ -172,8 +172,6 @@ export function createAccountAuth({ fetchImpl = (...args) => fetch(...args), ver
         const receipt = { status: "ready", secret_hash: pending.secret_hash, commitments_hash: pending.commitments_hash,
           identity, issued_at: new Date(time).toISOString(), provider_iat: authenticated.provider_iat,
           iat: Math.floor(time / 1000), exp: pending.exp };
-        // Keep the success cookie separate: a concurrent failed code exchange
-        // must not overwrite a successful result. The provider enforces code single-use.
         return callbackPage(provider, id, origin, true, [
           await sessions.write(id, "receipt", receipt), sessions.clear(id, "request"),
         ]);
@@ -198,8 +196,6 @@ export function createAccountAuth({ fetchImpl = (...args) => fetch(...args), ver
       if (provider !== "microsoft") throw new RequestError("Unknown endpoint", 404);
       onlyFields(body, ["id", "id_token", "error"]);
       if (typeof body.id !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.id)) throw new RequestError("Invalid sign-in request", 403);
-      // An already completed session cannot be replaced or extended by a
-      // duplicate code callback, including a failure arriving out of order.
       const completed = await readSession(body.id, "receipt");
       if (completed?.status === "ready") return json({ status: "ready" });
       const pending = await readSession(body.id, "request");
