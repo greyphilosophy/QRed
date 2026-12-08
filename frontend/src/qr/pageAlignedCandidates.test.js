@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import QRCode from "qrcode";
-import { chooseVersions, locatePaper, pageHomography, pageWatermarkRegions, paperBrightnessMap, photoPageSizes, refineSingles, refineQuadrants, sampledMatrix } from "./pageAlignedScan.js";
+import { chooseVersions, locatePaper, pageHomography, pageWatermarkRegions, paperBrightnessMap, photoPageSizes, refineSingles, refineQuadrants, refinePage, sampledMatrix } from "./pageAlignedScan.js";
 import { recoverRefinedQrRegion } from "./pageAlignedRecovery.js";
 
 vi.mock("./pageAlignedRecovery.js", () => ({ recoverRefinedQrRegion: vi.fn() }));
@@ -337,4 +337,70 @@ it.each([160, 240])("preserves pale module evidence on paper of luminance %i wit
   expect(data).toEqual(original);
   expect(sampledMatrix(image, mapping, region, 1, () => false)).toBeNull();
   expect(data).toEqual(original);
+});
+
+// A four-quadrant miss must not spend the separate single-code allowance.
+// Both budgets are shared by all orientation/format/scale hypotheses.
+it.each([false, true])("preserves independent deep refinement budgets (single first: %s)", singleFirst => {
+  const singles = Array.from({ length: 4 }, () => hypothesis(singleFirst ? .95 : .7));
+  const quadrants = Array.from({ length: 5 }, () => ({
+    mapping: (x, y) => ({ x, y }),
+    regions: Array.from({ length: 4 }, () => ({ x: 0, y: 0, width: .5, height: .5 })),
+    versions: Array.from({ length: 4 }, () => [{ version: 28, score: .8 }]),
+    codes: [], score: .8,
+  }));
+  const singleMaps = new Set(singles.flatMap(s => [s.mapping, s.fullMapping]));
+  const attempts = [], onSeal = vi.fn(), acceptPayload = vi.fn(() => false);
+  recoverRefinedQrRegion.mockImplementation((_image, mapping) => {
+    attempts.push(singleMaps.has(mapping) ? "single" : "quadrant");
+    return null;
+  });
+  expect(refinePage({}, singles, quadrants, [], () => true, onSeal, acceptPayload)).toEqual([]);
+  const single = Array(16).fill("single"), quadrant = Array(36).fill("quadrant");
+  expect(attempts).toEqual(singleFirst ? [...single, ...quadrant] : [...quadrant, ...single]);
+  expect(onSeal).not.toHaveBeenCalled();
+  expect(acceptPayload).not.toHaveBeenCalled();
+});
+
+it("still reaches the last single-code attempt after a complete quadrant miss", () => {
+  const singles = Array.from({ length: 4 }, () => hypothesis(.7));
+  const quadrants = Array.from({ length: 5 }, () => ({
+    mapping: (x, y) => ({ x, y }),
+    regions: Array.from({ length: 4 }, () => ({ x: 0, y: 0, width: .5, height: .5 })),
+    versions: Array.from({ length: 4 }, () => [{ version: 28, score: .8 }]),
+    codes: [], score: .8,
+  }));
+  const singleMaps = new Set(singles.flatMap(s => [s.mapping, s.fullMapping]));
+  let singleAttempts = 0, quadrantAttempts = 0;
+  const rejected = { seal: "rejected-refinement-fixture", code: { version: 28 } };
+  const accepted = { seal: "accepted-refinement-fixture", code: { version: 27 } };
+  recoverRefinedQrRegion.mockImplementation((_image, mapping) => {
+    if (!singleMaps.has(mapping)) { quadrantAttempts++; return null; }
+    singleAttempts++;
+    return singleAttempts === 1 ? rejected : singleAttempts === 16 ? accepted : null;
+  });
+  const acceptPayload = vi.fn(seal => seal === accepted.seal);
+  expect(refinePage({}, singles, quadrants, [], () => true, vi.fn(), acceptPayload)).toEqual([accepted]);
+  expect(quadrantAttempts).toBe(36);
+  expect(singleAttempts).toBe(16);
+  expect(acceptPayload.mock.calls).toEqual([[rejected.seal], [accepted.seal]]);
+});
+
+it("shares the quadrant limit across hypotheses without checkpointing duplicate seals", () => {
+  const existing = { seal: "already-checkpointed-fixture", code: { version: 28 } };
+  const quadrants = Array.from({ length: 3 }, () => ({
+    mapping: (x, y) => ({ x, y }),
+    regions: Array.from({ length: 4 }, () => ({ x: 0, y: 0, width: .5, height: .5 })),
+    versions: Array.from({ length: 4 }, () => [{ version: 28, score: .8 }]),
+    codes: [], score: .8,
+  }));
+  const attempts = [], onSeal = vi.fn();
+  recoverRefinedQrRegion.mockImplementation((_image, mapping) => {
+    const index = quadrants.findIndex(q => q.mapping === mapping);
+    attempts.push(index);
+    return index === 0 ? existing : null;
+  });
+  expect(refinePage({}, [], quadrants, [existing], () => true, onSeal, () => true)).toEqual([existing]);
+  expect(attempts).toEqual([...Array(4).fill(0), ...Array(32).fill(1)]);
+  expect(onSeal).not.toHaveBeenCalled();
 });
