@@ -127,6 +127,39 @@ it("cancels background OCR preparation and ignores its late result", async () =>
   expect(worker.terminate).toHaveBeenCalledTimes(1);
 });
 
+// A transfer-list assertion alone cannot prove actual detachment.
+it.each(["photo", "live", "OCR preparation"])("actually transfers the disposable %s pixel buffer", async mode => {
+  const pixels = image(), expected = Array.from({ length: 24 }, (_, i) => i + 1);
+  pixels.data.set(expected);
+  const buffer = pixels.data.buffer, messages = [], onResult = vi.fn(), onError = vi.fn();
+  worker.postMessage.mockImplementation((message, transfer) => {
+    expect(transfer).toHaveLength(1);
+    expect(transfer[0]).toBe(buffer);
+    messages.push(structuredClone(message, { transfer }));
+  });
+  let live, pending;
+  try {
+    if (mode === "live") {
+      live = createLiveScanWorker({ onResult, onError });
+      expect(live.scan(pixels)).toBe(true);
+      const rejected = image();
+      expect(live.scan(rejected)).toBe(false);
+      expect(rejected.data.byteLength).toBe(24);
+    } else if (mode === "photo") pending = scanPhotoInWorker(pixels);
+    else pending = preparePhotoReadingInWorker(pixels);
+    expect(messages).toHaveLength(1);
+    expect(buffer.byteLength).toBe(0);
+    expect(messages[0].image).toMatchObject({ width: 2, height: 3 });
+    expect(Array.from(messages[0].image.data)).toEqual(expected);
+    const action = { status: "continue" };
+    worker.onmessage({ data: { action } });
+    if (pending) await expect(pending).resolves.toEqual(action);
+    else expect(onResult).toHaveBeenCalledWith(action);
+    expect(onError).not.toHaveBeenCalled();
+  } finally { live?.stop(); }
+});
+
+// Transfer ownership instead of cloning a 12–48 MP pixel buffer.
 it("transfers the original pixel buffer and terminates after returning all page chunks", async () => {
   const pixels = image();
   const pending = scanPhotoInWorker(pixels, { returnPayload: true });
@@ -218,6 +251,8 @@ it("requests quality checks on the submitted frame and reports guidance before i
   live.stop();
 });
 
+// A capture acknowledgement is intermediate, not a decoder result. Retain
+// the busy frame until its final result, except for a native still handoff.
 it("acknowledges capture without releasing the frozen frame, and ignores a cancelled acknowledgement", () => {
   const onCaptured = vi.fn(), onResult = vi.fn(), onQuality = vi.fn();
   const live = createLiveScanWorker({ onCaptured, onResult, onQuality, onError: vi.fn(), requirePageQuality: true });
@@ -248,6 +283,8 @@ it("stops a live session permanently and ignores its queued result", () => {
   expect(worker.terminate).toHaveBeenCalledTimes(1);
 });
 
+// Native still handoff completes this request but must keep the same worker
+// (and its page-movement gate) while the caller freezes capture.
 it("preserves the live worker's movement gate when handing off a native still capture", () => {
   const onCaptured = vi.fn(), onResult = vi.fn();
   const live = createLiveScanWorker({ onCaptured, onResult, onError: vi.fn(), requirePageQuality: true });
@@ -277,6 +314,8 @@ it.each(["decode", "load", "message", "transfer"])("stops live decoding on a %s 
   expect(live.scan(image())).toBe(false);
 });
 
+// The watchdog belongs to the caller, outside the synchronous decoder;
+// a timer or Promise.race inside the blocked worker cannot interrupt jsQR.
 it("terminates an unresponsive photo at 60 seconds and ignores queued success", async () => {
   vi.useFakeTimers();
   try {
@@ -367,6 +406,7 @@ it.each(["success", "cancel", "load", "message", "decode", "transfer"])("clears 
   } finally { vi.useRealTimers(); }
 });
 
+// OCR pixel preparation is a separate operation with its own caller.
 it("does not apply the seal-reading deadline to OCR preparation", async () => {
   vi.useFakeTimers();
   try {
@@ -380,6 +420,8 @@ it("does not apply the seal-reading deadline to OCR preparation", async () => {
   } finally { vi.useRealTimers(); }
 });
 
+// Termination discards the worker's page-movement gate. Do not recapture
+// unchanged paper forever; an explicit reset resumes the session.
 it("bounds a captured live photo, preserves chunks, and requires reset before recapture", () => {
   vi.useFakeTimers();
   try {
@@ -389,7 +431,13 @@ it("bounds a captured live photo, preserves chunks, and requires reset before re
     const late = worker.onmessage;
     worker.onmessage({ data: { captured: true, quality: { ready: true } } });
     worker.onmessage({ data: { progress: { status: "found-multiple", texts: ["partial"] } } });
-    vi.advanceTimersByTime(PHOTO_SCAN_BUDGET_MS);
+    // Repeated intermediate acknowledgements must not renew the deadline.
+    vi.advanceTimersByTime(PHOTO_SCAN_BUDGET_MS - 1);
+    expect(worker.terminate).not.toHaveBeenCalled();
+    worker.onmessage({ data: { captured: true, quality: { ready: true } } });
+    expect(vi.getTimerCount()).toBe(1);
+    expect(live.scan(image())).toBe(false);
+    vi.advanceTimersByTime(1);
     expect(worker.terminate).toHaveBeenCalledTimes(1);
     expect(live.busy).toBe(false);
     expect(onResult).toHaveBeenCalledWith(expect.objectContaining({ texts: ["partial"], timedOut: true }));
@@ -433,8 +481,10 @@ it("does not start a captured-photo deadline for native still handoff", () => {
   try {
     const live = createLiveScanWorker({ onResult: vi.fn(), onError: vi.fn(), requirePageQuality: true });
     live.scan(image(), { captureOnly: true });
+    expect(vi.getTimerCount()).toBe(0);
     worker.onmessage({ data: { captured: true, captureOnly: true, quality: { ready: true } } });
     expect(vi.getTimerCount()).toBe(0);
+    expect(live.busy).toBe(false);
     vi.advanceTimersByTime(PHOTO_SCAN_BUDGET_MS + 1);
     expect(worker.terminate).not.toHaveBeenCalled();
     live.stop();
