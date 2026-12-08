@@ -38,8 +38,6 @@ export function startCameraSession(options) {
     paused = true;
     lightSearch = null;
     release();
-    // A fresh input owns a single picker result. It cannot deliver an old
-    // photo to a replacement scanner or change the normal gallery picker.
     const input = page.createElement("input");
     input.type = "file";
     input.accept = "image/*";
@@ -124,8 +122,6 @@ export function startCameraSession(options) {
 
   const unsubscribe = options.progress?.subscribe(() => {
     if (!restoreLight || attempt || page?.hidden || options.progress.getSnapshot() || reopenFrame !== null) return;
-    // Clearing progress also happens during teardown or photo replacement.
-    // Recheck on the next visible frame before asking for the camera again.
     reopenFrame = requestAnimationFrame(() => { reopenFrame = null; updateVisibility(); });
   });
   page?.addEventListener("visibilitychange", updateVisibility);
