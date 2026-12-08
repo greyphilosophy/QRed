@@ -131,7 +131,9 @@ it("propagates an adapter's AbortError rather than treating cancellation as a su
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
 });
 
-it.each([false, true])("never clears an invalid adapter view into retained pixels, including a late read (cancelled=%s)", async cancelled => {
+// A view with the requested dimensions can still share a larger retained
+// buffer. Neither cancellation nor a transfer may touch that backing store.
+it.each([[false, 4], [true, 4], [false, 0], [true, 0]])("never clears an invalid adapter view into retained pixels (cancelled=%s, offset=%i)", async (cancelled, offset) => {
   let provide;
   const controller = new AbortController();
   const sourcePixels = new Uint8ClampedArray(300 * 160 * 4 + 8).fill(73);
@@ -139,11 +141,41 @@ it.each([false, true])("never clears an invalid adapter view into retained pixel
   const pending = discoverUnobservedInk(page, [], { signal: controller.signal });
   worker.onmessage({ data: { type: "ready" } });
   if (cancelled) { controller.abort(); await expect(pending).rejects.toMatchObject({ name: "AbortError" }); }
-  provide({ width: 300, height: 160, data: sourcePixels.subarray(4, sourcePixels.length - 4) });
+  provide({ width: 300, height: 160, data: sourcePixels.subarray(offset, offset + 300 * 160 * 4) });
   await flush();
   if (!cancelled) await expect(pending).resolves.toMatchObject({ complete: false, reason: "read-error" });
   expect(sourcePixels.every(value => value === 73)).toBe(true);
   expect(worker.postMessage).toHaveBeenCalledTimes(1);
+});
+
+// Ownership of a fresh tile only is transferred, not a copy or an entire
+// retained backing image. This mock performs the actual JS transfer.
+it("detaches a disposable native adapter tile while preserving its independent source", async () => {
+  const width = 300, height = 160, retained = new Uint8ClampedArray(width * height * 4).fill(73);
+  retained[0] = 19;
+  const data = retained.slice(), expected = Array.from(retained.slice(0, 8));
+  const page = { width, height, readTile: vi.fn(() => ({ width, height, data })) };
+  const received = [];
+  worker.postMessage.mockImplementation((message, transfer = []) => {
+    if (message.type === "tile") {
+      expect(transfer).toHaveLength(1);
+      expect(transfer[0]).toBe(data.buffer);
+      received.push(structuredClone(message, { transfer }));
+    }
+  });
+  const pending = discoverUnobservedInk(page, []);
+  worker.onmessage({ data: { type: "ready" } }); await flush();
+  expect(page.readTile).toHaveBeenCalledWith(0, 0, width, height);
+  expect(received).toHaveLength(1);
+  expect(data.byteLength).toBe(0);
+  expect(received[0].image.data.byteLength).toBe(retained.byteLength);
+  expect(Array.from(received[0].image.data.slice(0, 8))).toEqual(expected);
+  received[0].image.data.fill(0);
+  expect(Array.from(retained.slice(0, 8))).toEqual(expected);
+  expect(retained.subarray(1).every(value => value === 73)).toBe(true);
+  acceptTile();
+  await expect(pending).resolves.toMatchObject({ complete: true });
+  expect(worker.terminate).toHaveBeenCalledTimes(1);
 });
 
 it("reports absent worker support explicitly and never reads the canvas", async () => {

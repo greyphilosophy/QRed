@@ -145,6 +145,26 @@ it("reads native source tiles without scaling and maps inspection locations back
     expect(words).toEqual([{ confidence: 97, bbox: { x0: 40, y0: 40, x1: 200, y1: 100 } }]);
     const tile = await source.readTile(80, 180, 280, 60);
     expect(hash(tile.data)).toBe(hash(context.getImageData(80, 180, 280, 60).data));
+    // Even a tile covering the entire native image must be independently
+    // owned. Shape checks cannot distinguish a full-length aliased buffer.
+    // This adapter must produce disposable pixels on every invocation.
+    const original = hash(pixels(native));
+    const whole = await source.readTile(0, 0, 400, 400);
+    const repeat = await source.readTile(0, 0, 400, 400);
+    for (const item of [tile, whole, repeat]) {
+      expect(item.data.byteOffset).toBe(0);
+      expect(item.data.byteLength).toBe(item.data.buffer.byteLength);
+      expect(item.data.byteLength).toBe(item.width * item.height * 4);
+    }
+    expect(hash(whole.data)).toBe(original);
+    expect(hash(repeat.data)).toBe(original);
+    expect(repeat.data.buffer).not.toBe(whole.data.buffer);
+    whole.data.fill(0);
+    expect(hash(repeat.data)).toBe(original);
+    expect(hash(pixels(native))).toBe(original);
+    const fresh = await source.readTile(0, 0, 400, 400);
+    expect(hash(fresh.data)).toBe(original);
+    expect(fresh.data.buffer).not.toBe(whole.data.buffer);
     return { regions: [{ bbox: { x0: 80, y0: 180, x1: 360, y1: 240 } }], complete: true };
   });
   const f = fixture({ discoverInk, reference: { text: "Read", file: { type: "image/png", size: 1000 } } });
