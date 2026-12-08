@@ -60,13 +60,9 @@ function runPhotoWorker(image, { signal, onStage, ...request }) {
       finish(new Error("The photo scan could not finish. Reopen QRed and try again."));
     };
     worker.onmessageerror = () => finish(new Error("The photo scan result could not be read. Try again."));
-    // This timer runs outside the synchronous decoder. An in-worker timer or
-    // Promise.race cannot interrupt jsQR while it is still using the CPU.
-    // OCR pixel preparation is a separate operation with its own caller.
     if (!request.prepareReading) timeout = setTimeout(() =>
       finish(null, photoScanTimeoutAction(photoScanCheckpoint(partial, fallback), stage, workerUrl)), PHOTO_SCAN_BUDGET_MS);
     try {
-      // Transfer ownership instead of cloning a 12–48 MP pixel buffer.
       worker.postMessage({ image: { data: image.data, width: image.width, height: image.height }, ...request },
         [image.data.buffer]);
     } catch (error) { finish(error); }
@@ -127,16 +123,11 @@ export function createLiveScanWorker({ onResult, onError, publicKey, getPublicKe
             if (data.progress) { partial = data.progress; return; }
             if (data.rejectedCandidate) { fallback = data.rejectedCandidate; return; }
             if (data.captured) {
-              // This is an intermediate acknowledgement, not a decoder result.
-              // A native still handoff finishes this request; its caller freezes
-              // capture while preserving this worker's page-movement gate.
               if (data.captureOnly) busy = false;
               else if (timeout === undefined) timeout = setTimeout(() => {
                 if (worker !== current || stopped || !busy) return;
                 const action = photoScanTimeoutAction(photoScanCheckpoint(partial, fallback), stage, workerUrl);
                 reset();
-                // Termination also discards the page-movement gate. Do not
-                // recapture unchanged paper forever; Capture now/reset resumes.
                 paused = true;
                 try { onResult(action); }
                 catch (error) { stop(); onError(error); }
