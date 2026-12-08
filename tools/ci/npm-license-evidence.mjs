@@ -42,8 +42,6 @@ for (const [path, metadata] of entries) {
     continue;
   }
   const location = join(root, path);
-  // Only a missing package directory is an acceptable optional omission.
-  // An installed directory with a missing/broken manifest is incomplete evidence.
   try {
     if (!(await lstat(location)).isDirectory()) throw new Error("Package path is not a directory");
   } catch (error) {

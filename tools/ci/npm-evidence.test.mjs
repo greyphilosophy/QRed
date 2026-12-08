@@ -91,6 +91,8 @@ test("license evidence distinguishes absent optional dependencies and preserves 
   assert.deepEqual(await readFile(join(output, entry.path)), notice);
 });
 
+// Only a missing package directory is an acceptable optional omission.
+// An installed directory with a missing/broken manifest is incomplete evidence.
 test("license evidence fails for installed optional packages with missing or malformed manifests", async t => {
   const root = await fixture(t, {
     "node_modules/valid": metadata,

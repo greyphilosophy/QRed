@@ -53,6 +53,7 @@ test("CI retains named partitions and invokes the shared selection plan", () => 
   for (const name of Object.keys(plan.e2e)) assert.deepEqual(ciArgs("e2e", [name]).args, plan.e2e[name]);
 });
 
+// Test paths must be complete inventoried paths, not arbitrary CLI fragments.
 test("the plan references inventoried files and keeps filters fail-closed", () => {
   assert.equal(validateExecutionPlan(), true);
   let bad = structuredClone(plan);
@@ -71,8 +72,12 @@ test("the plan references inventoried files and keeps filters fail-closed", () =
   bad.profiles.scanner.pytest.push("tests/test_missing.py");
   assert.throws(() => validateExecutionPlan(inventory, bad), /Unknown or duplicate browser profile file/);
   bad = structuredClone(plan);
+  // The real pytest collection guard checks all node IDs and the inventory.
+  // Also reject switches capable of weakening the configured partition runs.
   bad.e2e["pdf-home"].push("--collect-only");
   assert.throws(() => validateExecutionPlan(inventory, bad), /Unsupported browser partition argument/);
+  // Vitest CLI filters are substring matches. Prevent two inventoried paths
+  // from aliasing each other when selected by their full frontend-relative path.
   const aliased = structuredClone(inventory);
   aliased.suites.vitest.push("frontend/extra/" + aliased.suites.vitest[0].slice("frontend/".length));
   assert.throws(() => validateExecutionPlan(aliased, plan), /Ambiguous Vitest path filter/);
