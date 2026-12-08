@@ -280,6 +280,7 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
       : { status: "miss", reason: hadSampling ? "sampling-miss" : "alignment-miss" };
     return result;
   }
+  // A narrow miss stays eligible for a wider later pass.
   scan.assessment = () => ({ ...lastAssessment });
   return scan;
 }

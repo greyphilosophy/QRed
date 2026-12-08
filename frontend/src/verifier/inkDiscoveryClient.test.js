@@ -33,6 +33,9 @@ it("transfers one bounded original tile at a time and never sends OCR or signed 
   expect(JSON.stringify(start)).not.toContain("private observed text");
   expect(JSON.stringify(start)).not.toContain("not allowed");
   expect(JSON.stringify(start)).not.toContain("text");
+  const hasFunction = value => typeof value === "function" ||
+    Boolean(value && typeof value === "object" && Object.values(value).some(hasFunction));
+  expect(hasFunction(start)).toBe(false);
   expect(page.getImageData).not.toHaveBeenCalled();
   worker.onmessage({ data: { type: "ready" } }); await flush();
   expect(page.getImageData).toHaveBeenCalledTimes(1);
