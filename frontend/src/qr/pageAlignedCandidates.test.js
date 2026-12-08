@@ -1,10 +1,61 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import QRCode from "qrcode";
-import { chooseVersions, locatePaper, refineSingles, refineQuadrants } from "./pageAlignedScan.js";
+import { chooseVersions, locatePaper, pageWatermarkRegions, refineSingles, refineQuadrants } from "./pageAlignedScan.js";
 import { recoverRefinedQrRegion } from "./pageAlignedRecovery.js";
 
 vi.mock("./pageAlignedRecovery.js", () => ({ recoverRefinedQrRegion: vi.fn() }));
 beforeEach(() => recoverRefinedQrRegion.mockReset().mockReturnValue(null));
+
+// Margins refer to the ORIGINAL PDF page in points, not the photographed
+// pixels. In particular, 54pt must NOT become "3%" on every paper size.
+it.each([
+  [612, 792], [595.28, 841.89], [841.89, 1190.55], [612, 1008], [792, 1224], [792, 612],
+])("preserves the physical watermark margins on a %i by %i point page", (width, height) => {
+  for (const marginPoints of [36, 54]) {
+    const size = { width, height }, options = { marginPoints };
+    const [whole] = pageWatermarkRegions(1, size, options);
+    expect(whole.x * width).toBeCloseTo(marginPoints, 8);
+    expect(whole.y * height).toBeCloseTo(marginPoints, 8);
+    expect((whole.x + whole.width) * width).toBeCloseTo(width - marginPoints, 8);
+    expect((whole.y + whole.height) * height).toBeCloseTo(height - marginPoints, 8);
+    const quadrants = pageWatermarkRegions(4, size, options);
+    expect(quadrants).toHaveLength(4);
+    quadrants.forEach((region, index) => {
+      expect(region.x * width).toBeCloseTo(index % 2 ? width / 2 : marginPoints, 8);
+      expect(region.y * height).toBeCloseTo(index >= 2 ? height / 2 : marginPoints, 8);
+      expect(region.width * width).toBeCloseTo(width / 2 - marginPoints, 8);
+      expect(region.height * height).toBeCloseTo(height / 2 - marginPoints, 8);
+    });
+    expect(pageWatermarkRegions(1, size, { ...options, legacy: true }))
+      .toEqual([{ x: .03, y: .03, width: .94, height: .94 }]);
+  }
+  expect(() => pageWatermarkRegions(1, { width, height }, { marginPoints: 48 })).toThrow("Unsupported");
+  expect(() => pageWatermarkRegions(1, { width: 108, height })).toThrow("too small");
+});
+
+// The frame height limits the width of an upright sheet in a wide camera
+// feed. Even a Letter page filling 92% of a 16:9 frame's height is under
+// 40% of its width. Use the shorter dimension for the horizontal evidence.
+it("locates an upright sheet narrower than forty percent of a wide frame", () => {
+  const width = 800, height = 450, data = new Uint8ClampedArray(width * height * 4).fill(60);
+  for (let y = 20; y <= 429; y++) {
+    data.fill(200, (y * width + 242) * 4, (y * width + 558) * 4);
+  }
+  for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  const image = { width, height, data }, original = data.slice();
+  const quad = locatePaper(image);
+  expect(quad).toHaveLength(4);
+  const expected = [[242, 20], [557, 20], [557, 429], [242, 429]];
+  quad.forEach((point, i) => {
+    expect(point.x).toBeCloseTo(expected[i][0], 5);
+    expect(point.y).toBeCloseTo(expected[i][1], 5);
+  });
+  expect(data).toEqual(original);
+  // A uniform frame is not a page; the lower horizontal cutoff is not
+  // permission to invent an outline without optical evidence.
+  const blank = new Uint8ClampedArray(data.length).fill(200);
+  expect(locatePaper({ width, height, data: blank })).toBeNull();
+});
 
 function hypothesis(score) {
   return { mapping: (u, v) => ({ x: u * 0.97, y: v * 0.97 }),
