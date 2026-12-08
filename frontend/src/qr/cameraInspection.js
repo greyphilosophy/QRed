@@ -2,9 +2,6 @@ function capabilities(track) {
   try { return track?.getCapabilities?.() || {}; } catch { return {}; }
 }
 
-// Capability lists can arrive only after the camera starts streaming. Use a
-// muted, detached video to let the driver start, without displaying a different
-// lens or asking it to turn on a light. The caller continues to own the stream.
 export async function inspectCameraCapabilities(stream, signal, timeoutMs = 500) {
   signal?.throwIfAborted();
   const track = stream?.getVideoTracks?.()[0];
@@ -38,8 +35,6 @@ export async function inspectCameraCapabilities(stream, signal, timeoutMs = 500)
   }
 }
 
-// An optional lens must not hold startup indefinitely. getUserMedia itself
-// cannot be cancelled, so stop any stream granted after timeout or close.
 export function requestInspectionStream(request, signal, timeoutMs = 1500) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(signal.reason); return; }
