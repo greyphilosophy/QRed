@@ -130,6 +130,8 @@ it.each([
   }
 });
 
+// Apply the isolated-glyph filter before splitting. A legitimate value,
+// grade or sign must not disappear merely because it is far from its label.
 it.each(["7", "-7"])("preserves the numeric value %s after separating a distant graphic field", value => {
   const result = addSourceReadings(body, [bodyBox], [
     word("Count", 97, [.1, .1, .2, .12]),
@@ -162,6 +164,8 @@ it("does not promote unrelated glyph-only engine rows into source lettering", ()
   expect(result.lines).toEqual([bodyBox]);
 });
 
+// Exclude any partial overlap too: a native word protruding from its
+// nominal PDF line box must not be signed a second time as artwork.
 it("does not sign native text a second time when an OCR box protrudes outside its native line", () => {
   const result = addSourceReadings(body, [bodyBox], [
     ...clearLettering(),

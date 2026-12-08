@@ -75,6 +75,8 @@ it("does not attach a block for matching text, a missing unobserved word, or an 
   expect(await buildSourceOcrBaseline(reading, [digit, weakArt], ctx)).toBeUndefined();
 });
 
+// Apply the actual wire limit including hashes; never truncate a disputed
+// region or attach only the convenient portion of a page's observations.
 it("omits the entire block when candidate count, encoded bytes, or witness work exceed the limit", async () => {
   const ctx = surface();
   const outside = Array.from({ length: 257 }, (_, i) => word("?", i % 99, 70 + Math.floor(i / 99), i % 99 + 1, 71 + Math.floor(i / 99), 30));
@@ -85,6 +87,8 @@ it("omits the entire block when candidate count, encoded bytes, or witness work 
     [word("TWO", 5, 5, 10, 10, 90)], large)).toBeUndefined();
 });
 
+// Leave enough room for ceil() on both axes. Otherwise the photo snapshot
+// would silently resample this raster after rendering at the area limit.
 it("shares the displayed rotation, native 2× sampling and bounded rounded dimensions with the PDF verifier", () => {
   const rotated = pdfOcrViewport(fakePage(612, 792, 90));
   expect(rotated).toMatchObject({ scale: 2, width: 1584, height: 1224, rotation: 90 });
@@ -115,6 +119,8 @@ it("uses one worker for primary and comparison reads and releases the raster on 
   expect(engine.recognize.mock.calls.map(call => call[1])).toEqual([{}, {}]);
 });
 
+// A long vertical text row on a rotated page cannot register with the
+// verifier. Use the same limit after mode-3 height quantization.
 it("skips the second render when a vertical row cannot register with the verifier", async () => {
   const page = fakePage(612, 792, 90), worker = vi.fn(), factory = { create: vi.fn() };
   const reader = createSourceOcr(worker);

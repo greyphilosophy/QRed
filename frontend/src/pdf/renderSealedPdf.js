@@ -225,8 +225,6 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       if (entryless?.[index] || strengthenFullPage.has(index) || !firstLayouts[index]?.pageAligned ||
           triedRepresentation.has(index)) continue;
       triedRepresentation.add(index);
-      // A sheet can expose only the first four of many chunks. Never turn
-      // that incomplete subset into a purported complete four-part page.
       if (watermarkRecords[index].seals.length !== pageSealResults[index].seals.length) continue;
       const { tryStrongerWatermark } = await import("./adaptiveWatermark.js");
       const survived = rendered.survivingParts.get(index) ?? [];
@@ -239,8 +237,6 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     const needAlternative = rendered.failed.filter(index =>
       !entryless?.[index] && !strengthenFullPage.has(index) && !representations.has(index) && !triedAlternative.has(index));
     for (const index of needAlternative) {
-      // If a later complete render rejects a previously tested candidate,
-      // restore the original transport before trying the compact placement.
       if (adoptedRepresentations.has(index)) restoreOriginalTransport(index, { forCompactLayout: true });
     }
     for (const index of needAlternative) triedAlternative.add(index);

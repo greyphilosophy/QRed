@@ -40,7 +40,6 @@ function terminalProfile(bytes) {
   const lastTrailer = tail.lastIndexOf("\nstartxref\n");
   const comments = lastTrailer >= 0 ? terminalComments(bytes, start + lastTrailer + 1) : { candidates: [], limited: false };
   const match = /\nstartxref\n([1-9][0-9]{0,15})\n%%EOF$/u.exec(tail);
-  // `$` may match before a final LF. Issued files have no bytes after %%EOF.
   const supported = match && match.index + match[0].length === tail.length;
   if (!supported) return { ...comments, supported: false };
   const index = start + match.index + 1, offset = Number(match[1]);
@@ -69,8 +68,6 @@ function inspection(status, fallbackFile, state = {}, details = {}) {
 export function inspectFinalPdfReceipt(input, { signal } = {}) {
   signal?.throwIfAborted();
   const source = byteInput(input);
-  // Even unsupported inputs retain their exact immutable upload for the normal
-  // PDF/content path. No stripped or repaired file is returned after failure.
   const fallbackFile = new Blob([source], { type: "application/pdf" });
   if (source.length < 32 || source.length > MAX_FINAL_PDF_BYTES) return inspection("unsupported", fallbackFile, {}, { reason: "PDF size is outside the exact-file profile", receiptPresent: false });
   const original = Uint8Array.from(source);

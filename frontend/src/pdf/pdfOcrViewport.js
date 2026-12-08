@@ -7,8 +7,6 @@ export function pdfOcrViewport(page) {
   let viewport = page.getViewport({ scale, rotation: page.rotate });
   const width = Math.ceil(viewport.width), height = Math.ceil(viewport.height);
   if (width * height > 6_000_000 || Math.max(width, height) > 4096) {
-    // Leave enough room for ceil() on both axes. Otherwise the photo snapshot
-    // would silently resample this raster after rendering at the area limit.
     const bounded = scale * Math.min(Math.max(1, width - 1) / width, Math.max(1, height - 1) / height);
     viewport = page.getViewport({ scale: bounded, rotation: page.rotate });
   }
