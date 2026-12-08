@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { getPreferredCameraStream } from "./cameraControls.js";
 import { forgetPreferredCamera, preferredCameraId } from "./cameraPreference.js";
-import { inspectCameraCapabilities } from "./cameraInspection.js";
+import { inspectCameraCapabilities, requestInspectionStream } from "./cameraInspection.js";
 
 function camera(id, capabilities = {}) {
   const stop = vi.fn(), applyConstraints = vi.fn();
@@ -64,6 +64,8 @@ it("prefers autofocus over a light alone and bounds the number of ambiguous rear
   expect(mediaDevices.getUserMedia.mock.calls.map(([r]) => r.video.deviceId?.exact)).toEqual([undefined, "focus", "lit", "focus"]);
 });
 
+// An optional lens must not hold startup indefinitely. getUserMedia itself
+// cannot be cancelled, so stop any stream granted after timeout or close.
 it("restores the original after a slow probe and releases a late grant without touching the chosen stream", async () => {
   vi.useFakeTimers();
   const first = camera("first"), restored = camera("first"), late = camera("other");
@@ -124,14 +126,21 @@ it("rediscovers a camera when the automatically selected device disappears", asy
   expect(mediaDevices.getUserMedia.mock.calls.at(-1)[0].video.deviceId).toBeUndefined();
 });
 
-it.each(["frame", "timeout", "close"])("inspects capabilities after streaming and releases the temporary video on %s", async outcome => {
+// Capability lists can arrive only after the camera starts streaming. Use a
+// muted, detached video to let the driver start, without displaying a different
+// lens or asking it to turn on a light. The caller continues to own the stream.
+it.each(["frame", "timeout", "close", "error", "play rejected", "play throws", "already ready"])("inspects capabilities after streaming and releases the temporary video on %s", async outcome => {
   vi.useFakeTimers();
   const controller = new AbortController(), stream = camera("rear");
   const track = stream.getVideoTracks()[0];
   track.kind = "video";
   let ready = false;
   track.getCapabilities = () => ready ? { focusMode: ["continuous"], torch: true } : {};
-  const video = Object.assign(new EventTarget(), { readyState: 0, pause: vi.fn(), play: vi.fn().mockResolvedValue() });
+  const video = Object.assign(new EventTarget(), { readyState: outcome === "already ready" ? 2 : 0, pause: vi.fn(), play: vi.fn().mockResolvedValue() });
+  if (outcome === "play rejected") video.play.mockRejectedValue(new Error("Playback denied"));
+  if (outcome === "play throws") video.play.mockImplementation(() => { throw new Error("Playback denied"); });
+  const add = vi.spyOn(video, "addEventListener"), remove = vi.spyOn(video, "removeEventListener");
+  const abortAdd = vi.spyOn(controller.signal, "addEventListener"), abortRemove = vi.spyOn(controller.signal, "removeEventListener");
   vi.stubGlobal("document", { createElement: vi.fn(() => video) });
   const opening = inspectCameraCapabilities(stream, controller.signal);
   expect(video.srcObject).toBe(stream);
@@ -142,12 +151,58 @@ it.each(["frame", "timeout", "close"])("inspects capabilities after streaming an
     await expect(opening).rejects.toMatchObject({ name: "AbortError" });
   } else {
     if (outcome === "frame") { ready = true; video.dispatchEvent(new Event("loadeddata")); }
-    else await vi.advanceTimersByTimeAsync(500);
+    else if (outcome === "timeout") await vi.advanceTimersByTimeAsync(500);
+    else if (outcome === "error") video.dispatchEvent(new Event("error"));
     await expect(opening).resolves.toEqual(ready ? { focusMode: ["continuous"], torch: true } : {});
   }
   expect(video.pause).toHaveBeenCalledOnce();
+  for (const type of ["loadeddata", "error"]) {
+    const listener = add.mock.calls.find(([name]) => name === type)[1];
+    expect(remove).toHaveBeenCalledWith(type, listener);
+  }
+  expect(abortRemove).toHaveBeenCalledWith("abort", abortAdd.mock.calls.find(([name]) => name === "abort")[1]);
   expect(video.srcObject).toBeNull();
   expect(stream.stop).not.toHaveBeenCalled();
   expect(stream.applyConstraints).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+// A rejected inspection must release every track even if the grant arrives
+// after the caller has moved on. A timely grant stays owned by the caller.
+it.each(["timeout", "close", "success"])("settles an inspection exactly once on %s", async outcome => {
+  vi.useFakeTimers();
+  const controller = new AbortController(), tracks = [{ stop: vi.fn() }, { stop: vi.fn() }];
+  const stream = { getTracks: () => tracks };
+  let grant;
+  const request = vi.fn(() => new Promise(resolve => { grant = resolve; }));
+  const remove = vi.spyOn(controller.signal, "removeEventListener");
+  const opening = requestInspectionStream(request, controller.signal, 1500);
+  const settled = vi.fn();
+  const result = opening.then(value => { settled(); return { value }; }, error => { settled(); return { error }; });
+  await vi.advanceTimersByTimeAsync(1499);
+  expect(settled).not.toHaveBeenCalled();
+  if (outcome === "timeout") await vi.advanceTimersByTimeAsync(1);
+  else if (outcome === "close") controller.abort();
+  else grant(stream);
+  if (outcome === "success") {
+    expect(await result).toEqual({ value: stream });
+    controller.abort();
+  } else {
+    expect(await result).toMatchObject({ error: { name: outcome === "timeout" ? "TimeoutError" : "AbortError" } });
+    grant(stream);
+  }
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(settled).toHaveBeenCalledOnce();
+  expect(request).toHaveBeenCalledOnce();
+  for (const track of tracks) expect(track.stop).toHaveBeenCalledTimes(outcome === "success" ? 0 : 1);
+  expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("does not request an inspection after the caller has already closed", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const request = vi.fn();
+  await expect(requestInspectionStream(request, controller.signal)).rejects.toBe(controller.signal.reason);
+  expect(request).not.toHaveBeenCalled();
 });
