@@ -13,9 +13,6 @@ const OFFSETS = [-0.2, 0.2];
 const MAX_ALIGNMENT_CACHE_PIXELS = 65_536;
 
 function alignmentLuminance(image, expected, ux, uy, vx, vy, searchRadius) {
-  // Sample only this marker's bounded neighborhood once. A wide search visits
-  // the same pixels thousands of times; do not convert the whole phone image
-  // or retain a cache after the marker has been matched.
   const reachX = searchRadius + 4 + 2.2 * 1.03 * (Math.abs(ux) + Math.abs(vx));
   const reachY = searchRadius + 4 + 2.2 * 1.03 * (Math.abs(uy) + Math.abs(vy));
   const left = Math.max(0, Math.floor(expected.x - reachX));
@@ -23,8 +20,6 @@ function alignmentLuminance(image, expected, ux, uy, vx, vy, searchRadius) {
   const right = Math.min(image.width - 1, Math.ceil(expected.x + reachX));
   const bottom = Math.min(image.height - 1, Math.ceil(expected.y + reachY));
   const width = Math.max(0, right - left + 1), height = Math.max(0, bottom - top + 1);
-  // Preserve double-precision luminance, including thirds, for exactly the
-  // same matching scores and tie-breaking as direct source-pixel reads.
   if (width * height > MAX_ALIGNMENT_CACHE_PIXELS)
     return { ...image, left: 0, top: 0, gray: null };
   const gray = new Float64Array(width * height);

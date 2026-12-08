@@ -39,13 +39,19 @@ describe("real jsQR cooperative photo deadlines", () => {
     expect(blank.every(value => value === 255)).toBe(true);
   });
 
+  // Optional cooperative cancellation for still-photo workers. The sentinel
+  // belongs to this invocation only; caller/decoder errors must still escape.
   it.each([1, 5, binarizationChecks + 20])("propagates callback errors at checkpoint %i", stopAt => {
     const failure = new Error("Caller deadline failed");
     let checks = 0;
-    expect(() => jsQR(blank, width, height, {
-      ...options,
-      shouldContinue: () => { if (++checks === stopAt) throw failure; return true; },
-    })).toThrow(failure);
+    let caught;
+    try {
+      jsQR(blank, width, height, {
+        ...options,
+        shouldContinue: () => { if (++checks === stopAt) throw failure; return true; },
+      });
+    } catch (error) { caught = error; }
+    expect(caught).toBe(failure);
     expect(checks).toBe(stopAt);
   });
 
