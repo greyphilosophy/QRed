@@ -20,6 +20,9 @@ async function sourceFile() {
   return new File([await pdf.save()], "fictional-archive.pdf", { type: "application/pdf" });
 }
 
+// Placement can change the watermark transport or append complete backup
+// sheets. Authenticating before placement finishes would leave the final
+// bytes unmatched; require an authenticated receipt for the delivered file.
 describe("sealing final PDF receipt", () => {
   it("derives the local public key and signs the actual final output after backup sheets are appended", async () => {
     const result = await sealPdfInBrowser({ file: await sourceFile(), privateKey: privateKey + "=", pageScalingStrategy: "seal-sheets" });

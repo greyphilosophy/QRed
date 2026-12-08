@@ -114,8 +114,6 @@ async function finishPdfSeal({ file, prepared, pageSealResults, plans, pageScali
     file: originalPages ? file : prepared.file, pageSealResults, pagesWithText: plans.map(page => page.hasPdfText), pageScalingStrategy, signal, onProgress,
   });
   await sealingCheckpoint({ signal, onProgress }, "saving");
-  // Placement can change the watermark transport or append complete backup
-  // sheets. Authenticate the actual final bytes only after all of it finishes.
   const blob = await attachFinalPdfReceipt(new Uint8Array(await placement.blob.arrayBuffer()), {
     privateKey, publicKey: signingPublicKey, verifiedPages, signFinalPdf, signal,
   });

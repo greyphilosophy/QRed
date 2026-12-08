@@ -63,6 +63,8 @@ describe("saved key files", () => {
     }
   });
 
+  // Raw public keys and private seeds have the same encoding. Recognize
+  // export names (including browser duplicate suffixes) to catch a wrong-file mix-up.
   it.each(["private", "public"])("rejects the opposite QRed export in the %s picker", async (kind) => {
     const opposite = kind === "private" ? "public" : "private";
     for (const suffix of ["", " (1)"]) {
@@ -71,6 +73,9 @@ describe("saved key files", () => {
     }
   });
 
+  // A normal exported key is only 44 bytes including the newline. Reject
+  // accidental large selections before reading them into memory; the valid
+  // import cases above cover surrounding whitespace and a UTF-8 BOM.
   it("rejects oversized selections without reading them", async () => {
     const file = new File(["x".repeat(4097)], "document.txt");
     const read = vi.spyOn(file, "text");
@@ -131,8 +136,9 @@ describe("verification key files", () => {
   });
 
   it("rejects forged seals signed with publicly known key bytes treated as a private seed", async () => {
-    // An attacker knows the issuer's public bytes and can use them as a different
-    // private seed. Retrying a public-key import as a seed would accept this forgery.
+    // A raw public key and private seed have the same encoding. Only a named
+    // private export may be interpreted as a seed: trying both interpretations
+    // would let an attacker sign with the issuer's publicly known key bytes.
     const { seals } = await createQRedSeals({ content: "Forged issuer document.", privateKey: publicKey });
     const attackerPublicKey = await deriveSigningPublicKey(publicKey);
     expect(await verifyQRedSeals(seals, attackerPublicKey)).toMatchObject({ status: "VALID" });

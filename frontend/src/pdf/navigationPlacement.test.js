@@ -26,7 +26,13 @@ function nonPaperPixels(image, box, background = [255, 255, 255]) {
   return values;
 }
 
+// Count every visible nonwhite pixel, including graphics and annotations.
+// Never infer empty space from extracted text alone: a single raster pixel
+// without extracted text is sufficient to exclude an opaque panel.
 describe("navigation placement protects original source ink", () => {
+  // An opaque backing may cover only exact white. Text-only captions may
+  // preserve uniform pale paper, but even a one-level change can be a real
+  // glyph or antialias edge, so background comparison has no color tolerance.
   it.each([250, 251, 252, 253, 254])("moves an opaque QR panel away from a source pixel at gray %i", gray => {
     const image = paper(), first = findEntryPlacement(image);
     markPixel(image, first.x + first.width - 1, first.y + 8, [gray, gray, gray]);

@@ -48,6 +48,8 @@ it("round-trips v3 observations losslessly and still reads and re-encodes v1/v2"
   expect(version3.length).toBeLessThan(version2.length);
 });
 
+// One original observation per exact footprint. Distinct occurrences of
+// the same text are retained; geometry and order, never a word set, matter.
 it.each([
   ["v2", encodeOcrBaseline, decodeOcrBaseline],
   ["v3", encodeCompactOcrBaseline, decodeCompactOcrBaseline],
@@ -59,6 +61,8 @@ it.each([
   expect(decode(encode(source, 1), 1)).toEqual(source);
 });
 
+// Signed bytes must have one unique representation: reject unused, reordered
+// or duplicate dictionary entries (also tested below) and noncanonical location modes.
 it("accepts a canonical compact record but rejects alternate encodings of the same observations", () => {
   // Independent small wire fixture: profile, raster dimensions, observation
   // count, witness count; each record uses a signed row reference, absolute

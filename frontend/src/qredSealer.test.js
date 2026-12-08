@@ -80,6 +80,8 @@ describe("compact browser QRed sealing", () => {
     expect(decodeEnvelope(concatenate(seals.map(seal => decodeSeal(seal).data))).signature.length).toBe(64);
   });
 
+  // Keep the minimum code count. Balance only if every grid can be smaller
+  // than version 40; otherwise retain the smaller final grid of a greedy split.
   it.each([[2860, [40]], [2868, [40]], [2869, [28, 28]], [5500, [40, 39]]])("keeps minimum count and beneficial balancing at %i bytes", async (length, versions) => {
     const { seals } = await createQRedSeals({ ...keys, content: "x".repeat(length), encodingStrategy: "plaintext" });
     expect(seals.map(seal => createQRedQrData(seal).version)).toEqual(versions);
@@ -108,17 +110,20 @@ describe("compact browser QRed sealing", () => {
     expect(await verifyQRedSeals(seals.slice(1), publicKey)).toMatchObject({ status: "INCOMPLETE" });
   });
 
-  it("uses one full-page QR or four balanced QR chunks, never two or three, for watermark PDFs", async () => {
+  // A page-filling watermark uses one full-page grid or four quadrants for
+  // these payload sizes. Four balanced pieces allow larger physical modules
+  // than two or three dense symbols in portions of the same sheet.
+  it.each([[3000, 2], [6500, 3]])("uses one full-page QR or four balanced QR chunks for %i bytes instead of %i footer chunks", async (length, footerCount) => {
     const pageContext = { pageNumber: 1, pageCount: 1 };
     const base = { ...keys, timestamp, encodingStrategy: "plaintext", pageContext,
       preferFourQrPage: true };
     const small = await createQRedSeals({ ...base, content: "A".repeat(1500) });
     expect(small.seals).toHaveLength(1);
-    const content = "B".repeat(3000);
+    const content = "B".repeat(length);
     const four = await createQRedSeals({ ...base, content });
     const footer = await createQRedSeals({ ...base, preferFourQrPage: false, content });
     expect(four.seals).toHaveLength(4);
-    expect(footer.seals).toHaveLength(2);
+    expect(footer.seals).toHaveLength(footerCount);
     expect(new Set(four.seals).size).toBe(4);
     expect(Math.max(...four.seals.map(seal => createQRedQrData(seal).version)))
       .toBeLessThan(Math.max(...footer.seals.map(seal => createQRedQrData(seal).version)));

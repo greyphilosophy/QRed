@@ -16,15 +16,10 @@ export { DEFAULT_BOOTSTRAP_URL } from "./sealFormat.js";
 async function splitRecord(record, version, { preferFourQrPage = false } = {}) {
   if (record.length <= qredPayloadCapacity()) return [record];
   const maximumBody = qredPayloadCapacity() - chunkHeaderBytes(version);
-  // A page-filling watermark uses exactly one QR or four quadrants. Four
-  // balanced pieces make substantially larger physical modules than two
-  // or three dense symbols squeezed into portions of the same sheet.
   const required = recordQrCount(record.length, version);
   const count = preferFourQrPage ? Math.max(4, required) : required;
   if (count > MAX_CHUNKS) throw new Error("Document exceeds the 4096-seal limit");
   const balancedBody = Math.ceil(record.length / count);
-  // Keep the minimum code count. Balance only if every grid can be smaller
-  // than version 40; otherwise retain the smaller final grid of a greedy split.
   const balance = preferFourQrPage || balancedBody + chunkHeaderBytes(version) <= qredPayloadCapacity(39);
   const fullDigest = await sha256(record);
   const digest = version === "4" ? fullDigest.subarray(0, 16) : fullDigest;
