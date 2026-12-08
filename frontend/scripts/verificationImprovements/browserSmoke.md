@@ -71,9 +71,10 @@ and `--playwright` accept explicit local paths. CI supplies its pinned Playwrigh
 path and uses that package's installed browser, without depending on a system
 Chromium launcher.
 The optional `--app-url` is a separately served normal production build. It
-checks the actual mobile home page, optional issuer-key disclosure, and local
-public-key import before any capture, at both 390 × 844 and 320 × 568. Omit it
-when that preview is unavailable; CI always supplies it.
+checks the actual mobile home page with Camera and File (no issuer-key shortcut),
+enters the document check through the native File picker, and exercises optional
+issuer-key disclosure and local key import before any capture, at both
+390 × 844 and 320 × 568. Omit it when that preview is unavailable; CI always supplies it.
 
 The default fixture root is the committed `tests/fixtures/verification-browser`.
 `--fixtures /absolute/path/to/gray-experiments` also accepts the original complete
@@ -130,8 +131,9 @@ screenshot. Input/build preflight failures stop before the report is created.
 
 This is a browser-worker and review-UI smoke, **not new browser OCR**. The provided
 checks snapshot avoids rerunning Tesseract; previously recognized words enter
-only the later authenticated comparison and UI. The home-to-key-import-to-first-
-scan path is covered separately by the SPA and standalone integration tests.
+only the later authenticated comparison and UI. The document-check key import
+before the first scan, and the document-first path that authenticates only after
+key import, are covered separately by the SPA and standalone integration tests.
 
 Mobile emulation uses a desktop CPU. It does not establish physical-phone
 latency, iOS/WebKit behavior, camera capture quality, memory-pressure survival,
