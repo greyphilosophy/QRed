@@ -157,6 +157,11 @@ it.each([25, 29])("recovers a shadowed print with grain %i through real finder f
   });
 }, 20000);
 
+// Keep fitting public QR patterns on the bounded square copy, but do
+// not require its resampling blur to determine the observed modules.
+// Smaller camera frames can lose the narrow gap between pale QR ink
+// and text when warped a second time. Read the original pixels through
+// that same measured map only after the established fast path misses.
 it.each([false, true])("recovers original pixels after rectified evidence is lost (edge retry %s)", async sharpOnly => {
   const { seals } = await createQRedSeals({
     privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,
@@ -220,6 +225,10 @@ it("does not start native sampling after the shared deadline expires", async () 
   } finally { samples.mockRestore(); }
 }, 20000);
 
+// Share only measured preparation within one frozen photo request. The wider
+// retry must not rebuild the same page warp, normalized pixels and finder
+// observations after the earlier narrow search has already paid for them.
+// This closure is never retained across photographs or camera frames.
 it("reuses measured preparation across narrow and wide attempts on one frozen photo only", async () => {
   const { seals } = await createQRedSeals({
     privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,
@@ -239,6 +248,12 @@ it("reuses measured preparation across narrow and wide attempts on one frozen ph
     expect(scan.assessment()).toEqual({ status: "interrupted", reason: "deadline" });
     expect(locate).not.toHaveBeenCalled();
     expect(scan({ searchRadius: 12 })?.seal).toBe(seals[0]);
+    // Expose only the latest preparation/outcome category, never source pixels
+    // or recovered data. A narrow miss stays eligible for a wider later pass.
+    expect(scan.assessment()).toEqual({ status: "recovered", reason: "recovered" });
+    const assessment = scan.assessment();
+    expect(Object.keys(assessment).sort()).toEqual(["reason", "status"]);
+    assessment.status = "tampered";
     expect(scan.assessment()).toEqual({ status: "recovered", reason: "recovered" });
     const preparedCount = normalize.mock.calls.length;
     expect(preparedCount).toBeGreaterThan(0);
@@ -253,6 +268,8 @@ it("reuses measured preparation across narrow and wide attempts on one frozen ph
   } finally { locate.mockRestore(); normalize.mockRestore(); }
 }, 20000);
 
+// Bilinear camera resizing can soften the native modules too. Allow
+// one measured edge-emphasis retry, still under the shared deadline.
 it("retains completed native normalization after a narrow deadline without starting sharpening", async () => {
   const { seals } = await createQRedSeals({
     privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,
@@ -311,6 +328,8 @@ it("shares photographed paper geometry with the aligned inspector and honors an 
     expect(scan.assessment()).toEqual({ status: "recovered", reason: "recovered" });
     await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({ status: "VALID" });
 
+    // An explicit curved/quadrant mapping already supplies geometry and
+    // must not require a successful straight-paper observation.
     // A supplied map must remain usable even when straight-paper preparation
     // is unavailable; curved readers and region scans depend on this.
     const unavailable = { source: image, paper: vi.fn(() => { throw new Error("Straight map requested"); }) };

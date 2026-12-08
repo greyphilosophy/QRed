@@ -22,8 +22,6 @@ export function createPhotoScanPreparation(source) {
       }
     }
     if (!shouldContinue()) return interrupted();
-    // locatePaper currently completes synchronously once started. Its
-    // completed negative is reusable even if that work used the allowance.
     const quad = locatePaper(image), mapping = quad && pageHomography(quad);
     paperResult = { status: mapping ? "ready" : "unavailable",
       reason: mapping ? "paper-found" : "no-page", image, quad, mapping };

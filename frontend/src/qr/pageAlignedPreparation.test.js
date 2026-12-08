@@ -52,6 +52,9 @@ it("reuses completed full-page evidence and prepares quadrants only when request
 
 // One score calculation is cancellable. Only its completed list may be
 // reused; an interrupted chooseVersions result can be a truncated list.
+// Preparation belongs to one frozen image. Complete paper measurements and
+// public-pattern scores survive an early allowance; unfinished rankings do
+// not become a cached claim that a layout is absent.
 it("resumes an interrupted ranking without caching truncated version lists", () => {
   const scanner = createPageAlignedScanner(page);
   let checks = 0;

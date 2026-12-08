@@ -658,9 +658,6 @@ function refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal
   return recovered.length || singleFirst ? recovered : refineSingles(image, singles, shouldContinue, acceptPayload);
 }
 
-// Preparation belongs to one frozen image. Complete paper measurements and
-// public-pattern scores survive an early allowance; unfinished rankings do
-// not become a cached claim that a layout is absent.
 export function createPageAlignedScanner(source, { preparation, acceptPayload = () => true } = {}) {
   if (preparation && preparation.source !== source) {
     throw new Error("Photo scan preparation belongs to another image.");
@@ -684,8 +681,6 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
       return (paperResult = observed);
     }
     if (!image) {
-      // Native ImageData dimensions are prototype getters. Keep the original
-      // pixels and PDF crop metadata when materializing this working view.
       image = { ...source, data: source.data, width: source.width, height: source.height };
       if (!image.bounds) {
         const paperColor = estimatePaperColor(image);

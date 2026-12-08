@@ -36,13 +36,20 @@ it("shares completed calibration and paper geometry only within one photo reques
   expect(locatePaper).toHaveBeenCalledTimes(2);
 });
 
+// locatePaper currently completes synchronously once started. Its
+// completed negative is reusable even if that work used the allowance.
 it("retains a completed no-page observation without treating cancellation as absence", () => {
   locatePaper.mockReturnValue(null);
   const preparation = createPhotoScanPreparation(source);
   expect(preparation.paper(() => false)).toMatchObject({ status: "interrupted" });
   expect(locatePaper).not.toHaveBeenCalled();
-  expect(preparation.paper()).toMatchObject({ status: "unavailable", reason: "no-page" });
-  expect(preparation.paper()).toMatchObject({ status: "unavailable", reason: "no-page" });
+  let running = true;
+  locatePaper.mockImplementation(() => { running = false; return null; });
+  const completed = preparation.paper(() => running);
+  expect(running).toBe(false);
+  expect(completed).toMatchObject({ status: "unavailable", reason: "no-page" });
+  expect(preparation.paper(() => false)).toMatchObject({ status: "interrupted" });
+  expect(preparation.paper()).toBe(completed);
   expect(locatePaper).toHaveBeenCalledOnce();
 });
 
