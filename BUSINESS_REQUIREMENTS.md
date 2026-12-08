@@ -14,7 +14,7 @@ Contract: [BUSINESS_RULES](docs/BUSINESS_RULES.md).
 
 ### BR-02 — Discovery and recovery
 
-Open QRed using a separate navigation QR or readable address, without a native app. Recover ordinary binary QR messages from PDFs, photos and supported cameras. Display arbitrary QR contents where supported.
+Open QRed using a separate navigation QR or readable address, without a native app. Start checking from Camera or File on the home page; issuer-key import belongs inside the document check rather than on the home page. Recover ordinary binary QR messages from PDFs, photos and supported cameras. Display arbitrary QR contents where supported.
 
 Contract: [LICENSING_AND_COMPATIBILITY](docs/LICENSING_AND_COMPATIBILITY.md).
 

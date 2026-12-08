@@ -31,13 +31,13 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     scan = page.get_by_role("button", name="Camera", exact=True)
     files = page.get_by_role("button", name="File", exact=True)
     stamp = page.get_by_role("button", name="Seal PDF")
-    check_options = page.locator(".qred-check-options > summary")
     example = page.get_by_role("button", name="What if a date changes? Try an example", exact=True)
     expect(scan).to_be_visible()
     expect(stamp).to_be_visible()
-    expect(check_options).to_have_text("More options")
-    expect(check_options).to_be_visible()
-    expect(page.get_by_role("button", name="Use issuer public key", exact=True)).to_be_hidden()
+    home = page.locator('[data-qred-view="home"]')
+    expect(home.get_by_text("More options", exact=True)).to_have_count(0)
+    expect(home.get_by_text("Use issuer public key", exact=True)).to_have_count(0)
+    expect(home.locator('input[type="file"]')).to_have_count(0)
     expect(stamp.locator("img")).to_have_attribute("src", logo.get_attribute("src"))
     expect(example).to_be_visible()
     build_version = page.locator(".qred-home-footer .qred-build-version")
@@ -55,7 +55,7 @@ def test_mobile_shows_scan_and_stamp_without_scrolling(page, width, height):
     version_box = build_version.bounding_box()
     assert version_box is not None and version_box["y"] >= 0
     assert version_box["y"] + version_box["height"] <= viewport_height, (width, height, version_box)
-    for button_box in (scan_box, files.bounding_box(), stamp_box, check_options.bounding_box(), example.bounding_box(),
+    for button_box in (scan_box, files.bounding_box(), stamp_box, example.bounding_box(),
                        *(link.bounding_box() for link in project_links.all()),
                        *(link.bounding_box() for link in build_version.get_by_role("link").all())):
         assert button_box is not None
