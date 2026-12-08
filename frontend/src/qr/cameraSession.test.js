@@ -164,7 +164,7 @@ it("releases a hidden tab's stream and reopens only while the scanner is still o
 
 // Some drivers ignore torch:false. Ending that stream turns off its
 // light even when the controls fail. Keep decoding the captured pixels.
-it.each(["resume", "close"])("releases a torch that ignores off and respects %s after processing", async outcome => {
+it.each(["resume", "close", "replacement"])("releases a torch that ignores off and respects %s after processing", async outcome => {
   const page = Object.assign(new EventTarget(), { hidden: false });
   vi.stubGlobal("document", page);
   const button = Object.assign(new EventTarget(), {
@@ -193,11 +193,23 @@ it.each(["resume", "close"])("releases a torch that ignores off and respects %s 
   for (const hidden of [true, false]) { page.hidden = hidden; page.dispatchEvent(new Event("visibilitychange")); }
   expect(video.srcObject).toBeNull();
   expect(getUserMedia).not.toHaveBeenCalled();
+  // Clearing progress also happens during teardown or photo replacement.
+  // Recheck on the next visible frame before asking for the camera again.
   capture.stop();
+  expect(getUserMedia).not.toHaveBeenCalled();
   const reopen = requestAnimationFrame.mock.lastCall[0];
   if (outcome === "close") camera.stop();
+  const replacement = outcome === "replacement" ? progress.begin("captured") : null;
   reopen(); await flush();
-  if (outcome === "resume") {
+  if (replacement) {
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(video.srcObject).toBeNull();
+    replacement.stop();
+    expect(getUserMedia).not.toHaveBeenCalled();
+    requestAnimationFrame.mock.lastCall[0]();
+    await flush();
+  }
+  if (outcome !== "close") {
     expect(getUserMedia.mock.calls[0][0].video.deviceId).toEqual({ exact: "rear" });
     expect(next.getVideoTracks()[0].getSettings().torch).toBe(true);
   } else expect(getUserMedia).not.toHaveBeenCalled();
@@ -271,4 +283,109 @@ it("starts cooldown at decode completion and cancels metadata/frame callbacks on
   expect(onFrame).toHaveBeenCalledTimes(2);
   expect(test.video.onloadedmetadata).toBeNull();
   expect(cancelAnimationFrame).toHaveBeenCalledWith(7);
+});
+
+// A fresh input owns a single picker result. It cannot deliver an old
+// photo to a replacement scanner or change the normal gallery picker.
+it.each(["photo", "cancel", "close"])("owns one isolated phone picker through %s", async outcome => {
+  const inputs = [];
+  const gallery = { type: "file", accept: "image/*", setAttribute: vi.fn(), click: vi.fn() };
+  const page = Object.assign(new EventTarget(), {
+    hidden: false,
+    querySelector: vi.fn(() => gallery),
+    getElementById: vi.fn(() => gallery),
+    body: { append: vi.fn(input => inputs.push(input)) },
+    createElement: vi.fn(() => Object.assign(new EventTarget(), {
+      setAttribute: vi.fn(), click: vi.fn(), remove: vi.fn(),
+    })),
+  });
+  vi.stubGlobal("document", page);
+  vi.stubGlobal("navigator", { mediaDevices: { enumerateDevices: async () => [] } });
+  vi.stubGlobal("ImageCapture", undefined);
+  const makeButton = () => Object.assign(new EventTarget(), {
+    ownerDocument: { getElementById: () => null },
+    setAttribute() {}, removeAttribute() {}, getAttribute: () => null,
+  });
+  const requestStream = vi.fn(async () => {
+    const stream = makeStream();
+    stream.getVideoTracks = () => [{
+      getSettings: () => ({ deviceId: "rear" }), getCapabilities: () => ({ torch: false }),
+    }];
+    return stream;
+  });
+  const pending = deferred();
+  const onPhonePhoto = vi.fn(() => pending.promise);
+  const button = makeButton();
+  const first = setup({ lightButton: button, requestStream, onPhonePhoto });
+  let second;
+  const openPicker = async light => {
+    await vi.waitFor(() => expect(light.hidden).toBe(false));
+    light.dispatchEvent(new Event("click"));
+    await vi.waitFor(() => expect(light.textContent).toBe("Use phone camera"));
+    light.dispatchEvent(new Event("click"));
+  };
+  try {
+    await openPicker(button);
+    expect(inputs).toHaveLength(1);
+    const [input] = inputs;
+    expect(page.createElement).toHaveBeenCalledWith("input");
+    expect(input).not.toBe(gallery);
+    expect(input.type).toBe("file");
+    expect(input.accept).toBe("image/*");
+    expect(input.setAttribute).toHaveBeenCalledWith("capture", "environment");
+    expect(input.click).toHaveBeenCalledOnce();
+    expect(first.video.srcObject).toBeNull();
+    expect(requestStream).toHaveBeenCalledOnce();
+    const file = new Blob(["fictional document"], { type: "image/png" });
+    if (outcome === "photo") {
+      input.files = [file];
+      input.dispatchEvent(new Event("change"));
+      await flush();
+      expect(onPhonePhoto).toHaveBeenCalledOnce();
+      expect(onPhonePhoto).toHaveBeenCalledWith(file);
+      input.dispatchEvent(new Event("cancel"));
+      await flush();
+      expect(input.remove).toHaveBeenCalledOnce();
+      expect(requestStream).toHaveBeenCalledOnce();
+      pending.resolve();
+      await flush();
+      expect(requestStream).toHaveBeenCalledTimes(2);
+      expect(onPhonePhoto).toHaveBeenCalledOnce();
+    } else if (outcome === "cancel") {
+      input.dispatchEvent(new Event("cancel"));
+      input.files = [file];
+      input.dispatchEvent(new Event("change"));
+      await flush();
+      expect(onPhonePhoto).not.toHaveBeenCalled();
+      expect(requestStream).toHaveBeenCalledTimes(2);
+    } else {
+      first.camera.stop();
+      const replacementButton = makeButton(), onReplacementPhoto = vi.fn();
+      second = setup({ lightButton: replacementButton, requestStream, onPhonePhoto: onReplacementPhoto });
+      await openPicker(replacementButton);
+      expect(inputs).toHaveLength(2);
+      expect(inputs[1]).not.toBe(input);
+      input.files = [file];
+      input.dispatchEvent(new Event("change"));
+      await flush();
+      expect(onPhonePhoto).not.toHaveBeenCalled();
+      expect(onReplacementPhoto).not.toHaveBeenCalled();
+      expect(second.video.srcObject).toBeNull();
+      expect(requestStream).toHaveBeenCalledTimes(2);
+      inputs[1].files = [file];
+      inputs[1].dispatchEvent(new Event("change"));
+      await flush();
+      expect(onReplacementPhoto).toHaveBeenCalledOnce();
+      expect(onReplacementPhoto).toHaveBeenCalledWith(file);
+      expect(requestStream).toHaveBeenCalledTimes(3);
+    }
+    expect(input.remove).toHaveBeenCalledOnce();
+    expect(gallery.setAttribute).not.toHaveBeenCalled();
+    expect(gallery.click).not.toHaveBeenCalled();
+    expect(first.onError).not.toHaveBeenCalled();
+  } finally {
+    pending.resolve();
+    first.camera.stop();
+    second?.camera.stop();
+  }
 });
