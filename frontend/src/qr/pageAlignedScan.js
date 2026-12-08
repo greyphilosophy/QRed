@@ -610,9 +610,7 @@ export function refineQuadrants(image, quadrants, bestCodes, shouldContinue, onS
   return best;
 }
 
-function refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal, acceptPayload) {
-  // Each layout's budget is shared by ALL orientations, formats and scales.
-  // A four-quadrant miss can never consume the single-code allowance.
+export function refinePage(image, singles, quadrants, bestCodes, shouldContinue, onSeal, acceptPayload) {
   singles.sort((a, b) => refinementScore(b.versions) - refinementScore(a.versions));
   quadrants.sort((a, b) => b.codes.length - a.codes.length || b.score - a.score);
   const singleFirst = !bestCodes.length &&
