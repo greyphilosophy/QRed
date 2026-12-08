@@ -69,6 +69,8 @@ it.each([7, 10, 13])("fits all six available alignment markers in QR version %s"
   expect(grid?.quality).toBe(1);
 });
 
+// Preserve double-precision luminance, including thirds, for exactly the
+// same matching scores and tie-breaking as direct source-pixel reads.
 it.each([
   [true, [
     { x: 76.31306404309245, y: 585.8216292882813 },
@@ -102,6 +104,9 @@ it.each([
   expect(image.data.every((value, i) => value === original[i])).toBe(true);
 });
 
+// Sample only this marker's bounded neighborhood once. A wide search visits
+// the same pixels thousands of times; do not convert the whole phone image
+// or retain a cache after the marker has been matched.
 it("reads a bounded neighborhood instead of rereading source pixels for every shift", () => {
   const { image, mapping, version } = shiftedPatterns(27, 7);
   const data = image.data;

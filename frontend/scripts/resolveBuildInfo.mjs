@@ -6,7 +6,6 @@ const git = args => execFileSync("git", args, {
 }).trim();
 
 // Use the same validated revision for the client bundle and public build-info.json.
-// The revision date comes from Git, not the current clock, for reproducible builds.
 export function resolveBuildInfo(env = process.env, runGit = git) {
   let commit = [env.WORKERS_CI_COMMIT_SHA, env.CF_PAGES_COMMIT_SHA, env.GITHUB_SHA].find(isSha);
   if (!commit) {
