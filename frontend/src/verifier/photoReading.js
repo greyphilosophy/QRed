@@ -7,9 +7,6 @@ import { applySealedOcr } from "./ocrBaselineComparison.js";
 import { insertObservedWords } from "./photoReadingOrder.js";
 import { insideNavigationPanel, navigationPanelOverlaps } from "./photoNavigationOverlap.js";
 
-// This is a second reading, never a replacement for the displayed original.
-// Removing a pale watermark can also remove pale writing: a result using this
-// copy must always require visual review, even when its dark text agrees.
 export async function preparePhotoReading(source, { signal } = {}) {
   signal?.throwIfAborted();
   const pixels = source.getContext("2d").getImageData(0, 0, source.width, source.height);
@@ -175,9 +172,6 @@ function qualifyPhotoReadings(comparison, layout, visual, reread, originalWords)
   }
 }
 
-// The whole-page fallback keeps a second copy of the comparison. Discard the
-// same misread there only if the close-up also resolves those original words.
-// Extra ink or a stronger contradictory first reading still gets its own review.
 function reconcileOriginalReading(original, crops) {
   if (!crops.length) return original;
   const removed = new Set(), insertions = new Map(), extra = [];

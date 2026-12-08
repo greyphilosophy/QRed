@@ -40,6 +40,10 @@ const body = () => word("Friday", { x0: 100, y0: 100, x1: 180, y1: 120 });
 const review = (canvas, words, codes, expected = "Friday") => createReviewItems(comparePageReading(expected,
   { words: [body(), ...words], codes }, canvas, undefined, options));
 
+// A decoded URL alone does not establish that nearby OCR is QR artwork. This
+// proof starts AFTER optical decoding, then checks retained original pixels,
+// not the contrast copy. Exact equality includes all light modules and the
+// four-module quiet zone, so even a one-level faint addition prevents proof.
 it("accounts for QR-shaped OCR only after optical decoding and exact original-pixel agreement", () => {
   const canvas = page(), original = canvas.toBuffer("image/png");
   const codes = confirmNavigationInk(canvas, [code], options);
@@ -49,6 +53,9 @@ it("accounts for QR-shaped OCR only after optical decoding and exact original-pi
   expect(canvas.toBuffer("image/png")).toEqual(original);
 });
 
+// The exact comparison includes the quiet zone. OCR boxes may extend
+// beyond the modules into that proved white space; retain precisely the
+// complete checked square, without extending to the surrounding panel.
 it("accounts for invented OCR boxes extending into the exactly verified quiet zone", () => {
   const canvas = page(), original = canvas.toBuffer("image/png");
   const codes = confirmNavigationInk(canvas, [code], options);

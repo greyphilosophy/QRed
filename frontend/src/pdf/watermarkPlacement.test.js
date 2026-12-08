@@ -126,6 +126,8 @@ describe("page-aware watermark placement", () => {
     for (const box of boxes) expect(box.width).toBeCloseTo(box.height);
   });
 
+  // A failed first attempt should not retry nearly identical geometry.
+  // Reject candidates overlapping >70% of each previous symbol's footprint.
   it("searches a genuinely different placement after a candidate fails decoding", () => {
     const image = pageWithGraphic({ x: 260, y: 400, width: 90, height: 40 });
     // Exercise the legacy placement retry rather than the new standardized

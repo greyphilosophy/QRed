@@ -59,10 +59,6 @@ function matchesEveryPixel(image, template, x, y, size) {
   return true;
 }
 
-// A decoded URL alone does not establish that nearby OCR is QR artwork. This
-// proof starts AFTER optical decoding, then checks retained original pixels,
-// not the contrast copy. Exact equality includes all light modules and the
-// four-module quiet zone, so even a one-level faint addition prevents proof.
 export function confirmNavigationInk(canvas, codes, { pageNumber, signal } = {}) {
   signal?.throwIfAborted();
   const links = codes.filter(code => code.kind === "navigation");
@@ -90,9 +86,6 @@ export function confirmNavigationInk(canvas, codes, { pageNumber, signal } = {})
       signal?.throwIfAborted();
       const y = grid.y + offset;
       if (!matchesEveryPixel(image, pixels, grid.x - left, y - top, grid.size)) continue;
-      // The exact comparison includes the quiet zone. OCR boxes may extend
-      // beyond the modules into that proved white space; retain precisely the
-      // complete checked square, without extending to the surrounding panel.
       const confirmedNavigationInk = { x0: grid.x, y0: y,
         x1: grid.x + grid.size, y1: y + grid.size };
       return codes.map(item => item === code ? { ...item, confirmedNavigationInk } : item);

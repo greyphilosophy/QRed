@@ -98,9 +98,6 @@ export function solidFillRetries(canvas, words, maxPixels = MAX_REGION_PIXELS * 
   return candidates;
 }
 
-// Replacements are applied to the same original word array. A broader crop
-// and a narrower fill crop must never both remove the same source indices:
-// otherwise their insertions could overwrite one another and lose extra ink.
 export function mergeArtifactRetries(planned, fills, limit) {
   const overlaps = (a, b) => a.bbox.x0 < b.bbox.x1 && a.bbox.x1 > b.bbox.x0
     && a.bbox.y0 < b.bbox.y1 && a.bbox.y1 > b.bbox.y0;
@@ -132,10 +129,6 @@ export function invertSolidFill(image, crop, fill) {
   return image;
 }
 
-// An absent OCR fragment is resolved only if the independent closer reading
-// accounts for EVERY nonuniform pixel. A real minus, punctuation stroke or
-// faint addition anywhere outside those actual word boxes prevents removal.
-// Confidence alone, an empty reread, or agreement with the seal cannot do so.
 export function uniformPunctuationArtifacts(canvas, before, after,
   budget = { remainingPixels: MAX_REGION_PIXELS, remainingAttempts: 2 }) {
   if (!after.length || after.length > 120 || after.some(word => !(word.confidence >= OCR_REVIEW_THRESHOLD) || !onPage(word.bbox, canvas))) return [];
