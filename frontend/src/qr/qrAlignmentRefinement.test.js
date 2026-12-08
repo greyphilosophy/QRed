@@ -2,18 +2,22 @@ import { expect, it, vi } from "vitest";
 import { alignmentCenters } from "./qrLowLevel.js";
 import { refineQrModuleGrid } from "./qrAlignmentRefinement.js";
 
-function shiftedPatterns(shift, version = 14, pitch = 7) {
+function shiftedPatterns(shift, version = 14, pitch = 7, markerLimit = Infinity, outlier = 0) {
   const size = 17 + version * 4, margin = 50;
   const width = size * pitch + margin * 2, height = width;
   const data = new Uint8ClampedArray(width * height * 4).fill(245);
   const centers = alignmentCenters(version);
+  let markerIndex = 0;
   for (let ri = 0; ri < centers.length; ri++) for (let ci = 0; ci < centers.length; ci++) {
     if ((!ri && !ci) || (!ri && ci === centers.length - 1) || (ri === centers.length - 1 && !ci)) continue;
+    const index = markerIndex++;
+    if (index >= markerLimit) continue;
+    const extra = index === 0 ? outlier : 0;
     for (let row = -2; row <= 2; row++) for (let col = -2; col <= 2; col++) {
       const dark = Math.abs(row) === 2 || Math.abs(col) === 2 || (!row && !col);
       if (!dark) continue;
-      const x = margin + (centers[ci] + col) * pitch + shift;
-      const y = margin + (centers[ri] + row) * pitch + shift;
+      const x = margin + (centers[ci] + col) * pitch + shift + extra;
+      const y = margin + (centers[ri] + row) * pitch + shift + extra;
       for (let dy = 0; dy < pitch; dy++) for (let dx = 0; dx < pitch; dx++) {
         const at = ((y + dy) * width + x + dx) * 4;
         data[at] = data[at + 1] = data[at + 2] = 205;
@@ -47,6 +51,9 @@ it("stops between alignment markers when its scan budget expires", () => {
   expect(checks).toBe(3);
 });
 
+// A shift of half a module can move a sample into a neighboring cell.
+// Three corners contain finders instead of alignment markers. On curled
+// paper the neighboring markers can extrapolate past those visible finders.
 it("can retain the independently measured finder corners when alignment extrapolation drifts", () => {
   const { image, mapping, version, size } = shiftedPatterns(8);
   const grid = refineQrModuleGrid(image, mapping, { x: 0, y: 0, width: 1, height: 1 }, version,
@@ -62,11 +69,44 @@ it("can retain the independently measured finder corners when alignment extrapol
   expect(grid.finderModuleMap(far, far)).toEqual(grid.moduleMap(far, far));
 });
 
+it.each([[3, true], [8, false]])("does not anchor finders without sufficient measured drift (shift %i, measured %s)", (shift, measuredFinders) => {
+  const { image, mapping, version } = shiftedPatterns(shift);
+  const grid = refineQrModuleGrid(image, mapping, { x: 0, y: 0, width: 1, height: 1 }, version,
+    { searchRadius: 12, foregroundRobust: true, measuredFinders });
+  expect(grid?.quality).toBe(1);
+  expect(grid.finderModuleMap).toBeUndefined();
+});
+
+// Versions 7–13 have only six alignment markers after excluding finders.
+// Require every one rather than an impossible seven; larger grids retain
+// their existing seven-inlier minimum and floor-half candidate gate.
 it.each([7, 10, 13])("fits all six available alignment markers in QR version %s", version => {
   const { image, mapping } = shiftedPatterns(3, version);
   const grid = refineQrModuleGrid(image, mapping, { x: 0, y: 0, width: 1, height: 1 }, version,
     { searchRadius: 12, foregroundRobust: true });
   expect(grid?.quality).toBe(1);
+});
+
+it.each([7, 10, 13])("rejects five of six alignment markers in QR version %s", version => {
+  const { image, mapping } = shiftedPatterns(3, version, 7, 5);
+  expect(refineQrModuleGrid(image, mapping, { x: 0, y: 0, width: 1, height: 1 }, version,
+    { searchRadius: 12, foregroundRobust: true })).toBeNull();
+});
+
+it.each([7, 10, 13])("rejects six visible markers with one geometric outlier in QR version %s", version => {
+  const { image, mapping } = shiftedPatterns(3, version, 7, 6, 25);
+  // The displaced marker is within the search radius but not the fitted grid.
+  expect(refineQrModuleGrid(image, mapping, { x: 0, y: 0, width: 1, height: 1 }, version,
+    { searchRadius: 39, foregroundRobust: true })).toBeNull();
+});
+
+it.each([[14, 7, 13], [27, 11, 22]])("enforces the larger-grid marker threshold in QR version %s", (version, minimum, total) => {
+  const region = { x: 0, y: 0, width: 1, height: 1 };
+  const options = { searchRadius: 12, foregroundRobust: true };
+  const complete = shiftedPatterns(3, version, 7, minimum);
+  expect(refineQrModuleGrid(complete.image, complete.mapping, region, version, options)?.quality).toBe(minimum / total);
+  const incomplete = shiftedPatterns(3, version, 7, minimum - 1);
+  expect(refineQrModuleGrid(incomplete.image, incomplete.mapping, region, version, options)).toBeNull();
 });
 
 // Preserve double-precision luminance, including thirds, for exactly the

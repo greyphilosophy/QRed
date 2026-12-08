@@ -175,9 +175,6 @@ export function refineQrModuleGrid(image, pageMapping, region, version, {
         col: cc, row: rr, x: found.x, y: found.y, score: found.score, ri, ci,
       });
     }
-  // Versions 7–13 have only six alignment markers after excluding finders.
-  // Require every one rather than an impossible seven; larger grids retain
-  // their existing seven-inlier minimum and majority candidate gate.
   const minimumInliers = Math.min(7, centers.length ** 2 - 3);
   if (points.length < Math.max(minimumInliers, Math.floor((centers.length ** 2 - 3) * 0.5)))
     return null;
@@ -241,7 +238,6 @@ export function refineQrModuleGrid(image, pageMapping, region, version, {
     };
   }
   const result = { moduleMap: mapWith(grid), quality: inlierCount / (m * m - 3) };
-  // A shift of half a module can move a sample into a neighboring cell.
   const halfPitch = Math.min(Math.hypot(right.x - middle.x, right.y - middle.y),
     Math.hypot(down.x - middle.x, down.y - middle.y)) / 2;
   const finderPositions = [[3.5, 3.5], [size - 3.5, 3.5], [3.5, size - 3.5]];
@@ -249,8 +245,6 @@ export function refineQrModuleGrid(image, pageMapping, region, version, {
     const measured = map(col, row), inferred = result.moduleMap(col, row);
     return Math.hypot(measured.x - inferred.x, measured.y - inferred.y) > halfPitch;
   })) {
-    // Three corners contain finders instead of alignment markers. On curled
-    // paper the neighboring markers can extrapolate past those visible finders.
     const anchored = grid.slice();
     for (const [col, row] of [[0, 0], [m - 1, 0], [0, m - 1]]) {
       const x = markers[col], y = markers[row];
