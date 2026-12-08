@@ -119,6 +119,54 @@ it("keeps the missing-quadrant retry within the shared matrix allowance", () => 
   expect(digest(fourCodes.data)).toBe(before);
 }, 15000);
 
+// Establish positive native-only recovery alongside the permanent-miss and
+// cancellation controls. Decoder suppression models a coarse sampling miss,
+// not physical optical degradation. The location must use native paper edges,
+// not merely a later successful coarse hypothesis.
+it("checkpoints a fourth distinct payload recovered on the native paper grid", () => {
+  const pixels = fourCodes.data.slice(), quad = locatePaper(fourCodes);
+  const { width, height } = fourCodes;
+  const raw = { width, height, data: pixels }, before = digest(pixels);
+  expect(locatePaper(raw, { nativeResolution: true })).toEqual(corners);
+  let nativeReads = 0, suppressed = 0;
+  const source = { ...raw, data: new Proxy(pixels, {
+    get(target, property) {
+      if (property === "0") nativeReads++;
+      return Reflect.get(target, property, target);
+    },
+  }) };
+  const preparation = { source, paper: () => ({ status: "ready", image: source, quad }) };
+  jsQR.mockImplementation((...args) => {
+    const found = actualJsQR(...args);
+    if (!nativeReads && qredPayloadFromScanResult(found) === seals[0]) {
+      suppressed++;
+      return null;
+    }
+    return found;
+  });
+  const onSeal = vi.fn();
+  const result = createPageAlignedScanner(source, { preparation }).scan({
+    deep: true, maxAttempts: 64, onSeal,
+  });
+  expect(suppressed).toBeGreaterThan(0);
+  expect(nativeReads).toBeGreaterThan(0);
+  expect(result).toHaveLength(4);
+  expect(new Set(result.map(found => found.seal))).toEqual(new Set(seals));
+  expect(onSeal.mock.calls.map(([seal]) => seal)).toEqual(
+    result.map(found => found.seal));
+  expect(onSeal.mock.calls.at(-1)[0]).toBe(seals[0]);
+  const recovered = result.find(found => found.seal === seals[0]);
+  const region = pageWatermarkRegions(4)[0];
+  const expectedX = 60 + 1223 * region.x, expectedY = 60 + 1583 * region.y;
+  expect(recovered.code.location.topLeftCorner.x).toBeCloseTo(expectedX, 5);
+  expect(recovered.code.location.topLeftCorner.y).toBeCloseTo(expectedY, 5);
+  expect(recovered.code.location.bottomRightCorner.x).toBeCloseTo(expectedX + 1223 * region.width, 5);
+  expect(recovered.code.location.bottomRightCorner.y).toBeCloseTo(expectedY + 1583 * region.height, 5);
+  expect(jsQR.mock.calls.length).toBeLessThanOrEqual(64);
+  expect(recoverRefinedQrRegion).not.toHaveBeenCalled();
+  expect(digest(pixels)).toBe(before);
+}, 90000);
+
 it("returns the three checkpoints without another matrix attempt when their deadline expires", () => {
   jsQR.mockImplementation((...args) => {
     const found = actualJsQR(...args);
