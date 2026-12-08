@@ -1,6 +1,4 @@
-"""Import an issuer key before decoding the first original fictional image."""
-
-from pathlib import Path
+"""Verify the first original fictional image with an independently imported issuer key."""
 
 import pytest
 from playwright.sync_api import expect
@@ -12,8 +10,12 @@ from fixture_support import DEMO_PUBLIC_KEY, fixture_path
 INVOICE_PHOTO = fixture_path("compact-qr", "invoice-full-300dpi.png")
 
 
-@pytest.mark.parametrize("path", ["/", "/verify.htm"], ids=["home", "standalone"])
-def test_imported_issuer_key_authenticates_the_first_selected_image(page, path):
+@pytest.mark.parametrize(
+    "path,preload_key",
+    [("/", True), ("/", False), ("/verify.htm", True)],
+    ids=["home", "home-document-first", "standalone"],
+)
+def test_imported_issuer_key_authenticates_the_first_selected_image(page, path, preload_key):
     """Use the actual file picker, image decoder, QR worker and verifier.
 
     The optional default-key endpoint cannot authenticate this fixture. The
@@ -33,31 +35,44 @@ def test_imported_issuer_key_authenticates_the_first_selected_image(page, path):
     expect(page.locator(".verification-result, .seal-item")).to_have_count(0)
 
     if path == "/":
-        issuer_key = page.get_by_role("button", name="Use issuer public key", exact=True)
-        expect(issuer_key).to_be_hidden()
-        page.locator(".qred-check-options > summary").click()
-        expect(issuer_key).to_be_visible()
-        issuer_key.click()
-        expect(page.locator('[data-qred-view="check"]')).to_be_visible()
-        expect(details.locator("summary")).to_be_focused()
-    else:
+        home = page.locator('[data-qred-view="home"]')
+        expect(home.get_by_text("More options", exact=True)).to_have_count(0)
+        expect(home.get_by_text("Use issuer public key", exact=True)).to_have_count(0)
+
+    def import_key():
+        expect(details).to_have_js_property("open", True)
+        expect(key_input).to_be_visible()
+        key_input.set_input_files({
+            "name": "issuer-public-key.txt", "mimeType": "text/plain",
+            "buffer": DEMO_PUBLIC_KEY.encode(),
+        })
+        expect(page.get_by_text(
+            "Public key opened. New and collected seals are checked with this key.", exact=True,
+        )).to_be_visible()
+
+    if preload_key:
+        if path == "/":
+            # Enter the actual document check via File, without selecting a file yet.
+            with page.expect_file_chooser() as chosen:
+                browse_files(page)
+            chosen.value.set_files([])
+            expect(page.locator('[data-qred-view="check"]')).to_be_visible()
         details.locator("summary").click()
-    expect(details).to_have_js_property("open", True)
-    expect(key_input).to_be_visible()
-    key_input.set_input_files({
-        "name": "issuer-public-key.txt", "mimeType": "text/plain",
-        "buffer": DEMO_PUBLIC_KEY.encode(),
-    })
-    expect(page.get_by_text(
-        "Public key opened. New and collected seals are checked with this key.", exact=True,
-    )).to_be_visible()
-    expect(page.locator(".verification-result, .seal-item")).to_have_count(0)
+        import_key()
+        expect(page.locator(".verification-result, .seal-item")).to_have_count(0)
 
     # The full-resolution saved PDF raster also meets the standalone page-photo
     # size requirement. Do not replace it with a generated QR or inject a seal.
     with page.expect_file_chooser() as chosen:
         browse_files(page)
     chosen.value.set_files(INVOICE_PHOTO)
+    if not preload_key:
+        # A local-key seal must expose the key importer and remain unverified
+        # until the correct independently obtained key is supplied.
+        expect(details).to_have_js_property("open", True, timeout=60000)
+        show_seal_details(page)
+        expect(page.get_by_role("heading", name="UNVERIFIED", exact=True)).to_be_visible(timeout=60000)
+        import_key()
     show_seal_details(page)
 
     if path == "/":

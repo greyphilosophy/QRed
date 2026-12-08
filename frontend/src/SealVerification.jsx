@@ -265,7 +265,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       <summary>Optional: issuer public key</summary>
       <p>{hasLocalSeals
         ? "This collection includes a seal made with a private key file. Use the issuer’s public key file to verify it."
-        : "If the issuer supplied a public key, open it before scanning or choosing a page."}</p>
+        : "If the issuer supplied a public key, you can open it here."}</p>
       <label htmlFor="issuer-public-key-file">Open issuer public key file</label>
       <input id="issuer-public-key-file" type="file" accept=".txt,text/plain" onChange={openPublicKeyFile} disabled={openingKey} />
       <p role="status">{keyFileStatus}</p>

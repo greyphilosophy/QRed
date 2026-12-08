@@ -88,20 +88,18 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-it("opens the issuer key through More options before the first camera scan and authenticates that scan", async () => {
+it("opens the issuer key inside a document check before the first camera scan and authenticates that scan", async () => {
   const { seals } = await createQRedSeals({ content: "First scan with an issuer key", privateKey, publicKey });
   render(<App />);
   const details = document.getElementById("issuer-key-options");
   expect(details.open).toBe(false);
   expect(verificationView.props.verification.seals).toEqual([]);
-  const options = screen.getByText("More options", { exact: true });
-  expect(options.closest("details").open).toBe(false);
-  fireEvent.click(options);
-  expect(options.closest("details").open).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Use issuer public key", exact: true }));
+  expect(screen.queryByText("More options", { exact: true })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "File", exact: true }));
   expect(document.querySelector('[data-qred-view="check"]').hidden).toBe(false);
+  expect(details.open).toBe(false);
+  fireEvent.click(details.querySelector("summary"));
   expect(details.open).toBe(true);
-  expect(document.activeElement).toBe(details.querySelector("summary"));
   expect(scanner.props).toBeNull();
   selectKey(publicKey + "\n");
   await screen.findByText(/Public key opened/);
@@ -125,9 +123,8 @@ it("passes a key opened before any seal to the first selected-photo worker", asy
     drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(20 * 30 * 4), width: 20, height: 30 }),
   });
   vi.mocked(scanPhotoInWorker).mockResolvedValue({ status: "feedback", message: "No readable seal found." });
-  render(<App />);
-  fireEvent.click(screen.getByText("More options", { exact: true }));
-  fireEvent.click(screen.getByRole("button", { name: "Use issuer public key", exact: true }));
+  renderFilesApp();
+  fireEvent.click(document.querySelector("#issuer-key-options > summary"));
   selectKey(publicKey);
   await screen.findByText(/Public key opened/);
   expect(verificationView.props.verification.seals).toEqual([]);
@@ -245,6 +242,7 @@ it("opens an issuer key locally and rechecks collected seals, preserving the key
   renderCameraApp();
   await scanSeals([seals[0]]);
   expect(await screen.findByRole("heading", { name: "UNVERIFIED", hidden: true })).toBeTruthy();
+  expect(document.getElementById("issuer-key-options").open).toBe(true);
   const requestsBefore = fetch.mock.calls.length;
 
   selectKey(publicKey);

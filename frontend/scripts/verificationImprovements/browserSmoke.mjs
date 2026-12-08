@@ -110,7 +110,7 @@ async function checkProductionKeyEntry(viewport, reportKey) {
   const url = new URL(args["app-url"]);
   assert.ok(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname), "Production UI check must also be local");
   const result = report[reportKey] = { url: url.href, viewport, consoleErrors: [], pageErrors: [], externalRequests: [], requests: [], layoutChecks: [], complete: false,
-    scope: "Actual default production home, optional key disclosure, and local public-key import; no camera capture or OCR." };
+    scope: "Actual default production home, document-first File entry, optional key disclosure inside the check, and local public-key import; no camera capture or OCR." };
   const screenshotPrefix = `production-${viewport.width}x${viewport.height}`;
   const appContext = await browser.newContext({ viewport, screen: viewport,
     deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: "allow" });
@@ -127,11 +127,21 @@ async function checkProductionKeyEntry(viewport, reportKey) {
     await appPage.getByRole("heading", { name: "Check document", exact: true }).waitFor();
     assert.equal(await appPage.locator("#issuer-key-options").evaluate(details => details.open), false);
     await layout("production home", appPage, result.layoutChecks); await screenshot(`${screenshotPrefix}-home.png`, true, appPage);
-    const issuerKey = appPage.getByRole("button", { name: "Use issuer public key", exact: true });
-    assert.equal(await issuerKey.isVisible(), false);
-    await appPage.locator(".qred-check-options > summary").tap();
-    await layout("production expanded check options", appPage, result.layoutChecks);
-    await issuerKey.tap();
+    const home = appPage.locator('[data-qred-view="home"]');
+    assert.equal(await home.getByText("More options", { exact: true }).count(), 0);
+    assert.equal(await home.getByText("Use issuer public key", { exact: true }).count(), 0);
+    assert.equal(await home.locator('input[type="file"]').count(), 0);
+    assert.equal(await home.getByRole("button", { name: "Camera", exact: true }).isVisible(), true);
+    const [chooser] = await Promise.all([
+      appPage.waitForEvent("filechooser"),
+      home.getByRole("button", { name: "File", exact: true }).tap(),
+    ]);
+    await chooser.setFiles([]);
+    const check = appPage.locator('[data-qred-view="check"]');
+    await check.waitFor({ state: "visible" });
+    await layout("production document check", appPage, result.layoutChecks);
+    assert.equal(await appPage.locator("#issuer-key-options").evaluate(details => details.open), false);
+    await appPage.locator("#issuer-key-options > summary").tap();
     assert.equal(await appPage.locator("#issuer-key-options").evaluate(details => details.open), true);
     await layout("production optional key disclosure", appPage, result.layoutChecks);
     const publicKey = manifest.value.seals[inkCase.sealId].publicKey;
@@ -146,6 +156,8 @@ async function checkProductionKeyEntry(viewport, reportKey) {
     await appPage.getByRole("button", { name: "QRed home", exact: true }).tap();
     await appPage.getByRole("heading", { name: "Check document", exact: true }).waitFor();
     await layout("production home after import", appPage, result.layoutChecks);
+    assert.equal(await home.getByText("More options", { exact: true }).count(), 0);
+    assert.equal(await home.getByRole("button", { name: "Return to document check", exact: true }).count(), 0);
     assert.equal(result.consoleErrors.length, 0); assert.equal(result.pageErrors.length, 0); assert.equal(result.externalRequests.length, 0);
     assert.equal(result.requests.filter(request => /\/ocr\/|traineddata|\.wasm$/.test(request.path)).length, 0);
     result.complete = true;

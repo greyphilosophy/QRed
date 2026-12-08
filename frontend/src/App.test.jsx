@@ -120,6 +120,9 @@ describe("App PDF signing keys", () => {
     expect(screen.getByRole("button", { name: "Seal PDF" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "What if a date changes? Try an example" })).toBeTruthy();
     expect(screen.queryByLabelText("Private Key")).toBeNull();
+    expect(screen.queryByText("More options", { exact: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use issuer public key", exact: true, hidden: true })).toBeNull();
+    expect(document.querySelector('[data-qred-view="home"] input[type="file"]')).toBeNull();
     expect(document.querySelector(".qred-home-footer .qred-build-version")).toBeTruthy();
   });
 
