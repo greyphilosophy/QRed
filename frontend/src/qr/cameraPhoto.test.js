@@ -133,12 +133,16 @@ it("closes a late decoded bitmap after cancellation without changing the retaine
   expect(context.drawImage).not.toHaveBeenCalled();
 });
 
+// Once replacing the retained canvas begins, a drawing failure must
+// surface instead of pairing old decoder pixels with a different photo.
 it("does not reuse old decoding pixels if replacing the retained photo fails", async () => {
   context.drawImage.mockImplementation(() => { throw new Error("Drawing failed"); });
   await expect(captureCameraPhoto(video, canvas)).rejects.toThrow("Drawing failed");
   expect(bitmap.close).toHaveBeenCalledTimes(1);
 });
 
+// Optional capability discovery must not prevent a supported still.
+// Do not retry permission/security or other camera failures.
 it.each(["missing", "unsupported"])("takes a native still when optional capability discovery is %s", async kind => {
   if (kind === "missing") delete camera.getPhotoCapabilities;
   else camera.getPhotoCapabilities.mockRejectedValue(new DOMException("not implemented", "NotSupportedError"));
@@ -148,6 +152,8 @@ it.each(["missing", "unsupported"])("takes a native still when optional capabili
   expect(onDiagnostic).toHaveBeenCalledWith({ source: "native-still", width: 4000, height: 3000, sourceWidth: 4000, sourceHeight: 3000, preparationMs: expect.any(Number), reason: "captured" });
 });
 
+// Some devices advertise dimensions they reject together. Retry once
+// without optional sizing, preserving the light choice and deadline.
 it.each(["NotSupportedError", "OverconstrainedError", "TypeError"])("retries rejected dimensions once after %s without enabling flash", async name => {
   camera.takePhoto.mockRejectedValueOnce(new DOMException("invalid dimensions", name));
   expect(await captureCameraPhoto(video, canvas)).toBe(pixels);
@@ -308,6 +314,7 @@ it("cancels a pending selected photo without replacing pixels or publishing stal
 });
 
 
+// As with native capture, do not fall back to old pixels if drawing fails.
 it.each(["native", "selected"].flatMap(source => [
   [source, 5312, 2988], [source, 7680, 4320], [source, 2988, 5312], [source, 4032, 3024],
 ]))("keeps a %s %i×%i photo inside the native decoder's exact pixel cap", async (source, width, height) => {

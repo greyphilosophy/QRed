@@ -7,8 +7,6 @@ const CAMERA_ACCESS_TIMEOUT_MS = 30000;
 const FIRST_FRAME_TIMEOUT_MS = 10000;
 const LIGHT_LENS_TIMEOUT_MS = 2500;
 
-// Keep the scanner session while the user changes tabs, but own a camera
-// only while visible. Closing or leaving the page permanently ends the session.
 export function startCameraSession(options) {
   const page = globalThis.document;
   let attempt = null, closePhonePicker = null;
@@ -80,8 +78,6 @@ export function startCameraSession(options) {
       requestStream: deviceId ? () => requestCameraById(deviceId) : options.requestStream,
       seekingLight, restoreLight, preferPhoneCamera,
       onPhoneCamera: options.onPhonePhoto ? openPhoneCamera : undefined,
-      // Some drivers ignore torch:false. Ending that stream turns off its
-      // light even when the controls fail. Keep decoding the captured pixels.
       onTorchStuck: track => {
         if (controller.signal.aborted) return;
         rememberLitCamera(track);
@@ -174,7 +170,6 @@ async function openPreview({ video, requestStream = signal => getPreferredCamera
     }
     if (!waitingForLight && performance.now() - lastScanAt >= interval) {
       try { onFrame(); } catch (error) { fail(error, "frame"); return; }
-      // Count from completion so expensive decoding still yields to input.
       lastScanAt = performance.now();
     }
     if (!signal.aborted) animation = requestAnimationFrame(tick);
@@ -205,8 +200,6 @@ async function openPreview({ video, requestStream = signal => getPreferredCamera
     if (!waitForMetadata || video.readyState >= 1) startFrames();
   } catch (error) { fail(error, "play"); return; }
 
-  // Some camera drivers wait for playback before applying focus or zoom.
-  // These controls are optional and must never gate the preview or frame loop.
   if (!signal.aborted) {
     controls = attachCameraLight(lightButton, stream.getVideoTracks?.()[0], { video, progress, framingSelect,
       enableOnPlayback: waitingForLight, preferPhoneCamera, onPhoneCamera, onLightUnavailable, onTorchStuck,

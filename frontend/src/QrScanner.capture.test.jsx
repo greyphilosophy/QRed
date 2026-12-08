@@ -61,6 +61,8 @@ it.each(["manual", "automatic"])("uses native still pixels after unavailable cap
   expect(camera.previewScan).not.toHaveBeenCalled();
 });
 
+// A previously captured photo can finish even if reopening the
+// preview fails after a tab switch. Keep its canvas mounted.
 it("finishes a captured photo if the camera cannot reopen on return to the tab", async () => {
   const onSealDetected = vi.fn();
   const { bitmap, canvas } = open({ onSealDetected });

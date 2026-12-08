@@ -6,6 +6,8 @@ const trackFor = deviceId => ({ getSettings: () => ({ deviceId, facingMode: "env
 beforeEach(() => { localStorage.clear(); vi.resetModules(); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); });
 
+// Keep a camera confirmed by the user's light/framing choice only for this
+// page visit. A reload chooses a rear camera from its current capabilities.
 it("reopens the confirmed camera during this visit without storing it or requesting lighting", async () => {
   const { rememberPreferredCamera } = await import("./cameraPreference.js");
   const getItem = vi.spyOn(Storage.prototype, "getItem"), setItem = vi.spyOn(Storage.prototype, "setItem");
@@ -24,14 +26,17 @@ it("reopens the confirmed camera during this visit without storing it or request
   expect(setItem).not.toHaveBeenCalled();
 });
 
+// Remove the preference saved by older versions without reading or using it.
 it("discards the previous visit's choice and removes only the legacy preference on load", async () => {
   const { rememberPreferredCamera } = await import("./cameraPreference.js");
   rememberPreferredCamera(trackFor("previous-visit"));
   localStorage.setItem(storageKey, "legacy-camera");
   localStorage.setItem("unrelated", "keep");
+  const getItem = vi.spyOn(Storage.prototype, "getItem");
   vi.resetModules();
   const { getPreferredCameraStream, QR_CAMERA_CONSTRAINTS } = await import("./cameraControls.js");
   const { preferredCameraId } = await import("./cameraPreference.js");
+  expect(getItem).not.toHaveBeenCalled();
   expect({ ...localStorage }).toEqual({ unrelated: "keep" });
   expect(preferredCameraId()).toBeNull();
   const stream = { getTracks: () => [] };
@@ -101,6 +106,7 @@ it("keeps the choice for this page when persistent storage is blocked", async ()
   expect(preferredCameraId()).toBeNull();
 });
 
+// A late failure must not erase a newer successful choice.
 it("ignores unavailable IDs and known front cameras and preserves a newer choice after a stale failure", async () => {
   const { preferredCameraId, rememberPreferredCamera, forgetPreferredCamera } = await import("./cameraPreference.js");
   expect(preferredCameraId()).toBeNull();

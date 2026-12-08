@@ -1,8 +1,5 @@
-// Keep a camera confirmed by the user's light/framing choice only for this
-// page visit. A reload chooses a rear camera from its current capabilities.
 let selectedId = null;
 
-// Remove the preference saved by older versions without reading or using it.
 try { globalThis.localStorage?.removeItem("qred.document-camera.v1"); }
 catch { /* Camera access still works when browser storage is blocked. */ }
 
@@ -23,7 +20,6 @@ export function rememberPreferredCamera(track) {
 }
 
 export function forgetPreferredCamera(id) {
-  // A late failure must not erase a newer successful choice.
   if (preferredCameraId() !== id) return;
   selectedId = null;
 }
