@@ -65,8 +65,10 @@ See [watermark recovery](WATERMARK_DECODING.md),
 ## Check documents
 
 Choose **Camera** or **File** under **Check document**. The file picker accepts
-PDFs, photos and saved scan ZIPs. Choose **Use issuer public key** if needed
-and obtain the key independently. Account seals use bundled authority keys;
+PDFs, photos and saved scan ZIPs. Start with the document, not the key. For
+seals made with a local private key, the document check opens **Optional:
+issuer public key**; obtain the corresponding public key independently through
+a trusted channel and open it there. Account seals use bundled authority keys;
 unknown authorities remain unverified.
 
 An unchanged PDF with a valid final-file receipt, complete authenticated

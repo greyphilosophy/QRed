@@ -38,7 +38,6 @@ function App() {
   const [mobile] = useState(isMobileDevice);
   const app = useRef(null);
   const cameraWasScanning = useRef(false);
-  const issuerKeyRequested = useRef(false);
   const verification = useSealVerification();
   const hasCheck = Boolean(verification.hasActivity || verification.seals.length || verification.scanImages.photos.length || verification.busy);
 
@@ -53,15 +52,6 @@ function App() {
       heading.focus({ preventScroll: true });
       if (route !== "check") (heading.matches(".seal-progress-panel") ? heading : app.current)?.scrollIntoView?.({ block: "start" });
     }
-  }, [route]);
-  useEffect(() => {
-    if (route !== "check" || !issuerKeyRequested.current) return;
-    issuerKeyRequested.current = false;
-    const details = document.getElementById("issuer-key-options");
-    if (!details) return;
-    details.open = true;
-    details.querySelector("summary")?.focus({ preventScroll: true });
-    details.scrollIntoView?.({ block: "start" });
   }, [route]);
   useEffect(() => {
     if (route !== "camera") { cameraWasScanning.current = false; return; }
@@ -127,13 +117,6 @@ function App() {
             <button type="button" className="qred-method qred-method-primary" onClick={() => navigate("camera")}><AppIcon name="camera" /><span>Camera</span></button>
             <button type="button" className="qred-method" onClick={() => choosePhoto(true)}><AppIcon name="file" /><span>File</span></button>
           </div>
-          <details className="qred-check-options">
-            <summary>More options</summary>
-            <p>If the issuer gave you a public key, open it before scanning or choosing the document.</p>
-            <button type="button" className="qred-secondary-action" onClick={() => { issuerKeyRequested.current = true; navigate("check"); }}>
-              Use issuer public key
-            </button>
-          </details>
           {mobile && <p className="qred-mobile-security">Use airplane mode for extra security</p>}
           {hasCheck && <button type="button" className="qred-resume" onClick={() => navigate("check")}>Return to document check</button>}
         </section>

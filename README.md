@@ -23,8 +23,9 @@ and checking work offline once required resources and trust keys are available.
 ### Check a printed document or PDF
 
 Open QRed from the printed navigation code or address. Under **Check document**
-choose **Camera** or **File**. Obtain an independently trusted issuer public key
-if needed; account seals use bundled authority keys.
+choose **Camera** or **File**. If a local-key seal requires an issuer public
+key, open the independently trusted key inside the document check; account
+seals use bundled authority keys.
 
 - An exact PDF result authenticates the complete finished issued file and
   ordered signed records without OCR.

@@ -16,6 +16,8 @@
       "contract": "docs/LICENSING_AND_COMPATIBILITY.md",
       "tests": [
         "tests/test_qr_image_uploads.py",
+        "tests/test_mobile_landing.py",
+        "frontend/src/App.test.jsx",
         "frontend/src/qr/qrPayload.test.js",
         "frontend/src/qr/decodePhoto.integration.test.js"
       ]
@@ -36,7 +38,8 @@
         "frontend/src/qredVerifier.test.js",
         "frontend/src/sealCollection.test.js",
         "frontend/src/pdfPageMembership.test.js",
-        "tests/test_key_management.py"
+        "tests/test_key_management.py",
+        "tests/test_issuer_key_before_scan.py"
       ]
     },
     {
