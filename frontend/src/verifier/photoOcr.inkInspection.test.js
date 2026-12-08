@@ -71,6 +71,8 @@ it("discovers from untouched pixels without signed text and returns inspection, 
   } finally { f.reader.dispose(); }
 });
 
+// Optional discovery cannot erase a completed OCR result or imply
+// that unexamined regions were clear when its worker is unavailable.
 it("retains a completed reading and explicit incomplete inspection if discovery fails", async () => {
   const f = fixture({ discoverInk: vi.fn().mockRejectedValue(new Error("Worker unavailable")) });
   try {
@@ -127,6 +129,9 @@ it("shares the retry deadline and processed-pixel allowance instead of starting 
   } finally { f.reader.dispose(); }
 });
 
+// Read retained native pixels in bounded tiles when a source file
+// is available. Never inspect the contrast-assisted canvas, resize
+// a tile, or pass signed wording/layout into region discovery.
 it("reads native source tiles without scaling and maps inspection locations back to the displayed photo", async () => {
   const native = createCanvas(400, 400), context = native.getContext("2d");
   context.fillStyle = "white"; context.fillRect(0, 0, 400, 400);
@@ -160,7 +165,8 @@ it("includes discovery once when comparing the retained original OCR reading", (
 });
 
 function stalledNativeImage() {
-  const decode = vi.fn(() => new Promise(() => {})), revokeObjectURL = vi.fn();
+  let finishDecode;
+  const decode = vi.fn(() => new Promise(resolve => { finishDecode = resolve; })), revokeObjectURL = vi.fn();
   let image;
   vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:stalled-native"), revokeObjectURL });
   vi.stubGlobal("Image", class {
@@ -168,9 +174,11 @@ function stalledNativeImage() {
     constructor() { image = this; }
     decode() { return decode(); }
   });
-  return { decode, revokeObjectURL, image: () => image };
+  return { decode, revokeObjectURL, image: () => image, finish: () => finishDecode() };
 }
 
+// Image.decode can stall independently of the processing worker. A late
+// decoded image cannot extend a retry budget or delay cancellation.
 it("aborts a stalled native-image decode before the discovery worker starts", async () => {
   const native = stalledNativeImage();
   const f = fixture({ reference: { text: "Read", file: { type: "image/png", size: 1000 } } });
@@ -178,6 +186,12 @@ it("aborts a stalled native-image decode before the discovery worker starts", as
   await vi.waitFor(() => expect(native.decode).toHaveBeenCalledTimes(1));
   f.reader.dispose();
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  expect(f.discoverInk).not.toHaveBeenCalled();
+  expect(native.image().src).toBe("");
+  expect(native.revokeObjectURL).toHaveBeenCalledTimes(1);
+  native.finish();
+  await Promise.resolve();
+  await Promise.resolve();
   expect(f.discoverInk).not.toHaveBeenCalled();
   expect(native.image().src).toBe("");
   expect(native.revokeObjectURL).toHaveBeenCalledTimes(1);
@@ -199,6 +213,13 @@ it("expires a stalled native-image decode inside the shared allowance and preser
     const reading = await pending;
     expect(reading.words.map(word => word.text)).toEqual(["Read"]);
     expect(reading.inkInspection).toEqual({ regions: [], complete: false, reason: "deadline" });
+    expect(native.image().src).toBe("");
+    expect(native.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(discoverInk).toHaveBeenCalledTimes(1);
+    expect(discoverInk.mock.calls[0][0]).toBe(f.canvas);
+    native.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(discoverInk).toHaveBeenCalledTimes(1);
     expect(native.image().src).toBe("");
     expect(native.revokeObjectURL).toHaveBeenCalledTimes(1);
   } finally { f.reader.dispose(); }
