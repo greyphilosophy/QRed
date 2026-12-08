@@ -92,6 +92,8 @@ it.each([0, 25, 35])("authenticates a shaded overprinted watermark (opaque panel
     .resolves.toMatchObject({ status: "INVALID" });
 }, 20000);
 
+// Even correctly located markers can cross a deep shadow. Try
+// its edge-based contrast reader once for this page layout.
 it("retries an interrupted shadow read and skips a completed miss for the same page layout", async () => {
   const { image } = await overprintedWatermark(35);
   const scan = createRectifiedSealScanner(image);
@@ -130,6 +132,8 @@ it("authenticates an overprinted seal when one corner of the paper bends inward"
     .resolves.toMatchObject({ status: "INVALID" });
 }, 20000);
 
+// Preserve the narrow estimate first. A wider neighborhood is less
+// sensitive to foreground/resampling; reuse it for two nearby cuts.
 it.each([25, 29])("recovers a shadowed print with grain %i through real finder fitting and local retries", async grain => {
   const { seals } = await createQRedSeals({
     privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,
@@ -143,13 +147,27 @@ it.each([25, 29])("recovers a shadowed print with grain %i through real finder f
   const image = shadowedPrint(symbol, grain), original = image.data.slice();
   // Observe calls without replacing the pixel classifier or any geometry.
   const classify = vi.spyOn(moduleSamples, "classifyLocalModuleSamples");
+  const measure = vi.spyOn(moduleSamples, "measureLocalModuleContrast");
   const samples = vi.spyOn(moduleSamples, "collectModuleSamples");
   let result;
   try {
     result = scanRectifiedSeal(image, { searchRadius: 12 });
-    if (grain === 29) expect(classify.mock.calls.some(([, options]) => options.thresholdFraction === 0.4)).toBe(true);
+    if (grain === 29) {
+      const retry = classify.mock.calls.find(([, options]) => options.thresholdFraction === 0.4);
+      expect(retry).toBeDefined();
+      const [observations, options] = retry;
+      const related = classify.mock.calls.filter(([candidate]) => candidate === observations);
+      expect(related.map(([, cut]) => cut.thresholdFraction)).toEqual([0.5, 0.5, 0.4]);
+      const calibrations = measure.mock.calls.flatMap(([candidate, settings], index) =>
+        candidate === observations ? [{ radius: settings.radius, result: measure.mock.results[index].value }] : []);
+      expect(calibrations.map(item => item.radius)).toEqual([8, 12]);
+      expect(related[0][1].contrast).toBe(calibrations[0].result);
+      expect(related[1][1].contrast).toBe(calibrations[1].result);
+      expect(options.contrast).toBe(calibrations[1].result);
+      expect(samples.mock.results.filter(item => item.value === observations)).toHaveLength(1);
+    }
     if (grain === 25) expect(samples.mock.calls.every(([, width, height]) => width === 900 && height === 900)).toBe(true);
-  } finally { classify.mockRestore(); samples.mockRestore(); }
+  } finally { classify.mockRestore(); measure.mockRestore(); samples.mockRestore(); }
   expect(result?.seal).toBe(seals[0]);
   expect(image.data.every((value, index) => value === original[index])).toBe(true);
   await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({

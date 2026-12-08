@@ -7,6 +7,9 @@ import { recoverSampledQrMatrix } from "./pageAlignedRecovery.js";
 import { collectModuleSamples, classifyModuleSamples, classifyLocalModuleSamples,
   measureLocalModuleContrast, sharpenModuleLuminance } from "./rectifiedModuleSamples.js";
 
+// Geometry is independent of the ink/foreground thresholds. Read it once
+// per candidate grid and reuse these observations for every threshold retry.
+// This buffer is local to one scan; it never changes the retained photo.
 it("reads geometry once while threshold retries retain their own ink and erasure decisions", () => {
   const version = 7, size = 45, side = size * 20;
   const gray = new Uint8Array(side * side).fill(245);
@@ -30,6 +33,25 @@ it("reads geometry once while threshold retries retain their own ink and erasure
   expect(gray).toEqual(original);
 });
 
+it("owns each RGBA observation buffer independently of its source and other scans", () => {
+  const rgba = new Uint8ClampedArray([210, 200, 175, 255, 20, 40, 80, 255]);
+  const original = rgba.slice(), map = () => ({ x: 0, y: 0 });
+  const first = collectModuleSamples(rgba, 2, 1, map, 1);
+  const second = collectModuleSamples(rgba, 2, 1, map, 1);
+  const luminance = (77 * 210 + 150 * 200 + 29 * 175 + 128) >> 8;
+  expect(first.values).toHaveLength(21 * 21 * 25);
+  expect(first.values.every(value => value === luminance)).toBe(true);
+  expect(first.values.buffer).not.toBe(rgba.buffer);
+  expect(first.values.buffer).not.toBe(second.values.buffer);
+  first.values[0] = 0;
+  expect(second.values[0]).toBe(luminance);
+  expect(rgba).toEqual(original);
+  rgba.fill(0);
+  expect(second.values.every(value => value === luminance)).toBe(true);
+});
+
+// Vote only exposed pixels. Dark text and ambiguous votes remain erasures;
+// QR parity must resolve them before the normal signature check can succeed.
 it("keeps covered, tied and out-of-frame observations as uncertain evidence", () => {
   const values = new Uint8Array(4 * 25).fill(245);
   values.fill(200, 0, 12); // 12 dark / 13 light: ambiguous.
@@ -44,6 +66,10 @@ it("keeps covered, tied and out-of-frame observations as uncertain evidence", ()
   expect(outside.values.every(value => value === 0)).toBe(true);
 });
 
+// A shadowed print can have pale ink near 220 in one corner and near 170 in
+// another, even after paper normalization. Calibrate both ink and foreground
+// locally instead of calling all pixels below a fixed level opaque text.
+// Only observed pixels enter this estimate, never expected document bytes.
 it("measures local ink and paper across a shadow instead of erasing darker watermark ink", () => {
   const size = 45, values = new Uint8Array(size * size * 25);
   const expected = new Uint8Array(size * size);
@@ -63,6 +89,7 @@ it("measures local ink and paper across a shadow instead of erasing darker water
   expect(values).toEqual(original);
 });
 
+// Uniform/fully covered neighborhoods have no usable contrast.
 it("keeps dark foreground and absent contrast uncertain during local calibration", () => {
   const size = 25, values = new Uint8Array(size * size * 25);
   for (let i = 0; i < size * size; i++) values.fill(i % 2 ? 245 : 200, i * 25, (i + 1) * 25);
@@ -115,6 +142,9 @@ it.each([8, 12])("matches sorted local estimates with the sliding histogram at r
   }
 });
 
+// Reuse the measured local levels for a bounded nearby-threshold retry.
+// Resampling can move antialiased strokes across the midpoint without
+// changing the observed ink and paper clusters or the measured QR geometry.
 it("reuses one calibration for nearby threshold retries without remeasuring pixels", () => {
   const size = 29, values = new Uint8Array(size * size * 25), index = 14 * size + 14;
   for (let i = 0; i < size * size; i++) values.fill(i % 2 ? 250 : 200, i * 25, (i + 1) * 25);
@@ -166,6 +196,9 @@ it("recovers exact signed bytes under varying contrast and still rejects an unre
     .resolves.toMatchObject({ status: "INVALID" });
 }, 10000);
 
+// One bounded edge-emphasis retry for camera/resize interpolation. Work only
+// from measured luminance: no expected QR bits or source document are used.
+// The retained photo and the ordinary native observations remain unchanged.
 it("emphasizes measured edges without changing uniform light, linear ramps, or the input", () => {
   const flat = new Uint8Array(25).fill(210);
   expect(sharpenModuleLuminance(flat, 5, 5)).toEqual(flat);
@@ -185,7 +218,10 @@ it("emphasizes measured edges without changing uniform light, linear ramps, or t
 });
 
 it("abandons edge emphasis when its cooperative deadline expires", () => {
-  const gray = new Uint8Array(25).fill(210), original = gray.slice();
+  // A partial first row must not leak a change to the original on cancellation.
+  const gray = new Uint8Array(25).fill(220);
+  gray[6] = 20;
+  const original = gray.slice();
   let calls = 0;
   expect(sharpenModuleLuminance(gray, 5, 5, { shouldContinue: () => ++calls < 3 })).toBeNull();
   expect(calls).toBe(3);

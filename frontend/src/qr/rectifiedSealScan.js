@@ -99,8 +99,6 @@ function recoverObservations(observations, photoMap, version, thresholds, should
   }
   for (const radius of [8, 12]) {
     if (!shouldContinue()) return null;
-    // Preserve the narrow estimate first. A wider neighborhood is less
-    // sensitive to foreground/resampling; reuse it for two nearby cuts.
     const contrast = measureLocalModuleContrast(observations, { radius, shouldContinue });
     if (!contrast) return null;
     for (const thresholdFraction of radius === 8 ? [0.5] : [0.5, 0.4]) {
@@ -228,8 +226,6 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
                 candidate.bentRadius = searchRadius;
               }
             }
-            // Even correctly located markers can cross a deep shadow. Try
-            // its edge-based contrast reader once for this page layout.
             if (candidate.triedShadow || !shouldContinue()) return null;
             const recovered = recoverShadowedGrid(image, photoMap, version, shouldContinue);
             if (!recovered && shouldContinue()) candidate.triedShadow = true;
