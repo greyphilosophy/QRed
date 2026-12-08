@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import QRCode from "qrcode";
-import { chooseVersions, locatePaper, pageHomography, pageWatermarkRegions, paperBrightnessMap, photoPageSizes, refineSingles, refineQuadrants } from "./pageAlignedScan.js";
+import { chooseVersions, locatePaper, pageHomography, pageWatermarkRegions, paperBrightnessMap, photoPageSizes, refineSingles, refineQuadrants, sampledMatrix } from "./pageAlignedScan.js";
 import { recoverRefinedQrRegion } from "./pageAlignedRecovery.js";
 
 vi.mock("./pageAlignedRecovery.js", () => ({ recoverRefinedQrRegion: vi.fn() }));
@@ -281,5 +281,60 @@ it("estimates only covered paper tiles with nearby measured evidence, without pr
   expect([at(12), at(13), at(14)]).toEqual([35, 35, 35]);
   expect(at(5, 5)).toBe(130);
   expect(paperAt.coveredTiles).toBe(4 * 32 + 1);
+  expect(data).toEqual(original);
+});
+
+// Shadowed watermark ink can be below 175; calibrate to local paper and
+// actual finder contrast instead of an absolute threshold. Antialiased
+// foreground can be above the broad dark-text cutoff but below measured
+// watermark ink. Even one missing probe must mark the module unknown,
+// with missing-probe confidence for the bit/byte erasure recovery paths.
+it.each([160, 240])("preserves pale module evidence on paper of luminance %i without guessing covered bits", paper => {
+  const size = 21, cell = 10, width = size * cell, height = width;
+  const data = new Uint8ClampedArray(width * height * 4).fill(paper);
+  for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  const ink = Math.round(paper * .95), foreground = Math.round(paper * .8);
+  const pixel = (x, y, rgb) => data.set([...rgb, 255], (y * width + x) * 4);
+  const gray = value => [value, value, value];
+  const paint = (row, col, rgb) => {
+    for (let y = row * cell; y < (row + 1) * cell; y++)
+      for (let x = col * cell; x < (col + 1) * cell; x++) pixel(x, y, rgb);
+  };
+  for (const [r, c] of [[0, 0], [0, 14], [14, 0]]) {
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+      if (y === 0 || y === 6 || x === 0 || x === 6 ||
+          (y >= 2 && y <= 4 && x >= 2 && x <= 4)) paint(r + y, c + x, gray(ink));
+    }
+  }
+  paint(10, 10, gray(ink));
+  paint(10, 12, gray(foreground));
+  paint(10, 13, gray(40));
+  paint(10, 14, [paper, 30, paper]);
+  paint(11, 10, gray(ink));
+  pixel(10 * cell + 2, 11 * cell + 2, gray(foreground));
+  pixel(11 * cell + 2, 11 * cell + 2, gray(foreground));
+  // Public timing cells can be reconstructed through opaque text, but
+  // reconstruction must not turn the obscured samples into observed bits.
+  paint(6, 9, gray(40));
+  paint(6, 10, gray(40));
+  const original = data.slice();
+  const image = { data, width, height, paperAt: () => paper };
+  const mapping = (u, v) => ({ x: u * width, y: v * height });
+  const region = { x: 0, y: 0, width: 1, height: 1 };
+  const result = sampledMatrix(image, mapping, region, 1, () => true);
+  const at = (row, col) => {
+    const i = row * size + col;
+    return [result.bits[i], result.unknown[i], result.confidence[i]];
+  };
+  expect(result.size).toBe(size);
+  expect(at(10, 10)).toEqual([1, 0, 0]);
+  expect(at(10, 11)).toEqual([0, 0, 0]);
+  for (const col of [12, 13, 14]) expect(at(10, col)).toEqual([0, 1, 9]);
+  expect(at(11, 10)).toEqual([1, 1, 1]);
+  expect(at(11, 11)).toEqual([0, 1, 1]);
+  expect(at(6, 9)).toEqual([0, 1, 9]);
+  expect(at(6, 10)).toEqual([1, 1, 9]);
+  expect(data).toEqual(original);
+  expect(sampledMatrix(image, mapping, region, 1, () => false)).toBeNull();
   expect(data).toEqual(original);
 });

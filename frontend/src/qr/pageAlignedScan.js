@@ -321,8 +321,6 @@ function observe(image, mapping, region, size, row, col, ox = 0.5, oy = 0.5) {
   if (isChromaticForeground(image.data, index, image.paperColor)) return null;
   const gray = photoLuminance(image, index);
   const paper = image.paperAt ? image.paperAt(u, v) : 255;
-  // Dark text is missing evidence, but a gray watermark under a shadow
-  // must never be discarded solely because its absolute luminance is <175.
   if (gray < paper * 0.56) return null;
   return Math.min(255, 255 * gray / paper);
 }
@@ -333,8 +331,6 @@ function finderIsDark(row, col) {
 }
 
 // Calibrate to the actual local gray levels in printed QR finder cells.
-// A phone may expose white paper as gray 180–240, and a pale module only
-// 8–20 units darker. Fixed thresholds cannot handle that range.
 function finderContrast(image, mapping, region, size) {
   const dark = [], light = [];
   for (const pattern of FINDER_LOCATIONS) {
@@ -434,24 +430,19 @@ function restoreStructure(matrix, size) {
   forceFinder(matrix, size, 0, 0);
   forceFinder(matrix, size, size - 7, 0);
   forceFinder(matrix, size, 0, size - 7);
-  // The public QR structure is not secret data. Restoring timing samples
-  // prevents opaque text through them from defeating alignment.
   for (let position = 8; position < size - 8; position++) {
     matrix[6 * size + position] = position % 2 === 0 ? 1 : 0;
     matrix[position * size + 6] = position % 2 === 0 ? 1 : 0;
   }
 }
 
-function sampledMatrix(image, mapping, region, version, shouldContinue) {
+export function sampledMatrix(image, mapping, region, version, shouldContinue) {
   const size = 17 + 4 * version;
   const bits = new Uint8Array(size * size), unknown = new Uint8Array(bits.length);
   const confidence = new Uint8Array(bits.length);
   const contrast = finderContrast(image, mapping, region, size);
   const threshold = contrast?.threshold ?? 237;
   const band = contrast ? Math.max(1.5, Math.min(6, contrast.gap * 0.12)) : 3;
-  // Antialiased foreground can be lighter than the broad dark-text cutoff
-  // while still much darker than this watermark's measured finder ink.
-  // Treat it as missing evidence, with room for print/photographic noise.
   // Both the finder ink and observations are normalized to local paper.
   const inkFloor = contrast ? threshold - contrast.gap / 2 - 2 * band : 0;
   const offsets = [0.20, 0.5, 0.80];
@@ -467,13 +458,6 @@ function sampledMatrix(image, mapping, region, version, shouldContinue) {
       }
       const index = row * size + col;
       bits[index] = pale > paper ? 1 : 0;
-      // If text covers the entire module, guessing white turns an erasure
-      // (known location) into a more expensive unknown-position byte error.
-      // Flag for the RS erasure decoder instead.
-      // Even one foreground-covered observation means the corresponding
-      // module has missing bit evidence. Mark it for GF(2) parity recovery
-      // (which spends only one bit of redundancy, not an entire codeword).
-      // The fallback byte-erasure path ranks how much evidence is missing.
       if (pale + paper < 9 || Math.abs(pale - paper) < 2) {
         unknown[index] = 1;
         confidence[index] = Math.max(1, 9 - (pale + paper));
