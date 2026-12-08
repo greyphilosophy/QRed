@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import QRCode from "qrcode";
-import { chooseVersions, locatePaper, pageHomography, pageWatermarkRegions, refineSingles, refineQuadrants } from "./pageAlignedScan.js";
+import { chooseVersions, locatePaper, pageHomography, pageWatermarkRegions, paperBrightnessMap, photoPageSizes, refineSingles, refineQuadrants } from "./pageAlignedScan.js";
 import { recoverRefinedQrRegion } from "./pageAlignedRecovery.js";
 
 vi.mock("./pageAlignedRecovery.js", () => ({ recoverRefinedQrRegion: vi.fn() }));
@@ -228,4 +228,58 @@ it("maps perspective-distorted paper in all four orientations and rejects a dege
   }
   expect(pageHomography([{ x: 0, y: 0 }, { x: 1, y: 1 },
     { x: 2, y: 2 }, { x: 3, y: 3 }])).toBeNull();
+});
+
+// Approximate image aspect ratio is only a RANKING clue because camera
+// perspective, curl and skew change the observed edge lengths. A4 and A3
+// require separate trials despite having the same aspect ratio.
+it("ranks distinct physical formats despite similar aspect ratios and bounds the shortlist", () => {
+  const quad = (width, height) => [{ x: 0, y: 0 }, { x: width, y: 0 },
+    { x: width, y: height }, { x: 0, y: height }];
+  const a4 = { width: 595.28, height: 841.89 };
+  const a3 = { width: 841.89, height: 1190.55 };
+  const portrait = photoPageSizes({}, quad(700, 1000));
+  expect(portrait).toHaveLength(4);
+  expect(portrait.slice(0, 2)).toEqual(expect.arrayContaining([a4, a3]));
+  expect(portrait.slice(2)).toEqual([{ width: 792, height: 1224 }, { width: 612, height: 792 }]);
+
+  const landscape = photoPageSizes({}, quad(1000, 700));
+  expect(landscape).toHaveLength(4);
+  expect(landscape.slice(0, 2)).toEqual(expect.arrayContaining([
+    { width: a4.height, height: a4.width }, { width: a3.height, height: a3.width },
+  ]));
+  expect(landscape.slice(2)).toEqual([{ width: 1224, height: 792 }, { width: 792, height: 612 }]);
+  // A highly distorted ratio still gets its closest physical candidate.
+  expect(photoPageSizes({}, quad(200, 1000))).toEqual([{ width: 612, height: 1008 }]);
+  const bounds = { width: 500, height: 720 };
+  expect(photoPageSizes({ bounds }, quad(1000, 700))).toEqual([bounds]);
+});
+
+// A solid graphic can hide every paper probe in a tile. Its near-black
+// value is not a paper measurement: interpolating it into nearby exposed
+// cells would turn pale QR ink into apparent white paper. Estimate only
+// those covered tiles from nearby visible paper, keeping the original
+// observations separate so one estimate cannot propagate across a page.
+it("estimates only covered paper tiles with nearby measured evidence, without propagating estimates", () => {
+  const tile = 6, width = 32 * tile, height = width;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const col = Math.floor(x / tile), row = Math.floor(y / tile);
+    const gray = col < 10 ? 130 : col <= 16 ? 20 : 220;
+    const rgb = row === 5 && col === 5 ? [240, 0, 240] : [gray, gray, gray];
+    data.set([...rgb, 255], (y * width + x) * 4);
+  }
+  const original = data.slice();
+  const paperAt = paperBrightnessMap({ data, width, height },
+    (u, v) => ({ x: u * width, y: v * height }));
+  const at = (col, row = 16) => paperAt((col + 0.5) / 32, (row + 0.5) / 32);
+  // Preserve the exposed shadow and bright paper beside the opaque strip.
+  expect(at(9)).toBe(130);
+  expect(at(17)).toBe(220);
+  // Only the two covered columns within reach of each edge can be estimated.
+  expect([at(10), at(11), at(15), at(16)]).toEqual([130, 130, 220, 220]);
+  expect([at(12), at(13), at(14)]).toEqual([35, 35, 35]);
+  expect(at(5, 5)).toBe(130);
+  expect(paperAt.coveredTiles).toBe(4 * 32 + 1);
+  expect(data).toEqual(original);
 });

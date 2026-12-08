@@ -61,14 +61,11 @@ export function pageWatermarkRegions(count, pageSize = LETTER_PAGE_SIZE,
   }));
 }
 
-function photoPageSizes(image, quad) {
+export function photoPageSizes(image, quad) {
   if (image.bounds) return [image.bounds];
   const [tl, tr, br, bl] = quad;
   const measured = (distance(tl, tr) + distance(bl, br)) /
     Math.max(1, distance(tl, bl) + distance(tr, br));
-  // Approximate image aspect ratio is only a RANKING clue because camera
-  // perspective, curl and skew change the observed edge lengths. A4 and A3
-  // require separate trials despite having the same aspect ratio.
   const ranked = PHOTO_PAGE_FORMATS
     .map(size => ({ size, deviation: Math.abs(size.width / size.height - measured) }))
     .sort((a, b) => a.deviation - b.deviation);
@@ -267,7 +264,7 @@ function scalePageMapping(mapping, scale) {
 // Twenty-five samples within each of 32x32 page-coordinate tiles estimate
 // the exposed paper signal, rejecting colored glyphs. This is computed only
 // once per page-aligned scan, even for a four-quadrant watermark.
-function paperBrightnessMap(image, mapping) {
+export function paperBrightnessMap(image, mapping) {
   const count = 32, values = new Float32Array(count * count);
   for (let row = 0; row < count; row++) for (let col = 0; col < count; col++) {
     let best = 0;
@@ -283,11 +280,6 @@ function paperBrightnessMap(image, mapping) {
     }
     values[row * count + col] = best;
   }
-  // A solid graphic can hide every paper probe in a tile. Its near-black
-  // value is not a paper measurement: interpolating it into nearby exposed
-  // cells would turn pale QR ink into apparent white paper. Estimate only
-  // those covered tiles from nearby visible paper, keeping the original
-  // observations separate so one estimate cannot propagate across a page.
   const measured = values.slice();
   let coveredTiles = 0;
   for (let row = 0; row < count; row++) for (let col = 0; col < count; col++) {
