@@ -1,5 +1,3 @@
-// Session-only timing checkpoints. Never include pixels, payloads, exception
-// text, camera identifiers or arbitrary decoder strings in these diagnostics.
 const STAGE_LABELS = Object.freeze({
   "scan-evidence": "checking likely seal layouts",
   "page-aligned-preview": "checking the full-page watermark position",
@@ -23,8 +21,6 @@ const REASONS = new Set(["no-page", "inspection-interrupted", "no-full-page-grid
   "weak-page-patterns", "remaining-chunks", "curved-outline", "compact-regions", "dark-regions",
   "default-order", "recovered", "decode-miss", "deadline", "no-grid", "alignment-miss", "sampling-miss"]);
 
-// Optional developer diagnostics remain separate from worker/UI progress.
-// Never forward preparation objects, image coordinates, pixels or payloads.
 export function scanDecisionDiagnostic(value) {
   const stage = scanStageDiagnostic(value);
   return stage && DECISIONS.has(value.decision) && REASONS.has(value.reason)

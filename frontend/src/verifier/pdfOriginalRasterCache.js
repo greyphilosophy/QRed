@@ -31,8 +31,6 @@ export function createPdfOriginalRasterCache({ maxBytes = MAX_BYTES, maxPages = 
       used += bytes;
       return true;
     },
-    // Always hand callbacks a fresh pixel buffer: they may draw on it or
-    // transfer it to a worker. The retained raster itself remains untouched.
     get(pageNumber) {
       const stored = images.get(pageNumber);
       if (!stored) return undefined;

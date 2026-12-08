@@ -1,7 +1,5 @@
 import { scanStageDiagnostic } from "./photoScanDiagnostics.js";
 
-// Strict metadata allowlist; no payload, OCR text, key, URL, pixel, device ID or
-// raw exception ever enters this object. The session lives in memory only.
 const STATUSES = new Set(["found", "found-multiple", "feedback", "pending", "continue", "incomplete"]);
 const ERRORS = new Set(["camera", "capture", "scan-worker"]);
 const MAX_EVENTS = 60;

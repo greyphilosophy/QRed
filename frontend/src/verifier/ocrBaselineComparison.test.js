@@ -28,6 +28,9 @@ async function example(outside = false) {
   return {canvas,ctx,words,source,evidence,compare};
 }
 
+// OCR agreement is useful even if a watermark or a rescan changed
+// pixels. It does not establish that a changed value could not give the
+// same OCR result. Show both readings, without an alteration verdict.
 it("resolves a repeated wrong digit only when the signed row image matches", async () => {
   const sample = await example(), same = await sample.compare();
   expect(same).toMatchObject({status:"matches",baselineMatchCount:1});
@@ -41,6 +44,10 @@ it("resolves a repeated wrong digit only when the signed row image matches", asy
     difference:{expected:"100",observed:"900",observations:[{before:66,now:62,text:"900"}]}});
 });
 
+// Only the original, whole-page reading participates. A retry that happens
+// to reproduce signed wording is not a second observation of the baseline.
+// A later OCR pass creates new word objects: never transfer corroboration
+// across a replacement, even when the replacement reads the same text.
 it("does not waive neighboring ink changes or reuse a witness for a different OCR pass", async () => {
   const sample = await example();
   sample.ctx.fillStyle="black"; sample.ctx.fillRect(50,202,2,2);

@@ -313,8 +313,20 @@ it("cancels a pending selected photo without replacing pixels or publishing stal
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:cancel");
 });
 
-
 // As with native capture, do not fall back to old pixels if drawing fails.
+it("rejects a selected photo whose pixels cannot replace the retained frame", async () => {
+  const photo = { naturalWidth: 4000, naturalHeight: 3000, decode: vi.fn().mockResolvedValue(), src: "" };
+  vi.stubGlobal("Image", vi.fn(function () { return photo; }));
+  vi.stubGlobal("URL", { createObjectURL: () => "blob:draw-failed", revokeObjectURL: vi.fn() });
+  const onDiagnostic = vi.fn(), onPhotoBlob = vi.fn();
+  context.drawImage.mockImplementation(() => { throw new Error("Drawing failed"); });
+  await expect(readCameraPhotoFile(new Blob(), canvas, { onDiagnostic, onPhotoBlob })).rejects.toThrow("Drawing failed");
+  expect(onDiagnostic).not.toHaveBeenCalled();
+  expect(onPhotoBlob).not.toHaveBeenCalled();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:draw-failed");
+  expect(photo.src).toBe("");
+});
+
 it.each(["native", "selected"].flatMap(source => [
   [source, 5312, 2988], [source, 7680, 4320], [source, 2988, 5312], [source, 4032, 3024],
 ]))("keeps a %s %i×%i photo inside the native decoder's exact pixel cap", async (source, width, height) => {

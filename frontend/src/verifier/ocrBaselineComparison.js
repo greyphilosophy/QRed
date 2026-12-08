@@ -10,8 +10,6 @@ const intersection = (a, b) => b && Math.max(0, Math.min(a.x1, b.x1) - Math.max(
 const area = b => (b.x1 - b.x0) * (b.y1 - b.y0);
 const nfc = s => s.normalize("NFC");
 
-// Only the original, whole-page reading participates. A retry that happens
-// to reproduce signed wording is not a second observation of the baseline.
 export async function observeSealedOcr(canvas, words, reference, corners, signal) {
   const evidence = reference.evidence, baseline = evidence?.ocrBaseline;
   if (baseline?.profile !== OCR_BASELINE_PROFILE || !baseline.words?.length || baseline.words.length > MAX_OCR_BASELINE_WORDS ||
@@ -68,8 +66,6 @@ export async function observeSealedOcr(canvas, words, reference, corners, signal
   return { observations: observations.filter(({i}) => claimed.get(i) === 1).map(({item}) => item), missing };
 }
 
-// The capture above retains the actual first-pass word object. Later retries
-// create new word objects: never transfer corroboration across a replacement.
 export function applySealedOcr(comparison, words, proof) {
   if (!proof || !comparison.lineAware) return;
   const byWord = new Map(proof.observations.map(item => [item.word, item]));
@@ -83,9 +79,6 @@ export function applySealedOcr(comparison, words, proof) {
     if (observations.every(o => o.samePixels)) {
       indices.forEach(i => confirmed.add(i)); continue;
     }
-    // OCR agreement is useful even if a watermark or a rescan changed
-    // pixels. It does not establish that a changed value could not give the
-    // same OCR result. Show both readings, without an alteration verdict.
     next.push({ ...d, review: "sourceConsistent", observations: observations.map(o => ({
       text: o.word.text, before: o.sourceConfidence, now: o.word.confidence,
     })) });

@@ -8,10 +8,13 @@ describe("explicitly opted-in scanner diagnostics", () => {
     expect(scanDiagnosticModeEnabled("?qredDebug=1")).toBe(true);
   });
 
+  // Strict metadata allowlist: no payload, OCR text, key, URL, pixel,
+  // device ID or raw exception may enter a report.
   it("serializes only allowlisted stages and coarse status with no document data", () => {
     const report = createScanDiagnosticReport();
     report.recordStage({ stage: "ordinary-qr", elapsedMs: 1.45,
-      pixels: "SECRET PIXELS", text: "SECRET OCR", deviceId: "SECRET CAMERA", publicKey: "SECRET KEY" });
+      pixels: "SECRET PIXELS", text: "SECRET OCR", deviceId: "SECRET CAMERA", publicKey: "SECRET KEY",
+      url: "SECRET URL", payload: "SECRET PAYLOAD", error: new Error("SECRET EXCEPTION") });
     report.recordStage({ stage: "constructor", elapsedMs: 2, text: "SECRET" });
     report.recordResult({ status: "found-multiple", texts: ["SECRET SEAL"], text: "SECRET" });
     report.recordResult({ status: "SECRET STATUS", privateKey: "SECRET KEY" });
