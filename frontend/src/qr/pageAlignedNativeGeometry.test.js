@@ -119,6 +119,8 @@ it("keeps the missing-quadrant retry within the shared matrix allowance", () => 
   expect(digest(fourCodes.data)).toBe(before);
 }, 15000);
 
+// Preview edges can sit a fraction of a native pixel inward. Recover the
+// missing region from the same original photo using the native paper edges.
 // Establish positive native-only recovery alongside the permanent-miss and
 // cancellation controls. Decoder suppression models a coarse sampling miss,
 // not physical optical degradation. The location must use native paper edges,
