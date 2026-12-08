@@ -40,12 +40,6 @@ function restoreFunctions(bits, size) {
   }
 }
 
-// On the foreground retry, read 25 interior pixels per module. Average the
-// brightest fifth only where a dark stroke is present; elsewhere retain the
-// full mean so a stray bright edge pixel cannot erase pale QR ink. Dark
-// letter strokes must not drag down either the module decision or its local
-// mid-tone estimate. The within-cell range also records foreground evidence
-// for parity recovery, even when a few exposed pixels remain readable.
 export function sampleRefinedQrMatrix(image, moduleMap, version, { foregroundRobust = false } = {}) {
   const size = 17 + 4 * version, count = size * size;
   const mean = new Float32Array(count), blurX = new Float32Array(count);

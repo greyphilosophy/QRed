@@ -60,3 +60,48 @@ it("recovers the exact signed payload through letter strokes that corrupt mean s
   image.data.fill(25);
   expect(recover(true)).toBeFalsy();
 }, 30000);
+
+// On the foreground retry, read 25 interior pixels per module. Average the
+// brightest fifth only where a dark stroke is present; elsewhere retain the
+// full mean so a stray bright edge pixel cannot erase pale QR ink. Dark
+// letter strokes must not drag down either the module decision or its local
+// mid-tone estimate. The within-cell range also records foreground evidence
+// for parity recovery, even when a few exposed pixels remain readable.
+it("preserves pale module evidence and flags strokes without contaminating the local threshold", () => {
+  const version = 7, size = 17 + 4 * version, cell = 20;
+  const width = size * cell, height = width;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const setPixel = (x, y, value) => data.set([value, value, value, 255], (y * width + x) * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    setPixel(x, y, (Math.floor(x / cell) + Math.floor(y / cell)) % 2 ? 230 : 210);
+  }
+  const image = { data, width, height };
+  const moduleMap = (col, row) => ({ x: col * cell, y: row * cell });
+  const samples = [4, 7, 10, 13, 16];
+  const stroke = (row, col) => {
+    for (const y of samples.slice(0, 4)) for (const x of samples) {
+      setPixel(col * cell + x, row * cell + y, 25);
+    }
+  };
+  // A pale dark module with a few bright samples, but no opaque stroke.
+  for (const x of samples.slice(0, 4)) setPixel(20 * cell + x, 20 * cell + 4, 245);
+  stroke(20, 23); stroke(20, 26);
+  // Surround an untouched dark module with foreground strokes; the local
+  // threshold must not be dragged below that module's original ink level.
+  for (let row = 29; row <= 35; row++) for (let col = 29; col <= 35; col++) {
+    if (row !== 32 || col !== 32) stroke(row, col);
+  }
+  const narrow = sampleRefinedQrMatrix(image, moduleMap, version);
+  const robust = sampleRefinedQrMatrix(image, moduleMap, version, { foregroundRobust: true });
+  const at = (sampled, row, col) => {
+    const i = row * size + col;
+    return [sampled.bits[i], sampled.unknown[i], sampled.confidence[i]];
+  };
+  expect(at(narrow, 20, 23)[0]).toBe(1);
+  expect(at(robust, 20, 20)).toEqual([1, 0, 0]);
+  expect(at(robust, 20, 23)).toEqual([0, 1, 9]);
+  expect(at(robust, 20, 26)).toEqual([1, 1, 9]);
+  expect(at(robust, 32, 32)).toEqual([1, 0, 0]);
+  expect(at(robust, 32, 33)).toEqual([0, 1, 9]);
+  expect(at(robust, 20, 27)).toEqual([0, 0, 0]);
+});
