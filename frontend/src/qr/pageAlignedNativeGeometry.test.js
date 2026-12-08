@@ -140,3 +140,56 @@ it("returns the three checkpoints without another matrix attempt when their dead
   expect(jsQR).toHaveBeenCalledTimes(attemptsAtExpiry);
   expect(recoverRefinedQrRegion).not.toHaveBeenCalled();
 }, 15000);
+
+// A completed negative is reusable; a cancelled measurement is not.
+// Exercise the actual missing-quadrant native-edge retry, not a separate
+// call to locatePaper. Only the full-resolution edge reader touches pixel 0:
+// all scored watermark regions lie strictly inside the prepared page.
+it.each([false, true])("reuses native edge measurements only after completion (no border evidence: %s)", noBorder => {
+  const pixels = fourCodes.data.slice(), quad = locatePaper(fourCodes);
+  const { width, height } = fourCodes;
+  if (noBorder) {
+    for (const [x, y] of [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]]) {
+      pixels.fill(255, (y * width + x) * 4, (y * width + x) * 4 + 3);
+    }
+  }
+  const raw = { width, height, data: pixels }, before = digest(pixels);
+  if (noBorder) expect(locatePaper(raw, { nativeResolution: true })).toBeNull();
+  else expect(locatePaper(raw, { nativeResolution: true })).toEqual(corners);
+  let nativeReads = 0;
+  const source = { ...raw, data: new Proxy(pixels, {
+    get(target, property) {
+      if (property === "0") nativeReads++;
+      return Reflect.get(target, property, target);
+    },
+  }) };
+  // Keep the same already-measured coarse outline for each retry. The
+  // completed-negative fixture obscures only the four native corner probes,
+  // not the page's earlier measured layout or its signed QR observations.
+  const preparation = { source, paper: () => ({ status: "ready", image: source, quad }) };
+  const scanner = createPageAlignedScanner(source, { preparation });
+  jsQR.mockImplementation((...args) => {
+    const found = actualJsQR(...args);
+    return qredPayloadFromScanResult(found) === seals[0] ? null : found;
+  });
+  const run = (shouldContinue = () => true) => {
+    const observed = new Set();
+    const result = scanner.scan({ deep: true, maxAttempts: 64, shouldContinue,
+      onSeal: seal => observed.add(seal) });
+    expect(observed).toEqual(new Set(seals.slice(1)));
+    expect(new Set(result.map(found => found.seal))).toEqual(observed);
+  };
+  if (!noBorder) {
+    // The first native corner read triggers cancellation at the next native
+    // row check. Earlier coarse QR checkpoints must survive the deadline.
+    run(() => nativeReads === 0);
+    expect(nativeReads).toBeGreaterThan(0);
+  }
+  const prior = nativeReads;
+  run();
+  expect(nativeReads).toBeGreaterThan(prior);
+  const completed = nativeReads;
+  run();
+  expect(nativeReads).toBe(completed);
+  expect(digest(pixels)).toBe(before);
+}, 90000);

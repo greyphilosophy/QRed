@@ -34,8 +34,6 @@ const MAX_PHOTO_PIXELS = 80_000_000;
 const MODULE_RENDER_PIXELS = 4;
 const FINDER_LOCATIONS = ["topRight", "bottomLeft"];
 
-// Margins refer to the ORIGINAL PDF page in points, not the photographed
-// pixels. In particular, 54pt must NOT become "3%" on every paper size.
 // Legacy 3%-inset documents stay readable through an explicit scan fallback.
 export function pageWatermarkRegions(count, pageSize = LETTER_PAGE_SIZE,
   { legacy = false, marginPoints = DEFAULT_WATERMARK_MARGIN_POINTS } = {}) {
@@ -166,9 +164,6 @@ function locatePaperAtResolution(image, shouldContinue = () => true) {
   };
   const rowStep = Math.max(2, Math.round(height / 280));
   const colStep = Math.max(2, Math.round(width / 280));
-  // The frame height limits the width of an upright sheet in a wide camera
-  // feed. Even a Letter page filling 92% of a 16:9 frame's height is under
-  // 40% of its width. Use the shorter dimension for the horizontal evidence.
   const widthForEdges = Math.min(width, height);
   const left = [], right = [], top = [], bottom = [];
   const brightRunX = (x, y, direction) => {
@@ -700,7 +695,6 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
     const continuing = () => { interrupted ||= !shouldContinue(); return !interrupted; };
     const quad = locatePaper(image, { nativeResolution: true, shouldContinue: continuing });
     if (interrupted) return null;
-    // A completed negative is reusable; a cancelled measurement is not.
     nativePaperResult = { quad };
     return quad;
   }
