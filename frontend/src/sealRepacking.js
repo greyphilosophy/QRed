@@ -1,8 +1,6 @@
 import { bytesEqual, concatenate, decodeEnvelope, decodeTransport, encodeChunk,
   MAX_ENVELOPE_BYTES, MAX_QR_PAYLOAD_BYTES, qrPayloadBytes, sealString, sha256 } from "./sealFormat.js";
 
-// Optical retries change the carrier, never the signed envelope. Refuse a
-// truncated, conflicting or mixed set before reconstructing any page bytes.
 export async function inspectPageSealEnvelope(seals) {
   if (!Array.isArray(seals) || !seals.length) {
     throw new Error("Invalid watermark transport");
@@ -32,9 +30,6 @@ export async function inspectPageSealEnvelope(seals) {
   const metadata = decodeEnvelope(envelope);
   if (metadata.version !== first.version || !metadata.pdf) throw new Error("Expected a signed PDF page");
   const bootstrap = seals[0].includes("#") ? seals[0].split("#")[0] : undefined;
-  // Keep the validated bytes private to this handle. Several optical
-  // candidates can share one completeness/digest check without admitting an
-  // arbitrary unvalidated envelope or mutating the caller's signed record.
   return {
     version: first.version,
     envelopeBytes: envelope.length,
@@ -75,8 +70,6 @@ export async function repackPageSealsWithLengths(seals, partLengths) {
   return (await inspectPageSealEnvelope(seals)).repack(partLengths);
 }
 
-// UI/result metadata must describe the actual printed transport. The signed
-// metadata and evidence stay on the original result unchanged.
 export function withPageSealTransport(record, seals) {
   const payloadBytes = seals.reduce((sum, seal) => sum + qrPayloadBytes(seal).length, 0);
   const uncompressedPayloadBytes = record.encoding === "plaintext" ? payloadBytes : record.uncompressed_payload_bytes;

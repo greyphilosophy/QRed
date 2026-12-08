@@ -55,6 +55,8 @@ it("counts an identical page position only once", async () => {
   expect(await progress([...first.seals, ...duplicatePosition.seals])).toMatchObject({ pagesCollected: 1, finished: false });
 });
 
+// A chunk identifies its page record, not its PDF. Page membership becomes
+// available after reconstruction. Never combine different signing iterations.
 describe("document membership", () => {
   it.each(["timestamp", "key", "root", "page count"])("does not combine pages with a different %s", async difference => {
     const first = await page(1);

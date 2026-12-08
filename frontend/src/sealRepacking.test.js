@@ -83,6 +83,9 @@ describe("optical page-seal repacking", () => {
     expect(lengths).toEqual([30, 40, 50, size - 120]);
   });
 
+  // Keep the validated bytes private to this handle. Several optical
+  // candidates can share one completeness/digest check without admitting an
+  // arbitrary unvalidated envelope or mutating the caller's signed record.
   it("bounds explicit lengths and keeps validated envelope bytes private across retries", async () => {
     const original = await record("3"), info = await inspectPageSealEnvelope(original.seals);
     const size = info.envelopeBytes, lengths = [30, 40, 50, size - 120];
@@ -101,6 +104,8 @@ describe("optical page-seal repacking", () => {
       .rejects.toThrow("QR capacity");
   });
 
+  // Optical retries change the carrier, never the signed envelope. Refuse a
+  // truncated, conflicting or mixed set before reconstructing any page bytes.
   it("rejects missing, mixed, conflicting, corrupted and sheet carriers instead of wrapping them", async () => {
     const a = await record("3"), b = await record("3", "Other fictional record.");
     const four = await repackPageSeals(a.seals);
@@ -122,6 +127,8 @@ describe("optical page-seal repacking", () => {
     await expect(repackPageSeals(mismatch)).rejects.toThrow("signed PDF page");
   });
 
+  // UI/result metadata must describe the actual printed transport. The signed
+  // metadata and evidence stay on the original result unchanged.
   it("updates printed IDs/counts/byte totals and selected-encoding reports without changing the input", async () => {
     const original = await record("3"), seals = await repackPageSeals(original.seals);
     const printed = withPageSealTransport(original, seals);

@@ -52,6 +52,15 @@ function fixture() {
   };
 }
 
+// A duplicate callback with a completed cookie cannot renew the timestamp.
+// The signed, exact-match nonce binds this token to this document.
+// Microsoft documents iat as when authentication occurred, so a fresh
+// code exchange can legitimately carry an older timestamp. Do not use it
+// as this request's age. Signature, issuer, audience, exp and nbf were
+// checked above; the authenticated pending cookie enforces the absolute
+// five-minute document deadline before AND after verification in accountAuth.
+// A cached token from any other attempt cannot match this random nonce.
+// https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference
 it("accepts earlier Microsoft authentication time without renewing the document deadline or receipt", async () => {
   const flow = fixture(), session = await flow.start(), idToken = await flow.token(session);
   flow.at(epoch + 299_000);
