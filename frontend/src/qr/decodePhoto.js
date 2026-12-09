@@ -6,7 +6,7 @@ import { createRectifiedSealScanner, prepareCurvedPageScan } from "./rectifiedSe
 import { paleWatermarkRegions, scanWatermarkRegions } from "./watermarkRegionScan.js";
 import { createPhotoScanPreparation } from "./photoScanPreparation.js";
 import { assessPageLayout, promotedPhotoMethods } from "./photoScanPlan.js";
-import { scanDecisionDiagnostic } from "./photoScanDiagnostics.js";
+import { scanDecisionDiagnostic, scanStageDiagnostic } from "./photoScanDiagnostics.js";
 import { pageScanQualityFeedback } from "./pageCaptureQuality.js";
 import { isQRedEntryLink, isQRedSealText, qredPayloadFromScanResult } from "./qrPayload.js";
 import { decodeSeal, qredTextFromPhotoScanResult, qredPayloadFromPhotoScanResult,
@@ -14,8 +14,6 @@ import { decodeSeal, qredTextFromPhotoScanResult, qredPayloadFromPhotoScanResult
 
 export function qrScanAction(data, width, height, code, { returnPayload = false } = {}) {
   if (!code) return { status: "continue" };
-  // A declared QRed URL whose body failed structural validation must not
-  // sneak back through the ordinary-QR display-text fallback.
   if (returnPayload && isQRedSealText(code.data) && !qredPayloadFromScanResult(code)) return { status: "continue" };
   const text = returnPayload
     ? qredPayloadFromPhotoScanResult(data, width, height, code)
@@ -42,13 +40,13 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
     || width * height > 80_000_000 || data?.length !== width * height * 4) {
     throw new Error("This photo cannot be scanned at its current size. Choose a smaller photo.");
   }
-  // Stop between attempts when this photo's time allowance runs out.
   const started = performance.now(), deadline = started + maxDurationMs;
   const shouldContinue = () => performance.now() < deadline;
-  // Report only fixed stage names and elapsed time, never document pixels,
-  // decoded text or seal bytes. The caller can retain the last checkpoint
-  // even if its watchdog has to terminate synchronous decoding mid-attempt.
-  const reportStage = stage => onStage?.({ stage, elapsedMs: Math.max(0, Math.round(performance.now() - started)) });
+  const reportStage = stage => {
+    if (!onStage) return;
+    const value = scanStageDiagnostic({ stage, elapsedMs: Math.max(0, performance.now() - started) });
+    if (value) onStage(value);
+  };
   const attempt = (stage, run) => {
     reportStage(stage);
     return run();
@@ -75,15 +73,11 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
     const decoded = decodeSeal(seal);
     return acceptPayload(seal) && decoded?.total_chunks === 1 && !decoded.seal_sheet;
   };
-  // A later complete seal must not discard chunks from another collected
-  // record, including a sheet whose other pages still need to be read.
   const canReturnSingle = seal => singleOriginal(seal) &&
     (partials.size === 0 || (partials.size === 1 && partials.has(seal)));
   const keepPartial = seal => {
     if (rejected.has(seal) || !decodeSeal(seal) || partials.has(seal)) return;
     partials.add(seal);
-    // Checkpoint recovered chunks before another synchronous attempt. The
-    // worker watchdog can then stop a slow miss without losing useful data.
     onProgress?.({ status: "found-multiple", texts: [...partials] });
   };
   let checkedChunks = -1, collectionComplete = false, examinedCollectionSize = -1;
