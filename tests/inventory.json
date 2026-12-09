@@ -408,7 +408,7 @@
     "frontend/src/pdf/watermarkObstruction.test.js": {"features":["pdf","qr","sealing","watermark"],"levels":["unit"],"resources":["node"]},
     "frontend/src/pdf/watermarkPlacement.test.js": {"features":["pdf","qr","sealing","watermark"],"levels":["unit"],"resources":["node"]},
     "frontend/src/pdf/watermarkPlanning.test.js": {"features":["pdf","qr","sealing","watermark"],"levels":["unit"],"resources":["node"]},
-    "frontend/src/pdf/watermarkPreflight.test.js": {"features":["pdf","qr","sealing","watermark"],"levels":["integration"],"resources":["node"]},
+    "frontend/src/pdf/watermarkPreflight.test.js": {"features":["pdf","qr","sealing","watermark"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/pdf/watermarkRetries.test.js": {"features":["pdf","qr","sealing","watermark"],"levels":["integration"],"resources":["node","pdf-raster"]},
     "frontend/src/pdfClientSeal.receipt.test.js": {"features":["authentication","document-bundles","exact-pdf","pdf","privacy","sealing","security"],"levels":["integration"],"resources":["node","ocr-model","pdf-raster"]},
     "frontend/src/pdfClientSeal.test.js": {"features":["ocr","pdf","qr","sealing"],"levels":["acceptance","integration"],"resources":["node","ocr-model","pdf-raster","poppler"]},
