@@ -302,9 +302,6 @@ function decodeRegion(image, mapping, region, versions, budget) {
       if (seal && budget.acceptPayload(seal)) return { seal, code: { ...ordinary,
         location: scannedGeometry(mapping, region, size), pageAligned: true } };
     }
-    // Only the exact same QR parity blocks and corrected byte payload can
-    // pass this recovery. Erasures come from photographed opaque foreground,
-    // never from a saved PDF's text, layout or claimed content.
     if (!budget.shouldContinue()) break;
     if (!unknown.some(Boolean)) continue;
     const recoveries = [
