@@ -1,4 +1,4 @@
-import { pageWatermarkRegions } from "../pageAlignedScan.js";
+import { pageWatermarkRegions } from "../watermarkLayout.js";
 
 // A generated page, not a retained photograph. Grain grows in the darker
 // part of the sheet, making a high-percentile paper estimate brighter than

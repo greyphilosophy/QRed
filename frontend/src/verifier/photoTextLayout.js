@@ -1,4 +1,4 @@
-import { pageHomography } from "../qr/pageAlignedScan.js";
+import { pageHomography } from "../qr/paperGeometry.js";
 import { boundedPhotoTokens, comparePhotoText, MAX_PHOTO_TOKENS, OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
 
 // Bound the work of assigning words to boxes. Pages with many short rows

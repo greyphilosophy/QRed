@@ -55,6 +55,9 @@ describe("page-aware watermark placement", () => {
     expect(box.height).toBeCloseTo(720);
   });
 
+  // Keep the generous default unless the original page already prints closer
+  // to an edge. Two physical profiles keep photo recovery bounded and allow
+  // old 0.75-inch documents to coexist with content-aware 0.5-inch layouts.
   it("keeps the generous margin for blank, wider-margin and isolated-speck pages", () => {
     for (const graphic of [null, { x: 40, y: 300, width: 50, height: 50 },
       { x: 1, y: 1, width: 1, height: 1 }]) {

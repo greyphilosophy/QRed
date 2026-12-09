@@ -4,7 +4,8 @@
 import { normalizeWatermarkLuminance, isChromaticForeground } from "./watermarkFilter.js";
 import { previewForPaperEdges } from "./paperGeometryPreview.js";
 import { estimatePaperColor } from "./paperColor.js";
-import { locatePaper, pageHomography, pageWatermarkRegions } from "./pageAlignedScan.js";
+import { locatePaper, pageHomography } from "./paperGeometry.js";
+import { pageWatermarkRegions } from "./watermarkLayout.js";
 import { createRectifiedSealScanner } from "./rectifiedSealScan.js";
 import { scanQrImage } from "./scanQrImage.js";
 import { qredPayloadFromScanResult } from "./qrPayload.js";

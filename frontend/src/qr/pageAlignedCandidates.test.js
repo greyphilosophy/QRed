@@ -51,8 +51,9 @@ it("locates an upright sheet narrower than forty percent of a wide frame", () =>
     expect(point.y).toBeCloseTo(expected[i][1], 5);
   });
   expect(data).toEqual(original);
-  // A uniform frame is not a page; the lower horizontal cutoff is not
-  // permission to invent an outline without optical evidence.
+  // A uniform frame is not a page; the lower horizontal cutoff cannot
+  // invent an outline without optical evidence. Ordinary finder-based
+  // scanning remains the fallback when no distinguishable border exists.
   const blank = new Uint8ClampedArray(data.length).fill(200);
   expect(locatePaper({ width, height, data: blank })).toBeNull();
 });
@@ -130,6 +131,7 @@ it("stops refinement between candidates when the photo deadline expires", () => 
 // A patterned table can have two almost-black corners. Averaging their
 // colours with the bright pattern hides its chroma and mistakes that
 // pattern for paper. Require chromatic evidence from two corners instead.
+// Don't require paper to exceed 218: real photos often expose white as ~190.
 it("finds mildly tinted paper on a patterned desk with two dark corners", () => {
   const width = 400, height = 520, data = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {

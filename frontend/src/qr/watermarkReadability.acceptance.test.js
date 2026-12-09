@@ -14,7 +14,7 @@ import { renderPdfPage, withPdfDocument } from "../pdf/readPdfText.js";
 import { scanPdfPage } from "../verifier/scanPdf.js";
 import { decodePhoto } from "./decodePhoto.js";
 import { scanRectifiedSeal } from "./rectifiedSealScan.js";
-import { DEFAULT_WATERMARK_MARGIN_POINTS, pageWatermarkRegions, scanPageAlignedImage,
+import { DEFAULT_WATERMARK_MARGIN_POINTS, locatePaper, pageWatermarkRegions, scanPageAlignedImage,
   scanPageAlignedPreview } from "./pageAlignedScan.js";
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes";
@@ -292,6 +292,8 @@ describe("watermark readability acceptance contract (requirements WM-01..08)", (
     await expect(verifyQRedSeals(recovered, publicKey)).resolves.toMatchObject({ status: "VALID", content });
   }, 120000);
 
+  // On a light desk, the sheet's brightness can differ by only ~10 levels.
+  // A large fixed 45-level threshold rejects those pages unnecessarily.
   it.each([
     ["light neutral tabletop", [229, 229, 229]],
     ["light blue tabletop", [226, 235, 244]],
@@ -300,6 +302,7 @@ describe("watermark readability acceptance contract (requirements WM-01..08)", (
     const { seals } = await signed(content);
     expect(seals).toHaveLength(1);
     const photo = printAndPhotograph(seals, { backdrop, ink: [52, 126, 220] });
+    expect(locatePaper(photo)).toHaveLength(4);
     const { seals: recovered } = await scanPdfPage(photo);
     expect(recovered).toContain(seals[0]);
     await expect(verifyQRedSeals(recovered, publicKey))

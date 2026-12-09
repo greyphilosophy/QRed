@@ -1,5 +1,5 @@
 import { DEFAULT_WATERMARK_MARGIN_POINTS, MIN_WATERMARK_MARGIN_POINTS,
-  pageWatermarkRegions } from "../qr/pageAlignedScan.js";
+  pageWatermarkRegions } from "../qr/watermarkLayout.js";
 
 // Predict watermark obstruction from the ORIGINAL page. Layout selection only
 // queries these maps: it does not stamp, render, or decode trial watermarks.

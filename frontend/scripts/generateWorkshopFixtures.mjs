@@ -10,7 +10,7 @@ import { sealPdfInBrowser } from "../src/pdfClientSeal.js";
 import { createQRedSeals } from "../src/qredSealer.js";
 import { verifyQRedSeals } from "../src/qredVerifier.js";
 import { stampWatermarks } from "../src/pdf/watermark.js";
-import { pageWatermarkRegions } from "../src/qr/pageAlignedScan.js";
+import { pageWatermarkRegions } from "../src/qr/watermarkLayout.js";
 
 assert(process.argv[2], "Pass a directory for the generated workshop documents");
 const output = resolve(process.argv[2]);
