@@ -371,3 +371,70 @@ it("does not checkpoint an accepted duplicate from the native missing-quadrant r
   expect(jsQR.mock.calls.length).toBeLessThanOrEqual(64);
   expect(digest(fourCodes.data)).toBe(before);
 }, 90000);
+
+// The native missing-quadrant retry must use the remaining matrix allowance,
+// not a fresh budget. Calibrate the actual coarse matrix count with this
+// fixture, then exercise exactly zero and one remaining attempts on the same
+// scanner. A deadline at the third checkpoint must also prevent native work.
+// Decoder suppression is intentional; this is a dispatch/budget regression.
+it("shares the exact matrix allowance across coarse and native recovery", () => {
+  const before = digest(fourCodes.data);
+  const quad = locatePaper(fourCodes);
+  expect(quad).not.toEqual(corners);
+  const preparation = { source: fourCodes, paper: () => ({ status: "ready", image: fourCodes, quad }) };
+  const scanner = createPageAlignedScanner(fourCodes, { preparation });
+  const nativeOrders = () => pageHomography.mock.calls.flatMap(([points], i) =>
+    points.every(point => corners.some(corner => point.x === corner.x && point.y === corner.y))
+      ? [pageHomography.mock.invocationCallOrder[i]] : []);
+  function run(maxAttempts, { stopAtNative = false, expireAtCheckpoint = false } = {}) {
+    pageHomography.mockClear();
+    jsQR.mockClear();
+    recoverRefinedQrRegion.mockClear();
+    let active = true, coarseMisses = 0;
+    jsQR.mockImplementation((...args) => {
+      if (nativeOrders().length) {
+        if (stopAtNative) active = false;
+        return null;
+      }
+      const found = actualJsQR(...args);
+      if (qredPayloadFromScanResult(found) === seals[0]) {
+        coarseMisses++;
+        return null;
+      }
+      return found;
+    });
+    const checkpoints = [];
+    const result = scanner.scan({ deep: true, maxAttempts, shouldContinue: () => active,
+      onSeal: seal => {
+        checkpoints.push(seal);
+        if (expireAtCheckpoint && checkpoints.length === 3) active = false;
+      },
+    });
+    expect(coarseMisses).toBeGreaterThan(0);
+    expect(result.map(found => found.seal)).toEqual(seals.slice(1));
+    expect(checkpoints).toEqual(seals.slice(1));
+    expect(digest(fourCodes.data)).toBe(before);
+    return { orders: nativeOrders(), matrices: [...jsQR.mock.invocationCallOrder] };
+  }
+
+  const calibration = run(64, { stopAtNative: true });
+  expect(calibration.orders).toHaveLength(1);
+  const coarseAttempts = calibration.matrices.filter(order => order < calibration.orders[0]).length;
+  expect(coarseAttempts).toBeGreaterThanOrEqual(4);
+  expect(coarseAttempts + 1).toBeLessThan(64);
+  expect(calibration.matrices).toHaveLength(coarseAttempts + 1);
+
+  const exhausted = run(coarseAttempts);
+  expect(exhausted.orders).toEqual([]);
+  expect(exhausted.matrices).toHaveLength(coarseAttempts);
+
+  const oneLeft = run(coarseAttempts + 1);
+  expect(oneLeft.orders).toHaveLength(1);
+  expect(oneLeft.matrices).toHaveLength(coarseAttempts + 1);
+  expect(oneLeft.matrices.filter(order => order > oneLeft.orders[0])).toHaveLength(1);
+
+  const expired = run(coarseAttempts + 1, { expireAtCheckpoint: true });
+  expect(expired.orders).toEqual([]);
+  expect(expired.matrices).toHaveLength(coarseAttempts);
+  expect(recoverRefinedQrRegion).not.toHaveBeenCalled();
+}, 90000);
