@@ -1,9 +1,11 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { changedCharacters, findingBoxes, sealedPassage, REVIEW_DECISIONS } from "./reviewFindings.js";
+import { changedCharacters, findingBoxes, sealedPassage, REVIEW_DECISIONS, ARTWORK_REVIEW_DECISIONS } from "./reviewFindings.js";
 import { ImageZoom } from "./ImageZoom.jsx";
 
 export function ReviewReading({ page, item, decision, onDecision, onEnlarge }) {
   const { difference: d } = item;
+  const artwork = d.review === "artwork";
+  const decisions = artwork ? ARTWORK_REVIEW_DECISIONS : REVIEW_DECISIONS;
   const parts = changedCharacters(d.expected, d.observed);
   const passage = sealedPassage(d, page.page.content);
   return <li className={`review-reading ${decision || "pending"}`}>
@@ -13,17 +15,19 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge }) {
           <span className="review-reference">{passage.before}<ChangedText parts={parts.expected}
             empty="(no corresponding text in the seal)" />{passage.after}</span></div>}
         {item.inspection && <><p className="review-reason">{item.reason}</p>
-            <p className="photo-note">{item.notes[0] && `${item.notes[0]} `}Count unexpected marks as differences, too.</p>
+            <p className="photo-note">{artwork ? "QRed is unsure about this area."
+              : <>{item.notes[0] && `${item.notes[0]} `}Count unexpected marks as differences, too.</>}</p>
             {!d.expected && <details className="review-context"><summary>Sealed page text</summary>
               <p className="review-reference">{page.page.content}</p></details>}</>}
       </div>
     </DifferenceCrop>
-    <fieldset className="review-decisions"><legend>Is there an actual difference in the text?</legend>
-      <div>{Object.entries(REVIEW_DECISIONS).map(([value, label]) => <button type="button" key={value}
+    <fieldset className="review-decisions"><legend>{artwork
+      ? "Does this look like part of the original document?" : "Is there an actual difference in the text?"}</legend>
+      <div>{Object.entries(decisions).map(([value, label]) => <button type="button" key={value}
         className={`review-choice ${value}`} aria-pressed={decision === value}
         onClick={() => onDecision(decision === value ? undefined : value)}>{label}</button>)}</div>
     </fieldset>
-    <span className="sr-only" role="status">{decision ? `Recorded: ${REVIEW_DECISIONS[decision]}. Select again to clear.` : "No decision recorded."}</span>
+    <span className="sr-only" role="status">{decision ? `Recorded: ${decisions[decision]}. Select again to clear.` : "No decision recorded."}</span>
     <details key={item.id} className="review-context review-machine-reading"><summary>Why this was flagged</summary>
       {!item.inspection && <><p className="review-reason">{item.reason}</p>
         <div className="review-wording"><strong>Flagged sealed text:</strong>{" "}
@@ -34,7 +38,7 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge }) {
         <div key={reading.label}><strong>{reading.label}:</strong> {reading.text}</div>)}</div>}
       {d.sourceReading && <p>Before sealing, OCR read this line as <strong>{d.sourceReading}</strong>.</p>}
       {d.review === "firstReading" && <p>The first reading found this wording in the same place. Check the original photo to resolve the disagreement.</p>}
-      {item.notes.slice(item.inspection ? 1 : 0).map((note, index) => <p key={index}>{note}</p>)}
+      {item.notes.slice(item.inspection && !artwork ? 1 : 0).map((note, index) => <p key={index}>{note}</p>)}
       {d.context && !passage.before && !passage.after && d.context !== d.expected &&
         <p className="review-reference"><strong>Nearby sealed text:</strong> {d.context}</p>}
     </details>

@@ -34,6 +34,8 @@ Contract: [COMPACT_SEALS_V3](docs/COMPACT_SEALS_V3.md).
 
 Recognize original pixels independently before comparing them with authenticated evidence. Original OCR observations may resolve ambiguity only after independent recognition. Preserve changed, added and missing readings and support human review. A valid seal does not establish that paper is unchanged; OCR and lossy references can miss changes.
 
+Uncertain lettering over artwork asks whether it looks like part of the original document, with **Looks original**, **Looks added**, and **Can't tell** choices. Text comparisons retain **No difference**, **Difference found**, and **Can't tell**. Both use the same left-to-right decision meanings and colors; observations do not change the seal authentication result.
+
 Contract: [SEALING_OCR_ACCEPTANCE](docs/SEALING_OCR_ACCEPTANCE.md).
 
 ### BR-06 — Exact-file verification

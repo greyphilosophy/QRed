@@ -1,6 +1,7 @@
 // Review decisions describe a person's observations. They never change an OCR
 // result, signature verdict, or the signed reference, and are never persisted.
 export const REVIEW_DECISIONS = { matches: "No difference", differs: "Difference found", unsure: "Can't tell" };
+export const ARTWORK_REVIEW_DECISIONS = { matches: "Looks original", differs: "Looks added", unsure: "Can't tell" };
 
 export function findingBoxes(difference, comparison) {
   return difference.boxes || (difference.wordIndices || []).flatMap(index => {
@@ -41,7 +42,7 @@ function reason(d) {
   if (d.review === "missingObservation") return "Sealing-time reading not found";
   if (d.spacing) return "Word spacing";
   if (d.typography) return "Typography";
-  if (d.review === "artwork") return "Lettering outside signed text";
+  if (d.review === "artwork") return "Unclear text or marks";
   if (/\d/u.test((d.expected || "") + (d.observed || ""))) return "Number or date";
   if (d.review === "firstReading") return "Conflicting readings";
   if (d.review) return "Unclear reading";
