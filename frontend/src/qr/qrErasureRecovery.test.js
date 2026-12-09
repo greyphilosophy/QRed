@@ -272,6 +272,26 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
     })).toBe(qr.seal);
   });
 
+  function rankedOutlierFixture(offsets) {
+    const qr = fixture(), version = qr.symbol.version, bits = qr.bits.slice();
+    const unknown = new Uint8Array(bits.length), reliability = new Float32Array(bits.length).fill(1);
+    const { firstBlock, blockCount } = firstBlockModules(qr);
+    // Spread erased bits over enough codewords to exhaust ordinary byte correction.
+    const weak = firstBlock.filter((_, i) => i % 8 === 0).slice(0, 70);
+    for (const at of weak) { bits[at] ^= 1; unknown[at] = 1; reliability[at] = .02; }
+    const equations = 8 * EC_CODEWORDS_BY_LEVEL[1][version] / blockCount;
+    const erasedCount = equations - 48;
+    const ranked = [...weak, ...firstBlock.filter(at => !unknown[at])];
+    for (const offset of offsets) bits[ranked[erasedCount + offset]] ^= 1;
+    for (const [rank, at] of ranked.slice(0, erasedCount + 230).entries()) {
+      if (unknown[at]) continue;
+      unknown[at] = 1; reliability[at] = 1 + rank / ranked.length;
+    }
+    const decode = (rankedOutliers, shouldContinue) => readErasedQrMatrix(bits, unknown, version, null,
+      { bitReliability: reliability, rankedOutliers, shouldContinue });
+    return { qr, version, decode };
+  }
+
   // Offsets start after the first erasure budget (48 spare checks).
   // The pair search needs 32 checks, so its last retry erases 16 more
   // bits and can reach offset 16 + 191. At least one error must be in
@@ -287,26 +307,51 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
     { offsets: [26, 47, 300], recover: true },
     { offsets: [26, 48, 300], recover: false },
   ])("checks the parity evidence for misread bits at offsets $offsets", ({ offsets, recover }) => {
-    const qr = fixture(), version = qr.symbol.version, bits = qr.bits.slice();
-    const unknown = new Uint8Array(bits.length), reliability = new Float32Array(bits.length).fill(1);
-    const { firstBlock, blockCount } = firstBlockModules(qr);
-    // Spread erased bits over enough codewords to exhaust ordinary byte correction.
-    const weak = firstBlock.filter((_, i) => i % 8 === 0).slice(0, 70);
-    for (const at of weak) { bits[at] ^= 1; unknown[at] = 1; reliability[at] = .02; }
-    const equations = 8 * EC_CODEWORDS_BY_LEVEL[1][version] / blockCount;
-    const erasedCount = equations - 48;
-    const ranked = [...weak, ...firstBlock.filter(at => !unknown[at])];
-    for (const offset of offsets) bits[ranked[erasedCount + offset]] ^= 1;
-    for (const [rank, at] of ranked.slice(0, erasedCount + 230).entries()) {
-      if (unknown[at]) continue;
-      unknown[at] = 1; reliability[at] = 1 + rank / ranked.length;
-    }
-    const decode = rankedOutliers => readErasedQrMatrix(bits, unknown, version, null, { bitReliability: reliability, rankedOutliers });
+    const { qr, version, decode } = rankedOutlierFixture(offsets);
     expect(decode(false)).toBeNull();
     const fixed = decode(true);
     if (!recover) { expect(fixed).toBeNull(); return; }
     expect(qredPayloadFromScanResult(fixed && { data: "", version,
       binaryData: bytePayloadFromCodewords(fixed.dataCodewords, version) })).toBe(qr.seal);
+  });
+
+  // A 32-bit lookup can match a different pair or triple. Confirm every
+  // residual equation before counting a match. A false pair suppresses
+  // the triple search and a false triple makes the real one look ambiguous.
+  // The final syndrome check alone cannot recover a discarded candidate.
+  it.each([
+    // The two signatures below are -1213535792 and 1432350164,
+    // respectively, using the first 32 of the 48 remaining checks.
+    { collision: "pair", offsets: [22, 25, 659] },
+    { collision: "triple", offsets: [30, 41, 54] },
+  ])("recovers the exact bytes despite a competing $collision signature", ({ offsets }) => {
+    const { qr, decode } = rankedOutlierFixture(offsets);
+    const expected = createQRedQrData(qr.seal, { errorCorrectionLevel: "L" }).bytes;
+    expect(decode(false)).toBeNull();
+    expect(Array.from(decode(true)?.dataCodewords ?? [])).toEqual(Array.from(expected));
+  });
+
+  // Don't let a long elimination or outlier search run through the scan
+  // deadline. Use a poll budget instead of wall time. This version 19-L
+  // block has 1,128 columns, 176 pivots and 952 remaining observations.
+  // Require at least one poll per 32 columns, per 16 pivots and per
+  // outer search iteration, without fixing the total callback count.
+  const singlePolls = Math.ceil(1128 / 32) + 176 / 16 + Math.ceil(952 / 32);
+  const pairPolls = singlePolls + Math.ceil(952 / 32) + 192;
+  it.each([
+    { offsets: [26], deadline: Math.ceil(1128 / 32) + 8 },
+    { offsets: [26], deadline: singlePolls },
+    { offsets: [26, 41], deadline: pairPolls },
+    { offsets: [26, 41, 300], deadline: pairPolls + 48 },
+  ])("honors a $deadline-poll deadline while locating $offsets", ({ offsets, deadline }) => {
+    const { qr, decode } = rankedOutlierFixture(offsets);
+    const expected = createQRedQrData(qr.seal, { errorCorrectionLevel: "L" }).bytes;
+    expect(Array.from(decode(true, () => true)?.dataCodewords ?? [])).toEqual(Array.from(expected));
+    let polls = 0;
+    expect(decode(true, () => ++polls < deadline)).toBeNull();
+    expect(polls).toBeGreaterThanOrEqual(deadline);
+    // The outer budget loop may check once before attempting another solve.
+    expect(polls).toBeLessThanOrEqual(deadline + 1);
   });
 
   // Reserve at least 24 binary parity checks to detect inconsistent readings.
