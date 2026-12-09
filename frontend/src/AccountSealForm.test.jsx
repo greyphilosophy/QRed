@@ -66,6 +66,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   delete window.__lastSealResult;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -239,6 +240,70 @@ it("rejects an expired link without opening a popup or stamping", async () => {
   expect(attestPagesWithAccount).not.toHaveBeenCalled();
 });
 
+it("renews the earliest expiring provider links and cleans the replaced sessions while retaining the selected PDF", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-09T03:00:00Z"));
+  const created = [];
+  beginAccountSignIn.mockImplementation(async provider => {
+    const generation = Math.floor(created.length / 3) + 1;
+    const value = { ...session(provider), id: `${provider}-${generation}`,
+      authorize_url: urls[provider] + `&generation=${generation}` };
+    if (generation === 1 && provider === "microsoft") value.startedAt -= 5000;
+    created.push(value);
+    return value;
+  });
+  const open = vi.spyOn(window, "open");
+  render(<PdfSealForm />);
+  await act(async () => upload());
+  const file = screen.getByLabelText("Open PDF").files[0];
+  expect(screen.getByRole("link", { name: AUTH_PROVIDERS.google.button }).getAttribute("href"))
+    .toBe(urls.google + "&generation=1");
+  expect(prepareAccountPdfSeal).toHaveBeenCalledOnce();
+
+  // The earliest five-minute session started five seconds earlier. Refresh
+  // all document-bound links twenty seconds before that session expires.
+  await act(async () => vi.advanceTimersByTimeAsync(274999));
+  expect(beginAccountSignIn).toHaveBeenCalledTimes(3);
+  expect(finishAccountSignIn).not.toHaveBeenCalled();
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  for (const provider of Object.keys(AUTH_PROVIDERS)) {
+    expect(screen.getByRole("link", { name: AUTH_PROVIDERS[provider].button }).getAttribute("href"))
+      .toBe(urls[provider] + "&generation=2");
+  }
+  expect(beginAccountSignIn).toHaveBeenCalledTimes(6);
+  expect(prepareAccountPdfSeal).toHaveBeenCalledTimes(2);
+  expect(finishAccountSignIn.mock.calls).toEqual(created.slice(0, 3)
+    .map(value => [value.provider, value]));
+  expect(prepareAccountPdfSeal.mock.calls[0][0].signal.aborted).toBe(true);
+  expect(prepareAccountPdfSeal).toHaveBeenLastCalledWith(expect.objectContaining({
+    file, pageScalingStrategy: "watermark-sheets",
+  }));
+  expect(screen.getByLabelText("Open PDF").files[0]).toBe(file);
+  expect(attestPagesWithAccount).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
+
+  const sealing = deferred();
+  attestPagesWithAccount.mockImplementationOnce(() => sealing.promise);
+  fireEvent.click(screen.getByRole("link", { name: AUTH_PROVIDERS.google.button }));
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(attestPagesWithAccount).toHaveBeenCalledOnce();
+  const activeSignIn = attestPagesWithAccount.mock.calls[0][2];
+  expect(activeSignIn.preparedSession).toBe(created[3]);
+
+  // A pending account attempt owns these prepared plans and its chosen session.
+  // Its refresh timer must not tear down or replace them while sign-in is active.
+  await act(async () => vi.advanceTimersByTimeAsync(280000));
+  expect(prepareAccountPdfSeal).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(beginAccountSignIn).toHaveBeenCalledTimes(6);
+  expect(finishAccountSignIn).toHaveBeenCalledTimes(3);
+  expect(activeSignIn.signal.aborted).toBe(false);
+  expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
+    .toMatch(/Waiting for Google sign-in/);
+  await act(async () => sealing.resolve({ blob: new Blob(["sealed"]), sealResult: {} }));
+  expect(screen.getByText(/Sealed source.pdf in this browser/)).toBeTruthy();
+});
+
 // Leave the provider anchor intact until its trusted native navigation occurs;
 // a second click must be rejected even before React updates the waiting state.
 it("preserves the native provider link and rejects a second login before the waiting view appears", async () => {
@@ -326,16 +391,20 @@ it("keeps offline key input and PDF when its view becomes inactive, with no acco
   expect(prepareAccountPdfSeal).not.toHaveBeenCalled();
 });
 
-it("lets a user-started account seal finish while the retained view is inactive", async () => {
+// The chosen session belongs to the active attestation, even between the native
+// link click and deferred polling. Preparation cleanup only owns unused sessions.
+it("keeps the chosen session when leaving immediately after its native provider click", async () => {
   let finishPolling;
   attestPagesWithAccount.mockImplementation((_provider, _pages, options) =>
     new Promise(resolve => { finishPolling = resolve; }).then(receipts => completeAccount(receipts, options)));
   const { rerender } = render(<PdfSealForm />);
   upload();
   fireEvent.click(await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button }));
+  expect(attestPagesWithAccount).not.toHaveBeenCalled();
+  rerender(<PdfSealForm active={false} />);
+  expect(finishAccountSignIn.mock.calls.map(([provider]) => provider).sort()).toEqual(["amazon", "microsoft"]);
   await waitFor(() => expect(attestPagesWithAccount).toHaveBeenCalledTimes(1));
   const options = attestPagesWithAccount.mock.calls[0][2];
-  rerender(<PdfSealForm active={false} />);
   expect(options.signal.aborted).toBe(false);
   expect(finishAccountSignIn.mock.calls.map(([provider]) => provider).sort()).toEqual(["amazon", "microsoft"]);
   finishPolling([{}]);

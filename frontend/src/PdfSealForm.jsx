@@ -1,12 +1,13 @@
 /* eslint-disable no-unused-vars */
-import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { sealPdfInBrowser, prepareAccountPdfSeal } from "./pdfClientSeal.js";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { sealPdfInBrowser } from "./pdfClientSeal.js";
 import { DEFAULT_PAGE_LAYOUT } from "./pdf/pageScaling.js";
 import { completeSealedPdfDownload } from "./pdf/sealingCompletion.js";
 import { createSealingAttempt } from "./pdf/sealingAttempt.js";
+import { usePreparedAccountSeal } from "./pdf/usePreparedAccountSeal.js";
 import { decodeSigningKey, deriveSigningPublicKey, generateSigningKeyPair, readSigningKeyFile, validateSigningKeyPair } from "./signingKeys.js";
 import { encodeBase64Url } from "./sealSignature.js";
-import { beginAccountSignIn, finishAccountSignIn, checkAccountSignInStatus, attestPagesWithAccount, accountSealingAvailable } from "./accountSealing.js";
+import { checkAccountSignInStatus, attestPagesWithAccount } from "./accountSealing.js";
 import { AUTH_PROVIDERS, authProvider } from "./authProviders.js";
 import { QRedMark } from "./AppIcon.jsx";
 import { ProviderMark } from "./ProviderMark.jsx";
@@ -51,110 +52,18 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
   const authenticating = phase === "authenticating";
   const cancelling = phase === "cancelling";
   const [progress, setProgress] = useState(null);
-  const [preparationProgress, setPreparationProgress] = useState(null);
   const [method, setMethod] = useState(null);
-  const [preparedProviders, setPreparedProviders] = useState(null);
-  const [preparingProviders, setPreparingProviders] = useState(false);
-  const [prepareError, setPrepareError] = useState("");
-  const [prepareRetry, setPrepareRetry] = useState(0);
-  const [preparationPaused, setPreparationPaused] = useState(false);
   const [checkingAccount, setCheckingAccount] = useState(false);
   const [signingIdentity, setSigningIdentity] = useState(null);
   const provider = authProvider(attempt.current?.provider ?? method);
   const usesAccount = Boolean(provider);
-  const preparedRef = useRef(null);
-  const preparationRef = useRef(null);
   const derivedFor = useRef("");
   const pdfInput = useRef(null);
-
-  // Prepare everything that could stall Android's backgrounded QRed tab
-  // before enabling one-tap provider links. No copies of the PDF are stored:
-  // the prepared plans and original File remain only in this tab's memory.
-  useEffect(() => {
-    if (!active || attempt.current || preparationPaused || !file || method === "private-key" || !accountSealingAvailable) {
-      setPreparedProviders(null);
-      setPreparingProviders(false);
-      setPreparationProgress(null);
-      return;
-    }
-    let current = true;
-    const controller = new AbortController();
-    const createdSessions = [];
-    let refreshTimer;
-    const currentPreparation = { controller, sessions: createdSessions };
-    preparationRef.current = currentPreparation;
-    preparedRef.current = null;
-    setPreparedProviders(null);
-    setPreparingProviders(true);
-    setPreparationProgress({ stage: "account-setup" });
-    setPrepareError("");
-    setSigningIdentity(null);
-    const work = async () => {
-      const response = await fetch("/api/auth/config", {
-        signal: controller.signal, credentials: "same-origin",
-      });
-      if (!response.ok) throw new Error("Could not check account sign-in availability");
-      const config = await response.json();
-      if (!config || typeof config !== "object") throw new Error("Invalid account sign-in configuration");
-      const enabled = Object.keys(AUTH_PROVIDERS).filter(id => config[id] === true);
-      if (!enabled.length) throw new Error("No account sign-in providers are enabled");
-      const prepared = await prepareAccountPdfSeal({
-        file, bootstrapUrl: BOOTSTRAP_URL, encodingStrategy: "automatic", pageScalingStrategy, signal: controller.signal,
-        onProgress: update => {
-          if (current && !controller.signal.aborted && !attempt.current) setPreparationProgress(update);
-        },
-      });
-      if (controller.signal.aborted) return;
-      setPreparationProgress({ stage: "authorizing" });
-      const results = await Promise.allSettled(enabled.map(async providerId => {
-        const session = await beginAccountSignIn(providerId, prepared.pages, {
-          signal: controller.signal,
-        });
-        createdSessions.push(session);
-        return [providerId, session];
-      }));
-      if (!current || controller.signal.aborted) return;
-      const sessions = Object.fromEntries(results.filter(result => result.status === "fulfilled")
-        .map(result => result.value));
-      if (!Object.keys(sessions).length) {
-        const failed = results.find(result => result.status === "rejected");
-        throw failed?.reason || new Error("Account sign-in preparation failed");
-      }
-      const value = { file, pageScalingStrategy, prepared, sessions };
-      preparedRef.current = value;
-      setPreparedProviders(value);
-      setPreparingProviders(false);
-      setPreparationProgress(null);
-      // Refresh the short-lived, document-bound URLs before the user clicks.
-      // This does not re-open or copy the PDF; it only renews the session.
-      const remaining = Math.min(...Object.values(sessions).map(session =>
-        session.startedAt + ACCOUNT_SESSION_SECONDS * 1000 - Date.now() - 20000));
-      refreshTimer = setTimeout(() => {
-        if (current && !attempt.current) setPrepareRetry(value => value + 1);
-      }, Math.max(1000, remaining));
-    };
-    void work().catch(error => {
-      if (current && !controller.signal.aborted) {
-        setPreparedProviders(null);
-        setPreparingProviders(false);
-        setPreparationProgress(null);
-        setPrepareError("Could not prepare sign-in: " + error.message);
-      }
-    });
-    return () => {
-      current = false;
-      clearTimeout(refreshTimer);
-      controller.abort();
-      if (preparationRef.current === currentPreparation) preparationRef.current = null;
-      if (preparedRef.current?.file === file) preparedRef.current = null;
-      // The chosen session is cleaned by the attestation helper; discard
-      // other stateless session cookies when a PDF/layout/method changes.
-      for (const session of createdSessions) {
-        if (attempt.current?.session === session) continue;
-        void finishAccountSignIn(session.provider, session);
-      }
-    };
-  }, [active, attempt, file, pageScalingStrategy, method === "private-key", prepareRetry, preparationPaused]);
+  const clearSigningIdentity = useCallback(() => setSigningIdentity(null), []);
+  const accountPreparation = usePreparedAccountSeal({
+    active, file, pageScalingStrategy, offline: method === "private-key", attempt,
+    bootstrapUrl: BOOTSTRAP_URL, onStart: clearSigningIdentity,
+  });
 
   useEffect(() => () => attempt.dispose(), [attempt]);
 
@@ -280,7 +189,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
   }
 
   function startPreparedProvider(event, id) {
-    const prepared = preparedRef.current;
+    const prepared = accountPreparation.getPrepared();
     const session = prepared?.sessions?.[id];
     if (!prepared || !session || prepared.file !== file ||
         prepared.pageScalingStrategy !== pageScalingStrategy || attempt.current ||
@@ -288,7 +197,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
       event.preventDefault();
       if (!attempt.current) {
         setMessage("Sign-in preparation expired. Preparing a fresh authorization…");
-        setPrepareRetry(value => value + 1);
+        accountPreparation.retry();
       }
       return;
     }
@@ -334,7 +243,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           if (request.controller.signal.aborted) setMessage("Sealing cancelled.");
           setCheckingAccount(false);
           setProgress(null);
-          setPreparationPaused(true);
+          accountPreparation.pause();
           attempt.settle(request);
         }
       }
@@ -388,8 +297,8 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
   return (
     <div className="pdf-seal-form">
       <h2 className="seal-form-heading"><QRedMark />Seal PDF</h2>
-      {(loading || preparingProviders) && <PdfSealProgress
-        progress={loading ? progress : preparationProgress} preparing={!loading}
+      {(loading || accountPreparation.preparing) && <PdfSealProgress
+        progress={loading ? progress : accountPreparation.progress} preparing={!loading}
         active={active} authenticating={authenticating} providerLabel={provider?.label}
         message={message} cancelling={cancelling} onCancel={cancelSealing}
         onCheckSignIn={checkSignInStatus} checkingAccount={checkingAccount} />}
@@ -400,7 +309,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
         type="file" accept="application/pdf" disabled={loading}
         onChange={event => {
           setFile(event.target.files?.[0] || null);
-          setPreparationPaused(false);
+          accountPreparation.resume();
           setMessage("");
         }} />
       {file ? <div className="seal-file-card">
@@ -414,7 +323,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
         <button type="button" className="seal-icon-action" aria-label="Remove PDF" disabled={loading}
           onClick={() => {
             setFile(null);
-            setPreparationPaused(false);
+            accountPreparation.resume();
             setMessage("");
             if (pdfInput.current) pdfInput.current.value = "";
           }}><span aria-hidden="true">×</span></button>
@@ -431,7 +340,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
 
       <SealLayoutPicker value={pageScalingStrategy} onChange={value => {
         setPageScalingStrategy(value);
-        setPreparationPaused(false);
+        accountPreparation.resume();
         setMessage("");
       }} disabled={loading} />
 
@@ -454,7 +363,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
             {!file && <p className="seal-auth-copy">Choose a PDF to enable sign-in, or use a private key offline.</p>}
             <div className="sealing-method-grid">
               {Object.entries(AUTH_PROVIDERS).map(([id, account]) => {
-                const session = preparedProviders?.sessions?.[id];
+                const session = accountPreparation.prepared?.sessions?.[id];
                 const usable = active && method !== "private-key" && file && !loading && !loadingKeys && session &&
                   Date.now() < session.startedAt + ACCOUNT_SESSION_SECONDS * 1000 - 10000;
                 const label = account.button;
@@ -470,20 +379,20 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
                     // selected). The final OAuth URL must still be prepared
                     // before the user clicks its link in a second gesture.
                     setMethod(null);
-                    setPreparationPaused(false);
+                    accountPreparation.resume();
                     setSigningIdentity(null);
                     setMessage(file
                       ? `Preparing ${account.label} sign-in. Tap ${account.label} again when ready.`
                       : "Open a PDF, then choose an account provider.");
                   }}
                   aria-pressed="false" aria-label={label}
-                  className="account-provider-choice" aria-busy={Boolean(preparingProviders && file && method !== "private-key")}>
+                  className="account-provider-choice" aria-busy={Boolean(accountPreparation.preparing && file && method !== "private-key")}>
                   <ProviderMark provider={id} /><span>{label}</span>
                 </button>;
               })}
               <button type="button" className="seal-private-choice" aria-label="Private key (offline)"
                 aria-pressed={method === "private-key"}
-                onClick={() => { setMethod("private-key"); setPreparationPaused(false); setMessage(""); setSigningIdentity(null); }}
+                onClick={() => { setMethod("private-key"); accountPreparation.resume(); setMessage(""); setSigningIdentity(null); }}
                 disabled={loading || loadingKeys}>
                 <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
                   <circle cx="8" cy="8" r="5" /><path d="m12 12 9 9m-5-5 3-3m-1 5 3-3" />
@@ -491,14 +400,14 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
                 Use a private key · offline
               </button>
             </div>
-            {file && method !== "private-key" && preparationPaused &&
+            {file && method !== "private-key" && accountPreparation.paused &&
               <button type="button" className="seal-secondary-action" onClick={() => {
-                setPreparationPaused(false);
+                accountPreparation.resume();
                 setMessage("");
               }}>Prepare sign-in again</button>}
-            {file && method !== "private-key" && prepareError &&
-              <p className="seal-status" role="status">{prepareError} <button type="button" className="seal-inline-action" onClick={() =>
-                setPrepareRetry(value => value + 1)}>Retry preparation</button></p>}
+            {file && method !== "private-key" && accountPreparation.error &&
+              <p className="seal-status" role="status">{accountPreparation.error} <button type="button" className="seal-inline-action" onClick={accountPreparation.retry}>
+                Retry preparation</button></p>}
           </fieldset>}
       </section>
       {usesAccount && signingIdentity && <p className="seal-status" role="status">
