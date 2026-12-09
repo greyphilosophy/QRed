@@ -34,6 +34,9 @@ it("authenticates a bowed warm-lit print against a ridged background from pixels
   });
 }, 20000);
 
+// A curved sheet can also have uneven illumination. Keep the
+// measured bend for the shadow reader instead of falling back
+// to the less accurate, locally interpolated grid.
 it("recovers a bowed, shaded print when optional grid remeasurement is unavailable", async () => {
   const { seals } = await createQRedSeals({
     privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,

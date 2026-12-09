@@ -72,8 +72,6 @@ function measureEdges(pixels, size, levels, vertical) {
     change[i] = sum / Math.max(.03, total);
     weight[i] = total / 6 * Math.exp(-2 * Math.sqrt(Math.max(0, squared / Math.max(.03, total) - change[i] ** 2)));
   }
-  // Blurred edges lose contrast. Calibrate horizontal and vertical readings
-  // independently since even slight directional camera motion affects them differently.
   const gain = localPercentile(change.map(Math.abs), size, 5, .72);
   for (let i = 0; i < change.length; i++) change[i] /= clamp(gain[i], .37, 1.15);
   return { change, weight };
@@ -98,9 +96,6 @@ export function classifyShadowedModules(pixels, size, shouldContinue, { favorEdg
     ink[i] = Number(Math.abs(level) < .44 && spread < .9);
   }
   const texture = smoothGrid(ink, size, 1.5);
-  // An opaque navigation QR or logo can hide the watermark under a white
-  // backing as well as under black ink. Dilate measured patches lacking
-  // exposed pale ink by a few modules to include the edges of the graphic.
   const missing = new Uint8Array(count);
   for (let y = 3; y < size - 3; y++) for (let x = 3; x < size - 3; x++) {
     let exposed = 0;
@@ -171,8 +166,6 @@ export function recoverShadowedGrid(image, initialMap, version, shouldContinue) 
   const size = 17 + 4 * version;
   const pixels = sampleGrid(image, initialMap, size, shouldContinue);
   if (!pixels || !shouldContinue()) return null;
-  // A grid fitted to the printed markers can already be accurate. A second
-  // fit to blurred edges can move readable cells onto their neighbors.
   const initial = classifyShadowedModules(pixels, size, shouldContinue);
   const result = recoverObservations(initial, initialMap, version, shouldContinue);
   if (result || !shouldContinue()) return result;
@@ -183,9 +176,6 @@ export function recoverShadowedGrid(image, initialMap, version, shouldContinue) 
   const refinedResult = recoverObservations(observed, refined, version, shouldContinue);
   if (refinedResult || !observed || !shouldContinue()) return refinedResult;
 
-  // Both fits index the same modules in this photo. Where they disagree,
-  // keep the stronger reading and subtract the evidence for the other bit.
-  // Near-ties then rank first for QR erasure correction.
   if (initial) {
     for (let i = 0; i < observed.bits.length; i++) {
       const a = initial.reliability[i], b = observed.reliability[i];
@@ -196,8 +186,6 @@ export function recoverShadowedGrid(image, initialMap, version, shouldContinue) 
     const combined = recoverObservations(observed, refined, version, shouldContinue);
     if (combined || !shouldContinue()) return combined;
   }
-  // An unevenly shaded page can preserve module edges better than centers.
-  // Reuse its native samples and keep the rim of a possible cover visible.
   const edges = classifyShadowedModules(refinedPixels, size, shouldContinue, { favorEdges: true });
   return recoverObservations(edges, refined, version, shouldContinue);
 }
