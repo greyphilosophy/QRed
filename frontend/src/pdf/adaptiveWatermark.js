@@ -31,8 +31,6 @@ export async function* strongerWatermarkRepresentations(record) {
   yield { record: withPageSealTransport(record, seals), errorCorrectionLevel: "H" };
 }
 
-// Test each representation on a fresh original. Preserve the exact part
-// indexes surviving BOTH preflight images for a possible allocation retry.
 async function checkRepresentation(file, records, index, record, layout, progress) {
   const trial = records.slice();
   trial[index] = record;
@@ -64,8 +62,6 @@ function reusableFourPartFailure(record, previous) {
   return null;
 }
 
-// Only a partly recovered four-H page pays for source analysis and the two
-// unequal-allocation renders. Isolated failures never alter caller state.
 async function tryUnequalWatermark(file, records, index, fourPartFailure, progress) {
   if (!fourPartFailure || fourPartFailure.failedParts.length === 4) return null;
   const { record, layout, failedParts } = fourPartFailure;
@@ -92,9 +88,7 @@ async function tryUnequalWatermark(file, records, index, fourPartFailure, progre
   return null;
 }
 
-// Test each candidate on a fresh original. Failed attempts never become the
-// caller's live transport, layout or partial-recovery checkpoint. Stronger
-// correction and balanced repacking run before source-aware allocation.
+// Stronger correction and balanced repacking precede source-aware allocation.
 export async function tryStrongerWatermark(file, records, index, progress = {}, previous = null) {
   await sealingCheckpoint(progress);
   let triedExisting = false;
