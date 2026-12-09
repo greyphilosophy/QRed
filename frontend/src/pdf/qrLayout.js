@@ -30,7 +30,7 @@ export function planQrStampLayout(pageWidth, qrCount, { reservedRightWidth = 0 }
 }
 
 export function planQrStampLayoutForFooterBand(pageWidth, qrCount, { footerBandHeight = LEGAL_FOOTER_HEIGHT, footerMargin = PANEL_MARGIN, minQrSize = 32, reservedRightWidth = 0 } = {}) {
-  // QR PNGs already include their four-module quiet zone. Use the full extra
+  // QR footprints include their four-module quiet zone. Use the full extra
   // three inches, less a quarter-inch bottom print margin; place the caption
   // beside the grid instead of spending its height above the codes.
   const availableWidth = pageWidth - (PANEL_MARGIN * 2) - reservedRightWidth;
