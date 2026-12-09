@@ -326,3 +326,48 @@ it("retries the native grid once per deep scan across eligible competing profile
     expect(digest(fourCodes.data)).toBe(before);
   }
 }, 90000);
+
+// A native retry can decode a valid payload that was already checkpointed.
+// Do not count or checkpoint it as the missing fourth seal. The positive
+// native-only recovery above proves a genuinely new fourth seal is retained.
+// Stop after the substituted duplicate passes the actual acceptance path so
+// later hypotheses cannot obscure a duplicate checkpoint in this branch.
+it("does not checkpoint an accepted duplicate from the native missing-quadrant retry", () => {
+  const before = digest(fourCodes.data);
+  const quad = locatePaper(fourCodes);
+  expect(quad).not.toEqual(corners);
+  const preparation = { source: fourCodes, paper: () => ({ status: "ready", image: fourCodes, quad }) };
+  const isNative = points => points.every(point =>
+    corners.some(corner => point.x === corner.x && point.y === corner.y));
+  let coarseMisses = 0, substituted = 0, acceptedDuplicate = 0, active = true;
+  const acceptPayload = vi.fn(seal => {
+    if (substituted && seal === seals[1]) {
+      acceptedDuplicate++;
+      active = false;
+    }
+    return true;
+  });
+  jsQR.mockImplementation((...args) => {
+    const found = actualJsQR(...args);
+    if (qredPayloadFromScanResult(found) !== seals[0]) return found;
+    if (!pageHomography.mock.calls.some(([points]) => isNative(points))) {
+      coarseMisses++;
+      return null;
+    }
+    substituted++;
+    return { ...found, binaryData: [...qrPayloadBytes(seals[1])] };
+  });
+  const onSeal = vi.fn();
+  const result = createPageAlignedScanner(fourCodes, { preparation, acceptPayload }).scan({
+    deep: true, maxAttempts: 64, onSeal, shouldContinue: () => active,
+  });
+  expect(coarseMisses).toBeGreaterThan(0);
+  expect(substituted).toBe(1);
+  expect(acceptedDuplicate).toBe(1);
+  expect(acceptPayload.mock.calls.at(-1)).toEqual([seals[1]]);
+  expect(result.map(found => found.seal)).toEqual(seals.slice(1));
+  expect(onSeal.mock.calls.map(([seal]) => seal)).toEqual(seals.slice(1));
+  expect(recoverRefinedQrRegion).not.toHaveBeenCalled();
+  expect(jsQR.mock.calls.length).toBeLessThanOrEqual(64);
+  expect(digest(fourCodes.data)).toBe(before);
+}, 90000);
