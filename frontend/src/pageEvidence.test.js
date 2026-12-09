@@ -157,6 +157,8 @@ describe("optional evidence budget", () => {
     expect(sealed.seals).toHaveLength(1);
   });
   it("adds a QR for required readings and keeps every reading through multipart verification", async () => {
+    // Size every required source reading with its signed line box before
+    // choosing how many QR pieces to print. Text alone undercounts them.
     const rows = Array.from({ length: 35 }, (_, i) => `Record ${i} approved for delivery. ${"A".repeat(40)}`);
     const text = rows.join("\n");
     const layout = rows.map((_, i) => ({ x: .1, y: i / 40, width: .8, height: .02 }));
@@ -179,6 +181,8 @@ describe("optional evidence budget", () => {
     const ocrReadings = [{ line: 1, observed: "Amount 2012" }];
     const record = { ...base, text, layout: { mode: 3, lines }, visual: null, ocrReadings };
     const body = encodePageEvidence(record);
+    // An unknown signer identity can cross a QR boundary. Zero budget
+    // rules out optional additions only. Required bytes must survive.
     expect(evidenceBodyBudget(body.length, { attested: true })).toBe(0);
     const plan = await planPageEvidence({ ...base, text, lines, image, ocrReadings }, { attested: true, encodingStrategy: "plaintext" });
     expect(plan.body).toEqual(body);
