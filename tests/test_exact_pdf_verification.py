@@ -125,6 +125,12 @@ def test_exact_pdf_skips_ocr_and_replacement_cannot_inherit_success(browser, tmp
         expect(exact.get_by_role("heading", name="Exact sealed PDF — unchanged", exact=True)).to_be_visible()
         expect(exact.get_by_role("region", name="Signer information", exact=True)).to_contain_text(data["result"]["key_id"])
         expect(page.get_by_role("button", name="Continue to page review", exact=True)).to_have_count(0)
+        expect(page.get_by_text(re.compile(r"^Found \d+ QRed seals? across"))).to_have_count(0)
+        if data["finalPages"] == 1:
+            expect(exact.get_by_role("heading", name="Authenticated PDF · 1 page", exact=True)).to_be_visible()
+            expect(exact).not_to_contain_text("seal sheets")
+        else:
+            expect(exact).to_contain_text("1 original page + 1 seal sheet")
         preview = exact.get_by_role("img", name=f"Authenticated PDF page 1 of {data['finalPages']}", exact=True)
         expect(preview).to_be_visible(timeout=30000)
         dimensions = preview.evaluate("""async image => {

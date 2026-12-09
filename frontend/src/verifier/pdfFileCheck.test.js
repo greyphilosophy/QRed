@@ -49,7 +49,7 @@ it("gates all captures before callbacks and authenticates an exact PDF without p
   expect(test.reader.prepare).not.toHaveBeenCalled(); expect(test.reader.read).not.toHaveBeenCalled();
   pending.resolve(); await opening;
   const state = test.control.getSnapshot();
-  expect(state).toMatchObject({ busy: false, receiptStatus: "matched", proof: { status: "matched", originalPages: 1, finalPages: 1 } });
+  expect(state).toMatchObject({ busy: false, status: "", receiptStatus: "matched", proof: { status: "matched", originalPages: 1, finalPages: 1 } });
   expect(new Uint8Array(await state.proof.verifiedFile.arrayBuffer())).toEqual(new Uint8Array(await base.arrayBuffer()));
   expect(test.complete.mock.lastCall[0].results).toMatchObject([{ status: "VALID", signature_valid: true, metadata_authenticated: true }]);
   expect(test.complete.mock.lastCall[0].images.photos).toEqual([]);
@@ -98,11 +98,13 @@ it("rechecks retained upload records on key changes without reusing old proof or
   test.setKey(""); const rechecking = test.control.reverify();
   expect(test.control.getSnapshot()).toMatchObject({ busy: true, proof: null });
   await rechecking;
-  expect(test.control.getSnapshot()).toMatchObject({ receiptStatus: "untrusted", proof: null });
+  expect(test.control.getSnapshot()).toMatchObject({ receiptStatus: "untrusted", proof: null,
+    status: "Found 1 QRed seal across 1 of 1 PDF pages." });
   expect(test.complete.mock.lastCall[0].results[0].status).toBe("UNVERIFIED");
   expect(test.reader.read).not.toHaveBeenCalled();
   test.setKey(keys.publicKey); await test.control.reverify();
-  expect(test.control.getSnapshot().receiptStatus).toBe("matched"); expect(test.scan).toHaveBeenCalledOnce();
+  expect(test.control.getSnapshot()).toMatchObject({ receiptStatus: "matched", status: "" });
+  expect(test.scan).toHaveBeenCalledOnce();
   test.control.dispose(); test.checks.dispose();
 });
 
