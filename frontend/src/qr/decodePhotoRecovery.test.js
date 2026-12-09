@@ -151,9 +151,25 @@ it("accepts ordinary non-seal scan results without inventing signature checks", 
   expect(await decodePhotoWithRecovery(image, { publicKey: keys.publicKey })).toEqual(found("A normal QR message"));
 });
 
-// Complete originals await signature/integrity checks. Incomplete chunks
-// still checkpoint promptly, while a rejected complete variant cannot
-// replace the watchdog checkpoint with an unvalidated apparent success.
+// Complete indexes alone say nothing about the assembled digest. Withhold
+// even an intact-looking set from watchdog progress until verification.
+// Incomplete chunks still checkpoint promptly. A rejected complete
+// variant must never replace that checkpoint with an apparent success.
+it("withholds a complete set even alongside a different incomplete document", async () => {
+  const partial = collection(accountChunks.slice(1));
+  const mixed = collection([...partial.texts, ...chunks]);
+  const progress = vi.fn();
+  createPhotoScan.mockImplementation(function* (_, options) {
+    options.onProgress(partial);
+    options.onProgress(mixed);
+    yield mixed;
+    throw new Error("A valid complete record should not trigger an optical retry");
+  });
+  const result = await decodePhotoWithRecovery(image, { publicKey: keys.publicKey, onProgress: progress });
+  expect(progress.mock.calls).toEqual([[partial]]);
+  expect(result).toEqual(mixed);
+});
+
 it("resumes a complete digest-invalid collection, withholds it from progress, and uses a later alternative", async () => {
   const partial = collection(chunks.slice(1)), first = collection([corrupt(chunks[0]), ...chunks.slice(1)]);
   const replies = [], progress = vi.fn(), rejected = vi.fn(), closed = vi.fn();

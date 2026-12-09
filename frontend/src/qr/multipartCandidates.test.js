@@ -111,6 +111,73 @@ it("deduplicates repeated strings before enumerating combinations or retaining a
     .toMatchObject({ action: collection(chunks), retry: false, checks: 2 });
 });
 
+// A photo can have many conflicting readings for a few printed symbols.
+// Bound the Cartesian search across retries, but let the last permitted
+// check recover the signed original. A cached hit costs no extra check.
+it.each([31, 32])("tries a corrective reading after %i failed checks", async failures => {
+  const alternatives = Array.from({ length: failures }, (_, i) => corrupt(chunks[0], i + 1));
+  const first = collection([...alternatives, ...chunks.slice(1)]);
+  const resolve = createMultipartCandidateResolver({ publicKey: keys.publicKey });
+  expect(await resolve(first)).toMatchObject({ action: first, retry: true, bounded: false, checks: failures });
+  const next = collection([...first.texts, chunks[0]]);
+  const result = await resolve(next);
+  if (failures === 32) {
+    expect(result).toMatchObject({ action: next, retry: true, bounded: true, checks: 32 });
+    return;
+  }
+  expect(result).toMatchObject({ action: collection(chunks), retry: false, bounded: false, checks: 32 });
+  await expect(verifyQRedSeals(result.action.texts, keys.publicKey)).resolves.toMatchObject({ status: "VALID" });
+  expect(await resolve(next)).toEqual(result);
+});
+
+// With two readings per part, five parts have 32 combinations and six
+// have 64. Only replacing every damaged reading yields the signed bytes.
+it.each([5, 6])("bounds combinations across %i independently ambiguous parts", async count => {
+  const parts = await split(envelope, count);
+  const action = collection(parts.flatMap(part => [corrupt(part), part]));
+  const resolve = createMultipartCandidateResolver({ publicKey: keys.publicKey });
+  const result = await resolve(action);
+  expect(result.checks).toBe(32);
+  if (count === 5) {
+    expect(result).toMatchObject({ action: collection(parts), retry: false, bounded: false });
+    await expect(verifyQRedSeals(result.action.texts, keys.publicKey)).resolves.toMatchObject({ status: "VALID" });
+  } else {
+    expect(result).toMatchObject({ action, retry: true, bounded: true, skipPayloads: action.texts });
+  }
+});
+
+// The resolver outlives individual verification calls. Retain optical
+// strings and decision flags only. Caching the verifier result would
+// keep decoded document bodies alive throughout subsequent retries.
+it("caches only numeric optical IDs and integrity decisions across retries", async () => {
+  const NativeMap = globalThis.Map, retained = [];
+  let resolve;
+  // Observe only maps allocated during synchronous resolver construction.
+  // Restore Map before any parsing, cryptography or asynchronous work.
+  try {
+    globalThis.Map = class extends NativeMap {
+      constructor(...args) { super(...args); retained.push(this); }
+    };
+    resolve = createMultipartCandidateResolver({ publicKey: keys.publicKey });
+  } finally {
+    globalThis.Map = NativeMap;
+  }
+  const action = collection([corrupt(chunks[0]), ...chunks]);
+  expect(await resolve(action)).toMatchObject({ action: collection(chunks), checks: 2 });
+  expect(await resolve(action)).toMatchObject({ action: collection(chunks), checks: 2 });
+  expect(retained).toHaveLength(2);
+  const ids = retained.find(map => map.has(chunks[0]));
+  expect([...ids.keys()]).toEqual(action.texts);
+  for (const value of ids.values()) expect(Number.isInteger(value)).toBe(true);
+  const cache = retained.find(map => map !== ids);
+  expect(cache.size).toBe(2);
+  for (const key of cache.keys()) expect(key).toMatch(/^\d+(,\d+){3}$/);
+  expect([...cache.values()]).toStrictEqual([
+    { intact: false, signatureFailed: false },
+    { intact: true, signatureFailed: false },
+  ]);
+});
+
 it("caps digest/signature checks across successive collections and preserves the unresolved evidence", async () => {
   const alternatives = Array.from({ length: MAX_PHOTO_MULTIPART_CHECKS + 1 }, (_, index) => corrupt(chunks[0], index + 1));
   const action = collection([...alternatives, ...chunks.slice(1)]);
@@ -125,6 +192,33 @@ it("cancels between candidate checks while preserving the full unresolved set", 
   let permits = 0;
   const resolve = createMultipartCandidateResolver({ shouldContinue: () => ++permits === 1 });
   expect(await resolve(action)).toMatchObject({ action, retry: true, checks: 1 });
+});
+
+// The photo search limit is independent of the larger wire-format limit.
+// Above 16 parts preserve the evidence for collection without enumerating it.
+it("checks a 16-part original but leaves 17 parts to normal collection", async () => {
+  for (const count of [16, 17]) {
+    const action = collection(await split(envelope, count));
+    await expect(verifyQRedSeals(action.texts, keys.publicKey)).resolves.toMatchObject({ status: "VALID" });
+    expect(hasCompleteMultipartCandidate(action)).toBe(count === 16);
+    expect(await createMultipartCandidateResolver({ publicKey: keys.publicKey })(action))
+      .toMatchObject({ action, retry: false, checks: count === 16 ? 1 : 0 });
+  }
+});
+
+it("allows 65,536 unique characters and bounds one more before verifying either group", async () => {
+  // Two complete groups of 16 distinct, parseable 2,048-character chunks.
+  // Deliberately wrong digests make both verification attempts observable.
+  const texts = [1, 2].flatMap(tag => Array.from({ length: 16 }, (_, index) =>
+    sealString(encodeChunk(new Uint8Array(32).fill(tag), index, 16, new Uint8Array(1478)))));
+  expect(texts.join("")).toHaveLength(65536);
+  const exact = collection([...texts, texts[0]]);
+  const over = collection([texts[0].replace("#", "x#"), ...texts.slice(1)]);
+  expect(over.texts.join("")).toHaveLength(65537);
+  expect(hasCompleteMultipartCandidate(over)).toBe(true);
+  const resolve = createMultipartCandidateResolver();
+  expect(await resolve(over)).toEqual({ action: over, retry: false, bounded: true });
+  expect(await resolve(exact)).toMatchObject({ action: collection(texts), retry: true, bounded: false, checks: 2 });
 });
 
 it("bounds multipart size and retained character volume before doing cryptographic work", async () => {

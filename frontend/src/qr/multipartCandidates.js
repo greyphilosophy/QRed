@@ -3,9 +3,6 @@ import { actionTexts, MAX_PHOTO_PAYLOAD_CHARACTERS } from "./photoScanActions.js
 
 export { actionTexts } from "./photoScanActions.js";
 
-// A photograph contains a few printed symbols, even when a whole document has
-// thousands of chunks. Never turn ambiguous optical readings into an unbounded
-// Cartesian search or retain decoded document bodies in the candidate cache.
 export const MAX_PHOTO_MULTIPART_CHECKS = 32;
 export const MAX_PHOTO_MULTIPART_PARTS = 16;
 export const MAX_PHOTO_MULTIPART_CHARACTERS = MAX_PHOTO_PAYLOAD_CHARACTERS;
@@ -32,9 +29,6 @@ function candidateParts(group) {
   return parts.every(part => part.length) ? parts : null;
 }
 
-// Complete indexes are a candidate for integrity checking, not proof that a
-// page has been recovered. Withhold those candidates from watchdog progress
-// until the asynchronous worker has checked their assembled bytes.
 export function hasCompleteMultipartCandidate(action) {
   const groups = groupsFor(action);
   return groups && [...groups.values()].some(group => candidateParts(group));
