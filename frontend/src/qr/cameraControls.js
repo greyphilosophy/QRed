@@ -51,8 +51,6 @@ function documentCameras(devices) {
 
 export function findPreferredMainCamera(devices = [], activeId) {
   const rear = documentCameras(devices);
-  // Some Android browsers expose only numbered rear cameras. Prefer a lens
-  // with autofocus or a light. On a tie, keep the browser's working lens.
   let preferred, bestScore = -1;
   for (const item of rear) {
     const score = cameraScore(item.label, item.capabilities);
@@ -63,7 +61,6 @@ export function findPreferredMainCamera(devices = [], activeId) {
   return preferred?.device || null;
 }
 
-// Lens discovery is optional. Some browsers defer it until the tab regains focus.
 async function listCameraDevices(mediaDevices) {
   if (!mediaDevices?.enumerateDevices) return [];
   let timer;
@@ -76,12 +73,10 @@ async function listCameraDevices(mediaDevices) {
   finally { clearTimeout(timer); }
 }
 
-// Device listings on Android may contain only numbered rear cameras, with
-// lighting available exclusively on the live track. Test each candidate once.
 export async function alternateLightCameras(track, mediaDevices = navigator.mediaDevices) {
   const devices = await listCameraDevices(mediaDevices);
   let activeId;
-  try { activeId = track.getSettings?.().deviceId; } catch { /* Match an unambiguous label instead. */ }
+  try { activeId = track.getSettings?.().deviceId; } catch { /* Settings unavailable. */ }
   if (!activeId) {
     const matches = devices.filter(device => device.kind === "videoinput" && track.label && device.label === track.label);
     if (matches.length === 1) activeId = matches[0].deviceId;
@@ -115,8 +110,6 @@ export async function getPreferredCameraStream(mediaDevices = navigator.mediaDev
     if (rear.length > 1 && bestScore < 4) {
       const live = await inspectCameraCapabilities(stream, signal);
       bestScore = cameraScore(current.label, { ...current.capabilities, ...live });
-      // Keep the current camera on a tie. Exclude named front, ultrawide,
-      // telephoto, macro and depth cameras before opening any candidates.
       const candidates = rear.filter(item => item.device.deviceId !== activeId)
         .sort((a, b) => cameraScore(b.label, b.capabilities) - cameraScore(a.label, a.capabilities)).slice(0, 2);
       for (const candidate of candidates) {
@@ -136,8 +129,6 @@ export async function getPreferredCameraStream(mediaDevices = navigator.mediaDev
         } catch (error) {
           signal?.throwIfAborted();
           if (permissionDenied(error)) throw error;
-          // Stop inspecting on a slow or unavailable lens and restore the
-          // best camera already seen, instead of extending startup further.
           break;
         }
       }
@@ -162,8 +153,6 @@ export async function getPreferredCameraStream(mediaDevices = navigator.mediaDev
     const remembered = preferredCameraId() || inspectedCameras.get(mediaDevices);
     if (remembered) {
       try {
-        // Open the known working lens directly, without briefly opening the
-        // browser's default lens or enabling a light to discover it again.
         stream = await requestCameraById(remembered, mediaDevices);
         signal?.throwIfAborted();
         return stream;
@@ -183,8 +172,6 @@ export async function getPreferredCameraStream(mediaDevices = navigator.mediaDev
     signal?.throwIfAborted();
     if (preferred?.deviceId && preferred.deviceId !== initialId &&
         !(!initialId && preferred.label && track?.label === preferred.label)) {
-      // A phone may only open one rear lens at a time. Reacquire the original
-      // camera if the advertised main lens cannot be opened.
       release();
       try {
         stream = await requestCameraById(preferred.deviceId, mediaDevices);
