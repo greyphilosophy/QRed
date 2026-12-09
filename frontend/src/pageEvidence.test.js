@@ -22,6 +22,8 @@ for (let y = 2; y < 12; y++) for (let x = 3; x < 7; x++) image.data.fill(0, (y *
 describe("signed binary page references", () => {
   it("signs encoder and worker byte views without treating them as comma-separated text", () => {
     const metadata = { timestamp: "2026-10-23T12:00:00Z", key_id: "1234567890abcdef" };
+    // Native encoders/workers can return byte views from another JS realm.
+    // instanceof Uint8Array is not reliable across those boundaries.
     const foreign = runInNewContext("new Uint8Array([65, 66, 67])");
     expect(foreign instanceof Uint8Array).toBe(false);
     expect(sealSignatureMessage(metadata, foreign)).toEqual(sealSignatureMessage(metadata, "ABC"));

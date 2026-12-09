@@ -43,6 +43,7 @@ function deferred() {
 }
 
 beforeEach(() => {
+  delete window.__lastSealResult;
   vi.stubGlobal("fetch", vi.fn(async () => ({
     ok: true, json: async () => ({ google: true, microsoft: true, amazon: true }),
   })));
@@ -56,6 +57,7 @@ beforeEach(() => {
     pages,
     finish: vi.fn().mockResolvedValue({
       blob: new Blob(["sealed"]), sealResult: {}, flattenedFieldCount: 1, footerPages: [2],
+      footerReasons: { 2: "The watermark did not fit." },
     }),
   }));
   URL.createObjectURL = vi.fn(() => "blob:sealed");
@@ -64,6 +66,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  delete window.__lastSealResult;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -200,9 +203,18 @@ it.each(Object.entries(AUTH_PROVIDERS))("%s opens the prepared provider URL with
     }));
   expect(sealPdfInBrowser).not.toHaveBeenCalled(); // PDF was already prepared locally.
   expect(open).not.toHaveBeenCalled(); // Native anchor opens one direct provider tab.
-  expect(screen.getByText(/Sealed source.pdf in this browser/).textContent)
-    .toContain("source.qred-sealed.pdf");
+  expect(screen.getByText(/Sealed source.pdf in this browser/).textContent).toBe([
+    "Sealed source.pdf in this browser.",
+    "Download started: source.qred-sealed.pdf",
+    "Clear footer added to page(s) 2 to keep seals readable.",
+    "Page 2: The watermark did not fit.",
+    "Flattened 1 form field(s). Check the values in your sealed copy.",
+  ].join("\n"));
   expect(URL.createObjectURL).toHaveBeenCalledOnce();
+  expect(HTMLAnchorElement.prototype.click.mock.instances.map(anchor => anchor.download))
+    .toEqual(["source.qred-sealed.pdf"]);
+  expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:sealed");
+  expect(Object.hasOwn(window, "__lastSealResult")).toBe(false);
   expect(finishAccountSignIn).toHaveBeenCalled();
 });
 

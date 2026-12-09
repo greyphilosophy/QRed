@@ -90,6 +90,7 @@ describe("App PDF signing keys", () => {
 
   beforeEach(() => {
     window.history.replaceState(null, "", "/");
+    delete window.__lastSealResult;
     vi.stubGlobal("__qredTestMode", true);
     vi.stubGlobal("crypto", webcrypto);
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
@@ -107,6 +108,7 @@ describe("App PDF signing keys", () => {
 
   afterEach(() => {
     cleanup();
+    delete window.__lastSealResult;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -369,6 +371,51 @@ describe("App PDF signing keys", () => {
     const { seals } = await createQRedSeals({ content: "Generated key test", ...keys });
     await expect(verifyQRedSeals(seals, selectPublicKey.mock.calls[0][0]))
       .resolves.toMatchObject({ status: "VALID", content: "Generated key test" });
+  });
+
+  it.each([true, false])("downloads the sealed PDF with its completion notices and test result exposure set to %s", async testMode => {
+    vi.stubGlobal("__qredTestMode", testMode);
+    const result = {
+      blob: new Blob(["sealed PDF"]),
+      sealResult: { document_id: "DOC-INTERNAL", total_seals: 6, encoding: "binary" },
+      sheetCount: 2, sheetPages: [1, 2, 3], footerPages: [1],
+      ocrUnavailablePages: [2], flattenedFieldCount: 3,
+    };
+    sealPdfInBrowser.mockResolvedValueOnce(result);
+    openStampTool();
+    fireEvent.change(screen.getByLabelText("Private Key"), { target: { value: privateKey } });
+    fireEvent.change(screen.getByLabelText("Open PDF"), {
+      target: { files: [new File(["%PDF-1.4"], "report.PDF", { type: "application/pdf" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Seal and save PDF" }));
+    const confirmation = await screen.findByText(/Sealed report\.PDF in this browser\./);
+    // Keep encoding, QR capacity and document IDs out of the ordinary success
+    // message; the user needs the saved filename and page-handling notices.
+    expect(confirmation.textContent).toBe([
+      "Sealed report.PDF in this browser.",
+      "Download started: report.qred-sealed.pdf",
+      "OCR was unavailable on page(s) 2. Their seals use the PDF text or visual reference. Load the English reader and seal again to include image lettering.",
+      "Appended 2 seal sheets containing the whole document. Scan their large codes in any order, then photograph the 3 original pages.",
+      "Flattened 3 form field(s). Check the values in your sealed copy.",
+    ].join("\n"));
+    expect(URL.createObjectURL).toHaveBeenCalledExactlyOnceWith(result.blob);
+    expect(HTMLAnchorElement.prototype.click.mock.instances.map(link => link.download))
+      .toEqual(["report.qred-sealed.pdf"]);
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:download");
+    if (testMode) expect(window.__lastSealResult).toBe(result.sealResult);
+    else expect(Object.hasOwn(window, "__lastSealResult")).toBe(false);
+  });
+
+  it("releases the PDF download URL when the browser cannot start the download", async () => {
+    preparePrivateSeal();
+    HTMLAnchorElement.prototype.click.mockImplementationOnce(() => { throw new Error("Download blocked"); });
+    fireEvent.click(screen.getByRole("button", { name: "Seal and save PDF" }));
+    await screen.findByText("PDF sealing failed: Download blocked");
+    expect(URL.createObjectURL).toHaveBeenCalledOnce();
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:download");
+    expect(screen.queryByText(/Download started/)).toBeNull();
+    expect(Object.hasOwn(window, "__lastSealResult")).toBe(false);
+    expect(screen.getByRole("button", { name: "Seal and save PDF" }).disabled).toBe(false);
   });
 
   it("downloads reusable raw keys separately, with no private data in the public download", async () => {

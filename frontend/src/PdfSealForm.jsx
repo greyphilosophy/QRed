@@ -2,6 +2,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sealPdfInBrowser, prepareAccountPdfSeal } from "./pdfClientSeal.js";
 import { DEFAULT_PAGE_LAYOUT } from "./pdf/pageScaling.js";
+import { completeSealedPdfDownload } from "./pdf/sealingCompletion.js";
 import { decodeSigningKey, deriveSigningPublicKey, generateSigningKeyPair, readSigningKeyFile, validateSigningKeyPair } from "./signingKeys.js";
 import { encodeBase64Url } from "./sealSignature.js";
 import { beginAccountSignIn, finishAccountSignIn, checkAccountSignInStatus, attestPagesWithAccount, accountSealingAvailable } from "./accountSealing.js";
@@ -19,16 +20,6 @@ function fileSizeLabel(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function sealingMessages({ footerPages = [], footerReasons = {}, sheetCount = 0, sheetPages = [], ocrUnavailablePages = [] }) {
-  const messages = ocrUnavailablePages.length
-    ? [`OCR was unavailable on page(s) ${ocrUnavailablePages.join(", ")}. Their seals use the PDF text or visual reference. Load the English reader and seal again to include image lettering.`]
-    : [];
-  if (sheetCount) return [...messages, `Appended ${sheetCount} seal sheet${sheetCount === 1 ? "" : "s"} containing the whole document. Scan their large codes in any order, then photograph the ${sheetPages.length} original page${sheetPages.length === 1 ? "" : "s"}.`];
-  if (!footerPages.length) return messages;
-  return [...messages, `Clear footer added to page(s) ${footerPages.join(", ")} to keep seals readable.`,
-    ...footerPages.filter(page => footerReasons[page]).map(page => `Page ${page}: ${footerReasons[page]}`)];
 }
 
 function saveText(text, filename) {
@@ -347,24 +338,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           },
         });
         if (activeRequest.current !== request || request.controller.signal.aborted) return;
-        const { blob, sealResult, flattenedFieldCount } = result;
-        const url = URL.createObjectURL(blob);
-        const outputName = file.name.replace(/\.pdf$/i, "") + ".qred-sealed.pdf";
-        try {
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = outputName;
-          link.click();
-        } finally { URL.revokeObjectURL(url); }
-        if (typeof window !== "undefined" && window.__qredTestMode === true) {
-          window.__lastSealResult = sealResult;
-        }
-        setMessage([
-          "Sealed " + file.name + " in this browser.",
-          "Download started: " + outputName,
-          ...sealingMessages(result),
-          ...(flattenedFieldCount ? ["Flattened " + flattenedFieldCount + " form field(s). Check the values in your sealed copy."] : []),
-        ].join("\n"));
+        setMessage(completeSealedPdfDownload(file.name, result));
       } catch (error) {
         if (activeRequest.current === request) setMessage(request.controller.signal.aborted ? "Sealing cancelled." :
           "PDF sealing failed: " + error.message);
@@ -419,28 +393,8 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           if (activeRequest.current === request && !controller.signal.aborted) setProgress(update);
         },
       });
-      const { blob, sealResult, flattenedFieldCount } = result;
       if (activeRequest.current !== request || controller.signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      const outputName = file.name.replace(/\.pdf$/i, "") + ".qred-sealed.pdf";
-      link.download = outputName;
-      link.click();
-      URL.revokeObjectURL(url);
-
-      const IS_TEST = typeof window !== "undefined" && window.__qredTestMode === true;
-      if (IS_TEST) window.__lastSealResult = sealResult;
-
-      // Keep the confirmation focused on what the user receives. Encoding,
-      // QR capacity, timestamps and document IDs remain in the seal itself,
-      // not the ordinary success message.
-      setMessage([
-        `Sealed ${file.name} in this browser.`,
-        `Download started: ${outputName}`,
-        ...sealingMessages(result),
-        ...(flattenedFieldCount ? [`Flattened ${flattenedFieldCount} form field(s). Check the values in your sealed copy.`] : []),
-      ].join("\n"));
+      setMessage(completeSealedPdfDownload(file.name, result));
     } catch (error) {
       if (activeRequest.current === request) setMessage(controller.signal.aborted ? "Sealing cancelled." : `PDF sealing failed: ${error.message}`);
     } finally {
