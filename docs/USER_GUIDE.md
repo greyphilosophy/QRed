@@ -109,15 +109,25 @@ sensitive images; share intentionally. See [scan metadata](SCAN_PHOTO_METADATA.m
 
 ### Review results
 
-For photos and PDFs that need page review, start with **Signer information**.
-Check that the account name, email and sign-in provider are what you expected.
-An authenticated account alone cannot establish someone's legal identity or
-authority to sign. For a local signature, the key ID identifies the key.
-Confirm who supplied its public key through a trusted channel.
+Check **Signer information** before page review or directly on an exact PDF
+result. For each account, compare the full email address with one you already
+trust for the expected signer. A familiar display name can be copied.
+QRed does not independently verify mailbox control for Microsoft or Amazon.
+Even a recognized address cannot establish someone's legal identity or
+authority to sign.
 
-Choose **Continue to page review** to inspect the document. This records no
-decision about the signer or the page. **Signer information** appears again
-in the **Review summary**.
+When QRed asks **Do you recognize this email address?**, you can choose
+**Yes**, **No** or **Not sure**. If you choose **No** or **Not sure**,
+confirm the address with the signer using contact details you already trust.
+Your answer stays on this device for this check only. QRed keeps it separate
+from seal authentication, file verification and page review decisions.
+
+For a local signature, the key ID identifies the key. Confirm who supplied
+its public key through a trusted channel.
+
+If the document needs page review, choose **Continue to page review**.
+You can leave the email question unanswered. The **Review summary** shows
+the signer again and lets you add or change your answer.
 
 A seal may authenticate even when paper has changed. Independently read
 wording is compared with signed evidence; inspect flagged, missing and

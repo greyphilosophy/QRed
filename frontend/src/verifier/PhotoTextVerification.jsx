@@ -10,7 +10,7 @@ import { createReviewItems, currentReview, reviewCounts, REVIEW_DECISIONS } from
 import { ReadingViewer, ReviewReading, RecognitionDetails } from "./ReviewReading.jsx";
 import { ImageZoom } from "./ImageZoom.jsx";
 import { ExactPdfVerification } from "./ExactPdfVerification.jsx";
-import { SignerInformation, signerInformation } from "./SignerInformation.jsx";
+import { SignerInformation, useSignerReview } from "./SignerInformation.jsx";
 import { VerificationOutcome } from "./VerificationOutcome.jsx";
 import { pdfReceiptNotice } from "./pdfFileCheck.js";
 import { usePdfPagePreview } from "./usePdfPagePreview.js";
@@ -75,7 +75,7 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
   useEffect(() => () => { if (!providedChecks) checks.dispose(); }, [checks, providedChecks]);
   const pages = useMemo(() => [...snapshot.pages].sort((a, b) => (a.page.page_number ?? 0) - (b.page.page_number ?? 0)), [snapshot.pages]);
   const page = pages.find(item => item.id === selected) || pages[0];
-  const signers = useMemo(() => signerInformation(results), [results]);
+  const signers = useSignerReview(results);
   const [reviewedScope, setReviewedScope] = useState(null);
   const signerHeading = useRef(null), checkStart = useRef(null);
   const showSigner = signers.pageCount > 0 && reviewedScope !== signers.scope;
@@ -407,7 +407,7 @@ function ReviewSummary({ signers, pages, queues, reviews, headingRef, incomplete
   const allClear = outcome === "reviewed";
   return <section className="review-summary" aria-label="Review summary">
     <h3 ref={headingRef} tabIndex={-1}>Review summary</h3>
-    {outcome && <VerificationOutcome kind={outcome} pagesAuthenticated={validCount}
+    {outcome && <VerificationOutcome kind={outcome} signerConcern={signers.concern} pagesAuthenticated={validCount}
       pagesExpected={expectedPages} attentionCount={total.differs + total.unsure + total.pending} />}
     <SignerInformation info={signers} />
     <p className="review-summary-status" role="status">{title}</p>

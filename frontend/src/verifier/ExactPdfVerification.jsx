@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { renderPdfPagePhoto } from "./pdfPagePhoto.js";
 import { usePdfPagePreview } from "./usePdfPagePreview.js";
-import { SignerInformation, signerInformation } from "./SignerInformation.jsx";
+import { SignerInformation, useSignerReview } from "./SignerInformation.jsx";
 import { VerificationOutcome } from "./VerificationOutcome.jsx";
 import "./exactPdfVerification.css";
 
@@ -10,13 +10,14 @@ import "./exactPdfVerification.css";
 // behind this result. Only the selected page's preview is kept in memory.
 export function ExactPdfVerification({ proof, results = [], renderPage = renderPdfPagePhoto }) {
   const [pageNumber, setPageNumber] = useState(1);
+  const signers = useSignerReview(results.filter((page, index) =>
+    page.record_id && page.record_id === proof.recordIds?.[index]));
   const sealSheets = proof.finalPages - proof.originalPages;
   const { url, error } = usePdfPagePreview(proof.verifiedFile, pageNumber, renderPage);
   return <section className="exact-pdf-check" aria-label="PDF file verification" data-status="matched">
     <h2>Exact sealed PDF — unchanged</h2>
-    <VerificationOutcome kind="exact" />
-    <SignerInformation info={signerInformation(results.filter((page, index) =>
-      page.record_id && page.record_id === proof.recordIds?.[index]))} />
+    <VerificationOutcome kind="exact" signerConcern={signers.concern} />
+    <SignerInformation info={signers} />
     <section aria-label="Authenticated PDF preview">
       <h3>Authenticated PDF{proof.finalPages === 1 && " · 1 page"}</h3>
       {sealSheets > 0 && <p>

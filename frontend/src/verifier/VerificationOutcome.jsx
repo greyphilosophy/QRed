@@ -34,15 +34,17 @@ const SYMBOLS = {
 // A visually distinctive completion, never a claim that the printed page was
 // exhaustively checked. Only exact-file verification authenticates every byte.
 export function VerificationOutcome({
-  kind, pagesAuthenticated = 0, pagesExpected = 0, attentionCount = 0,
+  kind, signerConcern = false, pagesAuthenticated = 0, pagesExpected = 0, attentionCount = 0,
 }) {
   const copy = COPY[kind] || COPY.incomplete;
   const exact = kind === "exact";
+  const caution = signerConcern && (exact || kind === "reviewed");
+  const appearance = caution ? "concerns" : kind;
   const Heading = exact ? "h3" : "h4";
   const pageCount = pagesExpected > pagesAuthenticated
     ? pagesAuthenticated + " / " + pagesExpected : String(pagesAuthenticated);
 
-  return <section className={"qred-outcome qred-outcome--" + kind} data-outcome={kind} aria-label="Verification outcome">
+  return <section className={"qred-outcome qred-outcome--" + appearance} data-outcome={kind} aria-label="Verification outcome">
     <div className="qred-outcome-mark" aria-hidden="true">
       {/* Inline the existing QRed mark: the offline standalone verifier must not fetch an image. */}
       <svg className="qred-outcome-logo" width="80" height="80" viewBox="0 0 64 64" focusable="false">
@@ -55,20 +57,20 @@ export function VerificationOutcome({
       <span className="qred-outcome-symbol">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"
           strokeLinecap="round" strokeLinejoin="round" focusable="false">
-          <path d={SYMBOLS[kind] || SYMBOLS.incomplete} />
+          <path d={SYMBOLS[appearance] || SYMBOLS.incomplete} />
         </svg>
       </span>
     </div>
     <div className="qred-outcome-copy">
       <p className="qred-outcome-eyebrow">QRed document check</p>
-      <Heading className="qred-outcome-title">{copy.title}</Heading>
+      <Heading className="qred-outcome-title">{caution && !exact ? "Page review complete" : copy.title}</Heading>
       <p className="qred-outcome-message" role={kind === "unauthenticated" ? "alert" : "status"}>
-        {copy.message}
+        {signerConcern && <strong>Check the signer’s email. </strong>}{copy.message}
       </p>
     </div>
     {!exact && <dl className="qred-outcome-metrics">
       <div><dt>Seal-authenticated pages</dt><dd>{pageCount}</dd></div>
-      <div><dt>Concerns or undecided readings</dt><dd>{attentionCount}</dd></div>
+      <div><dt>{signerConcern ? "Different, unclear or undecided readings" : "Concerns or undecided readings"}</dt><dd>{attentionCount}</dd></div>
     </dl>}
     <p className="qred-outcome-caveat">{exact
       ? "This result applies only to this PDF. A printout, photograph, or other file needs its own check."

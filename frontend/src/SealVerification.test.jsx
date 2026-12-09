@@ -113,6 +113,7 @@ it("opens the issuer key inside a document check before the first camera scan an
   expect(signer.closest("details")).toBeNull();
   expect(signer.textContent).not.toContain(publicKey);
   expect(signer.textContent).not.toContain(privateKey);
+  expect(within(signer).queryByRole("radio")).toBeNull();
 });
 
 it("passes a key opened before any seal to the first selected-photo worker", async () => {
@@ -332,6 +333,10 @@ it.each(Object.keys(AUTH_PROVIDERS))("verifies %s seals offline without asking f
   expect(within(signer).getByText(metadata.identity.email)).toBeTruthy();
   expect(within(signer).getByText(metadata.identity.name)).toBeTruthy();
   expect(signer.textContent).toMatch(/profile/i);
+  expect(signer.textContent).toMatch(/choose their own display name/i);
+  expect(within(signer).getByRole("group", { name: "Do you recognize this email address?" })
+    .getAttribute("aria-describedby")).toBe(within(signer).getByText(metadata.identity.email).id);
+  expect(within(signer).getAllByRole("radio", { checked: false })).toHaveLength(3);
   expect(signer.querySelector("time").dateTime).toBe(new Date(metadata.timestamp).toISOString());
   expect(signer.textContent.includes("QRed did not separately verify control of this mailbox")).toBe(provider !== "google");
   const details = within(document.querySelector(".verification-result"));

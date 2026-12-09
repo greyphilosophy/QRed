@@ -12,6 +12,37 @@
 .signer-information > h3 { margin: 0; font-size: 1.1rem; scroll-margin-top: 1rem; }
 .signer-information p { margin: .35rem 0; }
 .signer-entry { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #cbd5e1; }
-.signer-name { font-size: 1.1rem; font-weight: 700; }
+.signer-name, .signer-email { font-size: 1.1rem; font-weight: 700; }
 .signer-name code { font-size: .95rem; }
 .signer-information > button { margin-top: .75rem; width: 100%; background: #1e4cbd; font-weight: 650; }
+.signer-email { margin-bottom: .2rem; }
+.signer-recognition { border: 0; margin: .75rem 0; padding: 0; min-width: 0; }
+.signer-recognition legend { padding: 0; font-weight: 700; }
+.signer-recognition > div { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .45rem; }
+.signer-information .signer-recognition label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  flex: 1 0 auto;
+  margin: 0;
+  padding: 0 .45rem;
+  min-height: 44px;
+  background: white;
+  border: 1px solid #94a3b8;
+  border-radius: .5rem;
+  font-size: .95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.signer-recognition label:has(:checked) { background: #dbeafe; border-color: #1e4cbd; }
+.signer-recognition label:has(:focus-visible) { outline: 3px solid #1e4cbd; outline-offset: 2px; }
+.signer-recognition input[type=radio] {
+  flex: 0 0 1rem;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  accent-color: #1e4cbd;
+}
+.signer-warning { padding: .65rem; border-left: 4px solid #b45309; color: #7c2d12; background: #fef3c7; }
