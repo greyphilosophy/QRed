@@ -179,7 +179,7 @@ function scoreVersion(image, mapping, region, version) {
   return finderScore * 0.58 + timingScore * 0.42;
 }
 
-function versionPatternMatches(image, mapping, region, version) {
+export function versionPatternMatches(image, mapping, region, version) {
   if (version < 7) return false;
   const size = 17 + 4 * version;
   const contrast = finderContrast(image, mapping, region, size);
@@ -189,8 +189,6 @@ function versionPatternMatches(image, mapping, region, version) {
     const row = Math.floor(i / 3), col = size - 11 + i % 3;
     for (let copy = 0; copy < 2; copy++) {
       const gray = observe(image, mapping, region, size, copy ? col : row, copy ? row : col);
-      // Missing/ambiguous pixels spend the same allowance as an error;
-      // covered fields cannot promote an otherwise unsupported version.
       if (gray === null || Math.abs(gray - contrast.threshold) < 1 ||
           (gray < contrast.threshold) !== Boolean((encoded >>> i) & 1)) errors[copy]++;
     }
