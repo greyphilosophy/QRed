@@ -4,6 +4,7 @@ import { sealPdfInBrowser } from "./pdfClientSeal.js";
 import { DEFAULT_PAGE_LAYOUT } from "./pdf/pageScaling.js";
 import { completeSealedPdfDownload } from "./pdf/sealingCompletion.js";
 import { createSealingAttempt } from "./pdf/sealingAttempt.js";
+import { PdfToolsLoadError } from "./pdf/loadPdfTools.js";
 import { usePreparedAccountSeal } from "./pdf/usePreparedAccountSeal.js";
 import { deriveSigningPublicKey, validateSigningKeyPair } from "./signingKeys.js";
 import { useSigningKeys } from "./useSigningKeys.js";
@@ -307,8 +308,13 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
                 setMessage("");
               }}>Prepare sign-in again</button>}
             {file && method !== "private-key" && accountPreparation.error &&
-              <p className="seal-status" role="status">{accountPreparation.error} <button type="button" className="seal-inline-action" onClick={accountPreparation.retry}>
-                Retry preparation</button></p>}
+              <p className="seal-status" role="status">
+                {accountPreparation.error instanceof PdfToolsLoadError
+                  ? <>{accountPreparation.error.message}{" "}
+                    <a className="seal-inline-action" href="/#/seal" target="_blank" rel="noopener noreferrer">Open QRed in a new tab</a></>
+                  : <>Could not prepare sign-in: {accountPreparation.error.message}{" "}
+                    <button type="button" className="seal-inline-action" onClick={accountPreparation.retry}>Retry preparation</button></>}
+              </p>}
           </fieldset>}
       </section>
       {usesAccount && signingIdentity && <p className="seal-status" role="status">

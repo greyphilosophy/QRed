@@ -1,10 +1,11 @@
+import { loadPdfTools } from "../pdf/loadPdfTools.js";
 import { snapshotScanPhoto } from "./scanPhotos.js";
 import { pdfOcrViewport } from "../pdf/pdfOcrViewport.js";
 
 // A lazy, bounded raster of a known physical page. The caller supplies either
 // the immutable authenticated body or the untouched uploaded fallback Blob.
 export async function renderPdfPagePhoto(file, pageNumber, signal) {
-  const { withPdfDocument, renderPdfPage } = await import("../pdf/readPdfText.js");
+  const { withPdfDocument, renderPdfPage } = await loadPdfTools();
   return withPdfDocument(file, async pdf => {
     signal?.throwIfAborted();
     const page = await pdf.getPage(pageNumber);

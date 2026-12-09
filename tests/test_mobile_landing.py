@@ -228,6 +228,8 @@ def test_mobile_security_note_and_state_survive_about_and_browser_history(page):
 @pytest.mark.parametrize("width,height", [(320, 568), (393, 700)])
 def test_mobile_sealing_progress_remains_visible_until_download(page, tmp_path, width, height):
     """Observe actual painted progress while the real watermark sealer runs."""
+    reduced_motion = width == 320
+    page.emulate_media(reduced_motion="reduce" if reduced_motion else "no-preference")
     page.add_init_script("Object.defineProperty(navigator, 'userAgentData', {value: {mobile: true}, configurable: true})")
     page.set_viewport_size({"width": width, "height": height})
     page.goto(BASE_URL)
@@ -252,6 +254,7 @@ def test_mobile_sealing_progress_remains_visible_until_download(page, tmp_path, 
         const box = panel.getBoundingClientRect();
         const viewport = window.visualViewport;
         const progress = panel.querySelector('progress');
+        const spinner = getComputedStyle(panel.querySelector('h3'), '::before');
         const clear = document.querySelector('.qred-seal-session-actions button');
         const record = {
           text: status.textContent,
@@ -260,6 +263,8 @@ def test_mobile_sealing_progress_remains_visible_until_download(page, tmp_path, 
           viewportBottom: (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight),
           viewportWidth: viewport?.width ?? innerWidth,
           indeterminate: Boolean(progress && !progress.hasAttribute('value')),
+          compact: progress?.getBoundingClientRect().width <= 1 && parseFloat(spinner.width) > 0,
+          spinning: spinner.animationName !== 'none' && spinner.animationIterationCount === 'infinite',
           clearDisabled: clear?.disabled === true,
           noOverflow: document.documentElement.scrollWidth <= innerWidth,
         };
@@ -292,7 +297,8 @@ def test_mobile_sealing_progress_remains_visible_until_download(page, tmp_path, 
       return window.__sealProgressFrames;
     }""")
     assert frames, "No sealing progress reached an animation frame before download"
-    for expected in ("Reading page 1 of 1", "Checking seals on page 1 of 1"):
+    for expected in ("Reading page 1 of 1", "Recognizing text on page 1 of 1",
+                     "Rechecking text on page 1 of 1", "Checking seals on page 1 of 1"):
         matching = [frame for frame in frames if expected in frame["text"]]
         assert matching, (expected, frames)
         assert any(frame["top"] >= frame["viewportTop"] and
@@ -301,6 +307,8 @@ def test_mobile_sealing_progress_remains_visible_until_download(page, tmp_path, 
                    for frame in matching), (width, height, expected, matching)
     for frame in frames:
         assert frame["indeterminate"], ("Progress must be indeterminate", frame)
+        # A full-width native bar can look finished during the last page's OCR.
+        assert frame["compact"] and frame["spinning"] != reduced_motion, frame
         assert frame["clearDisabled"], ("Finish & clear was enabled during sealing", frame)
         assert frame["noOverflow"], ("The sealing view overflowed horizontally", frame)
 
@@ -399,3 +407,60 @@ def test_prepared_provider_link_opens_direct_popup_without_losing_pdf(page, prov
         assert "%PDF" not in call["body"]
         assert "Invoice" not in call["body"]
     popup.close()
+
+
+@pytest.mark.parametrize("already_read", [True, False], ids=["after-pdf-check", "before-first-pdf"])
+def test_sealing_across_a_deployment(browser, already_read):
+    """An update retires the open tab's remaining hashed application scripts."""
+    source = Path(__file__).parent / "fixtures" / "live-qa-invoice.pdf"
+    with browser.new_context(service_workers="block", viewport={"width": 360, "height": 740}) as context:
+        page = context.new_page()
+        starts, missing = [], []
+
+        def start(route):
+            starts.append(route.request.url)
+            route.fulfill(json={"authorize_url": "https://accounts.google.com/o/oauth2/v2/auth?state=test"})
+
+        def retired(route):
+            missing.append(route.request.url)
+            route.fulfill(status=404, body="Retired asset")
+
+        context.route("**/api/auth/config", lambda route: route.fulfill(json={"google": True}))
+        context.route("**/api/auth/google/start", start)
+        page.goto(BASE_URL, wait_until="networkidle")
+        if already_read:
+            with page.expect_file_chooser() as chooser:
+                page.get_by_role("button", name="File", exact=True).click()
+            with page.expect_response("**/assets/pdf.worker*.mjs") as worker:
+                chooser.value.set_files(source)
+            assert worker.value.ok
+            page.get_by_role("button", name="Finish & clear", exact=True).click()
+
+        # Retire application chunks only. PDF.js and the OCR model still run
+        # normally. A second lazy import for source OCR used to strand this tab.
+        page.route("**/assets/*.js", retired)
+        page.get_by_role("button", name="Seal PDF", exact=True).click()
+        page.get_by_label("Open PDF", exact=True).set_input_files(source)
+        if not already_read:
+            recover = page.get_by_role("link", name="Open QRed in a new tab")
+            expect(recover).to_be_visible(timeout=15000)
+            assert missing and not starts
+            expect(page.get_by_role("button", name="Retry preparation")).to_have_count(0)
+            expect(page.locator(".sealing-methods")).not_to_contain_text("/assets/")
+            with context.expect_page() as opened:
+                recover.click()
+            expect(page.locator(".seal-file-name")).to_have_text(source.name)
+            page = opened.value
+            page.get_by_label("Open PDF", exact=True).set_input_files(source)
+
+        expect(page.get_by_role("link", name="Sign in with Google")).to_be_visible(timeout=30000)
+        assert len(starts) == 1
+        if already_read:
+            page.get_by_role("button", name="Private key (offline)", exact=True).click()
+            page.get_by_role("button", name="Generate key pair", exact=True).click()
+            expect(page.locator("#signing-key-status")).to_contain_text("Key pair generated.")
+            with page.expect_download(timeout=90000):
+                page.get_by_role("button", name="Seal and save PDF", exact=True).click()
+            expect(page.locator("#stamp-result")).to_contain_text("Download started:")
+            expect(page.locator("#stamp-result")).not_to_contain_text("OCR was unavailable")
+            assert not missing

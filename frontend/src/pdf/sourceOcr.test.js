@@ -53,7 +53,13 @@ it.each([360, 210])("reads actual raster lettering with native body text at y=%s
   pdf.addPage([480, 600]).drawImage(logo, { x: 90, y: 465, width: 315, height: 72 });
   const file = new File([await pdf.save()], "synthetic-lettering.pdf", { type: "application/pdf" });
   const keys = await generateSigningKeyPair();
-  const result = await sealPdfInBrowser({ file, ...keys, pageScalingStrategy: "seal-sheets" });
+  const events = [];
+  const result = await sealPdfInBrowser({ file, ...keys, pageScalingStrategy: "seal-sheets",
+    onProgress: event => events.push(event) });
+  // The final page number is visible before either OCR pass has run.
+  // Report ongoing work until the evidence is ready for signing.
+  expect(events.filter(event => event.pageNumber === 2)).toEqual(
+    ["reading", "recognizing", "rechecking", "encoding"].map(stage => ({ stage, pageNumber: 2, pageCount: 2 })));
   const seal = await verifyQRedSeals(result.pageSealStrings[0], keys.publicKey);
   expect(result.ocrUnavailablePages).toEqual([]);
   expect(seal).toMatchObject({ status: "VALID", content: "HARBOR INN\nInvoice 2017\nHARBOR INN" });

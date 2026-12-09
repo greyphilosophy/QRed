@@ -8,7 +8,7 @@ export function usePreparedAccountSeal({ active, file, pageScalingStrategy, offl
   const [prepared, setPrepared] = useState(null);
   const [preparing, setPreparing] = useState(false);
   const [progress, setProgress] = useState(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
   const [retry, setRetry] = useState(0);
   const [paused, setPaused] = useState(false);
   const preparedRef = useRef(null);
@@ -30,7 +30,7 @@ export function usePreparedAccountSeal({ active, file, pageScalingStrategy, offl
     setPrepared(null);
     setPreparing(true);
     setProgress({ stage: "account-setup" });
-    setError("");
+    setError(null);
     onStart?.();
     const work = async () => {
       const response = await fetch("/api/auth/config", {
@@ -81,7 +81,7 @@ export function usePreparedAccountSeal({ active, file, pageScalingStrategy, offl
         setPrepared(null);
         setPreparing(false);
         setProgress(null);
-        setError("Could not prepare sign-in: " + error.message);
+        setError(error);
       }
     });
     return () => {

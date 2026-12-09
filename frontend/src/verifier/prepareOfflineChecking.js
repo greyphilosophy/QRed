@@ -1,3 +1,4 @@
+import { loadPdfTools } from "../pdf/loadPdfTools.js";
 import { version as pdfVersion } from "pdfjs-dist/package.json";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import photoWorkerUrl from "../qr/photoScan.worker.js?worker&url";
@@ -135,7 +136,7 @@ export async function prepareOfflineChecking({ signal } = {}) {
       });
       controller.signal.throwIfAborted();
       await Promise.all([
-        import("../pdf/readPdfText.js"),
+        loadPdfTools(),
         preparePdfSupport(controller.signal),
         ...[pdfWorkerUrl, photoWorkerUrl].map(url => publicBytes(url, controller.signal, MAX_BYTES)),
       ]);

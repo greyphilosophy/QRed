@@ -1,6 +1,8 @@
 import { AnnotationMode, AnnotationType, getDocument, GlobalWorkerOptions, OPS, version } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { sealingCheckpoint } from "./sealingProgress.js";
+import { canonicalizeText } from "../qredSealer.js";
+import { createSourceOcr } from "./sourceOcr.js";
 import { addSourceReadings } from "./sourceReadings.js";
 
 // Vite emits a same-origin worker for production/offline use. In Node, PDF.js
@@ -113,8 +115,6 @@ export async function extractPdfPageTexts(file) {
 // Read one page at a time so a long PDF does not retain all its full-size
 // rasters. The consumer keeps only its compact signed evidence.
 export async function readPdfPagesWithEvidence(file, consume, { signal, onProgress, captureBaseline = true } = {}) {
-  const { canonicalizeText } = await import("../qredSealer.js");
-  const { createSourceOcr } = await import("./sourceOcr.js");
   const reader = createSourceOcr();
   try {
     return await withPdfDocument(file, async pdf => {
@@ -167,9 +167,11 @@ export async function readPdfPagesWithEvidence(file, consume, { signal, onProgre
         let readings = { text, lines: validLines }, ocrUnavailable = false;
         if (!blank) {
           try {
+            await sealingCheckpoint({ signal, onProgress }, "recognizing", number, pdf.numPages);
             const words = await reader.read(page, pdf.canvasFactory, signal);
             readings = addSourceReadings(text, validLines, words);
-            const ocrBaseline = captureBaseline && await reader.readBaseline(page, pdf.canvasFactory, readings, signal);
+            const ocrBaseline = captureBaseline && await reader.readBaseline(page, pdf.canvasFactory, readings, signal,
+              () => sealingCheckpoint({ signal, onProgress }, "rechecking", number, pdf.numPages));
             if (ocrBaseline) readings.ocrBaseline = ocrBaseline;
           } catch (error) {
             signal?.throwIfAborted();
@@ -181,7 +183,7 @@ export async function readPdfPagesWithEvidence(file, consume, { signal, onProgre
         }
         // Evidence compression/visual sampling can do substantial synchronous
         // work after OCR finishes. Give pending input another task boundary.
-        await sealingCheckpoint({ signal });
+        await sealingCheckpoint({ signal, onProgress }, blank ? undefined : "encoding", number, pdf.numPages);
         result.push(await consume({ ...readings, width, height, image, blank, ocrUnavailable, hasPdfText: Boolean(text),
           pageNumber: number, pageCount: pdf.numPages }));
         page.cleanup();

@@ -8,6 +8,8 @@ This is a contributor-oriented map of the **current** implementation. It is not 
 
 `PdfSealForm.jsx` → `pdfClientSeal.js` → `pdf/readPdfText.js` and `pdf/sourceOcr.js` → signed page-body evidence (including OCR baseline where supported) → `qredSealer.js` / `sealFormat.js` → `pdf/renderSealedPdf.js` → the saved, sealed PDF.
 
+The browser loads `pdf/pdfTools.js` on the first PDF operation or during explicit offline preparation. Its static imports include the PDF reader, source OCR adapter and watermark renderer. An open tab can reuse that code across a deployment. PDF.js workers, fonts and OCR model files remain separate resources. The OCR worker starts only when needed.
+
 Text and graphics are not interchangeable: source OCR can capture visible lettering in graphics that PDF text extraction alone misses. A generated seal must survive the actual rendered-pixel readability check or use a documented fallback. QRed markings intentionally inserted during sealing must not be treated as additions or allowed to hide original text.
 
 `pdf/sourceOcr.js` owns the OCR worker and PDF raster lifecycle. `pdf/sourceReadings.js` reconciles independently recognized words with native PDF text and geometry using pure functions. The PDF reader imports that reconciliation directly; its existing export from `sourceOcr.js` remains available.

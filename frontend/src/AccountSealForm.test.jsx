@@ -434,6 +434,13 @@ it("reports local PDF preparation before sign-in without locking the document ch
 
   act(() => options.onProgress({ stage: "reading", pageNumber: 2, pageCount: 5 }));
   expect(progress.textContent).toMatch(/Reading page 2 of 5/);
+  for (const [stage, label] of [["recognizing", "Recognizing text"], ["rechecking", "Rechecking text"],
+    ["encoding", "Preparing seal data"]]) {
+    act(() => options.onProgress({ stage, pageNumber: 5, pageCount: 5 }));
+    expect(progress.textContent).toContain(label);
+    expect(progress.textContent).toContain("page 5 of 5");
+    expect(screen.queryByRole("link", { name: AUTH_PROVIDERS.google.button })).toBeNull();
+  }
   await act(async () => preparation.resolve({ pages, finish: vi.fn() }));
   await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button });
   expect(screen.queryByRole("status", { name: "PDF sealing progress" })).toBeNull();
@@ -670,4 +677,14 @@ it("does not download a receipt-free fallback when final account authorization f
   expect(URL.createObjectURL).not.toHaveBeenCalled();
   expect(screen.queryByText(/Download started/)).toBeNull();
   expect(screen.getByRole("button", { name: "Prepare sign-in again" })).toBeTruthy();
+});
+
+it("retries a temporary sign-in failure in place with the selected PDF", async () => {
+  fetch.mockResolvedValueOnce({ ok: false });
+  render(<PdfSealForm />);
+  upload();
+  fireEvent.click(await screen.findByRole("button", { name: "Retry preparation" }));
+  await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button });
+  expect(screen.queryByText(/Open QRed in a new tab/)).toBeNull();
+  expect(prepareAccountPdfSeal.mock.calls[0][0].file).toBe(screen.getByLabelText("Open PDF").files[0]);
 });

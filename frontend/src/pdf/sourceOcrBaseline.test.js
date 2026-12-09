@@ -125,7 +125,9 @@ it("skips the second render when a vertical row cannot register with the verifie
   const page = fakePage(612, 792, 90), worker = vi.fn(), factory = { create: vi.fn() };
   const reader = createSourceOcr(worker);
   const vertical = { text: "Rotated record", lines: [{ x: .4, y: .1, width: .02, height: .65 }] };
-  expect(await reader.readBaseline(page, factory, vertical)).toBeUndefined();
+  const onStart = vi.fn();
+  expect(await reader.readBaseline(page, factory, vertical, undefined, onStart)).toBeUndefined();
+  expect(onStart).not.toHaveBeenCalled();
   expect(factory.create).not.toHaveBeenCalled(); expect(worker).not.toHaveBeenCalled();
   await reader.close();
 });

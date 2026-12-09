@@ -90,7 +90,8 @@
         "frontend/worker/accountAuth.test.js",
         "frontend/worker/accountFinalization.test.js",
         "frontend/src/accountSealing.finalization.test.js",
-        "tests/test_account_stateless.py"
+        "tests/test_account_stateless.py",
+        "tests/test_mobile_landing.py"
       ]
     },
     {

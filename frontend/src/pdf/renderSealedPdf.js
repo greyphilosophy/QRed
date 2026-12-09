@@ -1,3 +1,5 @@
+import { planPdfWatermarks, stampWatermarks, checkWatermarks, findEntryForWatermark } from "./watermark.js";
+import { tryStrongerWatermark } from "./adaptiveWatermark.js";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { MAX_PDF_SEALS } from "../sealBudget.js";
 import { createDocumentBundle } from "../documentBundle.js";
@@ -13,7 +15,6 @@ import { createWatermarkPlanningContext } from "./watermarkPlanning.js";
 // Recheck each smaller placement on a fresh original. Never leave failed QR
 // ink behind. An appended bundle backs up the entire signed document.
 async function partialWatermark(file, records, index, recovered, progress) {
-  const { planPdfWatermarks, stampWatermarks, checkWatermarks } = await import("./watermark.js");
   const seals = records[index].seals;
   async function tryParts(parts, knownLayout) {
     const trial = records.slice();
@@ -100,7 +101,6 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
   if (tryWatermarks) {
     const watermarkPages = pagesWithText.map((_, index) => index).filter(index => !fallbackPages.includes(index + 1));
     if (watermarkPages.length) {
-      const { planPdfWatermarks } = await import("./watermark.js");
       plannedWatermarkLayout = await planPdfWatermarks(file, watermarkRecords, watermarkPages, progress);
       for (const index of watermarkPages) if (!plannedWatermarkLayout[index]) {
         fallbackPages.push(index + 1);
@@ -118,7 +118,6 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     const PANEL_PADDING = 10;
     const watermarkLayout = plannedWatermarkLayout?.map((layout, index) => fallbackPages.includes(index + 1) ? null : layout) ?? null;
     if (watermarkLayout?.some(Boolean)) {
-      const { stampWatermarks } = await import("./watermark.js");
       await stampWatermarks(pdf, watermarkLayout, watermarkRecords, progress);
     }
     for (let pageIndex = pageSealResults.length - 1; pageIndex >= 0; pageIndex -= 1) {
@@ -160,7 +159,6 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     const failureReasons = {};
     const survivingParts = new Map();
     if (watermarkLayout?.some(Boolean)) {
-      const { checkWatermarks } = await import("./watermark.js");
       failed = await checkWatermarks(sealedBytes, watermarkLayout, watermarkRecords, {
         ...progress,
         onFailure: (index, reason) => { failureReasons[index + 1] = reason; },
@@ -215,7 +213,6 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       && Boolean(plannedWatermarkLayout?.[0]?.entry);
     if (dropEntry) {
       triedWithoutEntry = true;
-      const { planPdfWatermarks } = await import("./watermark.js");
       entryless = await planPdfWatermarks(file, watermarkRecords, [0], { omitEntry: true, ...progress });
     }
     const strengthenFullPage = new Set(rendered.failed.filter(index =>
@@ -226,7 +223,6 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
           triedRepresentation.has(index)) continue;
       triedRepresentation.add(index);
       if (watermarkRecords[index].seals.length !== pageSealResults[index].seals.length) continue;
-      const { tryStrongerWatermark } = await import("./adaptiveWatermark.js");
       const survived = rendered.survivingParts.get(index) ?? [];
       const candidate = await tryStrongerWatermark(file, watermarkRecords, index, progress, {
         layout: plannedWatermarkLayout[index],
@@ -242,7 +238,6 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     for (const index of needAlternative) triedAlternative.add(index);
     let alternatives = null;
     if (needAlternative.length) {
-      const { planPdfWatermarks } = await import("./watermark.js");
       alternatives = await planPdfWatermarks(file, watermarkRecords, needAlternative, {
         ...progress,
         excludedLayouts: plannedWatermarkLayout,
@@ -281,7 +276,6 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
   // verifier can distinguish it from document text. Footer modes retain their
   // smaller text-only instruction before extending the original page.
   if (rendered.watermarkLayout?.[0] && !rendered.watermarkLayout[0].entry) {
-    const { findEntryForWatermark } = await import("./watermark.js");
     const prior = plannedWatermarkLayout[0];
     for (const textOnly of sheets ? [false] : [false, true]) {
       const entry = await findEntryForWatermark(file, prior.boxes, { pageAligned: prior.pageAligned, textOnly, ...progress });
