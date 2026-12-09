@@ -162,9 +162,6 @@ function recoverWithSampling(image, pageMapping, region, version, foregroundRobu
 
 export function recoverRefinedQrRegion(image, pageMapping, region, version) {
   if (version < 7 || version > 40) return null;
-  // Keep the established narrow-center pass for clean/faint-text prints.
-  // Each bounded region attempt has at most one text-resistant retry; broad
-  // sampling must not replace a working low-noise reconstruction.
   return recoverWithSampling(image, pageMapping, region, version, false) ||
     recoverWithSampling(image, pageMapping, region, version, true);
 }

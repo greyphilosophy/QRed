@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import * as alignment from "./qrAlignmentRefinement.js";
 import { createQRedSeals } from "../qredSealer.js";
 import { createQRedQrSymbol } from "../qredQr.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
@@ -10,7 +11,7 @@ const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
 
 // Isolate optical sampling after public-pattern alignment. The renderer
 // knows the signed modules; the sampler receives only pixels and a grid.
-function printedText(symbol) {
+function printedText(symbol, { strokes = true } = {}) {
   const cellWidth = 12, cellHeight = 16, margin = 48;
   const width = symbol.modules.size * cellWidth + 2 * margin;
   const height = symbol.modules.size * cellHeight + 2 * margin;
@@ -20,7 +21,7 @@ function printedText(symbol) {
     const inGrid = col >= 0 && row >= 0 && col < symbol.modules.size && row < symbol.modules.size;
     const paper = 240 - 28 * y / height;
     let value = paper * (inGrid && symbol.modules.get(row, col) ? 0.85 : 1);
-    if (x > 90 && x < width - 90 && y > 120 && y < height - 120 &&
+    if (strokes && x > 90 && x < width - 90 && y > 120 && y < height - 120 &&
         y % 80 < 9 && Math.floor(x / 35) % 4 !== 0) value = 25;
     const offset = (y * width + x) * 4;
     data[offset] = data[offset + 1] = data[offset + 2] = value;
@@ -53,12 +54,28 @@ it("recovers the exact signed payload through letter strokes that corrupt mean s
   // The real alignment/retry path must also recover it, not only sampling
   // against the renderer's exact module centers.
   const mapping = (u, v) => moduleMap(u * symbol.modules.size, v * symbol.modules.size);
-  const aligned = recoverRefinedQrRegion(image, mapping, { x: 0, y: 0, width: 1, height: 1 }, symbol.version);
-  expect(aligned?.seal).toBe(seals[0]);
+  const region = { x: 0, y: 0, width: 1, height: 1 };
+  // Keep narrow-center sampling first for clean prints. Broad sampling must
+  // never replace a working low-noise result or run more than once on a miss.
+  const refine = vi.spyOn(alignment, "refineQrModuleGrid");
+  function scan(input, expectedPasses) {
+    refine.mockClear();
+    const result = recoverRefinedQrRegion(input, mapping, region, symbol.version);
+    expect(refine.mock.calls.map(call => call[4].foregroundRobust)).toEqual(expectedPasses);
+    return result;
+  }
+  try {
+    const clean = printedText(symbol, { strokes: false });
+    expect(scan(clean.image, [false])?.seal).toBe(seals[0]);
+    expect(scan(image, [false, true])?.seal).toBe(seals[0]);
 
-  // With every pixel obscured there is no QR evidence to reconstruct.
-  image.data.fill(25);
-  expect(recover(true)).toBeFalsy();
+    // With every pixel obscured there is no QR evidence to reconstruct.
+    image.data.fill(25);
+    expect(recover(true)).toBeFalsy();
+    expect(scan(image, [false, true])).toBeNull();
+  } finally {
+    refine.mockRestore();
+  }
 }, 30000);
 
 // On the foreground retry, read 25 interior pixels per module. Average the

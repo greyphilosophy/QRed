@@ -124,6 +124,9 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
     expect(checks).toBeGreaterThan(1);
   });
 
+  // Different regions can require different correction methods. Preserve
+  // the already-corrected first block when the second needs the optional
+  // deep retry for unmarked errors.
   it("combines bit-erasure and ordinary byte correction across different parity blocks", () => {
     // Version 7/L has two equal blocks. Even/odd interleaved bytes identify
     // the blocks throughout both data and parity, independently of recovery.
@@ -143,6 +146,31 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
     const corrected = recoverBitErasedDataCodewords(damaged, 7, 1, masks,
       { allowSingleBitError: true });
     expect(Array.from(corrected ?? [])).toEqual(Array.from(expected));
+  });
+
+  // Fail closed when the observations fit two different codewords, even
+  // with fewer unknown bits than parity equations. Version 1/L has a single
+  // block of 19 data bytes and 7 parity bytes. A and B differ by one data
+  // bit, so revealing one differing parity bit decides between them.
+  it("requires a unique solution for measured bit erasures", () => {
+    function words(text) {
+      const { modules } = QRCode.create(text, { version: 1, errorCorrectionLevel: "L" });
+      const matrix = Array.from({ length: modules.size }, (_, row) =>
+        Array.from({ length: modules.size }, (_, col) => Boolean(modules.get(row, col))));
+      return codewordsFromMatrix(matrix, 1).codewords;
+    }
+    const a = words("A"), b = words("B");
+    const missing = Uint8Array.from(a, (byte, i) => byte ^ b[i]);
+    const observed = a.slice();
+    expect(Array.from(missing.slice(0, 19))).toEqual([0, 0, 32, ...Array(16).fill(0)]);
+    observed[2] = b[2];
+    expect(recoverBitErasedDataCodewords(observed, 1, 1, missing)).toBeNull();
+    const decidingBit = missing[19] & -missing[19];
+    expect(decidingBit).not.toBe(0);
+    missing[19] ^= decidingBit;
+    expect(Array.from(recoverBitErasedDataCodewords(observed, 1, 1, missing))).toEqual(Array.from(a.slice(0, 19)));
+    observed[19] ^= decidingBit;
+    expect(Array.from(recoverBitErasedDataCodewords(observed, 1, 1, missing))).toEqual(Array.from(b.slice(0, 19)));
   });
 
   it("rejects multiple unmarked bit errors when no unique supported correction exists", () => {
@@ -223,6 +251,9 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
       { bitReliability: new Float32Array(qr.bits.length), shouldContinue: () => false })).toBeNull();
   });
 
+  // Spending a full parity budget on guessed bytes can produce another valid
+  // RS codeword. A foreground-resistant retry must yield to the next measured
+  // grid instead of stopping at a wrong reading before signature verification.
   it("does not substitute guessed byte erasures when the measured grid has no usable data", () => {
     const qr = fixture(), bits = qr.bits.slice();
     for (let row = 0; row < qr.size; row++) for (let col = 0; col < qr.size; col++) {
@@ -230,6 +261,12 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
         bits[row * qr.size + col] ^= 1;
     }
     const unknown = new Uint8Array(bits.length).fill(1);
+    const guessed = readErasedQrMatrix(bits, unknown, qr.symbol.version, null,
+      { allowSingleBitError: true, allowRankedErasures: true });
+    const original = createQRedQrData(qr.seal, { errorCorrectionLevel: "L" });
+    expect(guessed).not.toBeNull();
+    expect(guessed.dataCodewords).toHaveLength(original.bytes.length);
+    expect(Array.from(guessed.dataCodewords)).not.toEqual(Array.from(original.bytes));
     expect(readErasedQrMatrix(bits, unknown, qr.symbol.version, null,
       { allowSingleBitError: true, allowRankedErasures: false })).toBeNull();
     expect(readErasedQrMatrix(bits, unknown, qr.symbol.version, null,
