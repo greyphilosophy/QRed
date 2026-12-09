@@ -185,7 +185,7 @@ it("reports absent worker support explicitly and never reads the canvas", async 
   expect(page.getContext).not.toHaveBeenCalled();
 });
 
-it("does not warm code without a controlling service worker, and never blocks primary OCR on a fetch failure", async () => {
+it("skips uncontrolled pages and reports an offline fetch failure", async () => {
   const fetch = vi.fn().mockRejectedValue(new Error("offline"));
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("navigator", { serviceWorker: {} });
@@ -194,4 +194,40 @@ it("does not warm code without a controlling service worker, and never blocks pr
   vi.stubGlobal("navigator", { serviceWorker: { controller: {} } });
   await expect(prepareInkDiscovery()).resolves.toBe(false);
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+// Some browsers deny access to the service worker before a fetch can even
+// start. Optional caching must report unavailable without throwing.
+it("tolerates a blocked service worker getter without requesting anything", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("navigator", { get serviceWorker() { throw new DOMException("Blocked", "SecurityError"); } });
+  await expect(prepareInkDiscovery()).resolves.toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+// Warm only the public worker code. A truncated download must not poison
+// later attempts, and concurrent callers should share one complete download.
+it("retries a failed worker body and reuses only the completed asset", async () => {
+  vi.resetModules();
+  const { prepareInkDiscovery: warm } = await import("./inkDiscoveryClient.js");
+  const { default: workerUrl } = await import("./inkDiscovery.worker.js?worker&url");
+  const body = Promise.withResolvers();
+  const fetch = vi.fn()
+    .mockResolvedValueOnce({ ok: false, arrayBuffer: async () => new ArrayBuffer(0) })
+    .mockResolvedValueOnce({ ok: true, arrayBuffer: async () => { throw new Error("offline"); } })
+    .mockResolvedValueOnce({ ok: true, arrayBuffer: () => body.promise });
+  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("navigator", { serviceWorker: { controller: {} } });
+  await expect(warm()).resolves.toBe(false);
+  await expect(warm()).resolves.toBe(false);
+  const first = warm(), second = warm();
+  const completed = vi.fn();
+  void first.then(completed);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(completed).not.toHaveBeenCalled();
+  body.resolve(new ArrayBuffer(10));
+  await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+  await expect(warm()).resolves.toBe(true);
+  expect(fetch.mock.calls).toEqual([[workerUrl], [workerUrl], [workerUrl]]);
 });
