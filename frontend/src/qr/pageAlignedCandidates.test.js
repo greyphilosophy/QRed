@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import QRCode from "qrcode";
-import { chooseVersions, locatePaper, pageHomography, pageWatermarkRegions, paperBrightnessMap, photoPageSizes, refineSingles, refineQuadrants, refinePage, sampledMatrix } from "./pageAlignedScan.js";
+import { chooseVersions, locatePaper, pageHomography, pageWatermarkRegions, paperBrightnessMap, photoPageSizes, refineSingles, refineQuadrants, refinePage, sampledMatrix, versionPatternMatches } from "./pageAlignedScan.js";
 import { recoverRefinedQrRegion } from "./pageAlignedRecovery.js";
 
 vi.mock("./pageAlignedRecovery.js", () => ({ recoverRefinedQrRegion: vi.fn() }));
@@ -403,4 +403,61 @@ it("shares the quadrant limit across hypotheses without checkpointing duplicate 
   expect(refinePage({}, [], quadrants, [existing], () => true, onSeal, () => true)).toEqual([existing]);
   expect(attempts).toEqual([...Array(4).fill(0), ...Array(32).fill(1)]);
   expect(onSeal).not.toHaveBeenCalled();
+});
+
+// Missing/ambiguous version-field pixels spend the same BCH allowance as
+// wrong bits. Covered fields cannot promote an unsupported version. Either
+// of the two independently printed copies may supply sufficient evidence.
+it("requires one public version field within the three-bit error allowance", () => {
+  const version = 7, size = 45, cell = 6, width = size * cell;
+  const region = { x: 0, y: 0, width: 1, height: 1 };
+  const mapping = (u, v) => ({ x: u * width, y: v * width });
+  // Standard QR version 7 BCH field (0x07c94), independent of the encoder.
+  const word = 0x07c94;
+  const evidence = (first, second) => {
+    const data = new Uint8ClampedArray(width * width * 4).fill(245);
+    for (let i = 3; i < data.length; i += 4) data[i] = 255;
+    const paint = (row, col, gray) => {
+      for (let y = row * cell; y < (row + 1) * cell; y++) {
+        for (let x = col * cell; x < (col + 1) * cell; x++) {
+          data.set([gray, gray, gray, 255], (y * width + x) * 4);
+        }
+      }
+    };
+    for (const [r, c] of [[0, size - 7], [size - 7, 0]]) {
+      for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+        const dark = y === 0 || y === 6 || x === 0 || x === 6 ||
+          (y >= 2 && y <= 4 && x >= 2 && x <= 4);
+        paint(r + y, c + x, dark ? 205 : 245);
+      }
+    }
+    for (let i = 0; i < 18; i++) {
+      const row = Math.floor(i / 3), col = size - 11 + i % 3;
+      const bit = Boolean((word >>> i) & 1);
+      for (const [copy, defects] of [first, second].entries()) {
+        const defect = defects[i];
+        const gray = defect === "covered" ? 25 : defect === "ambiguous" ? 225 :
+          (defect === "wrong" ? !bit : bit) ? 205 : 245;
+        paint(copy ? col : row, copy ? row : col, gray);
+      }
+    }
+    const before = data.slice();
+    const matched = versionPatternMatches({ data, width, height: width }, mapping, region, version);
+    expect(data).toEqual(before);
+    return matched;
+  };
+  const covered = Array(18).fill("covered");
+  expect(evidence([], [])).toBe(true);
+  expect(evidence(covered, [])).toBe(true);
+  expect(evidence([], covered)).toBe(true);
+  const three = ["wrong", "covered", "ambiguous"];
+  expect(evidence(three, covered)).toBe(true);
+  expect(evidence(covered, three)).toBe(true);
+  for (const defect of ["wrong", "covered", "ambiguous"]) {
+    const four = [...three, defect];
+    expect(evidence(four, four)).toBe(false);
+    expect(evidence(Array(4).fill(defect), covered)).toBe(false);
+    expect(evidence(covered, Array(4).fill(defect))).toBe(false);
+  }
+  expect(evidence(covered, covered)).toBe(false);
 });
