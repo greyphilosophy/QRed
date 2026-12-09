@@ -15,7 +15,7 @@ from PIL import Image
 from fixture_support import fixture_path
 from playwright.sync_api import expect
 
-from browser_helpers import start_camera, browse_files
+from browser_helpers import continue_to_page_review, start_camera, browse_files
 from browser_helpers import (BASE_URL, OfflineNetworkGuard, prepare_text_for_offline,
                              show_file_inputs, show_seal_details, wait_for_offline_resources)
 from photo_verification_helpers import camera_paper, PUBLIC_KEY, prepare_reader, dated_form_photos, review_differences
@@ -68,6 +68,7 @@ def expect_incomplete(page, progress):
     expect(progress).to_contain_text("1 of 2 QR seals collected", timeout=75000)
     expect(page.get_by_text("This page needs more seal pieces. Keep scanning.", exact=True)).to_be_visible()
     expect(page.get_by_text("Seal authenticated", exact=True)).to_have_count(0)
+    expect(page.get_by_role("region", name="Signer information", exact=True)).to_have_count(0)
 
 
 @pytest.mark.parametrize("path", ["/", "/verify.htm"])
@@ -119,6 +120,7 @@ def test_real_partial_survives_watchdog_and_joins_a_later_photo(browser, path, d
                              "buffer": b"Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI="})
         show_seal_details(page)
         expect(verdict).to_have_text("INVALID")
+        expect(page.get_by_role("region", name="Signer information", exact=True)).to_have_count(0)
 
         page.get_by_role("button", name="Finish & clear", exact=True).click()
         show_file_inputs(page)
@@ -205,6 +207,7 @@ def test_saved_rotated_native_photo_reopens_with_its_digit_difference(browser, d
         with page.expect_file_chooser() as picked:
             browse_files(page)
         picked.value.set_files(saved_path)
+        continue_to_page_review(page)
         review = page.get_by_role("region", name="Review Page 1 of 1", exact=True)
         expect(review.get_by_role("heading", name=re.compile("Seal: authenticated"))).to_be_visible(timeout=30000)
         expect(page.locator(".page-check-status.queued, .page-check-status.reading")).to_have_count(0, timeout=60000)

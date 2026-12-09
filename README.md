@@ -27,8 +27,10 @@ choose **Camera** or **File**. If a local-key seal requires an issuer public
 key, open the independently trusted key inside the document check; account
 seals use bundled authority keys.
 
-- An exact PDF result authenticates the complete finished issued file and
-  ordered signed records without OCR.
+- An exact PDF result shows signer information and authenticates the complete
+  issued file and ordered signed records without OCR.
+- For page review, check **Signer information** first, then choose
+  **Continue to page review**. The review summary shows the signer again.
 - An authentic seal proves signed evidence, not that every visible mark is
   unchanged. For photos and other copies, compare independently read text
   and visual evidence and review unresolved findings.

@@ -37,6 +37,8 @@
       "tests": [
         "frontend/src/qredVerifier.test.js",
         "frontend/src/sealCollection.test.js",
+        "frontend/src/SealVerification.test.jsx",
+        "frontend/src/verifier/PhotoTextVerification.test.jsx",
         "frontend/src/pdfPageMembership.test.js",
         "tests/test_key_management.py",
         "tests/test_issuer_key_before_scan.py"
@@ -60,6 +62,7 @@
         "frontend/src/pdfClientSeal.receipt.test.js",
         "frontend/src/pdf/finalPdfReceipt.test.js",
         "frontend/src/verifier/pdfFileCheck.test.js",
+        "frontend/src/verifier/ExactPdfVerification.test.jsx",
         "tests/test_exact_pdf_verification.py"
       ]
     },

@@ -1,0 +1,17 @@
+.signer-information {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #bfdbfe;
+  border-radius: .75rem;
+  background: #f5f9ff;
+  color: #172033;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.signer-information > h3 { margin: 0; font-size: 1.1rem; scroll-margin-top: 1rem; }
+.signer-information p { margin: .35rem 0; }
+.signer-entry { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #cbd5e1; }
+.signer-name { font-size: 1.1rem; font-weight: 700; }
+.signer-name code { font-size: .95rem; }
+.signer-information > button { margin-top: .75rem; width: 100%; background: #1e4cbd; font-weight: 650; }

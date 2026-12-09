@@ -29,6 +29,11 @@ def copy_pdf_without_final_receipt(source, destination):
             "comparisonSha256": hashlib.sha256(body).hexdigest()}
 
 
+def continue_to_page_review(page, *, timeout=30000):
+    """Follow the same signer-first review path on both verification screens."""
+    page.get_by_role("button", name="Continue to page review", exact=True).click(timeout=timeout)
+
+
 def start_camera(page):
     """Use the task entry on the homepage or the standalone verifier control."""
     for label in ("Camera", "Scan more pages", "Check document"):

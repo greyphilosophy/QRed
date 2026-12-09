@@ -10,7 +10,7 @@ import pytest
 from fixture_support import fixture_path
 from playwright.sync_api import expect
 
-from browser_helpers import OfflineNetworkGuard, prepare_text_for_offline, wait_for_offline_resources
+from browser_helpers import continue_to_page_review, OfflineNetworkGuard, prepare_text_for_offline, wait_for_offline_resources
 from photo_verification_helpers import review_differences
 
 
@@ -76,8 +76,11 @@ def test_workshop_photo(browser, photo, document_page, route):
         title = f"Review Page {expected['page']} of {expected['pages']}"
         review = page.get_by_role("region", name=title, exact=True)
         feedback = page.get_by_text(re.compile(r"That code opens qred\.org|No readable seal found|reached its time limit"))
-        expect(review.or_(feedback).first).to_be_visible(timeout=75000)
-        assert review.is_visible(), feedback.first.inner_text()
+        signer = page.get_by_role("region", name="Signer information", exact=True)
+        expect(signer.or_(feedback).first).to_be_visible(timeout=75000)
+        assert signer.is_visible(), feedback.first.inner_text()
+        continue_to_page_review(page)
+        expect(review).to_be_visible()
         expect(review.get_by_role("heading", name=re.compile("Seal: authenticated"))).to_be_visible()
         texts = page.evaluate("Array.from(new Set(window.workshopReads))")
         assert sorted(hashlib.sha256(text.encode()).hexdigest() for text in texts) == expected["sealDigests"]

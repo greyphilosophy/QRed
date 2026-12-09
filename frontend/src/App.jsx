@@ -44,7 +44,7 @@ function App() {
     document.title = `QRed — ${titles[route]}`;
     const view = app.current?.querySelector(`[data-qred-view="${route}"]`);
     const heading = (route === "seal" && view?.querySelector(".seal-progress-panel[data-sealing-active]")) ||
-      (route === "check" && view?.querySelector(".photo-finding-heading, .photo-result h3")) || view?.querySelector("h1, h2");
+      (route === "check" && view?.querySelector(".review-summary > h3, .signer-information > h3, .photo-finding-heading, .photo-result h3")) || view?.querySelector("h1, h2");
     if (heading) {
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });

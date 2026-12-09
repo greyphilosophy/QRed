@@ -64,3 +64,22 @@ it("keeps navigation constant-size for a large authenticated page count", async 
   fireEvent.change(screen.getByRole("spinbutton", { name: "PDF page" }), { target: { value: "1000001" } });
   expect(renderPage).toHaveBeenCalledOnce();
 });
+
+it("shows the authenticated account for the matched PDF without a review step and drops unrelated records", async () => {
+  const renderPage = vi.fn().mockResolvedValue(new Blob(["preview"]));
+  vi.stubGlobal("URL", { createObjectURL: () => "blob:page", revokeObjectURL: vi.fn() });
+  const page = { status: "VALID", signature_valid: true, identity_authenticated: true, metadata_authenticated: true,
+    record_id: "S-matched", timestamp: "2026-11-02T12:00:00Z", identity: { provider: "google", name_source: "google",
+      name: "Rowan Example", email: "rowan@example.org", subject: "internal-account-id" } };
+  const matched = { ...proof(new Blob(["authenticated"]), 1), recordIds: [page.record_id] };
+  const view = render(<ExactPdfVerification proof={matched} results={[page]} renderPage={renderPage} />);
+  await screen.findByAltText("Authenticated PDF page 1 of 1");
+  const signer = screen.getByRole("region", { name: "Signer information" });
+  expect(signer.textContent).toContain(page.identity.email);
+  expect(signer.textContent).toContain(page.identity.name);
+  expect(signer.textContent).toContain("Google");
+  expect(signer.textContent).not.toContain(page.identity.subject);
+  expect(screen.queryByRole("button", { name: "Continue to page review" })).toBeNull();
+  view.rerender(<ExactPdfVerification proof={matched} results={[{ ...page, record_id: "S-other" }]} renderPage={renderPage} />);
+  expect(screen.queryByRole("region", { name: "Signer information" })).toBeNull();
+});

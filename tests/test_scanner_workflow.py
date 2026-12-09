@@ -19,6 +19,7 @@ from reportlab.pdfgen import canvas
 
 from browser_helpers import start_camera
 from browser_helpers import (
+    continue_to_page_review,
     NATIVE_PHOTO_CAMERA_SCRIPT, assert_document_preview_not_decoded,
     observe_document_scan_requests, prepare_text_for_offline, stamp_and_save,
 )
@@ -356,7 +357,7 @@ def test_full_printed_page_guidance_capture_and_verification(browser, printed_wo
             page.wait_for_timeout(800)
             page.wait_for_function("before => __documentScanRequests.filter(request => request.live).length >= before + 5", arg=before)
             assert page.evaluate("__syntheticStillRequests.length") == 0
-            expect(page.locator(".page-check-list button")).to_have_count(0)
+            expect(page.locator('.page-check-list button, [aria-label="Signer information"]')).to_have_count(0)
 
         started = time.monotonic()
         clear_mode = "handheld" if degraded else "clear"
@@ -364,9 +365,11 @@ def test_full_printed_page_guidance_capture_and_verification(browser, printed_wo
             clear_mode = "guide"
         page.evaluate("mode => { __workflowLongTasks.length = 0; __showWorkflowFrame(mode); }", clear_mode)
         # No Capture now click, file picker, seal injection, or decoded result.
+        expect(page.get_by_role("region", name="Signer information", exact=True)).to_be_visible(timeout=15000)
+        authenticated = time.monotonic()
+        continue_to_page_review(page)
         review = page.get_by_role("region", name="Review Page 1 of 1", exact=True)
         expect(review).to_be_visible(timeout=15000)
-        authenticated = time.monotonic()
         expect(review.locator("h3").first).to_contain_text("Seal: authenticated")
         expect(review.locator(".page-check-status.matches, .page-check-status.uncertain")).to_have_count(1, timeout=20000)
         finished = time.monotonic()

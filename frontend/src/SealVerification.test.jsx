@@ -2,7 +2,7 @@
 import { webcrypto } from "node:crypto";
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { PDFDocument } from "pdf-lib";
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { signAsync } from "@noble/ed25519";
 import { AUTH_PROVIDERS, authProvider } from "./authProviders.js";
@@ -108,6 +108,11 @@ it("opens the issuer key inside a document check before the first camera scan an
   expect(scanner.props.publicKey).toBe(publicKey.replace(/=$/, ""));
   await scanSeals(seals);
   expect(await screen.findByRole("heading", { name: "Seal authenticated", hidden: true })).toBeTruthy();
+  const signer = screen.getByRole("region", { name: "Signer information" });
+  expect(signer.querySelector("code").textContent).toBe(verificationView.props.verification.results[0].key_id);
+  expect(signer.closest("details")).toBeNull();
+  expect(signer.textContent).not.toContain(publicKey);
+  expect(signer.textContent).not.toContain(privateKey);
 });
 
 it("passes a key opened before any seal to the first selected-photo worker", async () => {
@@ -321,8 +326,17 @@ it.each(Object.keys(AUTH_PROVIDERS))("verifies %s seals offline without asking f
   expect(screen.getByLabelText("Open issuer public key file").closest("details").open).toBe(false);
   await scanSeals(seals.slice(0, -1));
   expect(await screen.findByRole("heading", { name: "Seal authenticated", hidden: true })).toBeTruthy();
-  expect(screen.getByText("Account authenticated through " + authProvider(provider).label + ": alice@gmail.com", { exact: false })).toBeTruthy();
-  expect(Boolean(screen.queryByText(/QRed did not separately verify control of that mailbox/))).toBe(provider !== "google");
+  const signer = screen.getByRole("region", { name: "Signer information" });
+  expect(signer.closest("details")).toBeNull();
+  expect(signer.textContent).toContain(authProvider(provider).label);
+  expect(within(signer).getByText(metadata.identity.email)).toBeTruthy();
+  expect(within(signer).getByText(metadata.identity.name)).toBeTruthy();
+  expect(signer.textContent).toMatch(/profile/i);
+  expect(signer.querySelector("time").dateTime).toBe(new Date(metadata.timestamp).toISOString());
+  expect(signer.textContent.includes("QRed did not separately verify control of this mailbox")).toBe(provider !== "google");
+  const details = within(document.querySelector(".verification-result"));
+  expect(details.getByText("Account authenticated through " + authProvider(provider).label + ": alice@gmail.com", { exact: false })).toBeTruthy();
+  expect(Boolean(details.queryByText(/QRed did not separately verify control of that mailbox/))).toBe(provider !== "google");
   expect(screen.queryByLabelText("Issuer public key")).toBeNull();
   expect(screen.getByLabelText("Open issuer public key file").closest("details").open).toBe(false);
 });

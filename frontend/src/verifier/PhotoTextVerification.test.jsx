@@ -30,6 +30,14 @@ beforeEach(() => {
 afterEach(cleanup);
 const currentCard = container => container.querySelector(".photo-differences > ol > li");
 const currentDetails = container => container.querySelector(".photo-result .review-machine-reading");
+function continueToPages() {
+  fireEvent.click(screen.getByRole("button", { name: "Continue to page review" }));
+}
+function renderPageReview(element) {
+  const view = render(element);
+  continueToPages();
+  return view;
+}
 function readAllReadings(container) {
   const total = Number(container.querySelector(".photo-differences").dataset.count), cards = [];
   for (let index = 0; index < total; index++) {
@@ -74,13 +82,93 @@ it("keeps a failed PDF preload visible and lets the same offline action retry", 
   await act(() => checks.dispose());
 });
 
+const account = { provider: "microsoft", name_source: "self", name: "Avery Example",
+  email: "avery@example.org", subject: "private-provider-id" };
+const accountPage = { ...page, version: "4", identity: account, identity_authenticated: true, attestation: account.provider,
+  metadata_authenticated: true, timestamp: "2026-11-01T12:00:00Z", document_root: "a1".repeat(32) };
+
+it("shows the authenticated account before readings and repeats it once in the summary without counting a decision", async () => {
+  const second = { ...accountPage, document_id: "second", page_number: 2 };
+  const signerDetails = node => {
+    const signer = within(node).getByRole("region", { name: "Signer information" });
+    expect(within(signer).getByText(account.email)).toBeTruthy();
+    expect(within(signer).getByText(account.name)).toBeTruthy();
+    expect(signer.textContent).toMatch(/self-declared/i);
+    expect(signer.textContent).toContain("Microsoft");
+    expect(signer.textContent).toContain("QRed did not separately verify control of this mailbox");
+    expect(signer.querySelector("time").dateTime).toBe(accountPage.timestamp);
+    expect(signer.textContent).not.toContain(account.subject);
+  };
+  const view = render(<PhotoTextVerification results={[accountPage, second]}
+    scanPhotos={[capture(1, "first", "Monday"), capture(2, "second", "Friday")]} />);
+  await waitFor(() => expect(ocr.read).toHaveBeenCalledTimes(2));
+  signerDetails(view.container);
+  expect(screen.queryByRole("button", { name: "Review summary" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Difference found" })).toBeNull();
+  continueToPages();
+  fireEvent.click(await screen.findByRole("button", { name: "Difference found" }));
+  const summary = screen.getByRole("region", { name: "Review summary" });
+  signerDetails(summary);
+  expect(summary.textContent).toContain("1 of 1 review decisions recorded");
+  expect(screen.queryByRole("button", { name: "Continue to page review" })).toBeNull();
+});
+
+it("keeps the signer step across browser Back and manual navigation without writing identity to history", async () => {
+  const view = render(<PhotoTextVerification results={[accountPage]} scanPhotos={[capture(1, "first", "Monday")]} />);
+  continueToPages();
+  await screen.findByRole("button", { name: "No difference" });
+  const checkHistory = () => {
+    expect(window.history.state.qredReview).toBeTruthy();
+    for (const value of [account.subject, account.name, account.email, accountPage.document_root]) {
+      expect(JSON.stringify(window.history.state)).not.toContain(value);
+    }
+  };
+  checkHistory();
+  const popped = new Promise(resolve => window.addEventListener("popstate", resolve, { once: true }));
+  await act(async () => { window.history.back(); await popped; });
+  checkHistory();
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Signer information" }));
+  continueToPages();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Automatically load next" }));
+  fireEvent.click(screen.getByRole("button", { name: "No difference" }));
+  fireEvent.click(screen.getByRole("button", { name: "Back to signer information" }));
+  expect(currentCard(view.container)).toBeNull();
+  continueToPages();
+  expect(screen.getByRole("button", { name: "No difference" }).getAttribute("aria-pressed")).toBe("true");
+});
+
+it("keeps reviewing added pages from the same signing and prompts again for another account on the same authority key", () => {
+  const next = { ...accountPage, document_id: "second", page_number: 2 };
+  const view = renderPageReview(<PhotoTextVerification results={[accountPage]} />);
+  view.rerender(<PhotoTextVerification verifying results={[]} />);
+  view.rerender(<PhotoTextVerification results={[accountPage, next]} />);
+  expect(screen.getByRole("region", { name: "Review Page 1 of 2" })).toBeTruthy();
+  const another = { ...next, identity: { ...account, subject: "new-account", email: "second@example.org" } };
+  view.rerender(<PhotoTextVerification results={[accountPage, another]} />);
+  const signer = screen.getByRole("region", { name: "Signer information" });
+  expect(signer.textContent).toContain(account.email);
+  expect(signer.textContent).toContain(another.identity.email);
+  expect(screen.queryByRole("region", { name: /Review Page/ })).toBeNull();
+});
+
+it("never promotes a claimed identity or timestamp to signer information without authentication", () => {
+  const unverified = { ...accountPage, identity_authenticated: false, metadata_authenticated: false };
+  const view = render(<PhotoTextVerification results={[unverified]} />);
+  expect(view.container.textContent).not.toContain(account.name);
+  expect(view.container.textContent).not.toContain(account.email);
+  expect(view.container.querySelector("time")).toBeNull();
+  view.rerender(<PhotoTextVerification results={[{ ...accountPage, signature_valid: false }]} />);
+  expect(screen.queryByRole("region", { name: "Signer information" })).toBeNull();
+  expect(view.container.textContent).not.toContain(account.email);
+});
+
 it("presents unread ink as an original-photo inspection and keeps incomplete coverage visible", async () => {
   const signed = { ...page, page_count: 1 };
   const box = { x0: 15, y0: 55, x1: 160, y1: 75 };
   ocr.read.mockResolvedValue({ words: [word("Friday")], inkInspection: {
     regions: [{ bbox: box }], complete: false, reason: "pixels",
   } });
-  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
   await screen.findByText("Unread text or marks");
   const card = currentCard(view.container);
   expect(card.textContent).not.toContain("Possible extra text");
@@ -107,7 +195,7 @@ it.each(["2017", "2012"])("drops a resolved page number from the review and summ
     candidate: { indices: [0, 1], signedLine: true, signedText: "1 of 2", bbox: { x0: 8, x1: 66, y0: 8, y1: 22 } },
     words: [at("1", 10, 18, 10), at("of", 26, 47, 10), two],
   }]));
-  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
   const count = year === "2017" ? 0 : 1;
   await waitFor(() => expect(view.container.querySelector(".photo-differences")?.dataset.count).toBe(String(count)));
   expect(view.container.textContent).not.toMatch(/explained readings|‘dof/i);
@@ -136,7 +224,7 @@ it("includes conflicting dates and other rereads in one navigable queue", async 
       boxes: [first.bbox], lowConfidence: true },
     { original: "Tota", observed: "Total", boxes: [first.bbox] },
   ] });
-  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
   await screen.findByText("Conflicting date readings");
   const dates = currentCard(view.container);
   expect(dates.textContent).toContain("Sealed text: 03-14-27");
@@ -159,7 +247,7 @@ it("prioritizes doubtful numbers and keeps other weak readings reachable", async
     located("Status", 10, 56), located("X", 70, 56, 35), located("End", 10, 81)];
   const corners = [{x:0,y:0},{x:200,y:0},{x:200,y:100},{x:0,y:100}];
   ocr.read.mockResolvedValue({ words, originalReading: words, corners });
-  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
   await screen.findByText("Number or date");
   const numeric = currentCard(view.container);
   expect(numeric.querySelector(".review-sealed-text").textContent).toContain("Sealed text: Amount 17");
@@ -174,7 +262,7 @@ it("prioritizes doubtful numbers and keeps other weak readings reachable", async
 it("shows a faint addition from the first reading when contrast-assisted text agrees", async () => {
   ocr.read.mockResolvedValue({ words: [word("Friday")], originalReading: [word("Friday"),
     { ...word("Paid"), confidence: 40, bbox: {x0:10,y0:50,x1:90,y1:70} }], contrastAssisted: true });
-  const view = render(<PhotoTextVerification results={[page]} scanPhotos={[capture(1, "first", "unused")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[page]} scanPhotos={[capture(1, "first", "unused")]} />);
   await screen.findByText("Possible extra text");
   expect(view.container.querySelector(".photo-summary.uncertain")).toBeNull();
   expect(view.container.querySelector(".review-progress")).toBeTruthy();
@@ -191,7 +279,7 @@ it("keeps spacing and conflicting rereads in the same queue after substantive ch
   const signed = { ...page, content: "Account 123456 Pay 100" };
   ocr.read.mockResolvedValue({ words: [word("Account123456"), word("Pay"), word("900")],
     retryReviews: [{ original: "900", observed: "100", boxes: [{x0:10,y0:10,x1:90,y1:30}] }] });
-  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
   await screen.findByText("Number or date");
   const cards = readAllReadings(view.container);
   expect(cards[0]).toContain("Photo reading: 900");
@@ -202,7 +290,7 @@ it("keeps spacing and conflicting rereads in the same queue after substantive ch
 it("reviews changed numbers before typography without hiding either", async () => {
   const signed = { ...page, content: "‘Pay’ 100" };
   ocr.read.mockResolvedValue([word("'Pay'"), { ...word("900"), bbox: { x0: 100, y0: 10, x1: 150, y1: 30 } }]);
-  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
   await screen.findByText("Number or date");
   expect(view.container.querySelectorAll(".photo-differences > ol > li")).toHaveLength(1);
   const cards = readAllReadings(view.container);
@@ -223,7 +311,7 @@ it("reports that every page is present rather than requesting another page", () 
 it("explains an unreliable reading without hiding missing signed wording", async () => {
   const signed = { ...page, content: "The invoice is not approved for payment" };
   ocr.read.mockResolvedValue("The invoice is approved for payment".split(" ").map(text => ({ ...word(text), confidence: 40 })));
-  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
   await screen.findByText(/Many characters could not be read reliably/);
   expect(view.container.querySelector(".review-sealed-text").textContent).toContain("The invoice is not approved for payment");
   expect(view.container.querySelector(".photo-summary.differences")).toBeNull();
@@ -232,8 +320,12 @@ it("explains an unreliable reading without hiding missing signed wording", async
   expect(view.container.querySelector(".photo-differences").textContent).toContain("No reliable photo location");
 });
 
-it("checks all captured pages without extra clicks and opens page 2's changed word", async () => {
+it("checks pages while the signer is shown and opens page 2's changed word on Continue", async () => {
   render(<PhotoTextVerification results={[page, other]} scanPhotos={[capture(2, "second", "Monday"), capture(1, "first", "Friday")]} />);
+  await waitFor(() => expect(ocr.read).toHaveBeenCalledTimes(2));
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Signer information" }));
+  expect(screen.queryByRole("region", { name: /Review Page/ })).toBeNull();
+  continueToPages();
   const review = await screen.findByRole("region", { name: "Review Page 2 of 2" });
   expect(currentDetails(review).textContent).toContain("Monday");
   expect(currentCard(review).textContent).toContain("Friday");
@@ -255,7 +347,7 @@ it("reviews the wording and crop before navigation, links full-page highlights, 
     words: [at("Top", 6), at("Wrong", 56), at("No", 56, 70), at("End", 81)],
     corners: [{x:0,y:0},{x:200,y:0},{x:200,y:100},{x:0,y:100}],
   }));
-  const view = render(<PhotoTextVerification results={[other, { ...page, content, evidence }]}
+  const view = renderPageReview(<PhotoTextVerification results={[other, { ...page, content, evidence }]}
     scanPhotos={[capture(2, "second", "second"), capture(1, "first", "first")]} />);
   const first = await screen.findByRole("region", { name: "Review Page 1 of 2" });
   const photo = await within(first).findByRole("img", { name: "Page photo being compared with signed text" });
@@ -322,7 +414,7 @@ it("shows reported processing progress without claiming completion before the co
     report = onProgress;
     return new Promise(resolve => { finish = resolve; });
   });
-  render(<PhotoTextVerification results={[page]} scanPhotos={[capture(1, "first", "Monday")]} />);
+  renderPageReview(<PhotoTextVerification results={[page]} scanPhotos={[capture(1, "first", "Monday")]} />);
   await waitFor(() => expect(report).toBeTypeOf("function"));
   expect(screen.getByText("Photo captured — processing…")).toBeTruthy();
   act(() => report({ status: "recognizing text", progress: .03 }));
@@ -339,7 +431,7 @@ it("shows reported processing progress without claiming completion before the co
 });
 it("opens a later difference ahead of an earlier uncertain reading", async () => {
   ocr.read.mockImplementation(async canvas => [{ ...word(canvas.text), confidence: canvas.text === "Friday" ? 70 : 99 }]);
-  render(<PhotoTextVerification results={[page, other]} scanPhotos={[capture(1, "first", "Friday"), capture(2, "second", "Monday")]} />);
+  renderPageReview(<PhotoTextVerification results={[page, other]} scanPhotos={[capture(1, "first", "Friday"), capture(2, "second", "Monday")]} />);
   const review = await screen.findByRole("region", { name: "Review Page 2 of 2" });
   await waitFor(() => expect(document.activeElement).toBe(within(review).getByRole("heading", { name: /Page 2/ })));
   expect(currentDetails(review).textContent).toContain("Monday");
@@ -347,17 +439,21 @@ it("opens a later difference ahead of an earlier uncertain reading", async () =>
 it.each(["INVALID", "UNVERIFIED", "INCOMPLETE", "ERROR"])("does not compare %s reference text", status => {
   render(<PhotoTextVerification results={[{ ...page, status }]} scanPhotos={[capture(1, "first", "Friday")]} />);
   expect(ocr.read).not.toHaveBeenCalled(); expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Signer information" })).toBeNull();
 });
 it("allows a partial document check when the camera stops and marks missing pages", async () => {
   const props = { results: [other], scanPhotos: [capture(2, "second", "Monday")] };
   const view = render(<PhotoTextVerification {...props} scanning />);
   expect(ocr.read).not.toHaveBeenCalled();
+  expect(document.activeElement).not.toBe(screen.getByRole("heading", { name: "Signer information" }));
   view.rerender(<PhotoTextVerification {...props} />);
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Signer information" }));
+  continueToPages();
   await screen.findByRole("button", { name: /Different or extra text: Monday/ });
   expect(screen.getByText(/Other pages have not been checked/)).toBeTruthy();
 });
 it("clears images and text when a new session starts", async () => {
-  const view = render(<PhotoTextVerification results={[page]} scanPhotos={[capture(1, "first", "Monday")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[page]} scanPhotos={[capture(1, "first", "Monday")]} />);
   await screen.findByRole("button", { name: /Different or extra text: Monday/ });
   view.rerender(<PhotoTextVerification session={1} />);
   expect(screen.queryByRole("img")).toBeNull();
@@ -366,7 +462,7 @@ it("clears images and text when a new session starts", async () => {
   expect(ocr.dispose).toHaveBeenCalled();
 });
 it("does not offer a file-capture handoff and makes retakes available without loading OCR manually", async () => {
-  const view = render(<PhotoTextVerification results={[page]} onReplacePhoto={vi.fn()} />);
+  const view = renderPageReview(<PhotoTextVerification results={[page]} onReplacePhoto={vi.fn()} />);
   expect(screen.getByRole("button", { name: "Retake this page" })).toBeTruthy();
   expect(view.container.querySelector("input[capture]")).toBeNull();
   expect(view.container.querySelector("input[type=file]")).toBeNull();
@@ -376,7 +472,7 @@ it("releases a retake when leaving the task while preserving decisions and the r
   const props = { results: [{ ...page, page_count: 1, content: "Pay 100 Due Friday" }],
     scanPhotos: [capture(1, "first", "two")], onReplacePhoto: vi.fn() };
   ocr.read.mockResolvedValue([word("Pay"), word("900"), word("Due"), word("Monday")]);
-  const view = render(<PhotoTextVerification {...props} />);
+  const view = renderPageReview(<PhotoTextVerification {...props} />);
   await screen.findByText("Reading 1 of 2", { selector: ".photo-finding-heading" });
   fireEvent.click(await screen.findByRole("checkbox", { name: "Automatically load next" }));
   fireEvent.click(screen.getByRole("button", { name: "Next reading", exact: true }));
@@ -399,7 +495,7 @@ it("releases a retake when leaving the task while preserving decisions and the r
 
 it("closes the enlarged viewer and restores scrolling when the task becomes inactive", async () => {
   const props = { results: [page], scanPhotos: [capture(1, "first", "Monday")] };
-  const view = render(<PhotoTextVerification {...props} />);
+  const view = renderPageReview(<PhotoTextVerification {...props} />);
   fireEvent.click(await screen.findByRole("checkbox", { name: "Automatically load next" }));
   fireEvent.click(await screen.findByRole("button", { name: "Difference found", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Enlarge close-up", exact: true }));
@@ -424,6 +520,7 @@ it("finishes OCR in an inactive task without moving focus or scrolling the visib
   HTMLElement.prototype.scrollIntoView = scroll;
   try {
     const view = render(<Views active />);
+    continueToPages();
     await waitFor(() => expect(ocr.read).toHaveBeenCalledTimes(1));
     view.rerender(<Views active={false} />);
     const about = screen.getByRole("button", { name: "About QRed" });
@@ -443,7 +540,7 @@ it("finishes OCR in an inactive task without moving focus or scrolling the visib
 it.each(["No difference", "Difference found", "Can't tell"])("automatically advances after %s and preserves a decision when revisited", async label => {
   const signed = { ...page, page_count: 1, content: "Pay 100 Due Friday" };
   ocr.read.mockResolvedValue([word("Pay"), word("900"), word("Due"), word("Monday")]);
-  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "two")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "two")]} />);
   await screen.findByText("Reading 1 of 2", { selector: ".photo-finding-heading" });
   expect(screen.getByRole("checkbox", { name: "Automatically load next" }).checked).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
@@ -467,7 +564,7 @@ it.each(["No difference", "Difference found", "Can't tell"])("automatically adva
 
 it("advances to the next pending page, supports Previous across pages, and keeps the opt-out within the session", async () => {
   const props = { results: [page, other], scanPhotos: [capture(1, "first", "Monday"), capture(2, "second", "Saturday")] };
-  const view = render(<PhotoTextVerification {...props} />);
+  const view = renderPageReview(<PhotoTextVerification {...props} />);
   await screen.findByRole("button", { name: "No difference", exact: true });
   await waitFor(() => expect(ocr.read).toHaveBeenCalledTimes(2));
   fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }));
@@ -483,6 +580,7 @@ it("advances to the next pending page, supports Previous across pages, and keeps
   fireEvent.click(screen.getByRole("button", { name: "Previous reading" }));
   expect(screen.getByRole("checkbox", { name: "Automatically load next" }).checked).toBe(false);
   view.rerender(<PhotoTextVerification {...props} session={1} />);
+  continueToPages();
   expect((await screen.findByRole("checkbox", { name: "Automatically load next" })).checked).toBe(true);
 });
 
@@ -490,7 +588,7 @@ it("restores review positions without restoring old decisions, captures, or clea
   const signed = { ...page, page_count: 1, content: "Pay 100 Due Friday" };
   ocr.read.mockImplementation(async canvas => [word("Pay"), word(canvas.text), word("Due"), word("Monday")]);
   const props = { results: [signed], scanPhotos: [capture(1, "first", "900")] };
-  const view = render(<PhotoTextVerification {...props} />);
+  const view = renderPageReview(<PhotoTextVerification {...props} />);
   await screen.findByText("Reading 1 of 2", { selector: ".photo-finding-heading" });
   fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }));
   const secondReading = window.history.state;
@@ -529,7 +627,7 @@ it("restores review positions without restoring old decisions, captures, or clea
 it("tracks decisions across pages, leaves skipped readings pending, and allows corrections from the summary", async () => {
   const first = { ...page, content: "Pay 100 Due Friday" };
   ocr.read.mockImplementation(async canvas => canvas.text === "two" ? [word("Pay"), word("900"), word("Due"), word("Monday")] : [word("Monday")]);
-  const view = render(<PhotoTextVerification results={[first, other]}
+  const view = renderPageReview(<PhotoTextVerification results={[first, other]}
     scanPhotos={[capture(1, "first", "two"), capture(2, "second", "one")]} />);
   await screen.findByText("Reading 1 of 2", { selector: ".photo-finding-heading" });
   fireEvent.click(await screen.findByRole("checkbox", { name: "Automatically load next" }));
@@ -572,7 +670,7 @@ it("tracks decisions across pages, leaves skipped readings pending, and allows c
 
 it("reports unclear decisions and incomplete documents honestly", async () => {
   const props = { results: [page], scanPhotos: [capture(1, "first", "Monday")] };
-  const view = render(<PhotoTextVerification {...props} />);
+  const view = renderPageReview(<PhotoTextVerification {...props} />);
   await screen.findByRole("button", { name: "Can't tell", exact: true });
   fireEvent.click(screen.getByRole("button", { name: "Can't tell", exact: true }));
   expect(screen.getByText("Document check incomplete")).toBeTruthy();
@@ -589,7 +687,7 @@ it("reports unclear decisions and incomplete documents honestly", async () => {
 
 it("clears only the retaken page's decisions and clears all decisions in a new session", async () => {
   const results = [page, other], firstCapture = capture(1, "first", "Monday"), secondCapture = capture(2, "second", "Monday");
-  const view = render(<PhotoTextVerification results={results} scanPhotos={[firstCapture, secondCapture]} />);
+  const view = renderPageReview(<PhotoTextVerification results={results} scanPhotos={[firstCapture, secondCapture]} />);
   await screen.findByRole("button", { name: "No difference", exact: true });
   fireEvent.click(await screen.findByRole("checkbox", { name: "Automatically load next" }));
   fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }));
@@ -603,12 +701,13 @@ it("clears only the retaken page's decisions and clears all decisions in a new s
   expect(currentDetails(view.container).textContent).toContain("Saturday");
   expect(screen.getByRole("button", { name: "No difference", exact: true }).getAttribute("aria-pressed")).toBe("false");
   view.rerender(<PhotoTextVerification session={1} results={results} scanPhotos={[firstCapture, secondCapture]} />);
+  continueToPages();
   await screen.findByRole("button", { name: "No difference", exact: true });
   expect(view.container.querySelector(".review-progress").textContent).toContain("0/1 reviewed");
 });
 
 it("enlarges the current evidence, lets the user hide the marker, and restores focus on Escape", async () => {
-  const view = render(<PhotoTextVerification results={[page]} scanPhotos={[capture(1, "first", "Monday")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[page]} scanPhotos={[capture(1, "first", "Monday")]} />);
   const opener = await screen.findByRole("button", { name: "Enlarge close-up", exact: true });
   const marks = view.container.querySelectorAll(".review-wording mark");
   expect([...marks].map(mark => mark.textContent).join(" ")).toContain("Mon");
@@ -635,7 +734,7 @@ it("enlarges the current evidence, lets the user hide the marker, and restores f
 it("adds missing pages from review or summary while retaining existing decisions", async () => {
   const onScanMore = vi.fn(), onChooseMore = vi.fn();
   const props = { results: [page], scanPhotos: [capture(1, "first", "Monday")], onScanMore, onChooseMore };
-  const view = render(<PhotoTextVerification {...props} />);
+  const view = renderPageReview(<PhotoTextVerification {...props} />);
   fireEvent.click(await screen.findByRole("button", { name: "Difference found", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Scan next page" }));
   expect(onScanMore).toHaveBeenCalledTimes(1);
@@ -651,7 +750,7 @@ it("adds missing pages from review or summary while retaining existing decisions
 it("opens the nearest reading from beside a small highlight at fit and enlarged sizes", async () => {
   const signed = { ...page, content: "Friday 100" };
   ocr.read.mockResolvedValue([word("Monday"), { ...word("900"), bbox: { x0: 100, y0: 40, x1: 140, y1: 50 } }]);
-  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
   await screen.findByText("Number or date");
   const stage = view.container.querySelector(".photo-stage");
   // At half scale the targets are 40×10 and 20×5 CSS pixels, separated by 5 px.
@@ -708,7 +807,7 @@ it("keeps contextual crops inside all page edges and uses the full photo without
 it("keeps recognition details below the full-page tools and closes them when the selected reading changes", async () => {
   const signed = { ...page, content: "Approved total 123.45\nPayment due Friday" };
   ocr.read.mockResolvedValue([word("Approved"), word("total"), word("923.45"), word("Payment"), word("due"), word("Monday")]);
-  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
   await screen.findByText("Number or date");
   const card = currentCard(view.container), reference = card.querySelector(".review-sealed-text");
   expect(reference.textContent).toBe("Sealed text: Approved total 123.45");
@@ -737,7 +836,7 @@ it("keeps recognition details below the full-page tools and closes them when the
 
 it("keeps the unreadable-page warning visible even when missing text creates review items", async () => {
   ocr.read.mockResolvedValue([]);
-  const view = render(<PhotoTextVerification results={[page]} scanPhotos={[capture(1, "first", "unused")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[page]} scanPhotos={[capture(1, "first", "unused")]} />);
   await screen.findByRole("button", { name: "Read page again" });
   expect(currentCard(view.container)).toBeTruthy();
   expect(view.container.querySelector(".photo-result > .photo-summary.unreadable").textContent)
@@ -759,12 +858,14 @@ it("includes the photographed line without moving the selected word or unrelated
 
 it("shows a branded completion only when an authenticated page has finished text checking", async () => {
   const signed = { ...page, page_count: 1 };
-  const view = render(<PhotoTextVerification results={[signed]}
+  const view = renderPageReview(<PhotoTextVerification results={[signed]}
     scanPhotos={[capture(1, "first", "Friday")]} onFinish={vi.fn()} />);
   await waitFor(() => expect(view.container.querySelector(".photo-differences")?.dataset.count).toBe("0"));
   fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
   const outcome = screen.getByRole("region", { name: "Verification outcome" });
   expect(outcome.dataset.outcome).toBe("reviewed");
+  const summary = screen.getByRole("region", { name: "Review summary" });
+  expect(within(summary).getByRole("region", { name: "Signer information" }).querySelector("code").textContent).toBe(signed.key_id);
   expect(within(outcome).getByRole("heading", { name: "Document check complete" })).toBeTruthy();
   expect(outcome.textContent).toContain("Seal-authenticated pages1");
   expect(outcome.textContent).toContain("Concerns or undecided readings0");
@@ -774,7 +875,7 @@ it("shows a branded completion only when an authenticated page has finished text
 
 it("never presents a success stamp for pending or disputed reading decisions", async () => {
   const signed = { ...page, page_count: 1 };
-  render(<PhotoTextVerification results={[signed]}
+  renderPageReview(<PhotoTextVerification results={[signed]}
     scanPhotos={[capture(1, "first", "Monday")]} />);
   await screen.findByRole("button", { name: "Difference found", exact: true });
   fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
@@ -789,7 +890,7 @@ it("never presents a success stamp for pending or disputed reading decisions", a
 });
 
 it("does not declare a partially photographed document complete", async () => {
-  const view = render(<PhotoTextVerification results={[page]}
+  const view = renderPageReview(<PhotoTextVerification results={[page]}
     scanPhotos={[capture(1, "first", "Friday")]} />);
   await waitFor(() => expect(view.container.querySelector(".photo-differences")?.dataset.count).toBe("0"));
   fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
@@ -811,7 +912,7 @@ it("gives an unauthenticated seal its own result without a success stamp", () =>
 it("does not record the next reading from the second click of a double-click", async () => {
   const signed = { ...page, page_count: 1, content: "Pay 100 Due Friday" };
   ocr.read.mockResolvedValue([word("Pay"), word("900"), word("Due"), word("Monday")]);
-  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "two")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "two")]} />);
   await screen.findByText("Reading 1 of 2", { selector: ".photo-finding-heading" });
   const choice = screen.getByRole("button", { name: "No difference", exact: true });
   fireEvent.click(choice, { detail: 1 });
@@ -831,7 +932,7 @@ it("does not record the next reading from the second click of a double-click", a
 
 
 it("returns to the answered reading when automatic advance wraps to an earlier pending page", async () => {
-  render(<PhotoTextVerification results={[page, other]}
+  renderPageReview(<PhotoTextVerification results={[page, other]}
     scanPhotos={[capture(1, "first", "Monday"), capture(2, "second", "Monday")]} />);
   await screen.findByRole("button", { name: /Page 2 of 2 · Seal authenticated/ });
   fireEvent.click(screen.getByRole("button", { name: /Page 2 of 2 · Seal authenticated/ }));
@@ -850,7 +951,7 @@ it("returns to the answered reading when automatic advance wraps to an earlier p
 it("returns to the departure page when automatic advance skips a reviewed middle page", async () => {
   const first = { ...page, page_count: 3 }, middle = { ...other, page_count: 3 };
   const last = { ...other, document_id: "third", page_number: 3, page_count: 3 };
-  render(<PhotoTextVerification results={[first, middle, last]}
+  renderPageReview(<PhotoTextVerification results={[first, middle, last]}
     scanPhotos={[capture(1, "first", "Monday"), capture(2, "second", "Monday"), capture(3, "third", "Monday")]} />);
   await screen.findByRole("button", { name: /Page 3 of 3 · Seal authenticated/ });
   fireEvent.click(screen.getByRole("button", { name: /Page 2 of 3 · Seal authenticated/ }));
@@ -868,7 +969,7 @@ it("returns to the departure page when automatic advance skips a reviewed middle
 it.each(["Previous", "browser Back"])("allows an immediate correction after explicit %s navigation", async navigation => {
   const signed = { ...page, page_count: 1, content: "Pay 100 Due Friday Code 123" };
   ocr.read.mockResolvedValue([word("Pay"), word("900"), word("Due"), word("Monday"), word("Code"), word("456")]);
-  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "three")]} />);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "three")]} />);
   await screen.findByText("Reading 1 of 3", { selector: ".photo-finding-heading" });
   fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }), { detail: 1 });
   fireEvent.click(screen.getByRole("button", { name: "Difference found", exact: true }), { detail: 1 });
@@ -894,7 +995,7 @@ it.each(["Previous", "browser Back"])("allows an immediate correction after expl
 
 it("closes recognition details when another page or capture has the same finding ID", async () => {
   const results = [page, other], firstCapture = capture(1, "first", "Monday"), secondCapture = capture(2, "second", "Saturday");
-  const view = render(<PhotoTextVerification results={results} scanPhotos={[firstCapture, secondCapture]} />);
+  const view = renderPageReview(<PhotoTextVerification results={results} scanPhotos={[firstCapture, secondCapture]} />);
   await screen.findByRole("checkbox", { name: "Automatically load next" });
   await waitFor(() => expect(ocr.read).toHaveBeenCalledTimes(2));
   fireEvent.click(screen.getByRole("button", { name: /Page 1 of 2 · Seal authenticated/ }));

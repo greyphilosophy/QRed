@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 import pytest
 from PIL import Image
 from playwright.sync_api import expect
-from browser_helpers import start_camera
+from browser_helpers import continue_to_page_review, start_camera
 from browser_helpers import (BASE_URL, NATIVE_PHOTO_CAMERA_SCRIPT, OfflineNetworkGuard,
                              assert_document_preview_not_decoded, observe_document_scan_requests,
                              wait_for_offline_resources)
@@ -69,7 +69,7 @@ def test_native_still_capture_keeps_more_detail_and_acknowledges_only_after_capt
         expect(page.get_by_text(CAPTURED_NOTICE, exact=True)).to_be_visible()
         assert assert_document_preview_not_decoded(page) == []
         page.evaluate("finishOpeningPhoto()")
-        expect(page.locator(".page-check-list button")).to_have_count(1, timeout=15000)
+        expect(page.locator('[aria-label="Signer information"]')).to_have_attribute("data-page-count", "1", timeout=15000)
         assert page.evaluate("stillRequests[0]") == {"fillLightMode": "off", "imageWidth": 2880, "imageHeight": 3840}
         expect(page.get_by_text("Move the page to capture again, or use Capture now.", exact=True)).to_be_visible(timeout=5000)
         # A still photo can take longer than the gate's normal frame-gap limit.
@@ -84,6 +84,7 @@ def test_native_still_capture_keeps_more_detail_and_acknowledges_only_after_capt
             assert controls and feedback
             assert feedback["y"] + feedback["height"] <= controls["y"]
         page.get_by_role("button", name="Check this page now", exact=True).click()
+        continue_to_page_review(page)
         review = page.get_by_role("region", name="Review Page 2 of 2", exact=True)
         expect(review.locator(".review-machine-reading")).to_contain_text("Monday", timeout=30000)
         # The review copy has the existing 6MP retention cap; the decoder below
@@ -115,12 +116,13 @@ def test_auto_capture_quality_manual_fallback_and_retake(browser, sealed_text, p
         start_camera(page)
         expect(page.get_by_text("Show all four page corners. Try a contrasting background, or use Capture now.", exact=True)).to_be_visible(timeout=45000)
         baseline = persistent_state(page)
-        expect(page.locator(".page-check-list button")).to_have_count(0)
+        expect(page.locator('.page-check-list button, [aria-label="Signer information"]')).to_have_count(0)
         expect(page.get_by_role("button", name="Check this page now", exact=True)).to_have_count(0)
         # Frame quality can be overridden; seal authentication cannot.
         page.get_by_role("button", name="Capture now", exact=True).click()
-        expect(page.locator(".page-check-list button")).to_have_count(1, timeout=45000)
+        expect(page.locator('[aria-label="Signer information"]')).to_have_attribute("data-page-count", "1", timeout=45000)
         page.get_by_role("button", name="Check this page now", exact=True).click()
+        continue_to_page_review(page)
         review = page.get_by_role("region", name="Review Page 2 of 2", exact=True)
         expect(review.locator(".review-machine-reading")).to_contain_text("Monday", timeout=60000)
         # Retakes wait for focus, then capture with no shutter tap.
@@ -187,7 +189,7 @@ def test_capture_notice_keeps_the_photo_when_the_camera_moves(browser, sealed_te
                 if (![...statuses].some(node => node.textContent === message)) return;
                 window.__moveOnCapture = false;
                 __torchAtNotice.push(__cameraTracks.at(-1).getSettings().torch);
-                if (!window.__captureNotices) window.__noticeBeforeSeal = !document.querySelector('.page-check-list button');
+                if (!window.__captureNotices) window.__noticeBeforeSeal = !document.querySelector('[aria-label="Signer information"], .page-check-list button');
                 window.__captureNotices++;
                 // Move the paper completely out of view as soon as capture is
                 // acknowledged, while the real seal worker is still running.
@@ -203,11 +205,12 @@ def test_capture_notice_keeps_the_photo_when_the_camera_moves(browser, sealed_te
         start_camera(page)
         page.wait_for_function("window.__captureNotices === 1")
         assert page.evaluate("window.__noticeBeforeSeal")
-        expect(page.locator(".page-check-list button")).to_have_count(1, timeout=15000)
+        expect(page.locator('[aria-label="Signer information"]')).to_have_attribute("data-page-count", "1", timeout=15000)
         expect(page.get_by_role("button", name="Flashlight on", exact=True)).to_be_enabled()
         assert page.evaluate("__torchAtNotice") == [False]
         assert page.evaluate("__torchChanges") == [[False, True]]
         page.get_by_role("button", name="Check this page now", exact=True).click()
+        continue_to_page_review(page)
         review = page.get_by_role("region", name="Review Page 2 of 2", exact=True)
         expect(review.locator(".review-machine-reading")).to_contain_text("Monday", timeout=15000)
         # The same capture acknowledgement protects an automatic retake.
@@ -256,7 +259,7 @@ def test_document_capture_failure_never_decodes_video_and_can_retry(browser, sea
         page.wait_for_function("__documentScanRequests.some(request => request.live)")
         page.get_by_role("button", name="Capture now", exact=True).click()
         expect(page.get_by_text("No video frame was scanned.", exact=False)).to_be_visible(timeout=10000)
-        expect(page.locator(".page-check-list button")).to_have_count(0)
+        expect(page.locator('.page-check-list button, [aria-label="Signer information"]')).to_have_count(0)
         assert assert_document_preview_not_decoded(page) == []
         expect(page.get_by_role("button", name="Choose photo", exact=True)).to_be_visible()
         assert page.locator("input[capture]").count() == 0
@@ -268,7 +271,7 @@ def test_document_capture_failure_never_decodes_video_and_can_retry(browser, sea
         else:
             page.evaluate(NATIVE_PHOTO_CAMERA_SCRIPT)
             page.get_by_role("button", name="Capture now", exact=True).click()
-        expect(page.locator(".page-check-list button")).to_have_count(1, timeout=15000)
+        expect(page.locator('[aria-label="Signer information"]')).to_have_attribute("data-page-count", "1", timeout=15000)
         decoded = assert_document_preview_not_decoded(page)
         assert len(decoded) == 1
         assert decoded[0]["width"] == 2400 and decoded[0]["height"] == 3200
