@@ -117,3 +117,41 @@ describe("real jsQR cooperative photo deadlines", () => {
     expect(result?.data).toBe("Nested decoder result");
   });
 });
+
+// Dense printed symbols can put the finder estimate one version off. These
+// synthetic rasters make both ordinary locations miss in the same
+// direction. Try them before adjacent grids, and require Reed-Solomon error
+// correction even when the adjacent dimension is right.
+it.each([[293, 105], [309, 113]])("recovers a misestimated version-23 grid at %i pixels", (side, estimate) => {
+  const text = "Fictional QRed grid calibration. ".repeat(15);
+  const { modules } = QRCode.create(text, { version: 23, errorCorrectionLevel: "L" });
+  const size = modules.size, margin = 4;
+  const coordinates = Array.from({ length: side }, (_, i) =>
+    Math.floor((i + .5) * (size + 2 * margin) / side) - margin);
+
+  function scan(damaged) {
+    const pixels = new Uint8ClampedArray(side * side * 4).fill(255);
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+      const row = coordinates[y], col = coordinates[x];
+      if (row < 0 || col < 0 || row >= size || col >= size) continue;
+      // Destroy data beyond parity capacity while preserving all public patterns.
+      if (damaged && !modules.isReserved(row, col) && row >= 30 && row < 70) continue;
+      const offset = 4 * (y * side + x);
+      if (modules.get(row, col)) pixels.fill(0, offset, offset + 3);
+    }
+    const attempts = [];
+    const result = jsQR(pixels, side, side, {
+      inversionAttempts: "dontInvert",
+      moduleSampler(matrix, _mapping, dimension) {
+        attempts.push(dimension);
+        return matrix;
+      },
+    });
+    expect(attempts.slice(0, 2)).toEqual([estimate, estimate]);
+    expect(attempts).toContain(size);
+    return result;
+  }
+
+  expect(scan(false)).toMatchObject({ version: 23, data: text });
+  expect(scan(true)).toBeNull();
+});
