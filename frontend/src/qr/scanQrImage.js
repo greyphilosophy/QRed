@@ -17,8 +17,6 @@ function resizeRgba(data, width, height, targetWidth, targetHeight) {
   const pixels = new Uint8ClampedArray(targetWidth * targetHeight * 4);
   function samples(sourceSize, targetSize) {
     const scale = sourceSize / targetSize;
-    // Widen the linear filter when reducing an image. Point sampling can
-    // alias narrow printed modules even when there are enough source pixels.
     const radius = Math.max(1, scale);
     return Array.from({ length: targetSize }, (_, index) => {
       const center = (index + 0.5) * scale - 0.5;
@@ -51,9 +49,6 @@ function resizeRgba(data, width, height, targetWidth, targetHeight) {
   return pixels;
 }
 
-// A cheap first look for conventional codes. This point-sampled preview may
-// miss dense/awkwardly sampled symbols; it is never the retained evidence and
-// must not replace the default filtered/full-detail recovery paths.
 function resizePreviewRgba(data, width, height, targetWidth, targetHeight) {
   const pixels = new Uint8ClampedArray(targetWidth * targetHeight * 4);
   const columns = Int32Array.from({ length: targetWidth }, (_, x) =>
@@ -127,12 +122,8 @@ function usableResult(code) {
     (Boolean(code?.data) && !isQRedEntryLink(code.data) && !isQRedSealText(code.data));
 }
 
-// Prepare a resolution only once. The module-aware retry consumes the exact
-// same normalized ink and filtered pixels as ordinary watermark decoding.
 function prepareAtSize(data, width, height, [targetWidth, targetHeight, radius], entryToSkip = null,
   fastResize = false, previous = null) {
-  // Neighboring filter radii vote on exactly the same photographed pixels.
-  // Reuse the first watermark buffer already retained for module recovery.
   if (radius && previous?.targetWidth === targetWidth && previous.targetHeight === targetHeight
       && previous.entryToSkip === entryToSkip) {
     if (previous.radius === radius) return previous;
@@ -144,8 +135,6 @@ function prepareAtSize(data, width, height, [targetWidth, targetHeight, radius],
   let observed = originalSize ? data
     : (fastResize && !radius ? resizePreviewRgba : resizeRgba)(data, width, height, targetWidth, targetHeight);
   if (entryToSkip) {
-    // Navigation is not evidence. Erase it only in this bounded working copy;
-    // recovery, overlays and verification still use the original photograph.
     if (originalSize) observed = new Uint8ClampedArray(observed);
     const location = Object.fromEntries(Object.entries(entryToSkip.location).map(([name, point]) => [name, {
       x: ((point.x + 0.5) * targetWidth / width) - 0.5,
@@ -190,11 +179,8 @@ export function scanWatermarkPreview(data, width, height) {
 }
 
 /** Return QR geometry in the original image's coordinates, even after a retry.
- * QR recovery and camera overlays must use the same coordinate frame.
  * maxScanPixels bounds ordinary QR attempts only; watermark passes retain their
  * separate cap. Full-detail/default scans keep their established 12 MP limit.
- * fastResize is only for a preliminary ordinary-code pass with later original-
- * pixel recovery. It never changes the filtered watermark preparation.
  */
 export function scanQrImage(data, width, height, { tryRescaling = true, tryWatermark = true,
   maxAttempts = Infinity, maxScanPixels = MAX_SCAN_PIXELS, fastResize = false, shouldContinue = () => true,
@@ -207,8 +193,6 @@ export function scanQrImage(data, width, height, { tryRescaling = true, tryWater
   let preparedWatermark = null;
   let attempts = 0;
   let lastStage;
-  // A bounded preflight should try raw, pixel-filtered, then module-aware
-  // rather than exhausting its budget on similar pixel-filter radii.
   const regularBudget = tryWatermark && Number.isFinite(maxAttempts) && maxAttempts >= 3
     ? maxAttempts - 1 : maxAttempts;
   const sizes = scanAttempts(width, height, tryRescaling, tryWatermark, false, maxScanPixels);
@@ -220,8 +204,6 @@ export function scanQrImage(data, width, height, { tryRescaling = true, tryWater
     if (stage !== lastStage) onStage?.(stage);
     lastStage = stage;
     const prepared = prepareAtSize(data, width, height, size, entryToSkip, fastResize, preparedWatermark);
-    // Resizing/filtering can itself use the remaining allowance. Do not start
-    // a QR search after preparation crossed the deadline.
     if (!shouldContinue()) break;
     if (prepared.radius && !preparedWatermark) preparedWatermark = prepared;
     const code = decodePrepared(prepared, width, height, false, shouldContinue);
@@ -238,8 +220,6 @@ export function scanQrImage(data, width, height, { tryRescaling = true, tryWater
       if (!tryWatermark || !Number.isFinite(maxAttempts)) sizes.splice(index + 1, 0, size);
     }
   }
-  // Count the fallback against the same budget as ordinary scan attempts.
-  // Preflight callers can reserve one attempt by setting maxAttempts = 3.
   if (preparedWatermark && attempts < maxAttempts && shouldContinue()) {
     onStage?.("qr-modules");
     const code = decodePrepared(preparedWatermark, width, height, true, shouldContinue);
@@ -266,19 +246,12 @@ export function createQrFrameScanner({ preferWatermark = false, sealOnly = false
   function scheduleNext(codes) {
     const payloads = codes.map(qredPayloadFromScanResult).filter(Boolean);
     if (payloads.some(payload => !recentPayloads.has(payload))) {
-      // Remember the strategy, never old pixels, geometry or returned codes.
-      // A recognized transport is a hint; the verifier still checks its trust.
       const [successful] = sizes.splice(nextSize, 1);
       sizes.unshift(successful);
       nextSize = 0;
     } else {
-      // Repeated chunks must not keep other scales or full-page recovery
-      // waiting indefinitely. A miss also resumes the remaining fallbacks.
       nextSize = (nextSize + 1) % sizes.length;
     }
-    // Different strategies may repeatedly find different chunks of one page.
-    // Remember a bounded set so those strategies cannot keep promoting each
-    // other and prevent the rest of the page from being recovered.
     for (const payload of payloads) {
       recentPayloads.delete(payload);
       recentPayloads.add(payload);
@@ -299,9 +272,6 @@ export function createQrFrameScanner({ preferWatermark = false, sealOnly = false
       if (preferWatermark) {
         sizes.unshift(...sizes.splice(sizes.findIndex(size => size[2]), 1));
         const preview = watermarkScanSize(width, height, 1_000_000);
-        // Most clearly framed pages have ample module detail at this scale.
-        // Dense or awkwardly sampled seals retain the established 2.5 MP pass
-        // immediately afterward, and all original-resolution fallbacks.
         if (preview[0] !== sizes[0][0] || preview[1] !== sizes[0][1]) sizes.unshift(preview);
       }
       nextSize = 0;
@@ -310,8 +280,6 @@ export function createQrFrameScanner({ preferWatermark = false, sealOnly = false
     }
     if (!sizes.length) return null;
     if (sizes[nextSize] === "pageAligned") {
-      // Keep exhaustive refinement in the selected/captured-photo worker.
-      // Live scanning should try again with the operator's latest framing.
       const codes = scanPageAlignedImage({ data, width, height }, { deep: false })
         .map(({ code }) => code).filter(usableResult);
       scheduleNext(codes);
@@ -321,8 +289,6 @@ export function createQrFrameScanner({ preferWatermark = false, sealOnly = false
     const code = scanAtSize(data, width, height, sizes[nextSize], skippingEntry);
     entryToSkip = null;
     if (!skippingEntry && locatedEntry(code)) {
-      // One decode per frame: use the next fresh frame for a single masked
-      // retry. Discard the old position afterward, even if the camera moved.
       entryToSkip = code;
     } else {
       scheduleNext([code]);

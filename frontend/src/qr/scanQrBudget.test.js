@@ -47,9 +47,13 @@ describe("bounded watermark scan budget", () => {
     expect(scanModuleAwareQr).not.toHaveBeenCalled();
   });
 
+  // Reserve the third slot for module recovery. Trying similar filter
+  // radii first can exhaust the shared preflight budget.
   it("counts the module-aware retry inside the three-attempt preflight limit", () => {
     scanQrImage(pixels, width, height, { tryRescaling: false, maxAttempts: 3 });
     expect(jsQR).toHaveBeenCalledTimes(2);
+    expect(jsQR.mock.calls[0][0]).toBe(pixels);
+    expect(jsQR.mock.calls[1][0]).not.toBe(pixels);
     expect(scanModuleAwareQr).toHaveBeenCalledTimes(1);
     const [, , targetWidth, targetHeight, normalized] = vi.mocked(scanModuleAwareQr).mock.calls[0];
     expect([targetWidth, targetHeight]).toEqual([width, height]);
@@ -57,12 +61,18 @@ describe("bounded watermark scan budget", () => {
     expect(normalized).toHaveLength(width * height);
   });
 
+  // Neighboring radii reuse the first observed and normalized photo.
+  // Module recovery must still see the first filtered buffer, not the last.
   it("reuses one normalized photo for different filter radii and keeps the final retry on the deadline", () => {
     const normalize = vi.spyOn(watermarkFilters, "normalizeWatermarkLuminance");
     const shouldContinue = () => true;
     try {
       scanQrImage(pixels, width, height, { tryRescaling: false, shouldContinue });
       expect(normalize.mock.calls.filter(([, w, h]) => w === width && h === height)).toHaveLength(1);
+      const [observed, filtered, , , normalized] = scanModuleAwareQr.mock.calls[0];
+      expect(observed).toBe(pixels);
+      expect(filtered).toBe(jsQR.mock.calls[1][0]);
+      expect(normalized).toBe(normalize.mock.results[0].value);
       expect(scanModuleAwareQr.mock.calls[0][5].shouldContinue).toBe(shouldContinue);
     } finally { normalize.mockRestore(); }
   });
@@ -103,6 +113,8 @@ describe("bounded watermark scan budget", () => {
     expect(jsQR.mock.calls.length + scanModuleAwareQr.mock.calls.length).toBe(budget);
   });
 
+  // Navigation is not document evidence. Mask only a bounded working copy
+  // so that later recovery, verification and overlays keep the original.
   it("keeps the final module-aware slot when the filtered attempt finds navigation", () => {
     jsQR.mockReturnValueOnce(null).mockReturnValueOnce({ data: "HTTPS://QRED.ORG", location: {
       topLeftCorner: { x: 10, y: 10 }, topRightCorner: { x: 30, y: 10 },
@@ -218,4 +230,65 @@ it("passes the same deadline callback into the inner QR decoder", () => {
   const shouldContinue = () => true;
   scanQrImage(pixels, width, height, { tryRescaling: false, tryWatermark: false, shouldContinue });
   expect(jsQR.mock.calls[0][3].shouldContinue).toBe(shouldContinue);
+});
+
+// Narrow stripes can vanish under point sampling. A cheap ordinary preview
+// may miss them, but must never replace the full-detail source or the wider
+// filter used for default downsampling and later watermark attempts.
+it("preserves narrow stripes outside the opt-in ordinary preview", () => {
+  const width = 120, height = 80;
+  const source = new Uint8ClampedArray(width * height * 4).fill(255);
+  for (let i = 0; i < width * height; i++) source[4 * i] = i % 4 === 0 ? 224 : 0;
+  const original = source.slice();
+  const normalize = vi.spyOn(watermarkFilters, "normalizeWatermarkLuminance");
+  try {
+    function read(fastResize) {
+      jsQR.mockClear();
+      normalize.mockClear();
+      scanQrImage(source, width, height, { fastResize, maxScanPixels: 600, tryRescaling: false });
+      const [ordinary, w, h] = jsQR.mock.calls[0];
+      expect([w, h]).toEqual([30, 20]);
+      const reduced = normalize.mock.calls.find(([, x, y]) => x === 108 && y === 72);
+      expect(reduced).toBeDefined();
+      return { red: ordinary[(10 * w + 10) * 4], watermark: reduced[0] };
+    }
+    const quick = read(true), normal = read(false);
+    // Four source columns per output pixel. The interior average is 224/4,
+    // while the sampled center always lands on a dark column.
+    expect(quick.red).toBe(0);
+    expect(normal.red).toBe(56);
+    expect(quick.watermark).toEqual(normal.watermark);
+    expect(quick.watermark.some((value, i) => i % 4 === 0 && value > 0 && value < 224)).toBe(true);
+    scanQrImage(source, width, height, { maxAttempts: 1 });
+    expect(jsQR.mock.lastCall[0]).toBe(source);
+    expect(source).toEqual(original);
+  } finally { normalize.mockRestore(); }
+});
+
+// Filtering itself can exhaust the deadline. Do not enter a decoder after
+// preparation, or let the last module attempt run on an expired budget.
+it.each(["filter", "decoder", "active"])("checks cancellation at the %s boundary of the watermark pass", boundary => {
+  let active = true;
+  const filter = watermarkFilters.filterWatermark;
+  const spy = vi.spyOn(watermarkFilters, "filterWatermark").mockImplementation((...args) => {
+    const result = filter(...args);
+    if (boundary === "filter") active = false;
+    return result;
+  });
+  jsQR.mockReturnValueOnce(null).mockImplementationOnce(() => {
+    if (boundary === "decoder") active = false;
+    return null;
+  });
+  try {
+    scanQrImage(pixels, width, height, { tryRescaling: false, maxAttempts: 3, shouldContinue: () => active });
+    expect(spy).toHaveBeenCalledOnce();
+    expect(jsQR).toHaveBeenCalledTimes(boundary === "filter" ? 1 : 2);
+    expect(scanModuleAwareQr).toHaveBeenCalledTimes(boundary === "active" ? 1 : 0);
+    if (boundary === "active") {
+      const [observed, filtered, , , normalized] = scanModuleAwareQr.mock.calls[0];
+      expect(observed).toBe(pixels);
+      expect(filtered).toBe(jsQR.mock.calls[1][0]);
+      expect(normalized).toBe(spy.mock.calls[0][4]);
+    }
+  } finally { spy.mockRestore(); }
 });

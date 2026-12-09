@@ -42,6 +42,8 @@ it("keeps page-aligned and module-aware fallbacks reachable after watermark-firs
   expect(jsQR.mock.calls.some(([, , , options]) => options.moduleSampler)).toBe(true);
 });
 
+// Dense pages may miss at 1 MP. Keep the 2.5 MP pass immediately afterward
+// and preserve the original coordinate frame for overlays.
 it("tries a small document preview before its full watermark fallback, returning original coordinates", () => {
   const width = 1440, height = 1920, original = new Uint8ClampedArray(width * height * 4).fill(255);
   const scan = createQrFrameScanner({ preferWatermark: true });
@@ -74,6 +76,26 @@ it("uses one color-aware module pass across live frames instead of reserving it 
   for (let frame = 0; frame < 6; frame++) scan(pixels, 200, 200);
   expect(jsQR).toHaveBeenCalledTimes(6);
   expect(typeof vi.mocked(jsQR).mock.calls.at(-1)[3]?.moduleSampler).toBe("function");
+});
+
+// Remember a successful strategy, never the pixels, geometry or decoded
+// result of a previous frame. Transport recognition is only a scheduling
+// hint. The verifier separately checks authenticity.
+it("uses fresh pixels and finder coordinates at a promoted retry scale", () => {
+  const scan = createQrFrameScanner();
+  const code = (index, x, y) => ({ ...chunk(index), location: { topLeftFinderPattern: { x, y } } });
+  jsQR.mockReturnValueOnce(null).mockReturnValueOnce(code(0, 4, 7)).mockReturnValueOnce(code(1, 13, 21));
+  const read = gray => scan(new Uint8ClampedArray(201 * 137 * 4).fill(gray), 201, 137);
+  expect(read(32)).toBeNull();
+  const first = read(64), second = read(96);
+  expect(widths()).toEqual([201, 180, 180]);
+  expect(jsQR.mock.calls.map(([data]) => data[0])).toEqual([32, 64, 96]);
+  expect(first.binaryData).toEqual(chunk(0).binaryData);
+  expect(second.binaryData).toEqual(chunk(1).binaryData);
+  // Camera overlays use original pixel centers. Rounding the resized
+  // dimensions makes the two scale factors slightly different.
+  expect(first.location.topLeftFinderPattern).toEqual({ x: 4.5 * 201 / 180 - .5, y: 7.5 * 137 / 123 - .5 });
+  expect(second.location.topLeftFinderPattern).toEqual({ x: 13.5 * 201 / 180 - .5, y: 21.5 * 137 / 123 - .5 });
 });
 
 it.each(["binary", "URL"])("reuses a successful scale for the next %s seal", format => {
@@ -164,6 +186,8 @@ it.each([
   expect(scanPageAlignedImage).toHaveBeenCalledTimes(1);
 });
 
+// Live scans must yield to the latest framing. Leave exhaustive refinement
+// to selected or captured photos and return the current frame’s whole batch.
 it("reuses shallow page alignment and returns only the current frame's batch", () => {
   const scan = createQrFrameScanner();
   const first = [chunk(0), chunk(1)], second = [chunk(2), chunk(3)];
@@ -218,6 +242,8 @@ it("rejects invalid frames without consuming a retry", () => {
   expect(widths()).toEqual([200, 180, 180]);
 });
 
+// Retry navigation on just one fresh frame. Mask only a working copy,
+// then discard the old position even when the camera moved.
 it("uses one fresh frame to skip a navigation QR, then discards its old position", () => {
   const scan = createQrFrameScanner();
   const pixels = new Uint8ClampedArray(200 * 200 * 4);
@@ -236,4 +262,41 @@ it("uses one fresh frame to skip a navigation QR, then discards its old position
   scan(nextFrame, 200, 200);
   expect(jsQR).toHaveBeenCalledTimes(3);
   expect(jsQR.mock.lastCall[0][(25 * 180 + 25) * 4]).toBe(80);
+});
+
+// Repeated chunks must yield to other scales and page recovery. Keep only
+// the most recent 32 distinct payloads, refreshing a repeat without promoting
+// its strategy. Otherwise two scales can keep promoting each other forever.
+it("refreshes a repeated chunk and evicts the oldest untouched one at capacity", () => {
+  const scan = createQrFrameScanner();
+  const read = index => {
+    const bytes = encodeChunk(new Uint8Array(32).fill(23), index, 33, Uint8Array.of(index));
+    jsQR.mockReturnValueOnce({ data: "", binaryData: Array.from(bytes) });
+    expect(frame(scan)?.binaryData).toEqual(Array.from(bytes));
+  };
+  for (let i = 0; i < 32; i++) read(i);
+  expect(widths()).toEqual(Array(32).fill(200));
+  read(0);  // Refresh zero, so one is now oldest.
+  read(32); // New at 180, evicts one.
+  read(0);  // Still remembered, yield to 200.
+  read(1);  // Forgotten, prefer 200 again.
+  frame(scan);
+  expect(widths().slice(32)).toEqual([200, 180, 180, 200, 200]);
+});
+
+it("clears both the remembered payloads and pending navigation mask on a height change", () => {
+  const scan = createQrFrameScanner();
+  const entry = { data: "QRED.ORG", location: {
+    topLeftCorner: { x: 20, y: 20 }, topRightCorner: { x: 50, y: 20 },
+    bottomLeftCorner: { x: 20, y: 50 }, bottomRightCorner: { x: 50, y: 50 },
+  } };
+  jsQR.mockReturnValueOnce(chunk()).mockReturnValueOnce(entry).mockReturnValueOnce(chunk());
+  frame(scan);
+  frame(scan);
+  const fresh = new Uint8ClampedArray(200 * 240 * 4).fill(72);
+  scan(fresh, 200, 240);
+  expect(jsQR.mock.lastCall[0]).toBe(fresh);
+  expect(jsQR.mock.lastCall[0][(30 * 200 + 30) * 4]).toBe(72);
+  scan(fresh, 200, 240);
+  expect(jsQR.mock.lastCall.slice(1, 3)).toEqual([200, 240]);
 });
