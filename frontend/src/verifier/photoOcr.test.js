@@ -186,6 +186,7 @@ function retryFixture(initial = { text: "TotaI", confidence: 40, bbox: { x0: 100
     input: { width: 1000, height: 1400 }, reference: { text: "Total", file: { type: "image/png", size: 1000 } } };
 }
 
+// A complete isolated date retains the original word's page location.
 it("rereads a disputed date from enlarged contrast-adjusted pixels without supplying the signed digits to OCR", async () => {
   const bbox = { x0: 100, y0: 200, x1: 190, y1: 220 };
   const f = retryFixture({ text: "03-14-29", confidence: 51, bbox });
@@ -223,6 +224,38 @@ it("rereads a disputed date from enlarged contrast-adjusted pixels without suppl
     expect(canvases.every(c => !c.width && !c.height)).toBe(true);
     expect(f.engine.setParameters).toHaveBeenLastCalledWith({ tessedit_pageseg_mode: "3", thresholding_kfactor: "0.2" });
   } finally { f.reader.dispose(); vi.unstubAllGlobals(); }
+});
+
+// Only a single complete date with observed bounds may replace the isolated
+// word; extra crop text or an unlocated reading must leave the first reading.
+it.each(["multiple words", "missing bounds"])("keeps the original date when its crop returns %s", async shape => {
+  const canvas = createCanvas(1000, 1400), context = canvas.getContext("2d");
+  context.fillStyle = "white"; context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "black";
+  for (const x of [102, 114, 126, 138, 150, 162, 174, 186]) context.fillRect(x, 202, 3, 16);
+  const bbox = { x0: 100, y0: 200, x1: 190, y1: 220 };
+  const original = { text: "03-14-29", confidence: 51, bbox };
+  const reread = { text: "03-14-27", confidence: 96, bbox: { x0: 14, y0: 14, x1: 300, y1: 92 } };
+  const cropWords = shape === "multiple words"
+    ? [reread, { text: "VOID", confidence: 96, bbox: { x0: 300, y0: 14, x1: 320, y1: 92 } }]
+    : [{ text: reread.text, confidence: reread.confidence }];
+  const pack = words => ({ data: { blocks: [{ paragraphs: [{ lines: [{ words }] }] }] } });
+  const engine = worker();
+  engine.recognize.mockResolvedValueOnce(pack([original])).mockResolvedValueOnce(pack(cropWords));
+  const copies = [];
+  vi.stubGlobal("document", { createElement: () => {
+    const copy = createCanvas(1, 1); copies.push(copy); return copy;
+  } });
+  const reader = createPhotoOcrReader(async () => engine,
+    async () => ({ canvas: createCanvas(1, 1), codes: [] }));
+  try {
+    const reading = await reader.read(canvas, () => {}, { text: "03-14-25" });
+    expect(engine.recognize).toHaveBeenCalledTimes(2);
+    expect(reading.words).toEqual([{ ...original, lineId: "1:0:0:0" }]);
+    expect(reading.retryReviews).toEqual([]);
+    expect(copies.length).toBeGreaterThan(0);
+    expect(copies.every(copy => copy.width === 0 && copy.height === 0)).toBe(true);
+  } finally { reader.dispose(); vi.unstubAllGlobals(); }
 });
 
 it.each(["2", "3"])("rereads an isolated value and locates the remaining findings on the original page (%s)", async lastDigit => {

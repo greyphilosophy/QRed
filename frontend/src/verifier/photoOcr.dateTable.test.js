@@ -8,6 +8,8 @@ import { comparePageReading } from "./photoReading.js";
 import { recognizedWords } from "../ocrEngine.js";
 import { applyDateColumn } from "./photoDateTable.js";
 
+// A local threshold can recover a numeric column beside a watermark.
+// Keep unresolved disagreements, including faint words it misses.
 it("rereads a dated column from its pixels, keeping changed, missing and extra ink", async () => {
   const width = 850, height = 650, canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
