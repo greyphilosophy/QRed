@@ -2,17 +2,19 @@ import { extractQrBytePayload, qredPayloadFromScanResult } from "./qr/qrPayload.
 import { qrPayloadBytes } from "./sealFormat.js";
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
-import { writeFileSync, readFileSync } from "node:fs";
+import { writeFileSync, readFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import jsQR from "jsqr";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
 import { PNG } from "pngjs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { extractPdfText, LEGAL_FOOTER_HEIGHT, planQrStampLayout, planQrStampLayoutForFooterBand, qrPngBytes, sealPdfInBrowser } from "./pdfClientSeal.js";
 import { qrScanAction } from "./QrScanner.jsx";
 import { createQrFrameScanner, scanQrImage } from "./qr/scanQrImage.js";
-import { createQRedQrData, qredQrPngDataUrl, qredRasterPlan, qredByteHeaderBits } from "./qredQr.js";
+import { createQRedQrData, createQRedQrSymbol, qredQrPngDataUrl, qredRasterPlan, qredByteHeaderBits } from "./qredQr.js";
+import { drawQrSymbol } from "./pdf/qrDrawing.js";
 import { qredPayloadFromPhotoScanResult, verifyQRedSeals } from "./qredVerifier.js";
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes=";
@@ -87,6 +89,117 @@ function renderPdfFirstPageToPng(pdfBytes, dpi = 144) {
   writeFileSync(pdfPath, Buffer.from(pdfBytes));
   execFileSync("pdftoppm", ["-png", "-r", String(dpi), "-singlefile", pdfPath, pngBase]);
   return PNG.sync.read(readFileSync(`${pngBase}.png`));
+}
+
+
+const footerDiagnosticMode = process.env.QRED_FOOTER_DIAGNOSTICS === "1";
+const footerSigningTime = process.env.QRED_FOOTER_TIMESTAMP;
+
+function footerCrops(printed, dpi) {
+  return [0, 1].map(index => {
+    const x = Math.round((18 + index * 208) * dpi / 72);
+    const y = Math.round(792 * dpi / 72);
+    const size = Math.round(198 * dpi / 72);
+    const png = new PNG({ width: size, height: size });
+    PNG.bitblt(printed, png, x, y, size, size, 0, 0);
+    return { png, x, y, dpi, size };
+  });
+}
+
+function footerDecode(png, expected, options = {}, raw = false) {
+  const pixels = new Uint8ClampedArray(png.data);
+  const start = performance.now();
+  let checkpoints = 0;
+  const stages = [];
+  const shouldContinue = () => {
+    checkpoints++;
+    return options.deadlineMs === undefined || performance.now() - start < options.deadlineMs;
+  };
+  const code = raw ? jsQR(pixels, png.width, png.height, { inversionAttempts: "attemptBoth", shouldContinue })
+    : scanQrImage(pixels, png.width, png.height, {
+      shouldContinue, onStage: stage => stages.push(stage),
+    });
+  const payload = qredPayloadFromScanResult(code);
+  const binary = code?.binaryData ? Buffer.from(code.binaryData) : null;
+  return {
+    elapsedMs: performance.now() - start, checkpoints, stages, deadlineMs: options.deadlineMs ?? null,
+    payload, exactPayload: payload === expected,
+    exactBytes: binary?.equals(Buffer.from(qrPayloadBytes(expected))) ?? false,
+    binaryBase64: binary?.toString("base64") ?? null,
+    data: code?.data ?? null, version: code?.version ?? null, location: code?.location ?? null,
+  };
+}
+
+async function retainFooterDiagnostics({ pdfBytes, crops, values, timestamp, failure, originalScans }) {
+  const root = process.env.QRED_TEST_ARTIFACT_DIR || tmpdir();
+  mkdirSync(root, { recursive: true });
+  const dir = mkdtempSync(join(root, "issue-355-footer-"));
+  const report = {
+    timestamp, requestedTimestamp: footerSigningTime ?? null, node: process.version,
+    poppler: null, failure: failure ? String(failure) : null,
+    originalScans, crops: [], experiments: [],
+  };
+  const saveReport = () => writeFileSync(join(dir, "report.json"), JSON.stringify(report, null, 2));
+  const hash = png => createHash("sha256").update(png.data).digest("hex");
+  writeFileSync(join(dir, "fictional-sealed.pdf"), Buffer.from(pdfBytes));
+  // Retain both baseline crops before any secondary decode or rerender.
+  for (const [index, crop] of crops.entries()) {
+    writeFileSync(join(dir, `original-${index}.png`), PNG.sync.write(crop.png));
+    const expected = values[index];
+    const symbol = expected ? createQRedQrSymbol(expected) : null;
+    report.crops.push({ index, x: crop.x, y: crop.y, dpi: crop.dpi, size: crop.size,
+      pixelHash: hash(crop.png), expectedPayload: expected ?? null,
+      expectedBytesBase64: expected ? Buffer.from(qrPayloadBytes(expected)).toString("base64") : null,
+      byteLength: expected ? qrPayloadBytes(expected).length : null,
+      version: symbol?.version ?? null, maskPattern: symbol?.maskPattern ?? null,
+      errorCorrectionLevel: symbol?.errorCorrectionLevel?.bit ?? null });
+  }
+  saveReport();
+  console.log("Issue #355 fictional diagnostic artifacts:", dir);
+  if (values.length !== 2) return;
+  function probe(label, candidateCrops, full = false) {
+    for (const [index, crop] of candidateCrops.entries()) {
+      const expected = values[index];
+      writeFileSync(join(dir, `${label}-${index}.png`), PNG.sync.write(crop.png));
+      const record = { label, index, x: crop.x, y: crop.y, dpi: crop.dpi,
+        size: crop.size, pixelHash: hash(crop.png),
+        direct: footerDecode(crop.png, expected, {}, true),
+        scanner: footerDecode(crop.png, expected) };
+      if (full) record.deadlines = [25, 100, 500].map(deadlineMs => footerDecode(crop.png, expected, { deadlineMs }));
+      report.experiments.push(record);
+      saveReport();
+    }
+  }
+  try {
+    report.poppler = execFileSync("sh", ["-c", "pdftoppm -v 2>&1"], { encoding: "utf8" }).trim();
+    probe("baseline", crops, true);
+    probe("repeat-200", footerCrops(renderPdfFirstPageToPng(pdfBytes, 200), 200));
+    probe("raster-300", footerCrops(renderPdfFirstPageToPng(pdfBytes, 300), 300));
+    for (const [index, expected] of values.entries()) {
+      const png = PNG.sync.read(Buffer.from(await qrPngBytes(expected)));
+      writeFileSync(join(dir, `source-symbol-${index}.png`), PNG.sync.write(png));
+      report.experiments.push({ label: "source-symbol", index, size: png.width, pixelHash: hash(png),
+        direct: footerDecode(png, expected, {}, true), scanner: footerDecode(png, expected) });
+      saveReport();
+    }
+    // Diagnostic only: redraw identical symbols at the same PDF coordinates.
+    // No signature or payload is changed; this overlay is not a delivered PDF.
+    const vector = await PDFDocument.load(pdfBytes, { updateMetadata: false });
+    const page = vector.getPage(0);
+    for (const [index, expected] of values.entries()) {
+      const box = { x: 18 + index * 208, y: 18, width: 198, height: 198 };
+      page.drawRectangle({ ...box, color: rgb(1, 1, 1) });
+      drawQrSymbol(page, createQRedQrSymbol(expected), box, 0);
+    }
+    const vectorBytes = await vector.save();
+    writeFileSync(join(dir, "diagnostic-vector-overlay.pdf"), Buffer.from(vectorBytes));
+    probe("vector-200", footerCrops(renderPdfFirstPageToPng(vectorBytes, 200), 200));
+  } catch (error) {
+    report.diagnosticError = String(error);
+    throw error;
+  } finally {
+    saveReport();
+  }
 }
 
 describe("browser PDF sealing", () => {
@@ -272,31 +385,62 @@ describe("browser PDF sealing", () => {
       page.drawText(`Item ${i + 1}: Received and inspected; quantity ${i * 7 + 3}; approved for delivery.`,
         { x: 40, y: 740 - i * 14, size: 9 });
     }
-    const { blob, stampedQrValues } = await sealPdfInBrowser({
-      file: new File([await source.save()], "delivery-records.pdf", { type: "application/pdf" }), privateKey, publicKey, encodingStrategy: "plaintext", pageScalingStrategy: "legal-footer",
-    });
-    expect(stampedQrValues).toHaveLength(2);
-    const printed = renderPdfFirstPageToPng(await blob.arrayBuffer(), 200);
-    const scanned = [];
-    for (let index = 0; index < 2; index += 1) {
-      // Crop the actual 2.75-inch stamps at their unchanged footer positions.
-      const png = new PNG({ width: 550, height: 550 });
-      PNG.bitblt(printed, png, Math.round((18 + index * 208) * 200 / 72), 2200, 550, 550, 0, 0);
-      const pixels = new Uint8ClampedArray(png.data);
-      const code = scanQrImage(pixels, png.width, png.height);
-      expect(qredPayloadFromScanResult(code)).toMatch(/#QRED3:/);
-      expect(code.version).toBeLessThan(40);
-      const modules = 17 + 4 * code.version;
-      const { topLeftCorner, topRightCorner } = code.location;
-      const side = Math.hypot(topRightCorner.x - topLeftCorner.x, topRightCorner.y - topLeftCorner.y);
-      expect(side * (modules + 8) / modules / 200).toBeCloseTo(2.75, 1);
-      scanned.push(qredPayloadFromPhotoScanResult(pixels, png.width, png.height, code));
+    const file = new File([await source.save()], "delivery-records.pdf", { type: "application/pdf" });
+    let sealed;
+    if (footerSigningTime) vi.setSystemTime(new Date(footerSigningTime));
+    try {
+      sealed = await sealPdfInBrowser({
+        file, privateKey, publicKey, encodingStrategy: "plaintext", pageScalingStrategy: "legal-footer",
+      });
+    } finally {
+      if (footerSigningTime) vi.useRealTimers();
     }
-    expect(scanned).toEqual(stampedQrValues);
-    await expect(verifyQRedSeals(scanned.toReversed(), publicKey)).resolves.toMatchObject({
-      status: "VALID", content: expect.stringContaining("Item 45: Received and inspected"),
-    });
-  }, 30000);
+    const { blob, stampedQrValues, sealResult } = sealed;
+    const pdfBytes = await blob.arrayBuffer();
+    const printed = renderPdfFirstPageToPng(pdfBytes, 200);
+    const crops = footerCrops(printed, 200);
+    const scanned = [];
+    const originalScans = [];
+    let failure;
+    try {
+      if (footerSigningTime) expect(sealResult.timestamp).toBe(new Date(footerSigningTime).toISOString());
+      expect(stampedQrValues).toHaveLength(2);
+      for (let index = 0; index < 2; index += 1) {
+        const { png } = crops[index];
+        const pixels = new Uint8ClampedArray(png.data);
+        const start = performance.now();
+        const code = scanQrImage(pixels, png.width, png.height);
+        const payload = qredPayloadFromScanResult(code);
+        originalScans.push({ index, elapsedMs: performance.now() - start, payload,
+          data: code?.data ?? null, version: code?.version ?? null, location: code?.location ?? null,
+          binaryBase64: code?.binaryData ? Buffer.from(code.binaryData).toString("base64") : null });
+        expect(payload).toMatch(/#QRED3:/);
+        expect(code.version).toBeLessThan(40);
+        const modules = 17 + 4 * code.version;
+        const { topLeftCorner, topRightCorner } = code.location;
+        const side = Math.hypot(topRightCorner.x - topLeftCorner.x, topRightCorner.y - topLeftCorner.y);
+        expect(side * (modules + 8) / modules / 200).toBeCloseTo(2.75, 1);
+        scanned.push(qredPayloadFromPhotoScanResult(pixels, png.width, png.height, code));
+      }
+      expect(scanned).toEqual(stampedQrValues);
+      await expect(verifyQRedSeals(scanned.toReversed(), publicKey)).resolves.toMatchObject({
+        status: "VALID", content: expect.stringContaining("Item 45: Received and inspected"),
+      });
+    } catch (error) {
+      failure = error;
+      throw error;
+    } finally {
+      if (failure || footerDiagnosticMode) {
+        try {
+          await retainFooterDiagnostics({ pdfBytes, crops, values: stampedQrValues,
+            timestamp: sealResult.timestamp, failure, originalScans });
+        } catch (error) {
+          if (!failure) throw error;
+          console.error("Issue #355 diagnostics failed after preserving baseline:", error);
+        }
+      }
+    }
+  }, footerDiagnosticMode ? 120000 : 30000);
 
   it("seals three readable QR parts in a legal footer without losing the signed text", async () => {
     const file = await makeHugeLetterPdfFile();
