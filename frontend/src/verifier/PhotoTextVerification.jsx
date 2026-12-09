@@ -57,11 +57,12 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
   const [selected, setSelected] = useState(""), [retake, setRetake] = useState(null);
   const [reviews, setReviews] = useState({}), [showSummary, setShowSummary] = useState(false), [viewer, setViewer] = useState(null);
   const [autoAdvance, setAutoAdvance] = useState(true), [reviewDeparture, setReviewDeparture] = useState(null);
-  const summaryHeading = useRef(null), focusFinding = useRef(false);
+  const summaryHeading = useRef(null), focusFinding = useRef(false), autoAdvanced = useRef(false);
   const selectedByUser = useRef(false), openedPriority = useRef(0), heading = useRef(null), focusPage = useRef(null);
   const findingHeading = useRef(null), overviewHeading = useRef(null);
   useEffect(() => {
     if (active) return;
+    autoAdvanced.current = false;
     // Keep the review and reading position, but release camera resources and
     // modal focus/scroll locks when another task view is shown. Returning to
     // this view must not reopen a camera without a fresh retake action.
@@ -134,6 +135,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
     return target;
   }
   function restorePosition(position) {
+    autoAdvanced.current = false;
     const target = pageAtPosition(position);
     if (!target) return;
     const targetItems = queues.get(target.id) || EMPTY;
@@ -144,6 +146,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
     focusPage.current = !position.summary && !targetItems.length ? target.id : null;
   }
   function selectPage(id, index, departure = null) {
+    autoAdvanced.current = false;
     const next = pages.find(item => item.id === id);
     if (!next) return;
     const nextIndex = Math.min(index ?? currentReview(reviews[id], next).index, Math.max(0, (queues.get(id)?.length || 0) - 1));
@@ -160,6 +163,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
     }
   }
   function selectFinding(index) {
+    autoAdvanced.current = false;
     if (!page || !items[index]) return;
     if (index !== activeFinding) rememberReview(reviewPosition(page, index));
     selectedByUser.current = true;
@@ -171,11 +175,16 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
       focusFinding.current = false;
     }
   }
-  function decide(value) {
+  function decide(value, event) {
+    if (autoAdvanced.current && event?.detail > 1) return;
     saveReview(page, { decisions: { ...review.decisions, [items[activeFinding].id]: value } });
-    if (autoAdvance && value !== undefined) nextReading();
+    if (autoAdvance && value !== undefined) {
+      nextReading();
+      autoAdvanced.current = true;
+    } else autoAdvanced.current = false;
   }
   function openSummary() {
+    autoAdvanced.current = false;
     if (!showSummary) rememberReview(reviewPosition(page, activeFinding, true));
     selectedByUser.current = true; setShowSummary(true); setViewer(null);
   }
@@ -276,7 +285,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
                 Reading {activeFinding + 1} of {items.length}</h4><span>{counts.reviewed}/{counts.total} reviewed</span></div>
               <ol start={activeFinding + 1}><ReviewReading page={previewPage} item={items[activeFinding]}
                 decision={review.decisions[items[activeFinding].id]} onDecision={decide} onEnlarge={enlarge}
-                autoAdvance={autoAdvance} onAutoAdvanceChange={setAutoAdvance} /></ol>
+                autoAdvance={autoAdvance} onAutoAdvanceChange={value => { autoAdvanced.current = false; setAutoAdvance(value); }} /></ol>
               <div className="photo-finding-controls" role="group" aria-label="Reading navigation">
                 <div className="photo-finding-steps">
                   <button type="button" aria-label="Previous reading" disabled={activeFinding === 0 && !previousPage && !departedReading} onClick={previousReading}>Previous</button>

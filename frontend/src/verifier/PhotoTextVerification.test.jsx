@@ -849,3 +849,30 @@ it("returns to the departure page when automatic advance skips a reviewed middle
   expect(screen.getByRole("region", { name: "Review Page 1 of 3", exact: true })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Difference found", exact: true }).getAttribute("aria-pressed")).toBe("true");
 });
+
+
+it.each(["Previous", "browser Back"])("allows an immediate correction after explicit %s navigation", async navigation => {
+  const signed = { ...page, page_count: 1, content: "Pay 100 Due Friday Code 123" };
+  ocr.read.mockResolvedValue([word("Pay"), word("900"), word("Due"), word("Monday"), word("Code"), word("456")]);
+  const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "three")]} />);
+  await screen.findByText("Reading 1 of 3");
+  fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }), { detail: 1 });
+  fireEvent.click(screen.getByRole("button", { name: "Difference found", exact: true }), { detail: 1 });
+  expect(screen.getByText("Reading 3 of 3")).toBeTruthy();
+  for (const index of [2, 1]) {
+    if (navigation === "Previous") fireEvent.click(screen.getByRole("button", { name: "Previous reading" }));
+    else {
+      const popped = new Promise(resolve => window.addEventListener("popstate", resolve, { once: true }));
+      await act(async () => { window.history.back(); await popped; });
+    }
+    await screen.findByText(`Reading ${index} of 3`);
+  }
+  // Browser click counts can survive Back. Explicit navigation starts a new
+  // review action, including corrections to an earlier, nonadjacent item.
+  fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }), { detail: 2 });
+  expect(screen.getByText("Reading 1 of 3")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "No difference", exact: true }).getAttribute("aria-pressed")).toBe("false");
+  expect(view.container.querySelector(".review-progress").textContent).toContain("1/3 reviewed");
+  fireEvent.click(screen.getByRole("button", { name: "Difference found", exact: true }), { detail: 2 });
+  expect(screen.getByText("Reading 2 of 3")).toBeTruthy();
+});

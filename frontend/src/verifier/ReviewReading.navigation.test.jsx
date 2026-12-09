@@ -31,7 +31,7 @@ it("shows the authenticated passage and both panel readings with the shared revi
   expect(screen.getByRole("button", { name: "No difference", exact: true })).toBeTruthy();
   expect(screen.getByText(/Count unexpected marks as differences, too/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Difference found", exact: true }));
-  expect(onDecision).toHaveBeenCalledWith("differs");
+  expect(onDecision).toHaveBeenCalledWith("differs", expect.objectContaining({ detail: 0 }));
   expect(comparison.status).toBe("uncertain");
   expect(page.page).toEqual({ content: signed, status: "VALID", signature_valid: true });
 });
@@ -70,12 +70,12 @@ it("keeps the same question, ordered choices and decision values across changed,
     }
     for (const [index, label] of labels.entries()) {
       fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
-      expect(onDecision).toHaveBeenLastCalledWith(values[index]);
+      expect(onDecision).toHaveBeenLastCalledWith(values[index], expect.objectContaining({ detail: 0 }));
       view.rerender(makeReading(scenario, values[index]));
       const selected = screen.getByRole("button", { name: label, exact: true });
       expect(selected.getAttribute("aria-pressed")).toBe("true");
       fireEvent.click(selected);
-      expect(onDecision).toHaveBeenLastCalledWith(undefined);
+      expect(onDecision).toHaveBeenLastCalledWith(undefined, expect.objectContaining({ detail: 0 }));
       view.rerender(makeReading(scenario));
     }
   }

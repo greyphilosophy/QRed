@@ -21,7 +21,7 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge, aut
     <fieldset className="review-decisions"><legend>Is there an actual difference in the text?</legend>
       <div>{Object.entries(REVIEW_DECISIONS).map(([value, label]) => <button type="button" key={value}
         className={`review-choice ${value}`} aria-pressed={decision === value}
-        onClick={event => { if (event.detail <= 1) onDecision(decision === value ? undefined : value); }}>{label}</button>)}</div>
+        onClick={event => onDecision(decision === value ? undefined : value, event)}>{label}</button>)}</div>
     </fieldset>
     <span className="sr-only" role="status">{decision ? `Recorded: ${REVIEW_DECISIONS[decision]}. Select again to clear.` : "No decision recorded."}</span>
     <div className="review-options">
