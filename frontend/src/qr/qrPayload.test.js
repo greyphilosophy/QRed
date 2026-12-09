@@ -5,6 +5,7 @@ import ECCode from "qrcode/lib/core/error-correction-code.js";
 import { createQRedQrData, qredPayloadCapacity } from "../qredQr.js";
 import { decodeTransport, encodeChunk, qrPayloadBytes, sealString } from "../sealFormat.js";
 import { createQRedSeals } from "../qredSealer.js";
+import { verifyQRedSeals } from "../qredVerifier.js";
 import { encodePageEvidence } from "../pageEvidence.js";
 import { bytePayloadFromCodewords, extractQrBytePayload, qredPayloadFromScanResult } from "./qrPayload.js";
 
@@ -63,6 +64,23 @@ describe("standard QR byte payloads", () => {
     expect(extractQrBytePayload(legacy, 1)).toBeNull();
     expect(qredPayloadFromScanResult({ data: "QRED.ORG", correctedData: legacy })).toBeNull();
     expect(qredPayloadFromScanResult({ data: "QRED.ORG", binaryData: legacy })).toBeNull();
+  });
+
+  // A readable header does not establish a readable body. Parse by the
+  // declared format, since visual evidence can contain non-UTF-8 bytes.
+  // Structural acceptance cannot authenticate even a well-formed edit.
+  it("leaves a readable single-digit alteration for signature verification", async () => {
+    const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
+    const { seals } = await createQRedSeals({ content: "Fictional record 7", encodingStrategy: "plaintext",
+      privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey });
+    const bytes = qrPayloadBytes(seals[0]);
+    expect(bytes.at(-1)).toBe("7".charCodeAt(0));
+    bytes[bytes.length - 1] = "2".charCodeAt(0);
+    const altered = sealString(bytes);
+    expect(qredPayloadFromScanResult({ binaryData: bytes })).toBe(altered);
+    expect(qredPayloadFromScanResult({ data: altered })).toBe(altered);
+    await expect(verifyQRedSeals(seals, publicKey)).resolves.toMatchObject({ status: "VALID" });
+    await expect(verifyQRedSeals([altered], publicKey)).resolves.toMatchObject({ status: "INVALID" });
   });
 
   it("rejects malformed plaintext UTF-8 before accepting an optical candidate", async () => {

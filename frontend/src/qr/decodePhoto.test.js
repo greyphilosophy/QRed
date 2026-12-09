@@ -106,6 +106,8 @@ it("continues after a rejected early candidate without restarting preparation or
   await expect(verifyQRedSeals([result.text], publicKey)).resolves.toMatchObject({ status: "VALID" });
 });
 
+// A declared QRed URL with an invalid body must not reappear via the
+// ordinary display-text fallback. Other readable codes remain useful.
 it("does not let a malformed QRed URL bypass body validation as ordinary QR text", async () => {
   const sealed = await createQRedSeals({ privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,
     content: "Fictional plain text", encodingStrategy: "plaintext" });
@@ -119,6 +121,17 @@ it("does not let a malformed QRed URL bypass body validation as ordinary QR text
   scanPageAlignedImage.mockReturnValue([{ seal: single }]);
   expect(decodePhoto(image, { returnPayload: true })).toEqual({ status: "found-multiple", texts: [single] });
   expect(scanPageAlignedImage).toHaveBeenCalledOnce();
+});
+
+it.each([true, false])("filters damaged seal URLs from mixed frames (sealOnly=%s)", sealOnly => {
+  const valid = { data: single };
+  const ordinary = { data: "Fictional archive shelf" };
+  const invalid = { data: "https://qred.org/#QRED3:!" };
+  const frame = { codes: [invalid, ordinary, { data: "QRED.ORG" }, valid] };
+  scanQrImage.mockReturnValueOnce(sealOnly ? frame : null).mockReturnValueOnce(frame);
+  expect(decodePhoto(image, { returnPayload: true, sealOnly }))
+    .toEqual({ status: "found-multiple", texts: [ordinary.data, single] });
+  expect(scanQrImage).toHaveBeenCalledTimes(sealOnly ? 1 : 2);
 });
 
 it("resumes later stages after rejecting a complete original from the late footer pass", async () => {
@@ -460,6 +473,8 @@ it("returns a complete original collection from the predictable-position pass", 
   expect(scanWatermarkRegions).not.toHaveBeenCalled();
 });
 
+// A later complete seal must not discard another record's collected
+// chunks, including a sheet whose other pages still need to be read.
 it.each(["rectified-fast", "curved-page", "watermark-preview", "ordinary-qr", "rectified-wide"])(
   "retains the preview chunk and finishes its collection after %s finds an unrelated complete seal", stage => {
     scanPageAlignedPreview.mockReturnValue([{ seal: multiple[0] }]);
@@ -676,6 +691,32 @@ it("never shares rectified preparation between separate photo requests", () => {
   expect(createRectifiedSealScanner).toHaveBeenCalledTimes(2);
 });
 
+// Stop between attempts at the photo deadline, but preserve a chunk
+// already decoded by the last attempt, even at the exact time boundary.
+it.each([99, 100])("checks the 100 ms photo budget after a %i ms preview", elapsed => {
+  let now = 500;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  scanPageAlignedPreview.mockImplementation(() => {
+    now += elapsed;
+    return [{ seal: multiple[0] }];
+  });
+  const onProgress = vi.fn(), onStage = vi.fn();
+  expect(decodePhoto(image, { returnPayload: true, maxDurationMs: 100, onProgress, onStage }))
+    .toEqual({ status: "found-multiple", texts: [multiple[0]] });
+  expect(onProgress.mock.calls).toEqual([[{ status: "found-multiple", texts: [multiple[0]] }]]);
+  const stages = onStage.mock.calls.map(([event]) => event);
+  expect(stages.slice(0, 2)).toEqual([
+    { stage: "scan-evidence", elapsedMs: 0 }, { stage: "page-aligned-preview", elapsedMs: 0 },
+  ]);
+  if (elapsed === 100) {
+    expect(stages).toHaveLength(2);
+    expect(scanPageAlignedImage).not.toHaveBeenCalled();
+  } else {
+    expect(stages[2]).toEqual({ stage: "scan-evidence", elapsedMs: 99 });
+    expect(scanPageAlignedImage).toHaveBeenCalledOnce();
+  }
+});
+
 it.each(["page-preview", "local", "preview", "wide", "footer"])("stops at the shared deadline and retains a chunk from %s", stage => {
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now);
@@ -749,6 +790,8 @@ it("does not report navigation or unrelated QR text as seal progress", () => {
   expect(onProgress).not.toHaveBeenCalled();
 });
 
+// Send each recovered chunk before another synchronous attempt. The
+// watchdog may terminate a blocked worker before the reader returns.
 it.each(["page-preview", "footer", "alignment"])("checkpoints a chunk before the next %s attempt can block", stage => {
   const onProgress = vi.fn();
   const scanner = stage === "page-preview" ? scanPageAlignedPreview : stage === "footer" ? scanFooterSeals : scanPageAlignedImage;
@@ -760,6 +803,25 @@ it.each(["page-preview", "footer", "alignment"])("checkpoints a chunk before the
   });
   expect(() => decodePhoto(image, { returnPayload: true, onProgress })).toThrow("terminated");
   expect(onProgress).toHaveBeenCalledTimes(1);
+});
+
+// A stage checkpoint may outlive a stalled decoder. Report only fixed
+// names and elapsed time, never document pixels, decoded text or seal bytes.
+it("keeps unrecognized reader stages out of the last useful timing checkpoint", () => {
+  const onStage = vi.fn();
+  vi.spyOn(performance, "now").mockReturnValue(500);
+  scanQrImage.mockImplementation((_data, _width, _height, options) => {
+    options.onStage("qr-rescaled");
+    for (const value of ["Fictional archive shelf", single, qrPayloadBytes(single), image.data, "__proto__"]) {
+      options.onStage(value);
+    }
+    throw new Error("interrupted reader");
+  });
+  expect(() => decodePhoto(image, { onStage })).toThrow("interrupted reader");
+  expect(onStage).toHaveBeenCalledTimes(2);
+  expect(onStage.mock.calls).toEqual([
+    [{ stage: "general-qr", elapsedMs: 0 }], [{ stage: "qr-rescaled", elapsedMs: 0 }],
+  ]);
 });
 
 it("reports only fixed stage names and relative elapsed times before actual attempts", () => {

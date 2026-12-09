@@ -37,9 +37,6 @@ function validateScannedPayload(bytes) {
   const record = decodeTransport(bytes);
   if (record.multipart) return;
   const data = record.data;
-  // A readable transport header does not establish a readable plaintext body.
-  // Parse only the declared format; arbitrary visual-reference bytes are not
-  // UTF-8 text. This is structure validation, never signature authentication.
   if (record.encoding === "plaintext") {
     if (data.length > MAX_SEAL_TEXT_BYTES) throw new Error("Seal text exceeds the text limit");
     if (record.page_evidence) decodePageEvidence(data);

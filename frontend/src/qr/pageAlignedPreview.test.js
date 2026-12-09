@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import jsQR from "jsqr";
-import { scanPageAlignedImage, scanPageAlignedPreview } from "./pageAlignedScan.js";
+import { locatePaper, pageHomography, pageWatermarkRegions, paperBrightnessMap, sampledMatrix,
+  scanPageAlignedImage, scanPageAlignedPreview } from "./pageAlignedScan.js";
 import { readErasedQrMatrix } from "./qrErasureRecovery.js";
 import { recoverRefinedQrRegion } from "./pageAlignedRecovery.js";
 import { createQRedQrData } from "../qredQr.js";
@@ -91,6 +92,31 @@ it.each(["normal", "tall"])("stops at the first real parity recovery on the %s b
     expect(calls[1][4].rankedOutliers).toBe(true);
     expect(calls[1][4].bitReliability).toEqual(Float32Array.from(calls[0][3], missing => 9 - missing));
   }
+});
+
+// Erasures must come from photographed foreground. A saved layout, text
+// or claimed content cannot replace measured modules on the way to parity
+// recovery. Even one added or missing erasure can leave the final seal intact.
+it("passes the measured grid unchanged to parity recovery despite unrelated document metadata", () => {
+  const source = { ...photo, data: photo.data.slice(), text: "Fictional archive", layout: { width: 1, height: 1 },
+    content: "Fictional 2", unknown: new Uint8Array(1) };
+  readErasedQrMatrix.mockImplementation(actualRead);
+  const found = scanPageAlignedImage(source, { fullPageOnly: true, maxAttempts: 1 });
+  expect(found.map(item => item.seal)).toEqual(bannerReference.seals);
+  expect(found[0].code.binaryData).toEqual(createQRedQrData(bannerReference.seals[0]).payloadBytes);
+  expect(readErasedQrMatrix).toHaveBeenCalledOnce();
+  const [bits, unknown, version, confidence] = readErasedQrMatrix.mock.calls[0];
+
+  // Sample the fixture's single Letter region directly from its pixels,
+  // independently of the scanner's candidate selection and decoder handoff.
+  const mapping = pageHomography(locatePaper(photo));
+  const measured = sampledMatrix({ ...photo, paperAt: paperBrightnessMap(photo, mapping) },
+    mapping, pageWatermarkRegions(1)[0], version, () => true);
+  expect(measured.unknown).toContain(0);
+  expect(measured.unknown).toContain(1);
+  expect(unknown).toEqual(measured.unknown);
+  expect(confidence).toEqual(measured.confidence);
+  expect(bits).toEqual(measured.bits);
 });
 
 // An already-examined optical candidate must not hide a different recovery
