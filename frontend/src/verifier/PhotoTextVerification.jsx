@@ -13,6 +13,7 @@ import { ExactPdfVerification } from "./ExactPdfVerification.jsx";
 import { VerificationOutcome } from "./VerificationOutcome.jsx";
 import { pdfReceiptNotice } from "./pdfFileCheck.js";
 import { usePdfPagePreview } from "./usePdfPagePreview.js";
+import { useReviewHistory } from "./useReviewHistory.js";
 import "./photoTextVerification.css";
 
 const EMPTY = [];
@@ -32,6 +33,9 @@ const pageStateMark = { matches: "✓", differences: "!", uncertain: "?", unread
 const wordLabels = { matched: "Matching text", different: "Different or extra text", uncertain: "Uncertain reading" };
 const wordLabel = word => word.matchedSourcePixels ? "Matches sealing-time OCR" : wordLabels[word.status];
 const pageName = page => page.pdf ? `Page ${page.page_number} of ${page.page_count}` : "Signed text";
+const reviewPosition = (page, index, summary = false) => page ? {
+  pageId: page.id, comparison: page.comparison, captureId: page.captureId, reference: page.reference, index, summary,
+} : null;
 
 export function PhotoTextVerification({ session = 0, pdfCheck, ...props }) {
   if (pdfCheck?.busy) return <section className="photo-check" aria-label="PDF file verification" data-status="pending">
@@ -52,6 +56,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
   const snapshot = useSyncExternalStore(checks.subscribe, checks.getSnapshot);
   const [selected, setSelected] = useState(""), [retake, setRetake] = useState(null);
   const [reviews, setReviews] = useState({}), [showSummary, setShowSummary] = useState(false), [viewer, setViewer] = useState(null);
+  const [autoAdvance, setAutoAdvance] = useState(true), [reviewDeparture, setReviewDeparture] = useState(null);
   const summaryHeading = useRef(null), focusFinding = useRef(false);
   const selectedByUser = useRef(false), openedPriority = useRef(0), heading = useRef(null), focusPage = useRef(null);
   const findingHeading = useRef(null), overviewHeading = useRef(null);
@@ -74,7 +79,10 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
   const review = page ? currentReview(reviews[page.id], page) : { index: 0, decisions: {} };
   const activeFinding = Math.min(review.index, Math.max(0, items.length - 1));
   const counts = reviewCounts(items, review.decisions);
+  const rememberReview = useReviewHistory({ active, position: reviewPosition(page, activeFinding, showSummary),
+    onRestore: restorePosition, isValid: pageAtPosition });
   useEffect(() => {
+    setReviewDeparture(previous => previous && pageAtPosition(previous.from) && pageAtPosition(previous.to) ? previous : null);
     setReviews(previous => {
       const kept = Object.fromEntries(Object.entries(previous).filter(([id, saved]) => {
         const current = pages.find(item => item.id === id);
@@ -117,12 +125,35 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
     setReviews(previous => ({ ...previous, [target.id]: { ...currentReview(previous[target.id], target),
       comparison: target.comparison, captureId: target.captureId, reference: target.reference, ...changes } }));
   }
-  function selectPage(id) {
+  function pageAtPosition(position) {
+    const target = pages.find(item => item.id === position.pageId);
+    if (!target || target.comparison !== position.comparison || target.captureId !== position.captureId
+      || target.reference !== position.reference) return;
+    const targetItems = queues.get(target.id) || EMPTY;
+    if (position.index < 0 || position.index >= Math.max(1, targetItems.length)) return;
+    return target;
+  }
+  function restorePosition(position) {
+    const target = pageAtPosition(position);
+    if (!target) return;
+    const targetItems = queues.get(target.id) || EMPTY;
+    selectedByUser.current = true;
+    saveReview(target, { index: position.index });
+    setSelected(target.id); setShowSummary(position.summary); setViewer(null); setRetake(null);
+    focusFinding.current = !position.summary && targetItems.length > 0;
+    focusPage.current = !position.summary && !targetItems.length ? target.id : null;
+  }
+  function selectPage(id, index, departure = null) {
     const next = pages.find(item => item.id === id);
     if (!next) return;
+    const nextIndex = Math.min(index ?? currentReview(reviews[id], next).index, Math.max(0, (queues.get(id)?.length || 0) - 1));
+    if (id !== page?.id || nextIndex !== activeFinding || showSummary) rememberReview(reviewPosition(next, nextIndex));
+    if (index !== undefined) saveReview(next, { index: nextIndex });
+    setReviewDeparture(departure);
     selectedByUser.current = true;
     focusPage.current = id; setSelected(id); setShowSummary(false); setViewer(null);
-    if (id === page?.id && !showSummary) {
+    focusFinding.current = index !== undefined && (queues.get(id)?.length || 0) > 0;
+    if (id === page?.id && !showSummary && nextIndex === activeFinding) {
       heading.current?.focus({ preventScroll: true });
       heading.current?.closest(".photo-result")?.scrollIntoView?.({ block: "start" });
       focusPage.current = null;
@@ -130,6 +161,8 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
   }
   function selectFinding(index) {
     if (!page || !items[index]) return;
+    if (index !== activeFinding) rememberReview(reviewPosition(page, index));
+    selectedByUser.current = true;
     saveReview(page, { index });
     focusFinding.current = true;
     if (index === activeFinding) {
@@ -140,20 +173,32 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
   }
   function decide(value) {
     saveReview(page, { decisions: { ...review.decisions, [items[activeFinding].id]: value } });
+    if (autoAdvance && value !== undefined) nextReading();
   }
-  function openSummary() { selectedByUser.current = true; setShowSummary(true); setViewer(null); }
-  function openUnreviewed(target) {
+  function openSummary() {
+    if (!showSummary) rememberReview(reviewPosition(page, activeFinding, true));
+    selectedByUser.current = true; setShowSummary(true); setViewer(null);
+  }
+  function openUnreviewed(target, departure = null) {
     const nextItems = queues.get(target.id) || [], saved = currentReview(reviews[target.id], target);
     const pending = nextItems.findIndex(item => !saved.decisions[item.id]);
     const uncertain = nextItems.findIndex(item => saved.decisions[item.id] === "unsure");
-    saveReview(target, { index: pending >= 0 ? pending : uncertain >= 0 ? uncertain : saved.index });
-    selectPage(target.id);
+    const index = pending >= 0 ? pending : uncertain >= 0 ? uncertain : saved.index;
+    selectPage(target.id, index, departure ? { from: departure, to: reviewPosition(target, index) } : null);
   }
   const orderedOtherPages = page ? [...pages.slice(pages.indexOf(page) + 1), ...pages.slice(0, pages.indexOf(page))] : [];
   const nextPage = orderedOtherPages.find(item => reviewCounts(queues.get(item.id) || [], currentReview(reviews[item.id], item).decisions).pending);
+  const previousPage = page && pages.slice(0, pages.indexOf(page)).reverse().find(item => queues.get(item.id)?.length);
+  const departedReading = reviewDeparture && reviewDeparture.to.pageId === page?.id && reviewDeparture.to.index === activeFinding
+    && pageAtPosition(reviewDeparture.to) && pageAtPosition(reviewDeparture.from) ? reviewDeparture.from : null;
+  function previousReading() {
+    if (departedReading) selectPage(departedReading.pageId, departedReading.index);
+    else if (activeFinding > 0) selectFinding(activeFinding - 1);
+    else if (previousPage) selectPage(previousPage.id, queues.get(previousPage.id).length - 1);
+  }
   function nextReading() {
     if (activeFinding + 1 < items.length) selectFinding(activeFinding + 1);
-    else if (nextPage) openUnreviewed(nextPage);
+    else if (nextPage) openUnreviewed(nextPage, reviewPosition(page, activeFinding));
     else openSummary();
   }
   function viewFullPage() {
@@ -230,10 +275,11 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
               <div className="review-progress"><h4 className="photo-finding-heading" ref={findingHeading} tabIndex={-1} aria-live="polite">
                 Reading {activeFinding + 1} of {items.length}</h4><span>{counts.reviewed}/{counts.total} reviewed</span></div>
               <ol start={activeFinding + 1}><ReviewReading page={previewPage} item={items[activeFinding]}
-                decision={review.decisions[items[activeFinding].id]} onDecision={decide} onEnlarge={enlarge} /></ol>
+                decision={review.decisions[items[activeFinding].id]} onDecision={decide} onEnlarge={enlarge}
+                autoAdvance={autoAdvance} onAutoAdvanceChange={setAutoAdvance} /></ol>
               <div className="photo-finding-controls" role="group" aria-label="Reading navigation">
                 <div className="photo-finding-steps">
-                  <button type="button" aria-label="Previous reading" disabled={activeFinding === 0} onClick={() => selectFinding(activeFinding - 1)}>Previous</button>
+                  <button type="button" aria-label="Previous reading" disabled={activeFinding === 0 && !previousPage && !departedReading} onClick={previousReading}>Previous</button>
                   <button type="button" onClick={nextReading}>{activeFinding + 1 < items.length ? "Next reading" : nextPage ? "Next page to review" : "Review summary"}</button>
                 </div>
                 <div className="review-secondary-actions"><button type="button" className="photo-overview-link" onClick={viewFullPage}>All page highlights</button>

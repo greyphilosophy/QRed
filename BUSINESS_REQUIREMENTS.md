@@ -34,6 +34,8 @@ Contract: [COMPACT_SEALS_V3](docs/COMPACT_SEALS_V3.md).
 
 Recognize original pixels independently before comparing them with authenticated evidence. Original OCR observations may resolve ambiguity only after independent recognition. Preserve changed, added and missing readings and support human review. A valid seal does not establish that paper is unchanged; OCR and lossy references can miss changes.
 
+Advance automatically after a review decision by default, with an option to stay on the current reading. Support revisiting readings with Previous and browser Back/Forward while preserving recorded decisions. Navigation alone must not record or clear a decision.
+
 Contract: [SEALING_OCR_ACCEPTANCE](docs/SEALING_OCR_ACCEPTANCE.md).
 
 ### BR-06 — Exact-file verification
