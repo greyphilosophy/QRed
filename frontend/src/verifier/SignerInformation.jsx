@@ -1,34 +1,64 @@
+import { useId, useMemo, useState } from "react";
 import { IDENTITY_PROVIDERS } from "../authProviders.js";
 import "./signerInformation.css";
 
-export function signerInformation(results = []) {
+function signerInformation(results) {
   const groups = new Map();
   let pageCount = 0;
   for (const result of results) {
     if (result.status !== "VALID" || result.signature_valid !== true) continue;
     const identity = result.identity_authenticated === true ? result.identity : null;
     const timestamp = result.metadata_authenticated === true ? result.timestamp : null;
-    const scope = JSON.stringify([result.document_root, result.key_id, timestamp, identity]);
-    if (!groups.has(scope)) groups.set(scope, { identity, timestamp, keyId: result.key_id, pages: [] });
+    const document = result.document_root ?? (identity ? result.record_id : null);
+    const scope = JSON.stringify([document, result.key_id, timestamp, identity]);
+    if (!groups.has(scope)) groups.set(scope, { scope, identity, timestamp, keyId: result.key_id, pages: [] });
     groups.get(scope).pages.push(result.page_number);
     pageCount++;
   }
   return { groups: [...groups.values()], scope: JSON.stringify([...groups.keys()].sort()), pageCount };
 }
 
+export function useSignerReview(results) {
+  const info = useMemo(() => signerInformation(results), [results]);
+  const [answers, setAnswers] = useState(() => new Map());
+  function answer(scope, value) {
+    setAnswers(previous => new Map(previous).set(scope, value));
+  }
+  const concern = info.groups.some(group => needsConfirmation(answers.get(group.scope)));
+  return { ...info, answers, answer, concern };
+}
+
+function needsConfirmation(answer) {
+  return answer === "no" || answer === "unsure";
+}
+
 const sealTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-function Signer({ group: { identity, timestamp, keyId, pages }, multiple }) {
+function Account({ identity, provider, answer, onAnswer }) {
+  const addressId = useId();
+  return <>
+    <div className="signer-email"><bdi dir="ltr" id={addressId}>{identity.email}</bdi></div>
+    <div>{identity.name_source === identity.provider ? "Profile name" : "Self-declared name"} · <bdi>{identity.name}</bdi></div>
+    <p className="photo-note">Account authenticated through {provider}. People can choose their own display name.</p>
+    {identity.provider !== "google" && <p className="photo-note">QRed did not separately verify control of this mailbox.</p>}
+    <fieldset className="signer-recognition" aria-describedby={addressId}>
+      <legend>Do you recognize this email address?</legend>
+      <div>{[["yes", "Yes"], ["no", "No"], ["unsure", "Not sure"]].map(([value, label]) =>
+        <label key={value}><input type="radio" name={addressId} value={value} checked={answer === value}
+          onChange={() => onAnswer(value)} />{label}</label>)}</div>
+    </fieldset>
+    {needsConfirmation(answer) && <p className="signer-warning" role="alert">
+      Confirm the address with the signer using trusted contact details before relying on this document.
+    </p>}
+  </>;
+}
+
+function Signer({ group: { identity, timestamp, keyId, pages }, multiple, answer, onAnswer }) {
   const provider = identity && IDENTITY_PROVIDERS[identity.provider]?.label;
   return <div className="signer-entry">
     {multiple && pages.every(Number.isInteger) && <strong>Page{pages.length === 1 ? "" : "s"} {pages.join(", ")}</strong>}
-    {identity && provider ? <>
-      <div className="signer-name"><bdi>{identity.name}</bdi></div>
-      <div><bdi>{identity.email}</bdi></div>
-      <p>Account authenticated through {provider}. {identity.name_source === identity.provider
-        ? "Name from the " + provider + " profile." : "The name is self-declared."}</p>
-      {identity.provider !== "google" && <p className="photo-note">QRed did not separately verify control of this mailbox.</p>}
-    </> : <>
+    {identity?.email && provider
+      ? <Account identity={identity} provider={provider} answer={answer} onAnswer={onAnswer} /> : <>
       <div className="signer-name">Signing key ID{keyId && <> · <code>{keyId}</code></>}</div>
       <p>This key alone cannot identify a person. Confirm who supplied the public key through a trusted channel.</p>
     </>}
@@ -41,8 +71,9 @@ export function SignerInformation({ info, headingRef, onContinue }) {
   if (!info.pageCount) return null;
   return <section className="signer-information" aria-label="Signer information" data-page-count={info.pageCount}>
     <h3 ref={headingRef} tabIndex={-1}>Signer information</h3>
-    {onContinue && <p>Check who sealed the document before reviewing {info.pageCount} authenticated page{info.pageCount === 1 ? "" : "s"}.</p>}
-    {info.groups.map((group, index) => <Signer key={index} group={group} multiple={info.groups.length > 1} />)}
+    {onContinue && !info.groups.some(group => group.identity) && <p>Check who sealed the document before reviewing {info.pageCount} authenticated page{info.pageCount === 1 ? "" : "s"}.</p>}
+    {info.groups.map(group => <Signer key={group.scope} group={group} multiple={info.groups.length > 1}
+      answer={info.answers.get(group.scope)} onAnswer={value => info.answer(group.scope, value)} />)}
     {onContinue && <button type="button" onClick={onContinue}>Continue to page review</button>}
   </section>;
 }

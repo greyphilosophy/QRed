@@ -103,18 +103,23 @@ it("shows the authenticated account before readings and repeats it once in the s
     scanPhotos={[capture(1, "first", "Monday"), capture(2, "second", "Friday")]} />);
   await waitFor(() => expect(ocr.read).toHaveBeenCalledTimes(2));
   signerDetails(view.container);
+  fireEvent.click(screen.getByRole("radio", { name: "Not sure" }));
+  expect(screen.getByText(/trusted contact/i)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Review summary" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Difference found" })).toBeNull();
   continueToPages();
   fireEvent.click(await screen.findByRole("button", { name: "Difference found" }));
   const summary = screen.getByRole("region", { name: "Review summary" });
   signerDetails(summary);
+  expect(within(summary).getByRole("radio", { name: "Not sure" }).checked).toBe(true);
+  expect(within(summary).getByText(/trusted contact/i)).toBeTruthy();
   expect(summary.textContent).toContain("1 of 1 review decisions recorded");
   expect(screen.queryByRole("button", { name: "Continue to page review" })).toBeNull();
 });
 
 it("keeps the signer step across browser Back and manual navigation without writing identity to history", async () => {
   const view = render(<PhotoTextVerification results={[accountPage]} scanPhotos={[capture(1, "first", "Monday")]} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Yes" }));
   continueToPages();
   await screen.findByRole("button", { name: "No difference" });
   const checkHistory = () => {
@@ -128,6 +133,7 @@ it("keeps the signer step across browser Back and manual navigation without writ
   await act(async () => { window.history.back(); await popped; });
   checkHistory();
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Signer information" }));
+  expect(screen.getByRole("radio", { name: "Yes" }).checked).toBe(true);
   // Continue may precede OCR. Forward must reach the current review even when
   // the initial page position had no comparison yet.
   const forward = new Promise(resolve => window.addEventListener("popstate", resolve, { once: true }));
@@ -155,10 +161,49 @@ it("keeps reviewing added pages from the same signing and prompts again for anot
   expect(screen.queryByRole("region", { name: /Review Page/ })).toBeNull();
 });
 
+it("keeps an unfamiliar signer separate from a clean page review and lets the verifier revise it", async () => {
+  const results = [{ ...accountPage, page_count: 1 }];
+  const photos = [capture(1, "first", "Friday")];
+  const view = render(<PhotoTextVerification results={results} scanPhotos={photos} />);
+  fireEvent.click(screen.getByRole("radio", { name: "No" }));
+  continueToPages();
+  await screen.findByText("Recognized text matches the signed text");
+  fireEvent.click(screen.getByRole("button", { name: "Review summary" }));
+  const outcome = screen.getByRole("region", { name: "Verification outcome" });
+  expect(outcome.textContent).toMatch(/check the signer/i);
+  expect(outcome.textContent).toContain("Different, unclear or undecided readings0");
+  const symbol = () => outcome.querySelector(".qred-outcome-symbol path").getAttribute("d");
+  const warning = symbol();
+  expect(screen.getByRole("radio", { name: "No" }).checked).toBe(true);
+  expect(screen.getByText(/trusted contact/i)).toBeTruthy();
+  expect(screen.getByText("No flagged readings to review")).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "Yes" }));
+  expect(outcome.textContent).not.toMatch(/check the signer/i);
+  expect(symbol()).not.toBe(warning);
+  expect(screen.queryByText(/trusted contact/i)).toBeNull();
+  view.rerender(<PhotoTextVerification session={2} results={results} scanPhotos={photos} />);
+  expect(screen.getAllByRole("radio", { checked: false })).toHaveLength(3);
+});
+
+it("ties recognition to the signing and account, even when two signers have the same name or change order", () => {
+  const second = { ...accountPage, document_id: "second", page_number: 2,
+    identity: { ...account, email: "second@example.org", subject: "other" } };
+  const view = render(<PhotoTextVerification results={[accountPage, second]} />);
+  fireEvent.click(screen.getAllByRole("radio", { name: "Yes" })[0]);
+  fireEvent.click(screen.getAllByRole("radio", { name: "No" })[1]);
+  view.rerender(<PhotoTextVerification results={[second, accountPage]} />);
+  expect(screen.getAllByRole("radio", { checked: true }).map(r => r.value)).toEqual(["no", "yes"]);
+  view.rerender(<PhotoTextVerification results={[{ ...accountPage, identity: { ...account, subject: "other" } }]} />);
+  expect(screen.getAllByRole("radio", { checked: false })).toHaveLength(3);
+  view.rerender(<PhotoTextVerification results={[{ ...accountPage, document_root: "b2".repeat(32) }]} />);
+  expect(screen.getAllByRole("radio", { checked: false })).toHaveLength(3);
+});
+
 it("never promotes a claimed identity or timestamp to signer information without authentication", () => {
   const unverified = { ...accountPage, identity_authenticated: false, metadata_authenticated: false };
   const view = render(<PhotoTextVerification results={[unverified]} />);
   expect(view.container.textContent).not.toContain(account.name);
+  expect(screen.queryByRole("radio")).toBeNull();
   expect(view.container.textContent).not.toContain(account.email);
   expect(view.container.querySelector("time")).toBeNull();
   view.rerender(<PhotoTextVerification results={[{ ...accountPage, signature_valid: false }]} />);

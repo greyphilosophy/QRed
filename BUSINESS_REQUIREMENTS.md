@@ -30,6 +30,8 @@ Authenticate complete signed records using an independently trusted issuer publi
 
 Show signer information as the first step before page review and repeat it in the review summary. Identify an account only when its attestation authenticates. For local signatures, show the key ID and explain that it cannot identify a person on its own. Continuing to page review records no trust decision or reading assessment.
 
+For each authenticated account, emphasize the full email address alongside the display name and its source. Explain that the name alone cannot establish identity. Ask **Do you recognize this email address?** before page review, in the summary and directly on exact PDF results. Keep optional answers editable for this check only. **No** or **Not sure** prompts independent confirmation through a trusted channel. Answers do not affect authentication or count as page review decisions.
+
 Contract: [COMPACT_SEALS_V3](docs/COMPACT_SEALS_V3.md).
 
 ### BR-05 — Independent comparison

@@ -82,6 +82,12 @@ it("shows the authenticated account for the matched PDF without a review step an
   expect(signer.textContent).toContain("Google");
   expect(signer.textContent).not.toContain(page.identity.subject);
   expect(screen.queryByRole("button", { name: "Continue to page review" })).toBeNull();
+  expect(screen.getByRole("group", { name: "Do you recognize this email address?" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "No" }));
+  expect(screen.getByText(/trusted contact/i)).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Verification outcome" }).textContent).toMatch(/check the signer/i);
+  expect(screen.getByRole("heading", { name: "Exact PDF verified" })).toBeTruthy();
+  expect(renderPage).toHaveBeenCalledOnce();
   view.rerender(<ExactPdfVerification proof={matched} results={[{ ...page, record_id: "S-other" }]} renderPage={renderPage} />);
   expect(screen.queryByRole("region", { name: "Signer information" })).toBeNull();
 });

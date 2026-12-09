@@ -31,6 +31,8 @@ seals use bundled authority keys.
   issued file and ordered signed records without OCR.
 - For page review, check **Signer information** first, then choose
   **Continue to page review**. The review summary shows the signer again.
+- For an account seal, compare the full email address with one you already
+  trust for the signer. Anyone can choose a familiar display name.
 - An authentic seal proves signed evidence, not that every visible mark is
   unchanged. For photos and other copies, compare independently read text
   and visual evidence and review unresolved findings.
