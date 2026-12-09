@@ -10,18 +10,18 @@ import "./exactPdfVerification.css";
 // behind this result. Only the selected page's preview is kept in memory.
 export function ExactPdfVerification({ proof, results = [], renderPage = renderPdfPagePhoto }) {
   const [pageNumber, setPageNumber] = useState(1);
+  const sealSheets = proof.finalPages - proof.originalPages;
   const { url, error } = usePdfPagePreview(proof.verifiedFile, pageNumber, renderPage);
   return <section className="exact-pdf-check" aria-label="PDF file verification" data-status="matched">
     <h2>Exact sealed PDF — unchanged</h2>
     <VerificationOutcome kind="exact" />
     <SignerInformation info={signerInformation(results.filter((page, index) =>
       page.record_id && page.record_id === proof.recordIds?.[index]))} />
-    <dl className="exact-pdf-counts">
-      <div><dt>Original pages</dt><dd>{proof.originalPages}</dd></div>
-      <div><dt>Total PDF pages, including seal sheets</dt><dd>{proof.finalPages}</dd></div>
-    </dl>
     <section aria-label="Authenticated PDF preview">
-      <h3>Authenticated PDF</h3>
+      <h3>Authenticated PDF{proof.finalPages === 1 && " · 1 page"}</h3>
+      {sealSheets > 0 && <p>
+        {proof.originalPages} original {proof.originalPages === 1 ? "page" : "pages"} + {sealSheets} seal {sealSheets === 1 ? "sheet" : "sheets"}
+      </p>}
       {proof.finalPages > 1 && <div className="exact-pdf-navigation" role="group" aria-label="PDF pages">
         <button type="button" disabled={pageNumber === 1} onClick={() => setPageNumber(value => value - 1)}>Previous PDF page</button>
         <label>PDF page <input type="number" min="1" max={proof.finalPages} step="1" value={pageNumber}

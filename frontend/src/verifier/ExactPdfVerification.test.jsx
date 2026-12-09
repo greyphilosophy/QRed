@@ -15,11 +15,13 @@ it("renders only the returned authenticated Blob, without OCR counts or a review
   expect(screen.getByRole("region", { name: "PDF file verification" }).dataset.status).toBe("matched");
   expect(screen.getByRole("region", { name: "Verification outcome" }).dataset.outcome).toBe("exact");
   expect(screen.getByRole("heading", { name: "Exact PDF verified" })).toBeTruthy();
+  expect(screen.getByText("1 original page + 1 seal sheet")).toBeTruthy();
   expect(renderPage).toHaveBeenCalledWith(authenticated, 1, expect.any(AbortSignal));
   expect(document.querySelector(".photo-differences")).toBeNull();
   expect(screen.queryByText(/OCR matches/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Next PDF page" }));
   await screen.findByAltText("Authenticated PDF page 2 of 2");
+  expect(screen.getByRole("group", { name: "PDF pages" }).textContent).toContain("of 2 · Seal sheet");
   expect(renderPage).toHaveBeenLastCalledWith(authenticated, 2, expect.any(AbortSignal));
   expect(revoke).toHaveBeenCalledWith("blob:authenticated");
   view.unmount();
@@ -82,4 +84,22 @@ it("shows the authenticated account for the matched PDF without a review step an
   expect(screen.queryByRole("button", { name: "Continue to page review" })).toBeNull();
   view.rerender(<ExactPdfVerification proof={matched} results={[{ ...page, record_id: "S-other" }]} renderPage={renderPage} />);
   expect(screen.queryByRole("region", { name: "Signer information" })).toBeNull();
+});
+
+it.each([1, 3])("shows a single page count for an exact %i-page PDF without seal sheets", async pages => {
+  const renderPage = vi.fn().mockResolvedValue(new Blob(["preview"]));
+  vi.stubGlobal("URL", { createObjectURL: () => "blob:page", revokeObjectURL: vi.fn() });
+  const matched = { ...proof(new Blob(["authenticated"]), pages), originalPages: pages };
+  render(<ExactPdfVerification proof={matched} renderPage={renderPage} />);
+  await screen.findByAltText(`Authenticated PDF page 1 of ${pages}`);
+  const result = screen.getByRole("region", { name: "PDF file verification" });
+  // With no additional seal sheets, the original and final counts describe the same pages.
+  expect(result.textContent).not.toMatch(/original pages?|seal sheets?/i);
+  expect(screen.getByRole("region", { name: "Authenticated PDF preview" }).textContent.match(/\d+/g)).toEqual([String(pages)]);
+  if (pages === 1) {
+    expect(screen.getByRole("heading", { name: "Authenticated PDF · 1 page" })).toBeTruthy();
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+  } else {
+    expect(screen.getByRole("group", { name: "PDF pages" }).textContent).toContain("of 3");
+  }
 });

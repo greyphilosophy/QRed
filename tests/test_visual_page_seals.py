@@ -187,8 +187,11 @@ def test_load_pdf_seals_on_both_verifiers_offline(browser, tmp_path, path):
         prepare_text_for_offline(page)
         guard.block()
         picker.set_input_files(stamped)
-        expect(status).to_have_text("Found 2 QRed seals across 2 of 2 PDF pages.", timeout=90000)
-        expect(status).to_be_visible()
+        exact = page.get_by_role("region", name="PDF file verification", exact=True)
+        expect(exact).to_have_attribute("data-status", "matched", timeout=90000)
+        expect(status).to_have_count(0)
+        expect(exact.get_by_role("group", name="PDF pages", exact=True)).to_contain_text("of 2")
+        expect(exact).not_to_contain_text("Original pages")
         expect(results).to_have_count(2)
         for index in range(2):
             expect(results.nth(index)).to_contain_text("Seal authenticated", timeout=30000)

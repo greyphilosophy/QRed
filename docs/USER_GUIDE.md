@@ -83,9 +83,10 @@ unknown authorities remain unverified.
 An unchanged PDF with a valid final-file receipt, complete authenticated
 ordered records and appropriate trust can finish as **Exact PDF verified**
 without OCR. The result shows **Signer information** directly, with no extra
-review step. Opening a replacement PDF starts a fresh check preserving
-selected trust; replacement input, changed trust or cancellation revokes
-previous file proof. Other PDFs and photos use comparison. A missing
+review step. The preview shows the page count and lists original pages and
+seal sheets separately only when QRed added sheets. Opening a replacement
+PDF starts a fresh check with the selected trust settings. Replacing the file,
+changing trust or cancelling the check clears the previous file proof. Other PDFs and photos use comparison. A missing
 receipt does not by itself establish tampering. See [final PDF receipts](FINAL_PDF_RECEIPTS.md).
 
 ### Capture paper

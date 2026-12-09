@@ -46,7 +46,7 @@ export function createPdfFileCheck({ getPublicKey = () => "", verifyPage = verif
         images: { photos: matched ? [] : [...item.captures.values()], notice: "" } });
       if (!valid()) return;
       publish({ busy: false, receiptStatus: proof.status, proof: matched ? proof : null,
-        status: pdfScanSummary(item.summary) });
+        status: matched ? "" : pdfScanSummary(item.summary) });
     } catch (error) {
       if (valid()) publish({ busy: false, proof: null, receiptStatus: "error",
         status: `Could not check PDF signatures: ${error.message}` });
