@@ -280,9 +280,6 @@ export async function checkWatermarks(bytes, layouts, pageSealResults, { onFailu
         }
       }
       if (layouts[index].pageAligned) {
-        // Verify a REAL full-page raster, not saved placement metadata. The
-        // same standalone image decoder is used by photographed paper. Also
-        // simulate printer/camera degradation at the page rather than crop.
         const expected = pageSealResults[index].seals;
         await sealingCheckpoint(progress);
         const observed = scanPageAlignedImage(image, { shouldContinue }).map(result => result.seal);

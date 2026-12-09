@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import { PDFDocument, rgb } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createQRedSeals } from "../qredSealer.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
 import { verifySealCollection } from "../sealCollection.js";
-import { scanPageAlignedImage } from "../qr/pageAlignedScan.js";
+import { repackPageSeals } from "../sealRepacking.js";
+import * as aligned from "../qr/pageAlignedScan.js";
 import { scanPdfPage } from "../verifier/scanPdf.js";
 import { renderSealedPdf } from "./renderSealedPdf.js";
 import { extractPdfPageTexts, renderPdfPage, withPdfDocument } from "./readPdfText.js";
@@ -52,6 +54,52 @@ function photograph(image) {
 }
 
 describe("full-page watermark retries", () => {
+  it("reports only parts independently recovered from both full-page renders", async () => {
+    // An easy clean render can hide a print failure. Allocation must retry
+    // every part missing from either scan, using the original part indexes.
+    const directory = "../tests/fixtures/content-aware-watermark/";
+    const reference = JSON.parse(readFileSync(directory + "expected.json", "utf8"));
+    const source = readFileSync(directory + reference.source.file);
+    const seals = await repackPageSeals(reference.seals);
+    const [layout] = await planPdfWatermarks(new Blob([source]), [{ seals }], [0],
+      { omitEntry: true, errorCorrectionLevel: "H" });
+    expect(layout.pageAligned).toBe(true);
+    const pdf = await PDFDocument.load(source, { updateMetadata: false });
+    await stampWatermarks(pdf, [layout], [{ seals }]);
+    const bytes = await pdf.save({ updateFieldAppearances: false });
+    const clean = await withPdfDocument(new Blob([bytes]), doc => renderPdfPage(doc, 1));
+    const softened = simulatePrintPhoto(clean);
+
+    // This fixture naturally loses part 0 only after softening. Drop a
+    // different real result from the clean scan to exercise both directions.
+    const baseline = vi.fn();
+    expect(await checkWatermarks(bytes, [layout], [{ seals }], { onPartial: baseline })).toEqual([0]);
+    expect(baseline).toHaveBeenCalledExactlyOnceWith(0, [1, 2, 3], layout);
+    const scan = aligned.scanPageAlignedImage;
+    const scanner = vi.spyOn(aligned, "scanPageAlignedImage").mockImplementationOnce((image, options) => {
+      const found = scan(image, options);
+      expect(found.map(item => item.seal).sort()).toEqual([...seals].sort());
+      return found.filter(item => item.seal !== seals[2]);
+    });
+    try {
+      const onPartial = vi.fn();
+      expect(await checkWatermarks(bytes, [layout], [{ seals }], { onPartial })).toEqual([0]);
+      expect(scanner).toHaveBeenCalledTimes(2);
+      // Crops or placement metadata would give the camera decoder a hint.
+      // Check the complete rendered pixels and the whole-page degradation.
+      for (const [i, expected] of [clean, softened].entries()) {
+        const [image, options] = scanner.mock.calls[i];
+        expect([image.width, image.height]).toEqual([clean.width, clean.height]);
+        expect(image.data.length).toBe(expected.data.length);
+        expect(image.data.every((value, j) => value === expected.data[j])).toBe(true);
+        expect(options).toEqual({ shouldContinue: expect.any(Function) });
+      }
+      expect(onPartial).toHaveBeenCalledExactlyOnceWith(0, [1, 3], layout);
+    } finally {
+      scanner.mockRestore();
+    }
+  }, 30_000);
+
   it.each([["rules", .94], ["banner", .90]])(
     "retains the full-page footprint over pale %s that need more contrast", async (style, shade) => {
       const { file, record, content } = await fixture(style, shade);
@@ -83,7 +131,7 @@ describe("full-page watermark retries", () => {
       }
       await withPdfDocument(result.blob, async pdf => {
         const image = await renderPdfPage(pdf, 1);
-        const recovered = scanPageAlignedImage(photograph(image)).map(result => result.seal);
+        const recovered = aligned.scanPageAlignedImage(photograph(image)).map(result => result.seal);
         expect(recovered).toEqual(record.seals);
         await expect(verifyQRedSeals(recovered, publicKey))
           .resolves.toMatchObject({ status: "VALID", signature_valid: true, content });
