@@ -6,6 +6,7 @@ import { verifyQRedSeals } from "../qredVerifier.js";
 import { shadowedPrint } from "./testSupport/shadowedPrint.js";
 import { scanRectifiedSeal, createRectifiedSealScanner, prepareCurvedPageScan } from "./rectifiedSealScan.js";
 import { createPhotoScanPreparation } from "./photoScanPreparation.js";
+import * as alignment from "./qrAlignmentRefinement.js";
 import * as moduleSamples from "./rectifiedModuleSamples.js";
 import * as pageGeometry from "./paperGeometry.js";
 import { createPageAlignedScanner } from "./pageAlignedScan.js";
@@ -179,14 +180,7 @@ it.each([25, 29])("recovers a shadowed print with grain %i through real finder f
   });
 }, 20000);
 
-// Keep fitting public QR patterns on the bounded square copy, but do
-// not require its resampling blur to determine the observed modules.
-// Smaller camera frames can lose the narrow gap between pale QR ink
-// and text when warped a second time. Read the original pixels through
-// that same measured map only after the established fast path misses.
-// Bilinear camera resizing can soften the native modules too. Allow
-// one measured edge-emphasis retry, still under the shared deadline.
-it.each([false, true])("recovers original pixels after rectified evidence is lost (edge retry %s)", async sharpOnly => {
+async function nativeRetryPrint() {
   const { seals } = await createQRedSeals({
     privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,
     content: "Synthetic native-pixel retry. ".repeat(30), encodingStrategy: "plaintext",
@@ -196,7 +190,19 @@ it.each([false, true])("recovers original pixels after rectified evidence is los
   const symbol = QRCode.create([{ data: payloadBytes, mode: "byte" }], {
     version: 31, errorCorrectionLevel: "L",
   });
-  const image = shadowedPrint(symbol, 0), original = image.data.slice();
+  return { image: shadowedPrint(symbol, 0), seal: seals[0] };
+}
+
+// Keep fitting public QR patterns on the bounded square copy, but do
+// not require its resampling blur to determine the observed modules.
+// Smaller camera frames can lose the narrow gap between pale QR ink
+// and text when warped a second time. Read the original pixels through
+// that same measured map only after the established fast path misses.
+// Bilinear camera resizing can soften the native modules too. Allow
+// one measured edge-emphasis retry, still under the shared deadline.
+it.each([false, true])("recovers original pixels after rectified evidence is lost (edge retry %s)", async sharpOnly => {
+  const { image, seal } = await nativeRetryPrint();
+  const original = image.data.slice();
   const collect = moduleSamples.collectModuleSamples;
   let nativeCalls = 0;
   const samples = vi.spyOn(moduleSamples, "collectModuleSamples").mockImplementation((gray, width, height, map, version) => {
@@ -213,7 +219,7 @@ it.each([false, true])("recovers original pixels after rectified evidence is los
       .toEqual([[900, 900], [image.width, image.height],
         ...(sharpOnly ? [[image.width, image.height]] : [])]);
   } finally { samples.mockRestore(); }
-  expect(result?.seal).toBe(seals[0]);
+  expect(result?.seal).toBe(seal);
   expect(image.data.every((value, index) => value === original[index])).toBe(true);
   expect(result.code.location.bottomRightCorner.y).toBeGreaterThan(900);
   await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({
@@ -221,6 +227,101 @@ it.each([false, true])("recovers original pixels after rectified evidence is los
   });
   await expect(verifyQRedSeals([result.seal], "Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI"))
     .resolves.toMatchObject({ status: "INVALID" });
+}, 20000);
+
+// The native retry allocates full-frame buffers. A rectified miss must not
+// trigger those allocations above 12 MP, even for a small page in a large photo.
+it.each([4000, 4001])("bounds native sampling after a rectified miss on a 3000 × %i frame", async height => {
+  const { image, seal } = await nativeRetryPrint();
+  const { mapping } = createPhotoScanPreparation(image).paper();
+  // Pad the same print without changing the measured page geometry or its pixels.
+  const width = 3000, data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < image.height; y++) {
+    const start = y * image.width * 4;
+    data.set(image.data.subarray(start, start + image.width * 4), y * width * 4);
+  }
+  const scan = createRectifiedSealScanner({ data, width, height }, { pageMapping: mapping });
+  const collect = moduleSamples.collectModuleSamples;
+  const samples = vi.spyOn(moduleSamples, "collectModuleSamples").mockImplementation((...args) => {
+    const observations = collect(...args);
+    if (args[1] === 900) observations.values.fill(0);
+    return observations;
+  });
+  const normalize = vi.spyOn(watermarkFilter, "normalizeWatermarkLuminance");
+  try {
+    const result = scan({ searchRadius: 12 });
+    expect(samples.mock.calls[0].slice(1, 3)).toEqual([900, 900]);
+    const native = samples.mock.calls.filter(([, w]) => w === width);
+    const buffers = normalize.mock.calls.filter(([, w]) => w === width);
+    if (height === 4000) {
+      expect(buffers.length).toBe(1);
+      expect(native.length).toBe(1);
+      expect(result?.seal).toBe(seal);
+      await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({ signature_valid: true });
+    } else {
+      expect(buffers.length).toBe(0);
+      expect(native.length).toBe(0);
+      expect(result).toBeNull();
+      expect(scan.assessment()).toEqual({ status: "miss", reason: "sampling-miss" });
+    }
+  } finally { normalize.mockRestore(); samples.mockRestore(); }
+}, 20000);
+
+// A narrow miss stays eligible for a wider later pass. Caching it as a
+// permanent failure would discard a readable page with displaced markers.
+it("retries a completed narrow alignment miss on the same photo with a wider search", async () => {
+  const { image, seal } = await nativeRetryPrint();
+  const scan = createRectifiedSealScanner(image);
+  const refine = alignment.refineQrModuleGrid;
+  const fits = vi.spyOn(alignment, "refineQrModuleGrid").mockImplementation((...args) =>
+    args[4].searchRadius === 12 ? null : refine(...args));
+  try {
+    expect(scan({ searchRadius: 12 })).toBeNull();
+    expect(scan.assessment()).toEqual({ status: "miss", reason: "alignment-miss" });
+    const result = scan({ searchRadius: 39 });
+    expect(result?.seal).toBe(seal);
+    expect(scan.assessment()).toEqual({ status: "recovered", reason: "recovered" });
+    await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({ signature_valid: true });
+  } finally { fits.mockRestore(); }
+}, 20000);
+
+// Never sharpen the retained photo in place. If the deadline expires as
+// sharpening finishes, keep the completed buffer for this request alone
+// and wait for a fresh budget before sampling it.
+it("resumes with the completed sharpened buffer after expiry and isolates the next request", async () => {
+  const { image, seal } = await nativeRetryPrint();
+  const original = image.data.slice();
+  const sharpen = moduleSamples.sharpenModuleLuminance, collect = moduleSamples.collectModuleSamples;
+  let running = true, completed;
+  const sharpening = vi.spyOn(moduleSamples, "sharpenModuleLuminance").mockImplementation((...args) => {
+    completed = sharpen(...args);
+    running = false;
+    return completed;
+  });
+  const samples = vi.spyOn(moduleSamples, "collectModuleSamples").mockImplementation((...args) => {
+    const observations = collect(...args);
+    if (args[0] !== completed) observations.values.fill(0);
+    return observations;
+  });
+  try {
+    const scan = createRectifiedSealScanner(image);
+    const shouldContinue = () => running;
+    expect(scan({ searchRadius: 12, shouldContinue })).toBeNull();
+    expect(scan.assessment()).toEqual({ status: "interrupted", reason: "deadline" });
+    expect(completed).toHaveLength(image.width * image.height);
+    const first = completed;
+    expect(samples.mock.calls.some(([gray]) => gray === first)).toBe(false);
+    running = true;
+    const result = scan({ searchRadius: 39, shouldContinue });
+    expect(sharpening).toHaveBeenCalledOnce();
+    expect(samples.mock.calls.at(-1)[0] === first).toBe(true);
+    expect(result?.seal).toBe(seal);
+    await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({ signature_valid: true });
+    expect(createRectifiedSealScanner(image)({ searchRadius: 12, shouldContinue })).toBeNull();
+    expect(sharpening).toHaveBeenCalledTimes(2);
+    expect(completed).not.toBe(first);
+    expect(image.data.every((value, index) => value === original[index])).toBe(true);
+  } finally { samples.mockRestore(); sharpening.mockRestore(); }
 }, 20000);
 
 it("does not start native sampling after the shared deadline expires", async () => {
