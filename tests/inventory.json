@@ -524,7 +524,7 @@
     "frontend/src/verifier/photoOcr.inkInspection.test.js": {"features":["ocr","review","verification"],"levels":["integration"],"resources":["native-canvas","node"]},
     "frontend/src/verifier/photoOcr.test.js": {"features":["ocr","offline","review","verification"],"levels":["integration"],"resources":["native-canvas","node"]},
     "frontend/src/verifier/photoOcrArtifacts.test.js": {"features":["diagnostics","ocr","privacy","review","verification"],"levels":["unit"],"resources":["native-canvas","node"]},
-    "frontend/src/verifier/photoOcrFallback.test.js": {"features":["ocr","review","verification"],"levels":["unit"],"resources":["node"]},
+    "frontend/src/verifier/photoOcrFallback.test.js": {"features":["ocr","review","verification"],"levels":["unit"],"resources":["native-canvas","node"]},
     "frontend/src/verifier/photoOcrRetry.geometry.test.js": {"features":["ocr","review","verification"],"levels":["unit"],"resources":["node"]},
     "frontend/src/verifier/photoOcrRetry.test.js": {"features":["ocr","review","verification"],"levels":["integration"],"resources":["node"]},
     "frontend/src/verifier/photoProseRetry.test.js": {"features":["ocr","review","verification"],"levels":["unit"],"resources":["node"]},

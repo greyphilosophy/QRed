@@ -324,22 +324,29 @@ it("rereads native-resolution pixels independently, maps the crop back, and rele
   } finally { f.reader.dispose(); vi.unstubAllGlobals(); }
 });
 
-it.each([true, false])("bounds a poor-page reread and retains the original when selected (%s)", async better => {
+function pageRereadFixture({ native = false } = {}) {
   const first = "Invoice total payable by next Friday".split(" ").map((text, i) => ({
     text, confidence: 40, bbox: { x0: 10 + i * 20, y0: 10, x1: 28 + i * 20, y1: 25 },
   }));
-  const second = better ? first.map(w => ({ ...w, confidence: 96, text: w.text === "Friday" ? "Monday" : w.text })) : [first[0]];
   const pack = words => ({ data: { blocks: [{ paragraphs: [{ lines: [{ words }] }] }] } });
   const engine = worker();
-  engine.recognize.mockResolvedValueOnce(pack(first)).mockResolvedValueOnce(pack(second));
   const copies = [];
   vi.stubGlobal("document", { createElement: () => {
+    if (native) return createCanvas(1, 1);
     const copy = { width: 0, height: 0, getContext: () => Object.fromEntries(
       ["fillRect", "beginPath", "moveTo", "lineTo", "closePath", "clip", "drawImage"].map(key => [key, vi.fn()])) };
     copies.push(copy); return copy;
   } });
-  const reader = createPhotoOcrReader(() => Promise.resolve(engine), () => ({ canvas: {}, codes: [],
+  const prepared = native ? createCanvas(200, 100) : { width: 200, height: 100 };
+  const reader = createPhotoOcrReader(() => Promise.resolve(engine), () => ({ canvas: prepared, codes: [],
     corners: [{x:0,y:0},{x:200,y:0},{x:200,y:100},{x:0,y:100}] }));
+  return { first, pack, engine, copies, reader, prepared };
+}
+
+it.each([true, false])("bounds a poor-page reread and retains the original when selected (%s)", async better => {
+  const { first, pack, engine, copies, reader } = pageRereadFixture();
+  const second = better ? first.map(w => ({ ...w, confidence: 96, text: w.text === "Friday" ? "Monday" : w.text })) : [first[0]];
+  engine.recognize.mockResolvedValueOnce(pack(first)).mockResolvedValueOnce(pack(second));
   try {
     const reading = await reader.read({ width: 200, height: 100 });
     expect(engine.recognize).toHaveBeenCalledTimes(2);
@@ -349,6 +356,89 @@ it.each([true, false])("bounds a poor-page reread and retains the original when 
     expect(copies.every(c => c.width === 0 && c.height === 0)).toBe(true);
     expect(engine.setParameters).toHaveBeenLastCalledWith({ thresholding_kfactor: "0.2" });
     expect(engine.recognize.mock.calls.every(([, options]) => Object.keys(options).length === 0)).toBe(true);
+  } finally { reader.dispose(); vi.unstubAllGlobals(); }
+});
+
+// Disposal can land while the stronger threshold is being set or while
+// recognition is running. Do not start new work on the terminated engine
+// or publish stale progress when it eventually answers.
+it.each(["threshold", "recognition"])("stops a page reread cancelled during %s", async phase => {
+  const { first, pack, engine, copies, reader, prepared } = pageRereadFixture();
+  const progress = vi.fn(), pending = Promise.withResolvers();
+  engine.recognize.mockResolvedValueOnce(pack(first)).mockImplementationOnce(() => pending.promise);
+  engine.setParameters.mockImplementation(async parameters => {
+    if (phase === "threshold" && !parameters.tessedit_pageseg_mode) await pending.promise;
+  });
+  try {
+    const reading = reader.read({ width: 200, height: 100 }, progress);
+    await vi.waitFor(() => expect(engine.setParameters).toHaveBeenCalledTimes(2));
+    const calls = phase === "threshold" ? 1 : 2;
+    expect(engine.recognize).toHaveBeenCalledTimes(calls);
+    expect(progress).toHaveBeenCalledWith({ status: "processing" });
+    progress.mockClear();
+    reader.dispose();
+    pending.resolve(pack(first));
+    await expect(reading).rejects.toMatchObject({ name: "AbortError" });
+    expect(engine.terminate).toHaveBeenCalledOnce();
+    expect(engine.recognize).toHaveBeenCalledTimes(calls);
+    expect(progress).not.toHaveBeenCalled();
+    expect(engine.setParameters).toHaveBeenLastCalledWith({ thresholding_kfactor: "0.34" });
+    expect(copies).toHaveLength(1);
+    for (const canvas of [prepared, ...copies]) expect([canvas.width, canvas.height]).toEqual([0, 0]);
+  } finally { pending.resolve(pack(first)); reader.dispose(); vi.unstubAllGlobals(); }
+});
+
+// Never supply signed wording to the engine. Choose a stronger-threshold
+// reread by recognition quality alone. Even when it agrees with
+// the signed wording, keep a pale addition from the original in review.
+it("keeps an omitted VOID localized when stronger thresholding matches the reference", async () => {
+  const { first, pack, engine, reader, prepared } = pageRereadFixture({ native: true });
+  const text = first.map(word => word.text).join(" ");
+  const addition = { text: "VOID", confidence: 38, bbox: { x0: 140, y0: 10, x1: 178, y1: 25 } };
+  const canvas = createCanvas(200, 100);
+  const evidence = { width: 200, height: 100, text, layout: { mode: 3,
+    lines: [{ x: .05, y: .1, width: .55, height: .15 }] } };
+  // The addition is outside the signed line. Neither pass may mask it.
+  for (const image of [canvas, prepared]) {
+    const context = image.getContext("2d");
+    context.fillStyle = "rgb(200, 200, 200)";
+    context.fillRect(140, 10, 38, 15);
+  }
+  engine.recognize.mockImplementation(async image => {
+    expect([...image.getContext("2d").getImageData(140, 10, 1, 1).data]).toEqual([200, 200, 200, 255]);
+    return image === canvas ? pack([...first, addition]) : pack(first.map(word => ({ ...word, confidence: 96 })));
+  });
+  try {
+    const reading = await reader.read(canvas, () => {}, { text, evidence });
+    expect(engine.recognize).toHaveBeenCalledTimes(2);
+    for (const [, options, output] of engine.recognize.mock.calls) {
+      expect(options).toEqual({});
+      expect(output).toEqual({ text: true, blocks: true });
+    }
+    expect(reading.contrastAssisted).toBe(true);
+    expect(reading.words.map(word => word.text).join(" ")).toBe(text);
+    const comparison = comparePageReading(text, reading, canvas, evidence);
+    expect(comparison.status).toBe("uncertain");
+    expect(createReviewItems(comparison)).toContainEqual(expect.objectContaining({
+      source: "original", difference: expect.objectContaining({ expected: "", observed: "VOID", boxes: [addition.bbox] }),
+    }));
+  } finally { reader.dispose(); vi.unstubAllGlobals(); }
+});
+
+it("selects a clearer changed year even when the first pass agrees with the signed year", async () => {
+  const { first, pack, engine, reader } = pageRereadFixture();
+  const line = "Record year for fictional application 2037".split(" ").map((text, i) => ({ ...first[i], text }));
+  const text = line.map(word => word.text).join(" ");
+  const changed = line.map(word => ({ ...word, confidence: 96, text: word.text === "2037" ? "2032" : word.text }));
+  engine.recognize.mockResolvedValueOnce(pack(line)).mockResolvedValueOnce(pack(changed));
+  const canvas = createCanvas(200, 100);
+  try {
+    const reading = await reader.read(canvas, () => {}, { text });
+    expect(reading.words.at(-1).text).toBe("2032");
+    expect(reading.originalReading.at(-1).text).toBe("2037");
+    const comparison = comparePageReading(text, reading, canvas);
+    expect(comparison.status).toBe("differences");
+    expect(comparison.differences).toContainEqual(expect.objectContaining({ expected: "2037", observed: "2032" }));
   } finally { reader.dispose(); vi.unstubAllGlobals(); }
 });
 

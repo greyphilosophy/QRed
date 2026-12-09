@@ -11,9 +11,6 @@ function quality(words) {
   return { characters, reliable, confidence: characters ? total / characters : 0 };
 }
 
-// Decide from recognition quality only. Signed wording must never choose the
-// reading. Even a better second reading can miss pale additions: retain the
-// first reading and require review whenever this fallback is selected.
 export function needsPageReread(words) {
   if (words.length < 5 || words.length > 4000) return false;
   const q = quality(words);
@@ -27,9 +24,6 @@ export function preferPageReread(before, after) {
     && next.confidence >= old.confidence + 5;
 }
 
-// A second reading can omit the surrounding desk once four measured edges
-// exist. Keep native coordinates and all paper pixels; never use signed text
-// boxes to mask a page. The first, uncropped reading remains available.
 export function pageReadingCanvas(source, corners) {
   if (corners?.length !== 4 || corners.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y)
     || p.x < 0 || p.y < 0 || p.x > source.width || p.y > source.height)) return null;

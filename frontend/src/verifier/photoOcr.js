@@ -56,7 +56,6 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
       const current = await prepare(event => {
         if (pass === 1) onProgress(event);
       });
-      // The signed text is deliberately never supplied to the recognition engine.
       const recognize = async image => {
         controller.signal.throwIfAborted();
         pass++;
@@ -90,9 +89,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
         const sealedOcr = reference.evidence?.ocrBaseline
           ? await observeSealedOcr(canvas, words, reference, prepared.corners, controller.signal) : undefined;
         controller.signal.throwIfAborted();
-        // The filtered copy is a last resort for empty segmentation. A noisy
-        // original can also get one independent, stronger-threshold reading;
-        // preserve its first reading and label the second pass's limitations.
+        // Use the filtered copy for empty segmentation.
         let contrastAssisted = words.length === 0, originalReading;
         if (contrastAssisted) words = await recognize(prepared.canvas);
         else if (needsPageReread(words)) {
