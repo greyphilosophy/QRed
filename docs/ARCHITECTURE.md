@@ -10,6 +10,8 @@ This is a contributor-oriented map of the **current** implementation. It is not 
 
 Text and graphics are not interchangeable: source OCR can capture visible lettering in graphics that PDF text extraction alone misses. A generated seal must survive the actual rendered-pixel readability check or use a documented fallback. QRed markings intentionally inserted during sealing must not be treated as additions or allowed to hide original text.
 
+Account and private-key sealing share `pdf/sealingCompletion.js` for the final download and confirmation message. Authorization, cancellation and active-request checks stay with the calling workflow.
+
 ### Verify a saved PDF or photographed paper
 
 `QrScanner.jsx` and `verifier/scanPdf.js` → `qr/photoScanClient.js` / `qr/decodePhoto.js` / `qr/pageAlignedScan.js` → `sealCollection.js` / `qredVerifier.js` → authenticated reference → `verifier/photoOcr.js` / `verifier/photoReading.js` / `verifier/reviewFindings.js` → human review only when needed.
@@ -19,6 +21,8 @@ A matching exact saved PDF may use the authenticated receipt path described in [
 ### Optional account attestation
 
 `frontend/worker/` implements Google/Microsoft/Amazon account attestations. The browser handles the PDF and page evidence; the Worker receives constrained commitments, not full pages, document text, or photos. Private-key signing works without the Worker.
+
+`byteCodec.js` provides shared byte/text encodings and hashing; `identityCodec.js` builds account identity encoding on those primitives. `sealFormat.js` uses both, while `attestation.js` adds commitments and attestation messages on top of the format. Existing codec exports remain available from `sealFormat.js` and `attestation.js`.
 
 ## Current protocol contracts
 

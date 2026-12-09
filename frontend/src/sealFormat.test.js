@@ -71,6 +71,7 @@ it.each([[0, 0], [0, 1], [2, 2], [0, 4097]])("rejects malformed chunk index %i /
   expect(() => decodeTransport(bytes)).toThrow(/index\/count/);
 });
 
+// Seal strings need canonical spelling so equivalent encodings cannot disguise conflicting scans.
 it("rejects noncanonical or appended copyable data and invalid UTF-8", async () => {
   const { seals } = await createQRedSeals({ ...keys, content: "Valid", encodingStrategy: "plaintext" });
   for (const seal of [seals[0] + "=", seals[0] + "&ts=bad", "QRED3:%%%", "QRED3:A".repeat(4000)]) expect(decodeSeal(seal)).toBeNull();
