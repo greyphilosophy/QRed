@@ -1,5 +1,5 @@
 // A bounded working copy makes rectangular printed QR modules square before
-// locating their own public patterns. The retained photo is never modified.
+// locating their own public patterns.
 import { locatePaper, pageHomography } from "./paperGeometry.js";
 import { pageWatermarkRegions } from "./watermarkLayout.js";
 import { recoverShadowedGrid } from "./shadowedModules.js";
@@ -274,7 +274,6 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
       : { status: "miss", reason: hadSampling ? "sampling-miss" : "alignment-miss" };
     return result;
   }
-  // A narrow miss stays eligible for a wider later pass.
   scan.assessment = () => ({ ...lastAssessment });
   return scan;
 }
