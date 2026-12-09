@@ -12,6 +12,8 @@ Text and graphics are not interchangeable: source OCR can capture visible letter
 
 Account and private-key sealing share `pdf/sealingCompletion.js` for the final download and confirmation message. Authorization, cancellation and active-request checks stay with the calling workflow.
 
+`pdf/sealingAttempt.js` owns the active attempt's request and phase (`idle`, `authenticating`, `sealing`, or `cancelling`). `PdfSealForm.jsx` reads the same snapshot for its controls that asynchronous callbacks use to check the current phase. Provider clicks reserve the request immediately and defer the visible phase change until native link navigation can run. Cancellation retains ownership and the busy state until the operation settles. Background PDF and provider-link preparation remains a separate lifecycle.
+
 ### Verify a saved PDF or photographed paper
 
 `QrScanner.jsx` and `verifier/scanPdf.js` → `qr/photoScanClient.js` / `qr/decodePhoto.js` / `qr/pageAlignedScan.js` → `sealCollection.js` / `qredVerifier.js` → authenticated reference → `verifier/photoOcr.js` / `verifier/photoReading.js` / `verifier/reviewFindings.js` → human review only when needed.

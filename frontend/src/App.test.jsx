@@ -609,6 +609,21 @@ describe("App PDF signing keys", () => {
     expect(screen.getByRole("button", { name: "Finish & clear" }).disabled).toBe(false);
     expect(screen.getByRole("button", { name: "Seal and save PDF" }).disabled).toBe(false);
     expect(URL.createObjectURL).toHaveBeenCalledOnce();
+
+    const retry = deferred();
+    sealPdfInBrowser.mockImplementationOnce(() => retry.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Seal and save PDF" }));
+    await waitFor(() => expect(sealPdfInBrowser).toHaveBeenCalledTimes(2));
+    const next = sealPdfInBrowser.mock.calls[1][0];
+    act(() => next.onProgress({ stage: "reading", pageNumber: 3, pageCount: 4 }));
+    // A completed job was never aborted, but its queued updates still belong
+    // to that old attempt and cannot overwrite the new job's progress.
+    act(() => options.onProgress({ stage: "checking", pageNumber: 2, pageCount: 5 }));
+    expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
+      .toMatch(/Reading page 3 of 4/);
+    await act(async () => retry.resolve({ blob: new Blob(["sealed again"]), sealResult: {} }));
+    await screen.findByText(/Sealed progress.pdf in this browser/);
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
   });
 
   it("keeps cancelled private sealing busy until it stops and never downloads its late result", async () => {

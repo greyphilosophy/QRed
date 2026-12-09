@@ -239,15 +239,29 @@ it("rejects an expired link without opening a popup or stamping", async () => {
   expect(attestPagesWithAccount).not.toHaveBeenCalled();
 });
 
-it("does not start an additional login while one is already processing", async () => {
+// Leave the provider anchor intact until its trusted native navigation occurs;
+// a second click must be rejected even before React updates the waiting state.
+it("preserves the native provider link and rejects a second login before the waiting view appears", async () => {
   let finishPolling;
   attestPagesWithAccount.mockImplementation((_provider, _pages, options) =>
     new Promise(resolve => { finishPolling = resolve; }).then(receipts => completeAccount(receipts, options)));
   render(<PdfSealForm />);
   upload();
   const link = await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button });
-  fireEvent.click(link);
+  const secondLink = screen.getByRole("link", { name: AUTH_PROVIDERS.amazon.button });
+  const firstClick = new MouseEvent("click", { bubbles: true, cancelable: true });
+  fireEvent(link, firstClick);
+  expect(firstClick.defaultPrevented).toBe(false);
+  expect(link.isConnected).toBe(true);
+  expect(screen.getByRole("link", { name: AUTH_PROVIDERS.google.button })).toBe(link);
+  expect(link.getAttribute("href")).toBe(urls.google);
+  expect(attestPagesWithAccount).not.toHaveBeenCalled();
+
+  const secondClick = new MouseEvent("click", { bubbles: true, cancelable: true });
+  fireEvent(secondLink, secondClick);
+  expect(secondClick.defaultPrevented).toBe(true);
   await waitFor(() => expect(attestPagesWithAccount).toHaveBeenCalledOnce());
+  expect(attestPagesWithAccount.mock.calls[0][0]).toBe("google");
   expect(screen.queryByRole("link", { name: AUTH_PROVIDERS.amazon.button })).toBeNull();
   finishPolling([{}]);
   await screen.findByText(/Sealed source.pdf in this browser/);
@@ -452,6 +466,8 @@ it("clears account sealing progress after a local finishing error and permits re
   expect(prepareAccountPdfSeal).toHaveBeenCalledTimes(2);
 });
 
+// Settling an attempt must leave a stable result, especially after cancellation.
+// Only an explicit retry starts another preparation.
 it("cancels local account finishing without downloading or automatically preparing another attempt", async () => {
   const completion = deferred();
   const finish = vi.fn(() => completion.promise);
@@ -484,6 +500,70 @@ it("cancels local account finishing without downloading or automatically prepari
   fireEvent.click(prepareAgain);
   await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button });
   expect(prepareAccountPdfSeal).toHaveBeenCalledTimes(2);
+});
+
+it("ignores cancelled sign-in callbacks and a superseded status check while the next attempt is active", async () => {
+  const firstAttempt = deferred(), secondAttempt = deferred();
+  const firstCheck = deferred(), secondCheck = deferred();
+  const onBusyChange = vi.fn();
+  attestPagesWithAccount.mockImplementationOnce(() => firstAttempt.promise)
+    .mockImplementationOnce(() => secondAttempt.promise);
+  checkAccountSignInStatus.mockImplementationOnce(() => firstCheck.promise)
+    .mockImplementationOnce(() => secondCheck.promise);
+  render(<PdfSealForm onBusyChange={onBusyChange} />);
+  upload();
+  fireEvent.click(await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button }));
+  await waitFor(() => expect(attestPagesWithAccount).toHaveBeenCalledOnce());
+  const first = attestPagesWithAccount.mock.calls[0][2];
+  act(() => first.onIdentity({ email: "first@example.test" }));
+  expect(screen.getByText(/Authenticated as first@example.test/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Check sign-in status" }));
+  await waitFor(() => expect(checkAccountSignInStatus).toHaveBeenCalledOnce());
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel sealing" }));
+  expect(first.signal.aborted).toBe(true);
+  act(() => {
+    first.onIdentity({ email: "late@example.test" });
+    first.onStatus("Obsolete provider status");
+  });
+  expect(screen.queryByText(/late@example.test|Obsolete provider status/)).toBeNull();
+  expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
+    .toMatch(/Cancelling sealing/);
+  expect(screen.getByLabelText("Open PDF").disabled).toBe(true);
+  expect(onBusyChange).toHaveBeenLastCalledWith(true);
+
+  await act(async () => firstAttempt.resolve({ blob: new Blob(["cancelled"]), sealResult: {} }));
+  await screen.findByText(/sealing cancelled/i);
+  expect(onBusyChange).toHaveBeenLastCalledWith(false);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Prepare sign-in again" }));
+  fireEvent.click(await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button }));
+  await waitFor(() => expect(attestPagesWithAccount).toHaveBeenCalledTimes(2));
+  const second = attestPagesWithAccount.mock.calls[1][2];
+  act(() => {
+    second.onIdentity({ email: "second@example.test" });
+    second.onStatus("Current provider status");
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Check sign-in status" }));
+  await waitFor(() => expect(checkAccountSignInStatus).toHaveBeenCalledTimes(2));
+  act(() => {
+    first.onIdentity({ email: "late@example.test" });
+    first.onStatus("Obsolete provider status");
+  });
+  await act(async () => firstCheck.resolve({ status: "ready" }));
+  expect(screen.getByText(/Authenticated as second@example.test/)).toBeTruthy();
+  expect(screen.queryByText(/late@example.test|Obsolete provider status/)).toBeNull();
+  expect(screen.getByRole("status", { name: "PDF sealing progress" }).textContent)
+    .toContain("Current provider status");
+  expect(screen.getByRole("button", { name: "Checking sign-in..." }).disabled).toBe(true);
+  expect(second.signal.aborted).toBe(false);
+  expect(onBusyChange).toHaveBeenLastCalledWith(true);
+
+  await act(async () => secondCheck.resolve({ status: "pending" }));
+  await act(async () => secondAttempt.resolve({ blob: new Blob(["current"]), sealResult: {} }));
+  await screen.findByText(/Sealed source.pdf in this browser/);
+  expect(onBusyChange).toHaveBeenLastCalledWith(false);
+  expect(URL.createObjectURL).toHaveBeenCalledOnce();
 });
 
 it("waits for final-file authorization before downloading the account-sealed PDF", async () => {
