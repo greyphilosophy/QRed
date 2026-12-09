@@ -607,10 +607,6 @@ export function scanPageAlignedImage(image, options = {}) {
   return createPageAlignedScanner(image, { preparation: options.preparation, acceptPayload: options.acceptPayload }).scan(options);
 }
 
-// A full-page watermark has predictable paper-relative placement. Try that
-// measured grid before expensive local alignment, with one small decode
-// allowance shared by all page formats, rotations and print-scale hypotheses.
-// Misses retain the ordinary four-quadrant and deep-refinement fallback.
 export function scanPageAlignedPreview(image, { shouldContinue = () => true, onSeal, preparation } = {}) {
   return scanPageAlignedImage(image, {
     deep: false, fullPageOnly: true, maxAttempts: 2, shouldContinue, onSeal, preparation,
