@@ -208,6 +208,13 @@ try {
   report.review = await page.evaluate(input => window.__qredBrowserSmoke.mountReview(input), {
     seals: seal.seals, publicKey: seal.publicKey, reading: baseline.value.reading,
   });
+  const signer = page.getByRole("region", { name: "Signer information", exact: true });
+  await signer.waitFor();
+  assert.equal(await page.locator(".photo-finding-heading").count(), 0);
+  const signingKeyId = await signer.locator("code").innerText();
+  assert.match(signingKeyId, /^[0-9a-f]{16}$/);
+  await layout("signer information");
+  await signer.getByRole("button", { name: "Continue to page review", exact: true }).tap();
   const inspectionIndex = report.review.items.findIndex(item => /^ink-\d+$/.test(item.id));
   assert.ok(inspectionIndex >= 0);
   await selectReading(inspectionIndex);
@@ -253,6 +260,7 @@ try {
   await page.getByRole("button", { name: "Review summary", exact: true }).first().tap();
   const summary = page.getByRole("region", { name: "Review summary", exact: true });
   await summary.waitFor();
+  assert.equal(await summary.getByRole("region", { name: "Signer information", exact: true }).locator("code").innerText(), signingKeyId);
   const totals = await summary.locator(".review-totals > div").evaluateAll(nodes => Object.fromEntries(nodes.map(node =>
     [node.querySelector("dt").textContent, Number(node.querySelector("dd").textContent)])));
   assert.equal(totals["Can't tell"], 1); assert.equal(totals["No difference"], 0); assert.equal(totals["Difference found"], 0);

@@ -83,7 +83,7 @@ def main():
                 page = context.new_page()
                 page.on("pageerror", lambda _: result.update(page_errors=result["page_errors"] + 1))
                 try:
-                    page.goto(origin + route, wait_until="networkidle")
+                    page.goto(origin + ("/#/check" if route == "/" else route), wait_until="networkidle")
                     page.get_by_text("Prepare for offline checking", exact=True).click()
                     page.get_by_role("button", name="Prepare offline checking", exact=True).click()
                     page.get_by_role("button", name="Offline text checking ready", exact=True).wait_for(state="attached", timeout=90000)
@@ -109,6 +109,7 @@ def main():
                             if button.count():
                                 button.first.click()
                                 break
+                    page.get_by_role("button", name="Continue to page review", exact=True).click(timeout=90000)
                     page.wait_for_function("""() => {const states = [...document.querySelectorAll('.page-check-status')];
                       return states.length && states.every(n => ['matches','differences','uncertain','unreadable','error']
                         .some(s => n.classList.contains(s)));} """, timeout=90000)
@@ -123,7 +124,7 @@ def main():
                         else:
                             buttons.nth(i).click()
                         result["pages"].append(page.locator('section[aria-label^="Review "]').evaluate("""n => ({
-                          state:n.querySelector('.photo-summary').className.split(' ').at(-1),
+                          state:n.querySelector('.page-check-status[aria-pressed=true], option.page-check-status:checked').className.split(' ').at(-1),
                           counts:[...n.querySelectorAll('.photo-legend li')].map(x => Number(x.textContent.match(/\\d+/)?.[0])),
                           contentDifferences:Number(n.querySelector('.photo-differences')?.dataset.count || 0),
                           firstReadingDifferences:n.querySelectorAll('.photo-original-reading > ol > li').length,
