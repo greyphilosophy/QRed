@@ -1,4 +1,4 @@
-name: Issue 355 footer QR investigation
+name: Issue 355 corrective patch validation
 
 on:
   push:
@@ -8,24 +8,18 @@ permissions:
   contents: read
 
 jobs:
-  footer:
-    name: Footer QR sample (${{ matrix.sample }})
+  validation:
+    name: Footer QR (${{ matrix.mode }})
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { sample: fail-window-1, timestamp: "2026-12-08T20:40:15.000Z" }
-          - { sample: fail-window-2, timestamp: "2026-12-08T20:40:20.123Z" }
-          - { sample: fail-window-3, timestamp: "2026-12-08T20:40:25.456Z" }
-          - { sample: fail-window-4, timestamp: "2026-12-08T20:40:30.789Z" }
-          - { sample: retry-window-1, timestamp: "2026-12-08T21:44:25.000Z" }
-          - { sample: retry-window-2, timestamp: "2026-12-08T21:44:30.123Z" }
-          - { sample: repeat-a, timestamp: "2026-12-08T20:40:20.123Z" }
-          - { sample: repeat-b, timestamp: "2026-12-08T20:40:20.123Z" }
+        mode: [heavy-regression, baseline-mutation]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -36,23 +30,39 @@ jobs:
       - run: |
           if ! command -v pdftoppm >/dev/null; then
             sudo apt-get install -y poppler-utils || {
-              sudo apt-get update
-              sudo apt-get install -y poppler-utils
+              sudo apt-get update && sudo apt-get install -y poppler-utils
             }
           fi
           pdftoppm -v
-      - name: Run unchanged footer acceptance assertions and diagnostic probes
+      - name: Run the existing PDF and scanning heavy shard
+        if: matrix.mode == 'heavy-regression'
         working-directory: frontend
         env:
-          QRED_FOOTER_TIMESTAMP: ${{ matrix.timestamp }}
+          QRED_TEST_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts
+        run: node ../tools/selection.mjs ci heavy pdf-and-scanning
+      - name: Prove the regression fails with the original embedded-PNG renderer
+        if: matrix.mode == 'baseline-mutation'
+        working-directory: frontend
+        env:
+          QRED_FOOTER_TIMESTAMP: "2026-12-08T20:40:20.123Z"
           QRED_FOOTER_DIAGNOSTICS: "1"
           QRED_TEST_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts
-        run: npm exec vitest -- run src/pdfClientSeal.test.js -t "prints two balanced smaller grids"
-      - name: Retain fictional experiment results
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show fc06042962d3408ee8663e7eabbdc0b11ccf1eba:frontend/src/pdf/renderSealedPdf.js > src/pdf/renderSealedPdf.js
+          mkdir -p "$QRED_TEST_ARTIFACT_DIR"
+          set +e
+          npm exec vitest -- run src/pdfClientSeal.test.js -t "prints two balanced smaller grids" 2>&1 | tee "$QRED_TEST_ARTIFACT_DIR/mutation.log"
+          result=${PIPESTATUS[0]}
+          set -e
+          test "$result" -ne 0
+          grep -F 'footer module center errors at 200 dpi' "$QRED_TEST_ARTIFACT_DIR/mutation.log"
+      - name: Retain synthetic experiment results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: issue-355-${{ matrix.sample }}
-          path: test-artifacts/issue-355-footer-*/
-          if-no-files-found: warn
+          name: issue-355-${{ matrix.mode }}
+          path: test-artifacts/
+          if-no-files-found: ignore
           retention-days: 14
