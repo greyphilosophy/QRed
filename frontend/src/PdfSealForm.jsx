@@ -1,8 +1,9 @@
 /* eslint-disable no-unused-vars */
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { sealPdfInBrowser, prepareAccountPdfSeal } from "./pdfClientSeal.js";
 import { DEFAULT_PAGE_LAYOUT } from "./pdf/pageScaling.js";
 import { completeSealedPdfDownload } from "./pdf/sealingCompletion.js";
+import { createSealingAttempt } from "./pdf/sealingAttempt.js";
 import { decodeSigningKey, deriveSigningPublicKey, generateSigningKeyPair, readSigningKeyFile, validateSigningKeyPair } from "./signingKeys.js";
 import { encodeBase64Url } from "./sealSignature.js";
 import { beginAccountSignIn, finishAccountSignIn, checkAccountSignInStatus, attestPagesWithAccount, accountSealingAvailable } from "./accountSealing.js";
@@ -44,22 +45,23 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
   const [loadingKeys, setLoadingKeys] = useState(false);
   const [pageScalingStrategy, setPageScalingStrategy] = useState(DEFAULT_PAGE_LAYOUT);
   const [showPrivateKey, setShowPrivateKey] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [attempt] = useState(createSealingAttempt);
+  const phase = useSyncExternalStore(attempt.subscribe, attempt.getSnapshot, attempt.getSnapshot);
+  const loading = phase !== "idle";
+  const authenticating = phase === "authenticating";
+  const cancelling = phase === "cancelling";
   const [progress, setProgress] = useState(null);
   const [preparationProgress, setPreparationProgress] = useState(null);
-  const [cancelling, setCancelling] = useState(false);
   const [method, setMethod] = useState(null);
   const [preparedProviders, setPreparedProviders] = useState(null);
   const [preparingProviders, setPreparingProviders] = useState(false);
   const [prepareError, setPrepareError] = useState("");
   const [prepareRetry, setPrepareRetry] = useState(0);
   const [preparationPaused, setPreparationPaused] = useState(false);
-  const [authenticating, setAuthenticating] = useState(false);
   const [checkingAccount, setCheckingAccount] = useState(false);
   const [signingIdentity, setSigningIdentity] = useState(null);
-  const provider = authProvider(method);
+  const provider = authProvider(attempt.current?.provider ?? method);
   const usesAccount = Boolean(provider);
-  const activeRequest = useRef(null);
   const preparedRef = useRef(null);
   const preparationRef = useRef(null);
   const derivedFor = useRef("");
@@ -69,7 +71,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
   // before enabling one-tap provider links. No copies of the PDF are stored:
   // the prepared plans and original File remain only in this tab's memory.
   useEffect(() => {
-    if (!active || activeRequest.current || preparationPaused || !file || method === "private-key" || !accountSealingAvailable) {
+    if (!active || attempt.current || preparationPaused || !file || method === "private-key" || !accountSealingAvailable) {
       setPreparedProviders(null);
       setPreparingProviders(false);
       setPreparationProgress(null);
@@ -99,7 +101,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
       const prepared = await prepareAccountPdfSeal({
         file, bootstrapUrl: BOOTSTRAP_URL, encodingStrategy: "automatic", pageScalingStrategy, signal: controller.signal,
         onProgress: update => {
-          if (current && !controller.signal.aborted && !activeRequest.current) setPreparationProgress(update);
+          if (current && !controller.signal.aborted && !attempt.current) setPreparationProgress(update);
         },
       });
       if (controller.signal.aborted) return;
@@ -128,7 +130,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
       const remaining = Math.min(...Object.values(sessions).map(session =>
         session.startedAt + ACCOUNT_SESSION_SECONDS * 1000 - Date.now() - 20000));
       refreshTimer = setTimeout(() => {
-        if (current && !activeRequest.current) setPrepareRetry(value => value + 1);
+        if (current && !attempt.current) setPrepareRetry(value => value + 1);
       }, Math.max(1000, remaining));
     };
     void work().catch(error => {
@@ -148,16 +150,13 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
       // The chosen session is cleaned by the attestation helper; discard
       // other stateless session cookies when a PDF/layout/method changes.
       for (const session of createdSessions) {
-        if (activeRequest.current?.session === session) continue;
+        if (attempt.current?.session === session) continue;
         void finishAccountSignIn(session.provider, session);
       }
     };
-  }, [active, file, pageScalingStrategy, method === "private-key", prepareRetry, preparationPaused]);
+  }, [active, attempt, file, pageScalingStrategy, method === "private-key", prepareRetry, preparationPaused]);
 
-  useEffect(() => () => {
-    activeRequest.current?.controller.abort();
-    activeRequest.current = null;
-  }, []);
+  useEffect(() => () => attempt.dispose(), [attempt]);
 
   useLayoutEffect(() => {
     onBusyChange?.(loading);
@@ -254,33 +253,29 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
   }
 
   function cancelSealing() {
-    const request = activeRequest.current;
-    if (!request || request.controller.signal.aborted) return;
-    request.controller.abort();
-    setCancelling(true);
-    setAuthenticating(false);
+    if (!attempt.cancel()) return;
     setCheckingAccount(false);
     setMessage("");
   }
 
   async function checkSignInStatus() {
-    const request = activeRequest.current;
-    if (!request?.session || request.phase !== "authenticating" || request.controller.signal.aborted) return;
+    const request = attempt.current;
+    if (!request?.session || !attempt.isActive(request, "authenticating")) return;
     setCheckingAccount(true);
     try {
       const result = await checkAccountSignInStatus(request.provider, request.session,
         { signal: request.controller.signal });
-      if (activeRequest.current !== request || request.phase !== "authenticating" || request.controller.signal.aborted) return;
+      if (!attempt.isActive(request, "authenticating")) return;
       if (result.status === "ready") setMessage("Account sign-in verified. Finishing PDF sealing locally…");
       else if (result.status === "failed") setMessage("Account sign-in failed: " +
         (result.error || "The provider could not complete sign-in."));
       else setMessage("Sign-in is not complete yet. Return here after using the provider's login window.");
     } catch (error) {
-      if (activeRequest.current === request && request.phase === "authenticating" && !request.controller.signal.aborted) {
+      if (attempt.isActive(request, "authenticating")) {
         setMessage("Could not check sign-in status: " + error.message);
       }
     } finally {
-      if (activeRequest.current === request) setCheckingAccount(false);
+      if (attempt.isCurrent(request)) setCheckingAccount(false);
     }
   }
 
@@ -288,43 +283,35 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
     const prepared = preparedRef.current;
     const session = prepared?.sessions?.[id];
     if (!prepared || !session || prepared.file !== file ||
-        prepared.pageScalingStrategy !== pageScalingStrategy || activeRequest.current ||
+        prepared.pageScalingStrategy !== pageScalingStrategy || attempt.current ||
         Date.now() >= session.startedAt + ACCOUNT_SESSION_SECONDS * 1000 - 10000) {
       event.preventDefault();
-      if (!activeRequest.current) {
+      if (!attempt.current) {
         setMessage("Sign-in preparation expired. Preparing a fresh authorization…");
         setPrepareRetry(value => value + 1);
       }
       return;
     }
-    // Browser handles the native, noopener provider link *synchronously*
-    // within this gesture, without opening a QRed preparation page.
-    const request = { controller: new AbortController(), provider: id, session, phase: "authenticating" };
-    activeRequest.current = request;
-    // Do not re-render or replace the <a> until the browser has performed its
-    // trusted native navigation. Chrome may otherwise cancel the link.
+    const request = attempt.reserve({ provider: id, session });
+    if (!request) { event.preventDefault(); return; }
     setTimeout(() => {
-      if (activeRequest.current !== request || request.controller.signal.aborted) return;
+      if (!attempt.isActive(request)) return;
       setMethod(id);
-      setAuthenticating(true);
-      setLoading(true);
-      setCancelling(false);
       setProgress(null);
       setMessage("Complete " + authProvider(id).label + " sign-in. Your PDF remains open in QRed.");
+      attempt.transition(request, "authenticating");
     void (async () => {
       try {
         const result = await attestPagesWithAccount(id, prepared.prepared.pages, {
           popup: null, preparedSession: session, signal: request.controller.signal,
           onIdentity: identity => {
-            if (activeRequest.current === request && !request.controller.signal.aborted) setSigningIdentity(identity);
+            if (attempt.isActive(request)) setSigningIdentity(identity);
           },
           onStatus: status => {
-            if (activeRequest.current === request && request.phase === "authenticating" && !request.controller.signal.aborted) setMessage(status);
+            if (attempt.isActive(request, "authenticating")) setMessage(status);
           },
           complete: async (receipts, { finalizePdf }) => {
-            if (activeRequest.current !== request || request.controller.signal.aborted) throw new Error("Sealing cancelled");
-            request.phase = "sealing";
-            setAuthenticating(false);
+            if (!attempt.transition(request, "sealing")) throw new Error("Sealing cancelled");
             setCheckingAccount(false);
             setMessage("");
             setProgress({ stage: "signing" });
@@ -332,28 +319,23 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
               signFinalPdf: finalizePdf,
               signal: request.controller.signal,
               onProgress: update => {
-                if (activeRequest.current === request && !request.controller.signal.aborted) setProgress(update);
+                if (attempt.isActive(request)) setProgress(update);
               },
             });
           },
         });
-        if (activeRequest.current !== request || request.controller.signal.aborted) return;
+        if (!attempt.isActive(request)) return;
         setMessage(completeSealedPdfDownload(file.name, result));
       } catch (error) {
-        if (activeRequest.current === request) setMessage(request.controller.signal.aborted ? "Sealing cancelled." :
+        if (attempt.isCurrent(request)) setMessage(request.controller.signal.aborted ? "Sealing cancelled." :
           "PDF sealing failed: " + error.message);
       } finally {
-        if (activeRequest.current === request) {
+        if (attempt.isCurrent(request)) {
           if (request.controller.signal.aborted) setMessage("Sealing cancelled.");
-          activeRequest.current = null;
-          setLoading(false);
-          setAuthenticating(false);
           setCheckingAccount(false);
-          setCancelling(false);
           setProgress(null);
-          // Settling an attempt must leave a stable result, especially after
-          // cancellation. A new sign-in explicitly restarts local PDF work.
           setPreparationPaused(true);
+          attempt.settle(request);
         }
       }
     })();
@@ -371,40 +353,34 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
       setMessage("Choose one of the prepared sign-in links.");
       return;
     }
-    if (activeRequest.current) return;
-    const controller = new AbortController();
-    const request = { controller };
-    activeRequest.current = request;
-    setLoading(true);
+    const request = attempt.reserve();
+    if (!request) return;
+    const { controller } = request;
     setProgress({ stage: "preparing" });
-    setCancelling(false);
     setMessage("");
     setSigningIdentity(null);
-    setAuthenticating(false);
+    attempt.transition(request, "sealing");
     try {
       // Private-key/offline sealing never requires an account network request.
       const matchingPublicKey = selectedMethod === "private-key" ? await deriveSigningPublicKey(privateKey) : null;
       if (matchingPublicKey) await validateSigningKeyPair({ privateKey, publicKey: matchingPublicKey });
-      if (activeRequest.current !== request || controller.signal.aborted) return;
+      if (!attempt.isActive(request)) return;
       const result = await sealPdfInBrowser({
         file, privateKey, publicKey: matchingPublicKey, bootstrapUrl: BOOTSTRAP_URL,
         encodingStrategy: "automatic", pageScalingStrategy, signal: controller.signal,
         onProgress: update => {
-          if (activeRequest.current === request && !controller.signal.aborted) setProgress(update);
+          if (attempt.isActive(request)) setProgress(update);
         },
       });
-      if (activeRequest.current !== request || controller.signal.aborted) return;
+      if (!attempt.isActive(request)) return;
       setMessage(completeSealedPdfDownload(file.name, result));
     } catch (error) {
-      if (activeRequest.current === request) setMessage(controller.signal.aborted ? "Sealing cancelled." : `PDF sealing failed: ${error.message}`);
+      if (attempt.isCurrent(request)) setMessage(controller.signal.aborted ? "Sealing cancelled." : `PDF sealing failed: ${error.message}`);
     } finally {
-      if (activeRequest.current === request) {
+      if (attempt.isCurrent(request)) {
         if (controller.signal.aborted) setMessage("Sealing cancelled.");
-        activeRequest.current = null;
-        setAuthenticating(false);
-        setLoading(false);
-        setCancelling(false);
         setProgress(null);
+        attempt.settle(request);
       }
     }
   }
