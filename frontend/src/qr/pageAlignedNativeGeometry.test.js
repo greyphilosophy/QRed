@@ -5,7 +5,7 @@ import jsQR from "jsqr";
 import { createQRedQrSymbol } from "../qredQr.js";
 import { qrPayloadBytes } from "../sealFormat.js";
 import { repackPageSeals } from "../sealRepacking.js";
-import { createPageAlignedScanner, locatePaper, pageWatermarkRegions } from "./pageAlignedScan.js";
+import { createPageAlignedScanner, locatePaper, pageWatermarkRegions, scanPageAlignedImage, scanPageAlignedPreview } from "./pageAlignedScan.js";
 import { qredPayloadFromScanResult } from "./qrPayload.js";
 import { readErasedQrMatrix } from "./qrErasureRecovery.js";
 import { recoverRefinedQrRegion } from "./pageAlignedRecovery.js";
@@ -242,4 +242,24 @@ it.each([false, true])("reuses native edge measurements only after completion (n
   run();
   expect(nativeReads).toBe(completed);
   expect(digest(pixels)).toBe(before);
+}, 90000);
+
+// A full-page-only preview miss cannot disqualify a four-quadrant watermark.
+// Keep real optical decoding and require every original fixture payload.
+it("recovers all four distinct seals after a full-page-only preview miss", () => {
+  const before = digest(fourCodes.data);
+  const previewCheckpoint = vi.fn();
+  expect(scanPageAlignedPreview(fourCodes, { onSeal: previewCheckpoint })).toEqual([]);
+  expect(jsQR.mock.calls.length).toBeLessThanOrEqual(2);
+  expect(previewCheckpoint).not.toHaveBeenCalled();
+  expect(recoverRefinedQrRegion).not.toHaveBeenCalled();
+
+  jsQR.mockClear();
+  const onSeal = vi.fn();
+  const result = scanPageAlignedImage(fourCodes, { deep: true, maxAttempts: 64, onSeal });
+  expect(result).toHaveLength(4);
+  expect(new Set(result.map(found => found.seal))).toEqual(new Set(seals));
+  expect(new Set(onSeal.mock.calls.map(([seal]) => seal))).toEqual(new Set(seals));
+  expect(jsQR.mock.calls.length).toBeLessThanOrEqual(64);
+  expect(digest(fourCodes.data)).toBe(before);
 }, 90000);

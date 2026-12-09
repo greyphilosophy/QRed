@@ -17,6 +17,9 @@ beforeEach(() => {
   recoverRefinedQrRegion.mockReset().mockReturnValue(null);
 });
 
+// Try the predictable full-page grid before expensive local alignment. The
+// two matrix attempts belong to the entire preview, not each format,
+// rotation or print-scale hypothesis. A miss is not a final scan result.
 it("shares two preview attempts across the ranked page and version hypotheses", () => {
   // Keep real paper finding and public-pattern scoring. Make decoding miss
   // so the probe must enforce its cap even though more candidates exist.
@@ -49,3 +52,15 @@ it("honors an already-cancelled preview before reading the photograph", () => {
   expect(jsQR).not.toHaveBeenCalled();
   expect(readErasedQrMatrix).not.toHaveBeenCalled();
 });
+
+// A preview miss must leave the same pixels eligible for deeper recovery.
+it("still attempts deep refinement on the same photograph after a preview miss", () => {
+  expect(scanPageAlignedPreview(photo)).toEqual([]);
+  expect(jsQR).toHaveBeenCalledTimes(2);
+  expect(recoverRefinedQrRegion).not.toHaveBeenCalled();
+
+  jsQR.mockClear();
+  expect(scanPageAlignedImage(photo, { deep: true, maxAttempts: 0 })).toEqual([]);
+  expect(jsQR).not.toHaveBeenCalled();
+  expect(recoverRefinedQrRegion).toHaveBeenCalled();
+}, 30000);
