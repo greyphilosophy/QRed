@@ -33,14 +33,9 @@ export async function observeSealedOcr(canvas, words, reference, corners, signal
       box = { x0: Math.min(...points.map(p => p.x)), y0: Math.min(...points.map(p => p.y)),
         x1: Math.max(...points.map(p => p.x)), y1: Math.max(...points.map(p => p.y)) };
     }
-    // An overwide OCR box can miss row assignment by its center but still
-    // cover signed letters. It cannot be treated as independent artwork.
     if (record.line === null && layout.lines.some(line => intersection(box, line.bbox) > 0)) continue;
     const nearby = words.flatMap((word, i) => intersection(box, word.bbox) > 0 ? [i] : []);
     if (!nearby.length && pdf && record.line === null) missing.push({ text: record.text, box });
-    // A logo may produce nearby overlapping word boxes. Only a second
-    // candidate at this same location makes the association ambiguous.
-    // Other overlapping observations retain their own independent findings.
     const candidates = nearby.filter(i => pdf ? sameBox(box, words[i].bbox) :
       intersection(box, words[i].bbox) >= .8 * Math.max(area(box), area(words[i].bbox)));
     if (candidates.length !== 1) continue;

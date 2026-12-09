@@ -26,7 +26,6 @@ export function ocrWitnessBox(word, layoutLines, width, height) {
 }
 
 // Hash the unaltered, opaque RGBA samples in this exact half-open pixel box.
-// Any unsupported surface or failed read simply cannot corroborate the OCR.
 export async function ocrCropHash(context, bbox) {
   const area = ocrCropArea(bbox, context?.canvas?.width, context?.canvas?.height);
   if (!area || area > MAX_OCR_BASELINE_PIXELS) return null;

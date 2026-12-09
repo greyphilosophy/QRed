@@ -1,3 +1,5 @@
+import { setImmediate } from "node:timers/promises";
+import * as baselineCodec from "../ocrBaseline.js";
 import { createHash } from "node:crypto";
 import { createCanvas } from "@napi-rs/canvas";
 import { expect, it, vi } from "vitest";
@@ -45,6 +47,8 @@ it("hashes the full signed row and any protruding word, including ink outside di
   expect(ocrWitnessBox(exterior, decoded, 100, 100)).toEqual(exterior.bbox);
 });
 
+// Banner backgrounds can move the word center outside a signed row. Partial
+// overlap still belongs to text comparison and must not become artwork.
 it("treats a wide banner word crossing signed text as an unresolved row reading", async () => {
   const ctx = surface(), readings = { text: "Orientation Complete", lines: [{ x: .37, y: .2, width: .26, height: .2 }] };
   // Both broad word boxes overlap the centered signed banner, although
@@ -100,6 +104,42 @@ it("shares the displayed rotation, native 2× sampling and bounded rounded dimen
   }
 });
 
+// A cancelled PDF.js render can still own the raster after cancel() returns.
+// Wait for settlement before destroying it, even on the optional second pass.
+it.each(["primary", "baseline"])("waits for a cancelled %s render to release its canvas", async pass => {
+  const started = Promise.withResolvers(), render = Promise.withResolvers();
+  const controller = new AbortController(), cancel = vi.fn();
+  const page = fakePage(50, 50);
+  page.render = () => {
+    started.resolve();
+    return { promise: render.promise, cancel };
+  };
+  const factory = { create: vi.fn((w, h) => {
+    const context = surface(w, h);
+    return { canvas: context.canvas, context };
+  }), destroy: vi.fn() };
+  const engine = { setParameters: vi.fn(), recognize: vi.fn(), terminate: vi.fn() };
+  const reader = createSourceOcr(async () => engine);
+  try {
+    const pending = pass === "primary" ? reader.read(page, factory, controller.signal)
+      : reader.readBaseline(page, factory, reading, controller.signal);
+    const outcome = pending.then(() => undefined, error => error);
+    await started.promise;
+    controller.abort();
+    // Drain the abort handlers while the renderer is deliberately still pending.
+    await setImmediate();
+    const destroyedEarly = factory.destroy.mock.calls.length;
+    render.reject(new Error("Renderer released the canvas"));
+    expect(await outcome).toBe(controller.signal.reason);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(destroyedEarly).toBe(0);
+    expect(factory.destroy).toHaveBeenCalledOnce();
+    expect(factory.destroy.mock.calls[0][0]).toBe(factory.create.mock.results[0].value);
+    expect(engine.recognize).not.toHaveBeenCalled();
+  } finally { await reader.close(); }
+  expect(engine.terminate).toHaveBeenCalledOnce();
+});
+
 it("uses one worker for primary and comparison reads and releases the raster on cancellation", async () => {
   const page = fakePage(50, 50), factory = { create: vi.fn((w, h) => {
     const context = surface(w, h); return { canvas: context.canvas, context };
@@ -132,6 +172,8 @@ it("skips the second render when a vertical row cannot register with the verifie
   await reader.close();
 });
 
+// A failed optional capture must preserve the primary reading. Once pixels
+// have been read, comparison and encoding errors must still reach the caller.
 it("keeps the successful primary read when optional capture fails", async () => {
   const ctx = surface(150, 150), page = fakePage(50, 50);
   const factory = { create: () => ({ context: ctx, canvas: ctx.canvas }), destroy: vi.fn() };
@@ -143,5 +185,41 @@ it("keeps the successful primary read when optional capture fails", async () => 
     expect((await reader.read(page, factory))[0].text).toBe("1");
     expect(await reader.readBaseline(page, factory, reading)).toBeUndefined();
     expect(factory.destroy).toHaveBeenCalledTimes(2);
+  } finally { await reader.close(); }
+});
+
+it("propagates a baseline encoding failure after capture and releases the surface", async () => {
+  const page = fakePage(50, 50);
+  const factory = { create: (w, h) => {
+    const context = surface(w, h);
+    return { canvas: context.canvas, context };
+  }, destroy: vi.fn() };
+  const engine = { setParameters: vi.fn(), terminate: vi.fn(), recognize: vi.fn().mockResolvedValue({
+    data: { blocks: [{ paragraphs: [{ lines: [{ words: [route, number, digit] }] }] }] },
+  }) };
+  const reader = createSourceOcr(async () => engine);
+  const failure = new Error("Fictional baseline encoding failure");
+  const encode = vi.spyOn(baselineCodec, "encodeOcrBaseline").mockImplementationOnce(() => { throw failure; });
+  try {
+    await expect(reader.readBaseline(page, factory, reading)).rejects.toBe(failure);
+    expect(encode).toHaveBeenCalledOnce();
+    expect(factory.destroy).toHaveBeenCalledOnce();
+    const retry = await reader.readBaseline(page, factory, reading);
+    expect(retry.words).toMatchObject([{ text: "1", line: 1, inkHash: expect.any(String) }]);
+    expect(factory.destroy).toHaveBeenCalledTimes(2);
+  } finally {
+    encode.mockRestore();
+    await reader.close();
+  }
+});
+
+it("propagates primary capture errors instead of treating the first read as optional", async () => {
+  const failure = new Error("Fictional recognition failure"), context = surface(150, 150);
+  const factory = { create: () => ({ canvas: context.canvas, context }), destroy: vi.fn() };
+  const engine = { setParameters: vi.fn(), terminate: vi.fn(), recognize: vi.fn().mockRejectedValue(failure) };
+  const reader = createSourceOcr(async () => engine);
+  try {
+    await expect(reader.read(fakePage(50, 50), factory)).rejects.toBe(failure);
+    expect(factory.destroy).toHaveBeenCalledOnce();
   } finally { await reader.close(); }
 });

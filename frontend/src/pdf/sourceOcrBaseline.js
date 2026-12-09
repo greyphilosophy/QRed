@@ -30,9 +30,6 @@ export async function buildSourceOcrBaseline({ text, lines }, words, context, si
   const selected = [], seenBoxes = new Set();
   for (const [index, word] of words.entries()) {
     if (covered.has(index) && !disputed.has(index)) continue;
-    // A banner can be much wider than its lettering. OCR can include its
-    // background in a word box, putting the center outside the signed row.
-    // Partial overlap still belongs to the ordinary text comparison.
     const b = word.bbox;
     if (!covered.has(index) && b && layout.some(({ bbox: a }) =>
       b.x0 < a.x1 && b.x1 > a.x0 && b.y0 < a.y1 && b.y1 > a.y0)) continue;

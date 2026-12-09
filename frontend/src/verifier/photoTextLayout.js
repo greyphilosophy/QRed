@@ -221,7 +221,6 @@ export function assignPhotoLines(lines, words, { edgeTolerance = .5 } = {}) {
       const margin = Math.min((box.y1 - box.y0) * .25, (box.x1 - box.x0) * 1.5);
       candidates = assigned.filter(line => contains(line.polygon, x - margin, y) || contains(line.polygon, x + margin, y));
     }
-    // Overlapping PDF line boxes must not reuse one photographed word twice.
     candidates.sort((a, b) => Math.abs(y - (a.bbox.y0 + a.bbox.y1) / 2)
       - Math.abs(y - (b.bbox.y0 + b.bbox.y1) / 2));
     if (candidates.length > 1) candidates[0].ambiguousAssignment = true;
@@ -258,9 +257,6 @@ function areaInsideLine(polygon, box) {
 
 function locatedSourceReading(line, words, { width, height }) {
   if (!line.sourceReading || line.ambiguousAssignment || !words.length) return undefined;
-  // A center point is enough to assign a word for ordinary comparison, but
-  // cannot justify an exception based on a repeated source reading. Require
-  // valid observed boxes with at least half their area inside this one line.
   return words.every(({ bbox: b }) => b && [b.x0, b.y0, b.x1, b.y1].every(Number.isFinite)
     && b.x0 >= 0 && b.y0 >= 0 && b.x1 <= width && b.y1 <= height && b.x1 > b.x0 && b.y1 > b.y0
     && areaInsideLine(line.polygon, b) >= (b.x1 - b.x0) * (b.y1 - b.y0) / 2)
@@ -287,8 +283,6 @@ export function compareLocatedPhotoText(expected, words, dimensions, lines) {
         comparison.differences.pop();
       }
       for (const difference of comparison.differences) {
-        // Repeating an ambiguous numeral still calls for a visual check of
-        // the value. A different reading, even on this line, has no exemption.
         const numeric = /[\p{N}\p{Sc}%]/u.test(difference.expected + difference.observed);
         difference.review = numeric ? "number" : "sourceOcr";
         difference.sourceReading = sourceReading;
@@ -305,7 +299,6 @@ export function compareLocatedPhotoText(expected, words, dimensions, lines) {
         && line.text.startsWith(difference.expected + " ") ? { weakLeadingGlyph: true } : {}),
     })));
   }
-  // An expected-region crop is never permission to ignore added text elsewhere.
   const outside = new Map();
   words.forEach((word, index) => {
     if (used.has(index) || !String(word.text || "").trim()) return;
