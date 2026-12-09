@@ -1,0 +1,58 @@
+name: Issue 355 footer QR investigation
+
+on:
+  push:
+    branches: [investigate/355-footer-qr]
+
+permissions:
+  contents: read
+
+jobs:
+  footer:
+    name: Footer QR sample (${{ matrix.sample }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sample: fail-window-1, timestamp: "2026-12-08T20:40:15.000Z" }
+          - { sample: fail-window-2, timestamp: "2026-12-08T20:40:20.123Z" }
+          - { sample: fail-window-3, timestamp: "2026-12-08T20:40:25.456Z" }
+          - { sample: fail-window-4, timestamp: "2026-12-08T20:40:30.789Z" }
+          - { sample: retry-window-1, timestamp: "2026-12-08T21:44:25.000Z" }
+          - { sample: retry-window-2, timestamp: "2026-12-08T21:44:30.123Z" }
+          - { sample: repeat-a, timestamp: "2026-12-08T20:40:20.123Z" }
+          - { sample: repeat-b, timestamp: "2026-12-08T20:40:20.123Z" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: |
+          if ! command -v pdftoppm >/dev/null; then
+            sudo apt-get install -y poppler-utils || {
+              sudo apt-get update
+              sudo apt-get install -y poppler-utils
+            }
+          fi
+          pdftoppm -v
+      - name: Run unchanged footer acceptance assertions and diagnostic probes
+        working-directory: frontend
+        env:
+          QRED_FOOTER_TIMESTAMP: ${{ matrix.timestamp }}
+          QRED_FOOTER_DIAGNOSTICS: "1"
+          QRED_TEST_ARTIFACT_DIR: ${{ github.workspace }}/test-artifacts
+        run: npm exec vitest -- run src/pdfClientSeal.test.js -t "prints two balanced smaller grids"
+      - name: Retain fictional experiment results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: issue-355-${{ matrix.sample }}
+          path: test-artifacts/issue-355-footer-*/
+          if-no-files-found: warn
+          retention-days: 14
