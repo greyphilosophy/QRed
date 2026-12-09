@@ -84,7 +84,7 @@ def main():
                 page.on("pageerror", lambda _: result.update(page_errors=result["page_errors"] + 1))
                 try:
                     page.goto(origin + ("/#/check" if route == "/" else route), wait_until="networkidle")
-                    page.get_by_text("Prepare for offline checking", exact=True).click()
+                    page.locator("summary").filter(has_text="Prepare for offline checking").click()
                     page.get_by_role("button", name="Prepare offline checking", exact=True).click()
                     page.get_by_role("button", name="Offline text checking ready", exact=True).wait_for(state="attached", timeout=90000)
                     page.wait_for_function("""async () => (await Promise.all((await caches.keys()).map(async k =>
