@@ -669,9 +669,8 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
     return quad;
   }
 
-  // Preview edges can sit a fraction of a native pixel inward. Reuse the
-  // measured orientation/scale, but sample this missing region from the same
-  // photo using native edges and its two best optically measured versions.
+  // Sample the missing region at the measured orientation/scale using its
+  // two best optically measured versions.
   function recoverWithNativePaper(region, orientation, scale, budget) {
     const quad = nativePaper(budget.shouldContinue);
     if (!quad || !quad.some((point, i) => distance(point, paperResult.quad[i]) > .05)) return null;
@@ -691,9 +690,6 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
       contexts = [];
       // Keep every established physical format, margin, orientation and print
       // scale. Rotate coordinates before reconstructing public QR patterns.
-      // A PDF reference raster can retain the page's public /Rotate value;
-      // its crop bounds still describe the unrotated page coordinate system.
-      // Select that known orientation without expanding the decode budget.
       const rotation = Number.isFinite(image.rotation) && image.rotation % 90 === 0
         ? ((image.rotation % 360) + 360) % 360 / 90 : 0;
       for (const orientation of image.bounds ? [rotation] : [0, 2, 1, 3]) {

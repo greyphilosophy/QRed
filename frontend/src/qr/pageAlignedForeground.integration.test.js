@@ -125,3 +125,63 @@ it.each([
   expect(verified[0]).toMatchObject({ status: "VALID", signature_valid: true });
   expect(hash(image.data)).toBe(before);
 }, 15_000);
+
+function rotateReferenceRaster(image, rotation) {
+  const turns = ((rotation % 360) + 360) % 360 / 90;
+  const width = turns % 2 ? image.height : image.width;
+  const height = turns % 2 ? image.width : image.height;
+  const data = new Uint8ClampedArray(image.data.length);
+  const at = (x, y) => {
+    if (turns === 1) return [image.height - 1 - y, x];
+    if (turns === 2) return [image.width - 1 - x, image.height - 1 - y];
+    if (turns === 3) return [y, image.width - 1 - x];
+    return [x, y];
+  };
+  for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
+    const [rx, ry] = at(x, y);
+    const from = (y * image.width + x) * 4, to = (ry * width + rx) * 4;
+    data[to] = image.data[from];
+    data[to + 1] = image.data[from + 1];
+    data[to + 2] = image.data[from + 2];
+    data[to + 3] = image.data[from + 3];
+  }
+  return { image: { ...image, width, height, data, rotation }, at };
+}
+
+// A PDF reference raster can retain the page's public /Rotate value while
+// its crop bounds still describe the unrotated page coordinate system.
+// Use that known orientation within the original decode budget, rather
+// than silently guessing a different orientation for a known raster.
+it.each([0, 90, 180, 270, -90, 450])("recovers a bounded reference raster at public rotation %i", async rotation => {
+  const original = observedWatermark().image;
+  const originalBefore = hash(original.data);
+  const { image, at } = rotateReferenceRaster(original, rotation);
+  const before = hash(image.data);
+  const checkpoints = [];
+  const options = { fullPageOnly: true, maxAttempts: 4 };
+  const found = scanPageAlignedImage(image, { ...options, onSeal: seal => checkpoints.push(seal) });
+  expect(found.map(value => value.seal)).toEqual(reference.seals);
+  expect(checkpoints).toEqual(reference.seals);
+  const region = pageWatermarkRegions(1, original.bounds, { marginPoints: 36 })[0];
+  const [left, top] = at((original.width - 1) * region.x, (original.height - 1) * region.y);
+  const [right, bottom] = at((original.width - 1) * (region.x + region.width),
+    (original.height - 1) * (region.y + region.height));
+  const location = found[0].code.location;
+  expect(location.topLeftCorner.x).toBeCloseTo(left, 5);
+  expect(location.topLeftCorner.y).toBeCloseTo(top, 5);
+  expect(location.bottomRightCorner.x).toBeCloseTo(right, 5);
+  expect(location.bottomRightCorner.y).toBeCloseTo(bottom, 5);
+  const verified = await verifySealCollection(found.map(value => value.seal), reference.publicKey);
+  expect(verified).toHaveLength(1);
+  expect(verified[0]).toMatchObject({ status: "VALID", signature_valid: true });
+  if (rotation === 90) {
+    const rejectedCheckpoints = [];
+    const wrong = scanPageAlignedImage({ ...image, rotation: 0 }, {
+      ...options, onSeal: seal => rejectedCheckpoints.push(seal),
+    });
+    expect(wrong).toEqual([]);
+    expect(rejectedCheckpoints).toEqual([]);
+  }
+  expect(hash(image.data)).toBe(before);
+  expect(hash(original.data)).toBe(originalBefore);
+}, 15_000);
