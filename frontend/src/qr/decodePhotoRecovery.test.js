@@ -122,6 +122,27 @@ it.each([true, false])("uses only already-trusted account authority keys (availa
   expect((await verifyQRedSeals([result.text], "")).status).toBe(available ? "VALID" : "UNVERIFIED");
 });
 
+// Eight signature checks are available for single originals. Keep the
+// first rejection if a correction would require a ninth check.
+it.each([7, 8])("limits retries after %i distinct invalid originals", async failures => {
+  const readings = Array.from({ length: failures }, (_, index) => {
+    const bytes = qrPayloadBytes(good);
+    bytes[bytes.length - 1] = 65 + index;
+    return sealString(bytes);
+  });
+  const correction = vi.fn();
+  createPhotoScan.mockImplementation(function* () {
+    for (const text of readings) yield found(text);
+    correction();
+    return found(good);
+  });
+  const result = await decodePhotoWithRecovery(image, { publicKey: keys.publicKey });
+  expect(correction).toHaveBeenCalledTimes(failures === 7 ? 1 : 0);
+  expect(result).toEqual(found(failures === 7 ? good : readings[0]));
+  await expect(verifyQRedSeals([result.text], keys.publicKey))
+    .resolves.toMatchObject({ status: failures === 7 ? "VALID" : "INVALID" });
+});
+
 it("bounds candidate verification and returns the original failure without collecting alternatives", async () => {
   let offered = 0;
   createPhotoScan.mockImplementation(function* () {
@@ -217,6 +238,38 @@ it.each([true, false])("uses the normal authority registry for recovered account
   expect(resumed).toHaveBeenCalledOnce();
   await expect(verifyQRedSeals(result.texts, "")).resolves.toMatchObject({ status: available ? "VALID" : "UNVERIFIED",
     signature_valid: available, identity_authenticated: available });
+});
+
+// A failed digest cannot identify which piece was wrong. Retain every
+// alternative and independent record, but stop requesting optical work
+// once the resolver exhausts its budget. With one check left a later
+// correction must still be able to use the retained good pieces.
+it.each([31, 33])("handles %i competing first chunks without losing independent evidence", async count => {
+  const alternatives = Array.from({ length: count }, (_, index) => {
+    const bytes = qrPayloadBytes(accountChunks[0]);
+    bytes[bytes.length - 1] ^= index + 1;
+    return sealString(bytes);
+  });
+  const first = collection([...alternatives, ...accountChunks.slice(1), chunks[0]]);
+  const resumed = vi.fn(), rejected = vi.fn();
+  authorities[authorityId] = keys.publicKey;
+  createPhotoScan.mockImplementation(function* () {
+    const reply = yield first;
+    resumed(reply);
+    return found(accountChunks[0]);
+  });
+  const result = await decodePhotoWithRecovery(image, { onRejectedCandidate: rejected });
+  expect(rejected.mock.calls).toEqual([[first]]);
+  if (count === 33) {
+    expect(resumed).not.toHaveBeenCalled();
+    expect(result).toEqual(first);
+    return;
+  }
+  expect(resumed).toHaveBeenCalledWith({ retryMultipart: true, texts: first.texts,
+    skipPayloads: first.texts.slice(0, -1) });
+  expect(result).toEqual(collection([...accountChunks, chunks[0]]));
+  await expect(verifyQRedSeals(result.texts.slice(0, -1), ""))
+    .resolves.toMatchObject({ status: "VALID", identity_authenticated: true });
 });
 
 // A terminal partial reading must not hide a previously complete but

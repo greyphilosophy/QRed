@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, expect, it } from "vitest";
-import { qrPayloadBytes, sealString } from "../sealFormat.js";
+import { encodeChunk, qrPayloadBytes, sealString, sha256 } from "../sealFormat.js";
 import { repackPageSeals } from "../sealRepacking.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
 import { verifySealCollection } from "../sealCollection.js";
@@ -17,6 +17,46 @@ beforeAll(async () => {
   otherChunks = await repackPageSeals(fixture("content-aware-watermark").seals);
   const damaged = qrPayloadBytes(chunks[0]); damaged[damaged.length - 1] ^= 1;
   rejected = collection([sealString(damaged), ...chunks.slice(1)]);
+});
+
+// A rejected single original stays separate from genuine partial progress.
+// Even a two-piece rejected set, however, contains evidence withheld while
+// checking its digest. A watchdog timeout must keep both pieces and later
+// alternatives so the normal verifier can still recover the signed record.
+it("combines a corrective reading with the smallest rejected multipart set", async () => {
+  const bytes = qrPayloadBytes(reference.seals[0]), digest = await sha256(bytes);
+  const middle = Math.floor(bytes.length / 2);
+  const first = sealString(encodeChunk(digest, 0, 2, bytes.slice(0, middle)));
+  const second = sealString(encodeChunk(digest, 1, 2, bytes.slice(middle)));
+  const damaged = qrPayloadBytes(first);
+  damaged[damaged.length - 1] ^= 1;
+  const fallback = collection([sealString(damaged), second]);
+  await expect(verifyQRedSeals(fallback.texts, reference.publicKey)).resolves.toMatchObject({ status: "INVALID" });
+  const result = photoScanCheckpoint({ status: "found", text: first }, fallback);
+  expect(result).toEqual(collection([...fallback.texts, first]));
+  const resolved = await createMultipartCandidateResolver({ publicKey: reference.publicKey })(result);
+  expect(resolved.action).toEqual(collection([first, second]));
+  await expect(verifyQRedSeals(resolved.action.texts, reference.publicKey)).resolves.toMatchObject({ status: "VALID" });
+});
+
+it("keeps the rejected checkpoint and its metadata when no later payload arrives", () => {
+  const fallback = { ...rejected, timedOut: true };
+  expect(photoScanCheckpoint(null, fallback)).toEqual(fallback);
+  expect(photoScanCheckpoint(collection([]), fallback)).toEqual(fallback);
+});
+
+it("counts distinct checkpoint readings up to 65,536 characters before falling back", () => {
+  // Each framed chunk occupies 2,048 characters. One reading overlaps
+  // the rejected pair and must not consume the allowance a second time.
+  const group = (tag, count) => Array.from({ length: count }, (_, index) =>
+    sealString(encodeChunk(new Uint8Array(32).fill(tag), index, count, new Uint8Array(1478))));
+  const pair = group(1, 2), later = group(2, 31).slice(1);
+  const fallback = collection(pair), combined = [...pair, ...later];
+  expect(combined.join("")).toHaveLength(65536);
+  expect(photoScanCheckpoint(collection([pair[1], ...later]), fallback)).toEqual(collection(combined));
+  later[0] = later[0].replace("#", "x#");
+  expect([...pair, ...later].join("")).toHaveLength(65537);
+  expect(photoScanCheckpoint(collection(later), fallback)).toEqual(fallback);
 });
 
 it("retains the fourth recovered piece and the real failure when a complete multipart retry times out", async () => {

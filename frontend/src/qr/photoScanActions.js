@@ -15,10 +15,6 @@ export function mergePhotoScanActions(action, retained) {
 }
 
 export function photoScanCheckpoint(partial, fallback) {
-  // The recovery worker rejects a single original separately from genuine
-  // multipart progress. A rejected multi-part collection, however, includes
-  // recovered pieces withheld from progress while its digest was checked.
-  // Keep those pieces and any later observations if the watchdog must stop it.
   if (fallback?.status !== "found-multiple" || actionTexts(fallback).length < 2) {
     return partial || fallback;
   }
