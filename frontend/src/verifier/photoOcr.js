@@ -1,7 +1,7 @@
 import { createWorker } from "tesseract.js";
 import { DOCUMENT_OCR_PARAMETERS, openLocalOcrWorker, recognizedWords } from "../ocrEngine.js";
-import { captionLineCandidates, comparePageReading, isPrintedCaption, preparePhotoReading } from "./photoReading.js";
-import { locateNavigationCaption, navigationCaptionRetryScale } from "./photoNavigationCaption.js";
+import { comparePageReading, preparePhotoReading } from "./photoReading.js";
+import { recoverPhotoCaptions } from "./photoCaptionRecovery.js";
 import { indicesInsidePhotoCrop, signedPhotoLines } from "./photoTextLayout.js";
 import { applyTextRetries, planTextRetries, MAX_TEXT_RETRIES, TEXT_RETRY_MS, TEXT_RETRY_PIXELS } from "./photoOcrRetry.js";
 import { needsPageReread, pageReadingCanvas, preferPageReread } from "./photoOcrFallback.js";
@@ -13,7 +13,6 @@ import { discoverUnobservedInk, prepareInkDiscovery } from "./inkDiscoveryClient
 import { invertSolidFill, mergeArtifactRetries, solidFillRetries, uniformPunctuationArtifacts } from "./photoOcrArtifacts.js";
 import { observeSealedOcr } from "./ocrBaselineComparison.js";
 import { confirmNavigationInk } from "./photoNavigationInk.js";
-import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
 import { completeIdentifierReading, identifierReadingCanvas } from "./photoIdentifierRetry.js";
 
 const MAX_EMPTY_CROP_RETRIES = 2;
@@ -116,101 +115,15 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
             if (worker === current) await current.setParameters({ thresholding_kfactor: "0.2" });
           }
         }
-        const navigation = await locateNavigationCaption(canvas, words, prepared.codes,
-          { pageNumber: reference.pageNumber, prepareImage, signal: controller.signal });
-        const candidates = captionLineCandidates(words, prepared.codes).filter(line =>
-          !navigation || !line.indices.some(i => navigation.line.indices.includes(i)));
-        if (navigation) candidates.unshift(navigation.line);
-        if (candidates.length) {
-          const removed = new Set(), replacements = new Map();
-          await current.setParameters({ tessedit_pageseg_mode: "7" });
-          try {
-            for (const line of candidates) {
-              const left = Math.max(0, Math.floor(line.x0) - 8), top = Math.max(0, Math.floor(line.y0) - 8);
-              const width = Math.min(canvas.width - left, Math.ceil(line.x1) - left + 8);
-              const height = Math.min(canvas.height - top, Math.ceil(line.y1) - top + 8);
-              if (width * height > 250000) continue;
-              const detail = document.createElement("canvas");
-              let scale = 2;
-              detail.width = width * scale; detail.height = height * scale;
-              try {
-                const context = detail.getContext("2d");
-                const draw = () => context.drawImage(canvas, left, top, width, height, 0, 0, detail.width, detail.height);
-                draw();
-                let caption = await recognize(detail), inverse;
-                // Interpolation can blur the URL's descender. Keep the straight
-                // reading unless only the caption's first word remains unclear.
-                if (line.tilt && /^Veri[lt]y at qred\.org$/.test(caption.map(w => w.text).join(" "))) {
-                  context.fillStyle = "white"; context.fillRect(0, 0, detail.width, detail.height);
-                  context.translate(detail.width / 2, detail.height / 2); context.rotate(-line.tilt);
-                  context.translate(-detail.width / 2, -detail.height / 2);
-                  draw();
-                  caption = await recognize(detail);
-                  inverse = context.getTransform().inverse();
-                }
-                const retryScale = line === navigation?.line
-                  ? navigationCaptionRetryScale(caption, navigation.code, { width, height }) : 0;
-                if (retryScale) {
-                  // A tiny URL descender needs more sampling detail. This is
-                  // one bounded fresh draw of original pixels, with no URL or
-                  // signed document wording supplied to recognition.
-                  scale = retryScale;
-                  detail.width = width * scale; detail.height = height * scale;
-                  inverse = undefined;
-                  draw();
-                  caption = await recognize(detail);
-                }
-                if (!isPrintedCaption(caption)) continue;
-                const mapped = caption.map(word => {
-                  const { x0, x1, y0, y1 } = word.bbox;
-                  const points = [{ x: x0, y: y0 }, { x: x0, y: y1 }, { x: x1, y: y0 }, { x: x1, y: y1 }]
-                    .map(p => inverse ? inverse.transformPoint(p) : p);
-                  return { ...word, bbox: {
-                    x0: left + Math.min(...points.map(p => p.x)) / scale, x1: left + Math.max(...points.map(p => p.x)) / scale,
-                    y0: top + Math.min(...points.map(p => p.y)) / scale, y1: top + Math.max(...points.map(p => p.y)) / scale,
-                  } };
-                });
-                const x0 = Math.min(...mapped.map(w => w.bbox.x0)), x1 = Math.max(...mapped.map(w => w.bbox.x1));
-                // Preserve every original word outside the newly read caption.
-                // In particular, never drop a nearby addition the crop missed.
-                const replaced = line.indices.filter(i => {
-                  const center = (words[i].bbox.x0 + words[i].bbox.x1) / 2;
-                  return center >= x0 && center <= x1;
-                });
-                if (line === navigation?.line) {
-                  // All three printed words must occupy their original places on an
-                  // independent reading. Other lettering inside or beside this crop
-                  // never belongs to the confirmed caption.
-                  if (caption.map(w => w.text).join(" ") !== "Verify at qred.org" ||
-                      caption.some(word => !(word.confidence >= OCR_REVIEW_THRESHOLD)) ||
-                      replaced.length !== 3 || mapped.some((w, j) => {
-                        const b = words[line.indices[j]].bbox, center = (w.bbox.x0 + w.bbox.x1) / 2;
-                        return center < b.x0 || center > b.x1 || w.bbox.y1 <= b.y0 || w.bbox.y0 >= b.y1;
-                      })) continue;
-                  if (line.retainUrlBounds) {
-                    const before = words[line.indices[2]].bbox, after = mapped[2].bbox;
-                    // The weak doubled-glyph route cannot drop a real prefix,
-                    // suffix or outside stroke merely because a tighter word
-                    // box reads as the expected URL. Retain every original edge.
-                    if (![after.x0, after.y0, after.x1, after.y1].every(Number.isFinite) ||
-                        after.x0 > before.x0 || after.y0 > before.y0 || after.x1 < before.x1 || after.y1 < before.y1) continue;
-                  }
-                  mapped.forEach((word, j) => {
-                    word.confirmedNavigationCaption = true;
-                    // Keep the tighter glyph bounds from the original photograph.
-                    word.bbox = words[line.indices[j]].bbox;
-                  });
-                  if (!prepared.codes.includes(navigation.code)) prepared.codes = [...prepared.codes, navigation.code];
-                }
-                if (replaced.length) {
-                  replaced.forEach(i => removed.add(i));
-                  replacements.set(Math.min(...replaced), mapped);
-                }
-              } finally { detail.width = detail.height = 0; }
-            }
-          } finally { if (worker === current) await current.setParameters({ tessedit_pageseg_mode: "3" }); }
-          words = words.flatMap((word, index) => replacements.get(index) || (removed.has(index) ? [] : [word]));
-        }
+        const captions = await recoverPhotoCaptions(canvas, words, prepared.codes, {
+          pageNumber: reference.pageNumber, prepareImage, signal: controller.signal, recognize,
+          setParameters: parameters => current.setParameters(parameters),
+          restoreParameters: async () => {
+            if (worker === current) await current.setParameters({ tessedit_pageseg_mode: "3" });
+          },
+        });
+        words = captions.words;
+        prepared.codes = captions.codes;
         prepared.codes = confirmNavigationInk(canvas, prepared.codes,
           { pageNumber: reference.pageNumber, signal: controller.signal });
         let retryReviews = [], resolvedCrops = [], retryDeadline, retryPixels = 0;

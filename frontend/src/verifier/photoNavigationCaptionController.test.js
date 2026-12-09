@@ -43,15 +43,22 @@ async function readCaption({ editOriginal, editIndependent, extraBefore = [], ex
   } finally { reader.dispose(); }
 }
 
+// All three printed words must occupy their original places on an
+// independent reading. Other lettering inside or beside this crop
+// never belongs to the confirmed caption.
 it("confirms the existing exact 2x reread at confidence 85 while retaining the original URL footprint", async () => {
   const { reading, reviews, original } = await readCaption();
   expect(reviews).toEqual([]);
   const confirmed = reading.words.filter(word => word.confirmedNavigationCaption);
   expect(confirmed.map(word => word.text)).toEqual(["Verify", "at", "qred.org"]);
   expect(confirmed[2].confidence).toBe(85);
+  // Keep the tighter glyph bounds from the original photograph.
   expect(confirmed.map(word => word.bbox)).toEqual(original.map(word => word.bbox));
 });
 
+// The weak doubled-glyph route cannot drop a real prefix, suffix or outside
+// stroke merely because a tighter word box reads as the expected URL.
+// Retain every original edge.
 it.each([
   { name: "a dropped leading prefix", edge: "x0", delta: 16 },
   { name: "a dropped suffix", edge: "x1", delta: -4 },
