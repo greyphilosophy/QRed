@@ -272,7 +272,21 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
     })).toBe(qr.seal);
   });
 
-  it.each([2, 3, 4])("checks the parity evidence for %i misread bits beyond the ranked erasures", outliers => {
+  // Offsets start after the first erasure budget (48 spare checks).
+  // The pair search needs 32 checks, so its last retry erases 16 more
+  // bits and can reach offset 16 + 191. At least one error must be in
+  // that window. Triples need 48 checks and two errors in offsets 0–47.
+  // Widening either window spends extra work guessing at reliable bits.
+  // Offset 300 lies outside the ranked list and still needs correction.
+  it.each([
+    { offsets: [26, 41], recover: true },
+    { offsets: [26, 41, 300], recover: true },
+    { offsets: [26, 41, 300, 420], recover: false },
+    { offsets: [207, 300], recover: true },
+    { offsets: [208, 300], recover: false },
+    { offsets: [26, 47, 300], recover: true },
+    { offsets: [26, 48, 300], recover: false },
+  ])("checks the parity evidence for misread bits at offsets $offsets", ({ offsets, recover }) => {
     const qr = fixture(), version = qr.symbol.version, bits = qr.bits.slice();
     const unknown = new Uint8Array(bits.length), reliability = new Float32Array(bits.length).fill(1);
     const { firstBlock, blockCount } = firstBlockModules(qr);
@@ -282,11 +296,7 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
     const equations = 8 * EC_CODEWORDS_BY_LEVEL[1][version] / blockCount;
     const erasedCount = equations - 48;
     const ranked = [...weak, ...firstBlock.filter(at => !unknown[at])];
-    // Include confidently measured errors beyond every erasure budget. For
-    // the triple, two sit just outside the largest parity reserve, and one
-    // falls outside the ranked list entirely.
-    const ranks = [erasedCount + 26, erasedCount + 41, erasedCount + 300, erasedCount + 420];
-    for (const rank of ranks.slice(0, outliers)) bits[ranked[rank]] ^= 1;
+    for (const offset of offsets) bits[ranked[erasedCount + offset]] ^= 1;
     for (const [rank, at] of ranked.slice(0, erasedCount + 230).entries()) {
       if (unknown[at]) continue;
       unknown[at] = 1; reliability[at] = 1 + rank / ranked.length;
@@ -294,7 +304,7 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
     const decode = rankedOutliers => readErasedQrMatrix(bits, unknown, version, null, { bitReliability: reliability, rankedOutliers });
     expect(decode(false)).toBeNull();
     const fixed = decode(true);
-    if (outliers === 4) { expect(fixed).toBeNull(); return; }
+    if (!recover) { expect(fixed).toBeNull(); return; }
     expect(qredPayloadFromScanResult(fixed && { data: "", version,
       binaryData: bytePayloadFromCodewords(fixed.dataCodewords, version) })).toBe(qr.seal);
   });
