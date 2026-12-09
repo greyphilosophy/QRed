@@ -21,11 +21,12 @@ async function example(outside = false) {
   source.inkHash = await ocrCropHash(ctx, ocrWitnessBox(source, layout.lines,400,400));
   const evidence = { text,width:200,height:200,layout,ocrBaseline:{profile:1,width:400,height:400,words:[source]} };
   const corners = [[0,0],[400,0],[400,400],[0,400]].map(([x,y])=>({x,y}));
+  const observe = (pdfPage = true) => observeSealedOcr(canvas, words, { text, evidence, pdfPage }, corners);
   async function compare({ pdfPage = true, after } = {}) {
-    const sealedOcr = await observeSealedOcr(canvas,words,{text,evidence,pdfPage},corners);
+    const sealedOcr = await observe(pdfPage);
     return comparePageReading(text,{words:after?.(words) || words,corners,sealedOcr},canvas,evidence);
   }
-  return {canvas,ctx,words,source,evidence,compare};
+  return {canvas,ctx,words,source,evidence,compare,observe};
 }
 
 // OCR agreement is useful even if a watermark or a rescan changed
@@ -83,4 +84,59 @@ it("uses photographic registration only to describe a repeat, never to claim ide
   const photo = await (await example()).compare({pdfPage:false});
   expect(photo.status).not.toBe("matches");
   expect(createReviewItems(photo)[0].reason).toBe("Same OCR reading at sealing");
+});
+
+// A wide OCR box can have its center outside a signed row but still cover
+// its lettering. Even one pixel of overlap rules out independent artwork.
+it.each([259, 260])("checks the signed row edge before corroborating artwork at x=%i", async x0 => {
+  const { ctx, words, source, observe } = await example(true);
+  const art = words.at(-1);
+  art.bbox = { x0, y0: 202, x1: 340, y1: 212 };
+  source.bbox = { ...art.bbox };
+  source.inkHash = await ocrCropHash(ctx, source.bbox);
+  const present = await observe();
+  expect(present.observations.map(item => item.word)).toEqual(x0 === 260 ? [art] : []);
+  words.pop();
+  const absent = await observe();
+  expect(absent.missing).toEqual(x0 === 260 ? [{ text: art.text, box: source.bbox }] : []);
+});
+
+// Overlapping logo boxes do not make an exact association ambiguous.
+// Keep the neighboring addition in review. Two candidates in the same
+// box, however, cannot safely corroborate either reading.
+it("retains an overlapping addition without losing the original artwork match", async () => {
+  const { words, compare, observe } = await example(true);
+  const art = words.at(-1);
+  const addition = { ...art, text: "VOID", confidence: 98, bbox: { ...art.bbox, x0: 306, x1: 335 } };
+  words.push(addition);
+  const proof = await observe();
+  expect(proof.observations).toHaveLength(1);
+  expect(proof.observations[0].word).toBe(art);
+  expect(proof.observations[0].samePixels).toBe(true);
+  const [item] = createReviewItems(await compare());
+  expect(item.difference).toMatchObject({ observed: "/ VOID", boxes: [art.bbox, addition.bbox] });
+  addition.bbox = { ...art.bbox };
+  expect((await observe()).observations).toEqual([]);
+  expect(createReviewItems(await compare())[0].difference.observed).toContain("VOID");
+});
+
+// An unreadable crop cannot corroborate the sealed OCR reading. Keep the
+// discrepancy visible even when the current text and coordinates still agree.
+it.each(["throw", "short", "unsupported", "transparent"])("keeps a digit in review after a %s pixel read", async mode => {
+  const { ctx, compare, source, evidence } = await example();
+  expect(createReviewItems(await compare())).toEqual([]);
+  const read = ctx.getImageData.bind(ctx);
+  ctx.getImageData = (...args) => {
+    if (mode === "throw") throw new Error("Fictional unreadable surface");
+    const { data } = read(...args);
+    if (mode === "unsupported") return { data: new Uint8Array(data) };
+    if (mode === "short") return { data: data.slice(0, -4) };
+    data[data.length - 1] = 0;
+    return { data };
+  };
+  const witness = ocrWitnessBox(source, evidence.layout.lines, 400, 400);
+  expect(await ocrCropHash(ctx, witness)).toBeNull();
+  const result = await compare();
+  expect(result).toMatchObject({ status: "uncertain", baselineMatchCount: 0 });
+  expect(createReviewItems(result)[0].difference).toMatchObject({ expected: "100", observed: "900" });
 });

@@ -51,12 +51,9 @@ export function createSourceOcr(workerFactory = createWorker) {
       return await consume(recognizedWords(data, 1, height), surface.context, width, height);
     } catch (error) {
       signal?.throwIfAborted();
-      // A failed optional second capture does not erase a successful primary
-      // reading. Comparison/encoding errors after capture must still surface.
       if (!optional || captured) throw error;
     } finally {
       if (abort) signal?.removeEventListener("abort", abort);
-      // A cancelled PDF.js task must release the surface before we destroy it.
       if (signal?.aborted && task) await task.promise.catch(() => {});
       if (surface) factory.destroy(surface);
     }
