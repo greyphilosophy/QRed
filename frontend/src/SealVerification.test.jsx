@@ -477,17 +477,37 @@ it("collects all four signed chunks from one uploaded page photograph", async ()
     static createObjectURL() { return "blob:synthetic-quad-page"; }
     static revokeObjectURL() {}
   });
+  const copiedPhotos = [];
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-    drawImage() {},
+    fillRect() {},
+    drawImage(source) {
+      if (source instanceof HTMLCanvasElement) copiedPhotos.push({ source, width: source.width, height: source.height });
+    },
     getImageData() {
       return { data: new Uint8ClampedArray(600 * 800 * 4).fill(255),
         width: 600, height: 800 };
     },
   });
-  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(callback =>
-    callback(new Blob(["one-page"], { type: "image/png" })));
+  let finishPhoto;
+  const photo = new Blob(["one-page"], { type: "image/png" });
+  const encode = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(callback => { finishPhoto = () => callback(photo); });
+  vi.spyOn(photoOcr, "createPhotoOcrReader").mockReturnValue({
+    prepare: vi.fn().mockResolvedValue(), dispose: vi.fn(), read: vi.fn().mockResolvedValue([]),
+  });
+  vi.spyOn(photoOcr, "openPagePhoto").mockResolvedValue({ width: 600, height: 800 });
   renderFilesApp();
   choosePhoto([new File(["synthetic"], "whole-page.png", { type: "image/png" })]);
+  // A photographed sheet can contain four adjacent chunks: recover all of
+  // them from this upload and retain one original page for later comparison.
+  // Its pixels must be copied before the scan canvas is released in finally.
+  await waitFor(() => expect(encode).toHaveBeenCalledOnce());
+  expect(copiedPhotos).toHaveLength(1);
+  expect(copiedPhotos[0]).toMatchObject({ width: 600, height: 800 });
+  expect(copiedPhotos[0].source).toMatchObject({ width: 0, height: 0 });
+  expect(verificationView.props.verification.scanImages.photos).toHaveLength(0);
+  await act(async () => finishPhoto());
+  expect(verificationView.props.verification.scanImages.photos).toHaveLength(1);
+  expect(verificationView.props.verification.scanImages.photos[0].file).toBe(photo);
   // QRed displays the local-key picker only after a QRed v3 seal is
   // collected. The previous test tried to open it before uploading a seal.
   await screen.findByLabelText("Open issuer public key file");
@@ -526,6 +546,8 @@ it("retains partial uploaded seals, shows the timeout, and can finish from anoth
   const choose = () => choosePhoto([new File(["synthetic"], "page.png", { type: "image/png" })]);
   choose();
   const feedback = await screen.findByText(text => text.startsWith(message));
+  // A timed-out scan can still collect useful chunks. Collection clears
+  // notices, so the timeout message must be published after those chunks.
   expect(feedback.textContent).toContain("Selected photo: 20 × 30");
   await waitFor(() => expect(verificationView.props.verification.progress).toMatchObject({ collected: 1, total: 2, finished: false }));
   expect(screen.queryByRole("button", { name: "Cancel photo scan" })).toBeNull();
@@ -559,6 +581,8 @@ it.each([[6000, 8000, 3000, 4000], [4032, 3024, 4000, 3000], [600, 800, 600, 800
     fireEvent.change(input, { target: { files: [new File(["synthetic"], "page.png", { type: "image/png" })] } });
     await waitFor(() => expect(scanPhotoInWorker).toHaveBeenCalledOnce());
     const [pixels, options] = vi.mocked(scanPhotoInWorker).mock.calls[0];
+    // Gallery photos, Downloads and ordinary small QR images share this
+    // bounded decoder; only camera captures require a full-page resolution.
     expect(pixels).toMatchObject({ width: workingWidth, height: workingHeight });
     expect(pixels.width * pixels.height).toBeLessThanOrEqual(12_000_000);
     expect(options).toMatchObject({ returnPayload: true, signal: expect.any(AbortSignal) });
@@ -787,6 +811,58 @@ it("replaces a photo collection with an exact PDF, skips OCR, and revokes proof 
   expect(verificationView.props.verification.pdfCheck.proof).toBeNull();
   expect(verificationView.props.verification.results).toEqual([]);
   expect(verificationView.props.verification.textChecks.getSnapshot().pages).toEqual([]);
+});
+
+it("aborts a pending photo when a PDF replaces its source and ignores its late result and progress", async () => {
+  const previous = await createQRedSeals({ content: "Late photo", privateKey, publicKey });
+  const replacement = await createQRedSeals({ content: "Replacement PDF", privateKey, publicKey });
+  let pending, photoCanvas;
+  vi.mocked(scanPhotoInWorker).mockImplementation((_image, options) => new Promise(resolve => {
+    pending = { ...options, resolve };
+  }));
+  vi.stubGlobal("Image", class {
+    naturalWidth = 20; naturalHeight = 30;
+    decode() { return Promise.resolve(); }
+  });
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:replaced-photo"; }
+    static revokeObjectURL() {}
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function () {
+    photoCanvas = this;
+    return { drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(20 * 30 * 4), width: 20, height: 30 }) };
+  });
+  vi.mocked(scanPdfSeals).mockImplementation(async (_file, options) => {
+    await options.onSeal(replacement.seals[0]);
+    return { sealCount: 1, pagesWithSeals: 1, pageCount: 1, missingPages: [], failedPages: [] };
+  });
+  renderFilesApp();
+  selectKey(publicKey);
+  await screen.findByText(/Public key opened/);
+  choosePhoto([new File(["synthetic"], "slow.png", { type: "image/png" })]);
+  await waitFor(() => expect(pending).toBeTruthy());
+  const session = verificationView.props.verification.session;
+  const sourceEpoch = verificationView.props.verification.sourceEpoch;
+  expect(photoCanvas).toMatchObject({ width: 20, height: 30 });
+  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
+    target: { files: [new NodeFile(["%PDF-1.4"], "replacement.pdf", { type: "application/pdf" })] },
+  });
+  // A PDF replaces the source without clearing the document session. The
+  // source epoch must abort and invalidate a photo still owned by that session.
+  expect(verificationView.props.verification.session).toBe(session);
+  expect(verificationView.props.verification.sourceEpoch).toBeGreaterThan(sourceEpoch);
+  expect(pending.signal.aborted).toBe(true);
+  await screen.findByText("Found 1 QRed seal across 1 of 1 PDF pages.");
+  act(() => pending.onStage({ stage: "general-qr", elapsedMs: 7000 }));
+  expect(screen.queryByText("Trying other QR reads…")).toBeNull();
+  await act(async () => pending.resolve({ status: "found", text: previous.seals[0], timedOut: true, message: "Stale photo timeout" }));
+  expect(verificationView.props.verification.seals).toEqual(replacement.seals);
+  expect(verificationView.props.verification.results.map(page => page.content)).toEqual(["Replacement PDF"]);
+  expect(verificationView.props.verification.scanImages.photos).toEqual([]);
+  expect(screen.queryByText(/Stale photo timeout/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancel photo scan" })).toBeNull();
+  expect(screen.queryByRole("progressbar", { name: "Photo seal scan" })).toBeNull();
+  expect(photoCanvas).toMatchObject({ width: 0, height: 0 });
 });
 
 it("resumes a pending PDF and discards its buffered pieces when reading is stopped", async () => {
