@@ -1,6 +1,7 @@
 """Guided photo verification, review, privacy and mobile navigation."""
 
 import base64
+import hashlib
 import io
 import json
 import os
@@ -9,7 +10,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 from playwright.sync_api import expect
-from browser_helpers import start_camera, browse_files, OfflineNetworkGuard, wait_for_offline_resources
+from browser_helpers import continue_to_page_review, start_camera, browse_files, OfflineNetworkGuard, wait_for_offline_resources
 from photo_verification_helpers import (
     PUBLIC_KEY,
     TEXT,
@@ -19,6 +20,9 @@ from photo_verification_helpers import (
     prepare_reader,
     sealed_text,
 )
+
+
+SIGNING_KEY_ID = hashlib.sha256(base64.urlsafe_b64decode(PUBLIC_KEY)).hexdigest()[:16]
 
 
 def test_browsing_photos_from_camera_finishes_collection_and_checks_text(browser, sealed_text):
@@ -42,7 +46,10 @@ def test_browsing_photos_from_camera_finishes_collection_and_checks_text(browser
                 browse_files(page)
             picked.value.set_files({"name": f"page-{index+1}.jpg", "mimeType": "image/jpeg", "buffer": output.getvalue()})
             expect(page.locator("video")).to_have_count(0)
-            expect(page.locator(".page-check-list button")).to_have_count(index + 1, timeout=30000)
+            signer = page.get_by_role("region", name="Signer information", exact=True)
+            expect(signer).to_have_attribute("data-page-count", str(index + 1), timeout=30000)
+        continue_to_page_review(page)
+        expect(page.locator(".page-check-list button")).to_have_count(2)
         expect(page.locator("video")).to_have_count(0, timeout=10000)
         expect(page.get_by_role("region", name="Document check").get_by_text("All 2 pages collected.", exact=True)).to_be_visible()
         expect(page.get_by_text("Show the next page, or review the pages captured so far.", exact=True)).to_have_count(0)
@@ -79,9 +86,19 @@ def test_guided_pages_find_changed_word_and_clear_without_persistence(browser, s
         start_camera(page)
         expect(page.locator(".collection-progress, .ar-collection-progress, #statusText").filter(has_text="1 of 2 pages").first).to_be_visible(timeout=30000)
         camera_paper(page, TEXT.replace("Friday", "Monday"), sealed_text[1]["qr"])
+        signer = page.get_by_role("region", name="Signer information", exact=True)
+        expect(signer).to_have_attribute("data-page-count", "2", timeout=60000)
+        expect(signer).to_contain_text(SIGNING_KEY_ID)
+        expect(page.get_by_role("navigation", name="Page checks")).to_have_count(0)
+        expect(page.locator(".review-reading")).to_have_count(0)
+        continue_to_page_review(page)
         review = page.get_by_role("region", name="Review Page 2 of 2", exact=True)
         expect(review).to_be_visible(timeout=60000)
         expect(review.locator(".review-sealed-text")).to_contain_text("Friday")
+        expect(review.locator(".review-machine-reading")).to_contain_text("Monday")
+        page.go_back()
+        expect(signer.get_by_role("heading", name="Signer information", exact=True)).to_be_focused()
+        page.go_forward()
         expect(review.locator(".review-machine-reading")).to_contain_text("Monday")
         expect(review.get_by_role("button", name="Different or extra text: Monday", exact=True)).to_be_visible()
         expect(review.get_by_role("img", name="Magnified photo difference").first).to_be_visible()
@@ -90,6 +107,7 @@ def test_guided_pages_find_changed_word_and_clear_without_persistence(browser, s
         review.get_by_role("button", name="Difference found", exact=True).click()
         summary = page.get_by_role("region", name="Review summary", exact=True)
         expect(summary).to_contain_text("Review finished — discrepancies recorded")
+        expect(summary.get_by_role("region", name="Signer information", exact=True)).to_contain_text(SIGNING_KEY_ID)
         expect(summary.get_by_role("heading", name="Review summary", exact=True)).to_be_focused()
         page.go_back()
         expect(review.get_by_role("button", name="Difference found", exact=True)).to_have_attribute("aria-pressed", "true")
@@ -100,7 +118,7 @@ def test_guided_pages_find_changed_word_and_clear_without_persistence(browser, s
         expect(review).to_be_visible()
         # History may remember where to return, but cannot retain document evidence.
         history_state = page.evaluate("JSON.stringify(history.state)")
-        for private_value in [TEXT, "Monday", PUBLIC_KEY, "data:image", "blob:"]:
+        for private_value in [TEXT, "Monday", PUBLIC_KEY, SIGNING_KEY_ID, "data:image", "blob:"]:
             assert private_value not in history_state
         page.get_by_role("button", name=re.compile("Page 1 of 2.*Recognized text matches")).click()
         clean_review = page.get_by_role("region", name="Review Page 1 of 2", exact=True)
@@ -186,6 +204,10 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
         if path == "/verify.htm":
             assert page.locator("#sealList").evaluate("e => e.scrollWidth <= e.clientWidth")
         page.get_by_role("button", name="Check this page now", exact=True).click()
+        signer = page.get_by_role("region", name="Signer information", exact=True)
+        expect(signer).to_contain_text(SIGNING_KEY_ID)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.get_by_role("button", name="Continue to page review", exact=True).tap()
         review = page.get_by_role("region", name="Review Page 2 of 2", exact=True)
         expect(review.locator(".review-machine-reading")).to_contain_text("923.45", timeout=60000)
         expect(review.get_by_role("heading", name=re.compile("Page 2"))).to_be_focused()
@@ -306,7 +328,12 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
             review.get_by_role("button", name=label, exact=True).tap()
             assert [choice.bounding_box() for choice in choices.all()] == before_choices
             assert review.get_by_role("group", name="Reading navigation").bounding_box() == before_navigation
-        expect(review.get_by_role("button", name="Previous reading", exact=True)).to_be_disabled()
+        review.get_by_role("button", name="Previous step, signer information", exact=True).tap()
+        expect(signer).to_be_visible()
+        expect(review).to_have_count(0)
+        page.get_by_role("button", name="Continue to page review", exact=True).tap()
+        expect(automatic).not_to_be_checked()
+        expect(review.get_by_role("heading", name="Reading 1 of 2", exact=True)).to_be_visible()
         review.get_by_role("button", name="Difference found", exact=True).tap()
         review.get_by_role("button", name="Next reading", exact=True).click()
         expect(review.locator(".review-sealed-text")).to_contain_text("Friday")

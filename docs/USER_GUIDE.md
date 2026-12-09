@@ -82,7 +82,8 @@ unknown authorities remain unverified.
 
 An unchanged PDF with a valid final-file receipt, complete authenticated
 ordered records and appropriate trust can finish as **Exact PDF verified**
-without OCR. Opening a replacement PDF starts a fresh check preserving
+without OCR. The result shows **Signer information** directly, with no extra
+review step. Opening a replacement PDF starts a fresh check preserving
 selected trust; replacement input, changed trust or cancellation revokes
 previous file proof. Other PDFs and photos use comparison. A missing
 receipt does not by itself establish tampering. See [final PDF receipts](FINAL_PDF_RECEIPTS.md).
@@ -106,6 +107,16 @@ capture metadata as a ZIP. Reopen it with the file picker. It may contain
 sensitive images; share intentionally. See [scan metadata](SCAN_PHOTO_METADATA.md).
 
 ### Review results
+
+For photos and PDFs that need page review, start with **Signer information**.
+Check that the account name, email and sign-in provider are what you expected.
+An authenticated account alone cannot establish someone's legal identity or
+authority to sign. For a local signature, the key ID identifies the key.
+Confirm who supplied its public key through a trusted channel.
+
+Choose **Continue to page review** to inspect the document. This records no
+decision about the signer or the page. **Signer information** appears again
+in the **Review summary**.
 
 A seal may authenticate even when paper has changed. Independently read
 wording is compared with signed evidence; inspect flagged, missing and

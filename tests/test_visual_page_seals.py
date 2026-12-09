@@ -10,7 +10,7 @@ import subprocess
 import pytest
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
-from browser_helpers import choose_layout, start_camera, browse_files, show_seal_details, show_file_inputs, prepare_text_for_offline, OfflineNetworkGuard, stamp_and_save, wait_for_offline_resources, NATIVE_PHOTO_CAMERA_SCRIPT, observe_document_scan_requests
+from browser_helpers import continue_to_page_review, choose_layout, start_camera, browse_files, show_seal_details, show_file_inputs, prepare_text_for_offline, OfflineNetworkGuard, stamp_and_save, wait_for_offline_resources, NATIVE_PHOTO_CAMERA_SCRIPT, observe_document_scan_requests
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
@@ -85,6 +85,7 @@ def test_scan_seal_sheet_then_compare_unmarked_originals(browser, tmp_path, path
         picker.set_input_files(photo(output, 3, "sheet"))
         page.get_by_label("Open issuer public key file", exact=True).set_input_files({
             "name": "public-key.txt", "mimeType": "text/plain", "buffer": PUBLIC_KEY.encode()})
+        continue_to_page_review(page)
         checks = page.get_by_role("navigation", name="Page checks")
         expect(checks.get_by_role("button")).to_have_count(2, timeout=30000)
         expect(checks.get_by_text("Printed text not checked", exact=False)).to_have_count(2)
@@ -329,6 +330,7 @@ def test_visual_reference_from_printed_seal_works_offline(browser, tmp_path, pat
             page.wait_for_function("document.querySelector('video')?.readyState >= 2")
             page.get_by_role("button", name="Capture now", exact=True).click()
             expect(page.locator("#resultStatus")).to_have_text("Seal authenticated", timeout=30000)
+        continue_to_page_review(page)
         reference = page.get_by_role("region", name="Signed page reference", exact=True)
         expect(reference).to_be_visible()
         expect(page.get_by_role("button", name="Load text recognition", exact=True)).to_have_count(0)

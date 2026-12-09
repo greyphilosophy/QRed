@@ -5,7 +5,7 @@ import json
 import subprocess
 from pathlib import Path
 from playwright.sync_api import Page, expect
-from browser_helpers import show_seal_details, show_file_inputs
+from browser_helpers import continue_to_page_review, show_seal_details, show_file_inputs
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas as rl_canvas
 from PIL import Image
@@ -158,6 +158,8 @@ class TestImageOnlyPdfs:
         assert result["full_result"]["evidence"]["visual"]
         assert not result["full_result"]["evidence"]["blank"]
         assert _verify_seal_with_seal_strings(page, result, result["document_id"], DEMO_PUBLIC_KEY)
+        expect(page.get_by_role("img", name="Signed grayscale visual reference")).to_have_count(0)
+        continue_to_page_review(page)
         expect(page.get_by_role("img", name="Signed grayscale visual reference")).to_be_visible()
 
 

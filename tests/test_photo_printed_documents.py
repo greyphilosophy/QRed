@@ -6,7 +6,7 @@ import os
 import subprocess
 import pytest
 from playwright.sync_api import expect
-from browser_helpers import choose_layout, show_file_inputs
+from browser_helpers import continue_to_page_review, choose_layout, show_file_inputs
 from photo_verification_helpers import (
     PUBLIC_KEY,
     ROOT,
@@ -74,6 +74,7 @@ def test_real_stamped_pages_separate_markings_and_detect_edits(browser, tmp_path
             page.goto(base, wait_until="networkidle")
             show_file_inputs(page)
             page.get_by_label("Open PDF to verify", exact=True).set_input_files(opened)
+            continue_to_page_review(page, timeout=90000)
             expect(page.locator(".page-check-list button")).to_have_count(2, timeout=90000)
             expect(page.locator(".page-check-status.queued, .page-check-status.reading")).to_have_count(0, timeout=60000)
             page.locator(".page-check-list button").nth(1).click()

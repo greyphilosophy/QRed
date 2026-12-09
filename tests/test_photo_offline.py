@@ -7,7 +7,7 @@ import re
 import zipfile
 import pytest
 from playwright.sync_api import expect
-from browser_helpers import start_camera, browse_files, OfflineNetworkGuard, wait_for_offline_resources
+from browser_helpers import continue_to_page_review, start_camera, browse_files, OfflineNetworkGuard, wait_for_offline_resources
 from photo_verification_helpers import (
     PUBLIC_KEY,
     ROOT,
@@ -57,6 +57,7 @@ def test_browse_files_reads_one_original_offline(browser, dated_form_photos, pat
             chooser.set_files({"name": "QRed-scan-photo.ZIP", "mimeType": "application/octet-stream", "buffer": data})
             if data == b"incomplete":
                 expect(page.get_by_text("This ZIP could not be opened.", exact=False)).to_be_visible()
+        continue_to_page_review(page)
         review = page.get_by_role("region", name="Review Page 1 of 1", exact=True)
         expect(review.get_by_role("heading", name=re.compile("Seal: authenticated"))).to_be_visible(timeout=30000)
         assert page.evaluate("scanHasExtras") == [False]

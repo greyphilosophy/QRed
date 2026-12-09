@@ -28,6 +28,8 @@ Contract: [PAGE_REFERENCES](docs/PAGE_REFERENCES.md).
 
 Authenticate complete signed records using an independently trusted issuer public key or bundled account authority. Missing, conflicting, invalid or untrusted evidence cannot establish complete authentication. Key IDs and provider profile identities are not legal identity or organizational authority.
 
+Show signer information as the first step before page review and repeat it in the review summary. Identify an account only when its attestation authenticates. For local signatures, show the key ID and explain that it cannot identify a person on its own. Continuing to page review records no trust decision or reading assessment.
+
 Contract: [COMPACT_SEALS_V3](docs/COMPACT_SEALS_V3.md).
 
 ### BR-05 — Independent comparison
@@ -42,7 +44,7 @@ Contract: [SEALING_OCR_ACCEPTANCE](docs/SEALING_OCR_ACCEPTANCE.md).
 
 ### BR-06 — Exact-file verification
 
-New outputs receive a final-file receipt or issuance fails. Exact success requires authenticated finished bytes and complete ordered records under the appropriate trusted key; no OCR review is required. Missing or invalid proof cannot produce exact success. Replacement input, cancellation or changed trust revokes prior proof.
+New outputs receive a final-file receipt or issuance fails. Exact success requires authenticated finished bytes and complete ordered records under the appropriate trusted key. Show signer information directly in the exact-file result without requiring OCR or a review step. Missing or invalid proof cannot produce exact success. Replacement input, cancellation or changed trust revokes prior proof.
 
 Contract: [FINAL_PDF_RECEIPTS](docs/FINAL_PDF_RECEIPTS.md).
 

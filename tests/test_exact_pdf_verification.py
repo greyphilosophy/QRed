@@ -16,6 +16,7 @@ import pytest
 from playwright.sync_api import expect
 
 from browser_helpers import (
+    continue_to_page_review,
     BASE_URL, OfflineNetworkGuard, choose_layout, prepare_text_for_offline,
     show_file_inputs, show_seal_details, stamp_and_save, wait_for_offline_resources,
 )
@@ -122,6 +123,8 @@ def test_exact_pdf_skips_ocr_and_replacement_cannot_inherit_success(browser, tmp
         file_input.set_input_files(data["sealed"])
         expect(exact).to_have_attribute("data-status", "matched", timeout=90000)
         expect(exact.get_by_role("heading", name="Exact sealed PDF — unchanged", exact=True)).to_be_visible()
+        expect(exact.get_by_role("region", name="Signer information", exact=True)).to_contain_text(data["result"]["key_id"])
+        expect(page.get_by_role("button", name="Continue to page review", exact=True)).to_have_count(0)
         preview = exact.get_by_role("img", name=f"Authenticated PDF page 1 of {data['finalPages']}", exact=True)
         expect(preview).to_be_visible(timeout=30000)
         dimensions = preview.evaluate("""async image => {
@@ -140,6 +143,7 @@ def test_exact_pdf_skips_ocr_and_replacement_cannot_inherit_success(browser, tmp
         file_input.set_input_files(data["plain"])
         expect(page.get_by_role("heading", name="Exact sealed PDF — unchanged", exact=True)).to_have_count(0)
         expect(exact).to_have_attribute("data-status", "absent", timeout=90000)
+        expect(page.get_by_role("region", name="Signer information", exact=True)).to_have_count(0)
         # Reopening the same record must work after that zero-seal replacement.
         file_input.set_input_files(data["sealed"])
         expect(exact).to_have_attribute("data-status", "matched", timeout=90000)
@@ -150,6 +154,7 @@ def test_exact_pdf_skips_ocr_and_replacement_cannot_inherit_success(browser, tmp
         file_input.set_input_files(data["changed"])
         expect(page.get_by_role("heading", name="Exact sealed PDF — unchanged", exact=True)).to_have_count(0)
         expect(exact).to_have_attribute("data-status", "invalid", timeout=90000)
+        continue_to_page_review(page)
         review = page.get_by_role("region", name="Review Page 1 of 1", exact=True)
         expect(review.locator(".photo-differences")).to_have_count(1, timeout=90000)
         expect(page.locator(".page-check-status.queued, .page-check-status.reading")).to_have_count(0, timeout=90000)

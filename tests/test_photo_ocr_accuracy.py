@@ -8,7 +8,7 @@ import subprocess
 import pytest
 from PIL import Image
 from playwright.sync_api import expect
-from browser_helpers import OfflineNetworkGuard, show_file_inputs, wait_for_offline_resources
+from browser_helpers import continue_to_page_review, OfflineNetworkGuard, show_file_inputs, wait_for_offline_resources
 from photo_verification_helpers import (
     PUBLIC_KEY,
     ROOT,
@@ -37,6 +37,7 @@ def test_changed_and_erased_digits_on_a_curled_dated_form(browser, dated_form_ph
             guard.block()
             show_file_inputs(page)
             page.locator("#qr-image" if path == "/" else "#pagePhotoInput").set_input_files(photo)
+            continue_to_page_review(page)
             review = page.get_by_role("region", name="Review Page 1 of 1", exact=True)
             expect(review.get_by_role("heading", name=re.compile("Seal: authenticated"))).to_be_visible(timeout=30000)
             expect(page.locator(".page-check-status.queued, .page-check-status.reading")).to_have_count(0, timeout=60000)
@@ -138,6 +139,7 @@ def test_scaled_table_recovers_numeric_columns_and_keeps_swapped_amounts_visible
             show_file_inputs(page)
             page.locator("#qr-image").set_input_files({"name": "table.png", "mimeType": "image/png",
                                                        "buffer": base64.b64decode(photo["png"])})
+            continue_to_page_review(page)
             review = page.get_by_role("region", name="Review Page 1 of 1", exact=True)
             expect(review).to_be_visible(timeout=30000)
             expect(page.locator(".page-check-status.queued, .page-check-status.reading")).to_have_count(0, timeout=60000)

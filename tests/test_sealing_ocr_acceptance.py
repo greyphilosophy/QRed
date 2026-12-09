@@ -17,6 +17,7 @@ import pytest
 from playwright.sync_api import expect
 
 from browser_helpers import (
+    continue_to_page_review,
     BASE_URL,
     OfflineNetworkGuard,
     choose_layout,
@@ -146,6 +147,7 @@ def test_fresh_seal_to_browser_ocr(browser, tmp_path, layout, changed):
         expect(recovered.locator("pre")).to_have_text(signed["content"])
         expect(recovered.locator("time")).to_have_attribute("datetime", FIXED_TIME)
 
+        continue_to_page_review(page)
         review = page.get_by_role("region", name="Review Page 1 of 1", exact=True)
         expect(review.get_by_role("heading", name=re.compile("Seal: authenticated"))).to_be_visible(timeout=30000)
         # The queue only exists once a comparison has completed, so a zero

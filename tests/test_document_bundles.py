@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
-from browser_helpers import start_camera
+from browser_helpers import continue_to_page_review, start_camera
 from browser_helpers import BASE_URL, OfflineNetworkGuard, wait_for_offline_resources
 from photo_verification_helpers import PUBLIC_KEY, prepare_reader
 
@@ -90,11 +90,13 @@ def test_individual_document_seals_collect_offline_then_request_originals(browse
         progress = page.locator(".ar-collection-progress, #statusText")
         expect(progress).to_contain_text(f"1 of {count} document seals collected", timeout=30000)
         expect(page.locator(".page-check-list button, .page-check-list option")).to_have_count(0)
+        expect(page.locator('[aria-label="Signer information"]')).to_have_count(0)
         page.screenshot(path=str(tmp_path / "individual-seal-mobile.png"))
         for collected, image in enumerate(reversed(document_bundle["images"][:-1]), start=2):
             show_closeup(page, image)
             if collected < count:
                 expect(progress).to_contain_text(f"{collected} of {count} document seals collected", timeout=30000)
+        continue_to_page_review(page)
         # More than five original pages use the compact page selector.
         pages = page.get_by_role("combobox", name="Choose a page to review")
         expect(pages.locator("option")).to_have_count(6, timeout=30000)
