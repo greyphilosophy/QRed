@@ -12,7 +12,9 @@ Text and graphics are not interchangeable: source OCR can capture visible letter
 
 Account and private-key sealing share `pdf/sealingCompletion.js` for the final download and confirmation message. Authorization, cancellation and active-request checks stay with the calling workflow.
 
-`pdf/sealingAttempt.js` owns the active attempt's request and phase (`idle`, `authenticating`, `sealing`, or `cancelling`). `PdfSealForm.jsx` reads the same snapshot for its controls that asynchronous callbacks use to check the current phase. Provider clicks reserve the request immediately and defer the visible phase change until native link navigation can run. Cancellation retains ownership and the busy state until the operation settles. Background PDF and provider-link preparation remains a separate lifecycle.
+`pdf/sealingAttempt.js` owns the active attempt's request and phase (`idle`, `authenticating`, `sealing`, or `cancelling`). `PdfSealForm.jsx` reads the same snapshot for its controls that asynchronous callbacks use to check the current phase. Provider clicks reserve the request immediately and defer the visible phase change until native link navigation can run. Cancellation retains ownership and the busy state until the operation settles.
+
+`pdf/usePreparedAccountSeal.js` owns background PDF preparation and provider sessions, including progress, errors, expiry refresh, retry and cleanup. Refresh repeats local PDF preparation before creating new sessions. Cleanup releases unused sessions while the active attestation workflow retains its selected session. Preparation pauses after an attempt settles until the user explicitly restarts it or changes the document, layout or sealing method. Native provider-link activation and active sealing remain in the form.
 
 ### Verify a saved PDF or photographed paper
 
