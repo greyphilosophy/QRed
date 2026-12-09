@@ -9,15 +9,25 @@ import { createPageAlignedScanner, locatePaper, pageWatermarkRegions, scanPageAl
 import { qredPayloadFromScanResult } from "./qrPayload.js";
 import { readErasedQrMatrix } from "./qrErasureRecovery.js";
 import { recoverRefinedQrRegion } from "./pageAlignedRecovery.js";
+import { pageHomography } from "./paperGeometry.js";
 
 vi.mock("jsqr", async importOriginal => {
   const actual = await importOriginal();
   return { default: vi.fn(actual.default) };
 });
+vi.mock("./paperGeometry.js", async importOriginal => {
+  const actual = await importOriginal();
+  return { ...actual, pageHomography: vi.fn(actual.pageHomography) };
+});
+vi.mock("./watermarkLayout.js", async importOriginal => {
+  const actual = await importOriginal();
+  return { ...actual, pageWatermarkRegions: vi.fn(actual.pageWatermarkRegions) };
+});
 vi.mock("./qrErasureRecovery.js", () => ({ readErasedQrMatrix: vi.fn(() => null) }));
 vi.mock("./pageAlignedRecovery.js", () => ({ recoverRefinedQrRegion: vi.fn(() => null) }));
 
 const actualJsQR = (await vi.importActual("jsqr")).default;
+const actualPageWatermarkRegions = (await vi.importActual("./watermarkLayout.js")).pageWatermarkRegions;
 const digest = data => createHash("sha256").update(data).digest("hex");
 const corners = [{ x: 60, y: 60 }, { x: 1283, y: 60 },
   { x: 1283, y: 1643 }, { x: 60, y: 1643 }];
@@ -62,6 +72,8 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   jsQR.mockReset().mockImplementation(actualJsQR);
+  pageHomography.mockClear();
+  pageWatermarkRegions.mockReset().mockImplementation(actualPageWatermarkRegions);
   readErasedQrMatrix.mockReset().mockReturnValue(null);
   recoverRefinedQrRegion.mockReset().mockReturnValue(null);
 });
@@ -262,4 +274,55 @@ it("recovers all four distinct seals after a full-page-only preview miss", () =>
   expect(new Set(onSeal.mock.calls.map(([seal]) => seal))).toEqual(new Set(seals));
   expect(jsQR.mock.calls.length).toBeLessThanOrEqual(64);
   expect(digest(fourCodes.data)).toBe(before);
+}, 90000);
+
+// A deep scan may retry the native-edge grid only once, before local grid
+// refinement. A cached native outline is not evidence of a single retry:
+// count reconstruction of the actual native homography, not outline reads.
+// Make competing nonlegacy profiles share the same measured grid so two
+// hypotheses really reach the missing-quadrant branch. Optical decoding and
+// paper-edge measurement remain real; suppress one fixture payload on every
+// grid to keep the retry unsuccessful. A second scan gets a fresh allowance.
+it("retries the native grid once per deep scan across eligible competing profiles", () => {
+  const before = digest(fourCodes.data);
+  const quad = locatePaper(fourCodes);
+  expect(quad).not.toEqual(corners);
+  expect(locatePaper(fourCodes, { nativeResolution: true })).toEqual(corners);
+  pageWatermarkRegions.mockImplementation((count, size, profile) =>
+    profile?.legacy ? actualPageWatermarkRegions(count, size, profile)
+      : actualPageWatermarkRegions(count));
+  jsQR.mockImplementation((...args) => {
+    const found = actualJsQR(...args);
+    return qredPayloadFromScanResult(found) === seals[0] ? null : found;
+  });
+  const preparation = { source: fourCodes, paper: () => ({ status: "ready", image: fourCodes, quad }) };
+  const scanner = createPageAlignedScanner(fourCodes, { preparation });
+  const nativeMapping = points => points.every(point =>
+    corners.some(corner => point.x === corner.x && point.y === corner.y));
+
+  for (let scan = 0; scan < 2; scan++) {
+    pageHomography.mockClear();
+    jsQR.mockClear();
+    recoverRefinedQrRegion.mockClear();
+    const onSeal = vi.fn();
+    const result = scanner.scan({ deep: true, maxAttempts: 64, onSeal });
+    expect(result).toHaveLength(3);
+    expect(new Set(result.map(found => found.seal))).toEqual(new Set(seals.slice(1)));
+    // Two complete eligible hypotheses, not just a cache hit or budget stop.
+    expect(onSeal.mock.calls.slice(0, 6).map(([seal]) => seal)).toEqual([
+      ...seals.slice(1), ...seals.slice(1),
+    ]);
+    const nativeOrders = pageHomography.mock.calls.flatMap(([points], i) =>
+      nativeMapping(points) ? [pageHomography.mock.invocationCallOrder[i]] : []);
+    // The competing hypothesis completed with room for another native attempt.
+    expect(jsQR.mock.invocationCallOrder.filter(order =>
+      order < onSeal.mock.invocationCallOrder[5]).length).toBeLessThan(64);
+    expect(nativeOrders).toHaveLength(1);
+    expect(nativeOrders[0]).toBeGreaterThan(onSeal.mock.invocationCallOrder[2]);
+    expect(nativeOrders[0]).toBeLessThan(onSeal.mock.invocationCallOrder[3]);
+    expect(recoverRefinedQrRegion).toHaveBeenCalled();
+    expect(nativeOrders[0]).toBeLessThan(recoverRefinedQrRegion.mock.invocationCallOrder[0]);
+    expect(jsQR.mock.calls.length).toBeLessThanOrEqual(64);
+    expect(digest(fourCodes.data)).toBe(before);
+  }
 }, 90000);
