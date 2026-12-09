@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { addSourceReadings } from "./sourceOcr.js";
+import { addSourceReadings } from "./sourceReadings.js";
 
 // These are invented OCR observations, not text, coordinates, or pixels from
 // a private document. The integration suite supplies actual recognition;
