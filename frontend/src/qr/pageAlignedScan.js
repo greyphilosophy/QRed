@@ -573,7 +573,6 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
           codes.push(found); onSeal?.(found.seal);
         }
       }
-      // Keep the shared matrix/deadline allowance for the native retry.
       const missing = foundByRegion.findIndex(found => !found);
       if (deep && !image.bounds && !profile.legacy && codes.length === 3 && missing >= 0 &&
           !triedNative && budget.remaining > 0 && shouldContinue()) {
