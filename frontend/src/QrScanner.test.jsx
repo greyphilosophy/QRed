@@ -134,6 +134,8 @@ describe("QrScanner camera controls", () => {
   });
 
   it("reopens the initially working camera when the preferred camera cannot open", async () => {
+    // Some phones can open only one rear camera at a time. Release it
+    // before switching, then request the original if the main lens fails.
     const firstStop = vi.fn();
     const firstStream = {
       getTracks: () => [{ stop: firstStop }],
@@ -153,6 +155,8 @@ describe("QrScanner camera controls", () => {
 
     await expect(getPreferredCameraStream(mediaDevices)).resolves.toBe(reopened);
     expect(firstStop).toHaveBeenCalledTimes(1);
+    expect(firstStop.mock.invocationCallOrder[0]).toBeLessThan(mediaDevices.getUserMedia.mock.invocationCallOrder[1]);
+    expect(mediaDevices.getUserMedia).toHaveBeenCalledTimes(3);
     expect(mediaDevices.getUserMedia).toHaveBeenLastCalledWith({ video: {
       ...QR_CAMERA_CONSTRAINTS.video, deviceId: { ideal: "tele" },
     } });
@@ -183,8 +187,14 @@ describe("QrScanner camera controls", () => {
         getUserMedia: vi.fn().mockResolvedValue(stream),
         enumerateDevices: () => new Promise(() => {}),
       };
-      const opening = getPreferredCameraStream(mediaDevices);
-      await vi.advanceTimersByTimeAsync(1000);
+      // Some browsers defer enumeration until focus returns. Give discovery
+      // its full window, then start the preview with the granted stream.
+      const ready = vi.fn(value => value);
+      const opening = getPreferredCameraStream(mediaDevices).then(ready);
+      await vi.advanceTimersByTimeAsync(799);
+      expect(ready).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(ready).toHaveBeenCalledExactlyOnceWith(stream);
       await expect(opening).resolves.toBe(stream);
       expect(mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
@@ -236,6 +246,8 @@ describe("QrScanner camera controls", () => {
   });
 
   it("uses browser rear-camera order when lens capabilities are unavailable", () => {
+    // For numbered rear cameras, use focus or lighting capabilities when
+    // available and keep the working lens when scores tie.
     const first = { kind: "videoinput", deviceId: "opaque-b", label: "camera2 5, facing back",
       getCapabilities: () => { throw new Error("Unavailable"); } };
     const second = { kind: "videoinput", deviceId: "opaque-a", label: "camera2 0, facing back" };

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getPreferredCameraStream } from "./cameraControls.js";
+import { alternateLightCameras, getPreferredCameraStream } from "./cameraControls.js";
 import { forgetPreferredCamera, preferredCameraId } from "./cameraPreference.js";
 import { inspectCameraCapabilities, requestInspectionStream } from "./cameraInspection.js";
 
@@ -11,6 +11,39 @@ function camera(id, capabilities = {}) {
 }
 const devices = ids => ids.map((deviceId, index) => ({ kind: "videoinput", deviceId, label: `camera2 ${index}, facing back` }));
 afterEach(() => { forgetPreferredCamera(preferredCameraId()); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it("uses a unique video label only when settings cannot identify the active lens", async () => {
+  // The flashlight search needs a way back to the working camera. A
+  // shared label cannot identify that camera when settings are hidden.
+  const [active, other] = devices(["active", "other"]);
+  const track = { label: active.label, getSettings() { throw new Error("Settings unavailable"); } };
+  const audio = { ...active, deviceId: "mic", kind: "audioinput" };
+  const media = { enumerateDevices: async () => [audio, active, other] };
+  await expect(alternateLightCameras(track, media)).resolves.toEqual({
+    activeId: "active", alternatives: ["other"],
+  });
+  const shared = { enumerateDevices: async () => [active, { ...other, label: active.label }] };
+  await expect(alternateLightCameras(track, shared)).resolves.toEqual({ activeId: undefined, alternatives: [] });
+  const identified = { ...track, getSettings: () => ({ deviceId: "other" }) };
+  await expect(alternateLightCameras(identified, shared)).resolves.toEqual({
+    activeId: "other", alternatives: ["active"],
+  });
+});
+
+it("ranks each alternate rear camera once even when the browser repeats an ID", async () => {
+  // Numbered Android cameras may expose lighting only on a live track.
+  // Reopening duplicates wastes the limited search time for other lenses.
+  const [active, unknown, focus, light] = devices(["active", "unknown", "focus", "light"]);
+  const media = { enumerateDevices: async () => [
+    active, unknown, { ...focus, getCapabilities: () => ({ focusMode: ["continuous"] }) },
+    { ...light, getCapabilities: () => ({ torch: [false, true] }) },
+    { ...unknown, deviceId: "front", label: "Front Camera" }, { ...unknown }, { ...light },
+  ] };
+  const track = { getSettings: () => ({ deviceId: active.deviceId }) };
+  await expect(alternateLightCameras(track, media)).resolves.toEqual({
+    activeId: "active", alternatives: ["light", "focus", "unknown"],
+  });
+});
 
 it("selects a focusing, lit-capable rear lens on the first visit without lighting it or storing a preference", async () => {
   const first = camera("wide", { focusMode: ["none"], torch: false });
@@ -31,14 +64,20 @@ it("selects a focusing, lit-capable rear lens on the first visit without lightin
   expect(main.applyConstraints).not.toHaveBeenCalled();
   expect(preferredCameraId()).toBeNull();
   expect(setItem).not.toHaveBeenCalled();
+  // Reopen the inspected lens directly during this visit. Opening the
+  // default lens or turning on a light again would disrupt the preview.
   main.stop();
   await expect(getPreferredCameraStream(mediaDevices)).resolves.toBe(reopened);
   expect(mediaDevices.getUserMedia.mock.calls[2][0].video.deviceId).toEqual({ exact: "focused" });
   expect(mediaDevices.enumerateDevices).toHaveBeenCalledOnce();
+  expect(mediaDevices.getUserMedia).toHaveBeenCalledTimes(3);
+  expect(reopened.applyConstraints).not.toHaveBeenCalled();
 });
 
 it("keeps the original lens on a live-capability tie and excludes front and specialist cameras", async () => {
   const first = camera("first"), other = camera("other"), restored = camera("first");
+  // Avoid opening specialist lenses even briefly. Equal live scores
+  // should return the user to the camera that was already working.
   const forbidden = ["Front Camera", "Back Ultra Wide", "Back Telephoto", "Back Macro", "Back Depth"]
     .map(label => ({ kind: "videoinput", deviceId: label, label }));
   const mediaDevices = {
@@ -64,6 +103,25 @@ it("prefers autofocus over a light alone and bounds the number of ambiguous rear
   expect(mediaDevices.getUserMedia.mock.calls.map(([r]) => r.video.deviceId?.exact)).toEqual([undefined, "focus", "lit", "focus"]);
 });
 
+it.each([false, true])("restores the best lens after an unavailable probe (prior improvement: %s)", async improved => {
+  // One unavailable lens must end inspection, even if another candidate
+  // remains. Restore the best live result instead of prolonging startup.
+  const first = camera("first"), focus = camera("focus", { focusMode: ["continuous"] });
+  const best = improved ? "focus" : "first";
+  const restored = camera(best);
+  const ids = improved ? ["first", "focus", "busy"] : ["first", "busy", "extra"];
+  const getUserMedia = vi.fn().mockResolvedValueOnce(first);
+  if (improved) getUserMedia.mockResolvedValueOnce(focus);
+  getUserMedia.mockRejectedValueOnce(new DOMException("Busy", "NotReadableError")).mockResolvedValueOnce(restored);
+  const media = { getUserMedia, enumerateDevices: async () => devices(ids) };
+  await expect(getPreferredCameraStream(media)).resolves.toBe(restored);
+  expect(getUserMedia.mock.calls.map(([request]) => request.video.deviceId?.exact)).toEqual(
+    improved ? [undefined, "focus", "busy", best] : [undefined, "busy", best]);
+  expect(first.stop).toHaveBeenCalledOnce();
+  expect(focus.stop).toHaveBeenCalledTimes(improved ? 1 : 0);
+  expect(restored.stop).not.toHaveBeenCalled();
+});
+
 // An optional lens must not hold startup indefinitely. getUserMedia itself
 // cannot be cancelled, so stop any stream granted after timeout or close.
 it("restores the original after a slow probe and releases a late grant without touching the chosen stream", async () => {
@@ -73,11 +131,12 @@ it("restores the original after a slow probe and releases a late grant without t
   const mediaDevices = {
     getUserMedia: vi.fn().mockResolvedValueOnce(first).mockImplementationOnce(() => new Promise(resolve => { grant = resolve; }))
       .mockResolvedValueOnce(restored),
-    enumerateDevices: async () => devices(["first", "other"]),
+    enumerateDevices: async () => devices(["first", "other", "extra"]),
   };
   const opening = getPreferredCameraStream(mediaDevices);
   await vi.advanceTimersByTimeAsync(1500);
   await expect(opening).resolves.toBe(restored);
+  expect(mediaDevices.getUserMedia.mock.calls.map(([r]) => r.video.deviceId?.exact)).toEqual([undefined, "other", "first"]);
   grant(late);
   await vi.advanceTimersByTimeAsync(0);
   expect(first.stop).toHaveBeenCalledOnce();
