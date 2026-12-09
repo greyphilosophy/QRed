@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createCanvas, ImageData } from "@napi-rs/canvas";
 import { afterEach, expect, it, vi } from "vitest";
+import * as inkClient from "./inkDiscoveryClient.js";
 import { createPhotoOcrReader } from "./photoOcr.js";
 import { comparePageReading } from "./photoReading.js";
 import { createReviewItems } from "./reviewFindings.js";
@@ -35,14 +36,40 @@ function fixture({ inspectInk = true, discoverInk = vi.fn().mockResolvedValue(pa
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("keeps the optional detector outside the default OCR path", async () => {
+  const warm = vi.spyOn(inkClient, "prepareInkDiscovery");
   const f = fixture({ inspectInk: false });
   try {
     const reading = await f.read();
+    expect(warm).not.toHaveBeenCalled();
     expect(f.discoverInk).not.toHaveBeenCalled();
     expect(reading.inkInspection).toBeUndefined();
     expect(f.engine.recognize).toHaveBeenCalledTimes(1);
     expect(comparePageReading("Read", reading, f.canvas).status).toBe("matches");
   } finally { f.reader.dispose(); }
+});
+
+// Optional worker caching must never block primary OCR offline. Exercise
+// the reader itself, including a read joining an already started warm-up.
+it.each(["stalled", "rejected", "thrown"])("finishes OCR with a %s ink warm-up", async outcome => {
+  const pending = Promise.withResolvers();
+  const warm = vi.spyOn(inkClient, "prepareInkDiscovery").mockImplementation(() => {
+    if (outcome === "thrown") throw new Error("Storage blocked");
+    if (outcome === "rejected") return Promise.reject(new Error("Offline"));
+    return pending.promise;
+  });
+  const f = fixture();
+  try {
+    const loading = f.reader.prepare(), reading = f.read();
+    const result = await Promise.race([
+      Promise.all([loading, reading]).then(([, value]) => value),
+      new Promise(resolve => setTimeout(resolve, 0)),
+    ]);
+    expect(result, "The pending download must not hold up OCR").toBeDefined();
+    expect(warm).toHaveBeenCalledOnce();
+    expect(f.engine.recognize).toHaveBeenCalledExactlyOnceWith(f.canvas, {}, { text: true, blocks: true });
+    expect(result.words.map(word => word.text)).toEqual(["Read"]);
+    expect(result.inkInspection).toMatchObject({ complete: false, reason: "pixels" });
+  } finally { pending.resolve(false); f.reader.dispose(); }
 });
 
 it("discovers from untouched pixels without signed text and returns inspection, not added words", async () => {

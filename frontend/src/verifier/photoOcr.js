@@ -24,8 +24,6 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
     progress = onProgress;
     if (inspectInk && !inkPreparationStarted) {
       inkPreparationStarted = true;
-      // Best-effort caching of public code; the optional worker must never
-      // prevent the primary reader from preparing or working offline.
       void Promise.resolve().then(prepareInkDiscovery).catch(() => {});
     }
     if (!pending) {

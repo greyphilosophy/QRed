@@ -1,15 +1,15 @@
 import workerUrl from "./inkDiscovery.worker.js?worker&url";
 import { INK_DISCOVERY_LIMITS, planInkDiscovery, finishInkDiscovery } from "./inkDiscovery.js";
 
-// Cache only public, content-hashed application code. Warming is optional:
-// failure cannot stop the existing primary OCR or require another model.
 let preparation;
 const discard = image => { try { if (image?.data?.byteLength) image.data.fill(0); } catch { /* Already transferred. */ } };
 const ownedTile = (image, width, height) => image?.width === width && image?.height === height && ArrayBuffer.isView(image?.data)
   && image.data.BYTES_PER_ELEMENT === 1 && image.data.length === width * height * 4
   && image.data.byteOffset === 0 && image.data.byteLength === image.data.buffer.byteLength && image.data.buffer instanceof ArrayBuffer;
 export function prepareInkDiscovery() {
-  if (typeof navigator === "undefined" || !navigator.serviceWorker?.controller) return Promise.resolve(false);
+  try {
+    if (typeof navigator === "undefined" || !navigator.serviceWorker?.controller) return Promise.resolve(false);
+  } catch { return Promise.resolve(false); }
   return preparation ??= Promise.resolve().then(() => fetch(workerUrl)).then(async response => {
     if (!response.ok) throw new Error("Unavailable");
     await response.arrayBuffer(); return true;
