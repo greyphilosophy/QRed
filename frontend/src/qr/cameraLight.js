@@ -109,7 +109,6 @@ export function attachCameraLight(button, track, { video, progress, enableOnPlay
     } catch { /* The track may only support a preview torch. */ }
   }
   async function checkPhotoFlash() {
-    // A slow shutter capability query must not hold up an ordinary capture.
     try { await waitForLight(discoverFlash()); } catch { /* A later report can still enable photo flash. */ }
   }
   function onPlaying() {
@@ -129,8 +128,6 @@ export function attachCameraLight(button, track, { video, progress, enableOnPlay
   async function setTorch(on) {
     const advanced = cameraQualityPreferences(capabilities, track);
     const advertised = capabilities?.torch === true || capabilities?.torch?.includes?.(true);
-    // An unknown constraint can resolve without doing anything. For an
-    // unadvertised torch, require confirmation from the lens before saying on.
     for (const request of [{ torch: { exact: on }, advanced }, { advanced: [{ torch: on }, ...advanced] }]) {
       try {
         await waitForLight(track.applyConstraints(request));
@@ -157,7 +154,7 @@ export function attachCameraLight(button, track, { video, progress, enableOnPlay
         if (on) onProbeFinished?.(true);
         return;
       }
-      if (detached || !on) return; // Keep the off switch if the light is still on.
+      if (detached || !on) return;
     }
     if (!flash && torch === true) await checkPhotoFlash();
     if (detached) return;
@@ -173,7 +170,6 @@ export function attachCameraLight(button, track, { video, progress, enableOnPlay
     return state.pending;
   }
   function onProgress() {
-    // Once the shutter returns, processing uses the saved photo and the torch can pause.
     if (!detached && state.mode === "torch" && !state.pending && !state.paused && processingPhoto()) {
       state.paused = true;
       startChange(async () => {
@@ -239,7 +235,6 @@ export function hasPausedTorch(track) {
 export async function stillPhotoLighting(track) {
   const state = lights.get(track);
   while (state?.pending) await state.pending;
-  // A manual capture can beat the next preview frame after a cancelled read.
   await state?.resumeTorch();
   const current = lights.get(track);
   if (current?.mode === "torch" && !current.paused) return {};

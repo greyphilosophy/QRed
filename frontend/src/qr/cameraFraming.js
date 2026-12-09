@@ -24,8 +24,6 @@ export function cameraZoomRange(track, range) {
   const ultrawide = labeledRatio > 0 || /ultra[\s-]*wide/i.test(label);
   const phoneScale = min < 1 && range.max >= 1;
   const wide = supported(min);
-  // A 0.6× lens needs about 1.7× magnification for standard framing. Keep
-  // numbered/unknown cameras at their native setting until the user chooses.
   const magnification = labeledRatio > 0 ? 1 / labeledRatio : 1.7;
   const tighter = supported(phoneScale ? 1 : min * magnification);
   const choices = [{ value: wide, label: phoneScale ? `${min}×` : "Full view" }];
