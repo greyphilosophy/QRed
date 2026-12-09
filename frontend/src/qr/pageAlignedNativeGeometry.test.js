@@ -314,6 +314,9 @@ it("retries the native grid once per deep scan across eligible competing profile
     ]);
     const nativeOrders = pageHomography.mock.calls.flatMap(([points], i) =>
       nativeMapping(points) ? [pageHomography.mock.invocationCallOrder[i]] : []);
+    // The competing hypothesis completed with room for another native attempt.
+    expect(jsQR.mock.invocationCallOrder.filter(order =>
+      order < onSeal.mock.invocationCallOrder[5]).length).toBeLessThan(64);
     expect(nativeOrders).toHaveLength(1);
     expect(nativeOrders[0]).toBeGreaterThan(onSeal.mock.invocationCallOrder[2]);
     expect(nativeOrders[0]).toBeLessThan(onSeal.mock.invocationCallOrder[3]);
