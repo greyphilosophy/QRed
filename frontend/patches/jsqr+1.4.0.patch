@@ -1,7 +1,7 @@
 diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
 --- a/node_modules/jsqr/dist/jsQR.js
 +++ b/node_modules/jsqr/dist/jsQR.js
-@@ -328,14 +328,34 @@
+@@ -328,14 +328,31 @@
  var decoder_1 = __webpack_require__(5);
  var extractor_1 = __webpack_require__(11);
  var locator_1 = __webpack_require__(12);
@@ -12,9 +12,6 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
      if (!locations) {
          return null;
      }
-+    // Dense printed symbols can put the finder-pattern module estimate one
-+    // version off. Try the normal locations first, then adjacent valid grids.
-+    // Every candidate still passes the full QR decoder and Reed-Solomon checks.
 +    var nearbyLocations = [];
 +    locations.forEach(function (location) {
 +        [-4, 4].forEach(function (delta) {
@@ -38,7 +35,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          var decoded = decoder_1.decode(extracted.matrix);
          if (decoded) {
              return {
-@@ -369,12 +389,25 @@
+@@ -369,12 +386,25 @@
      });
      var shouldInvert = options.inversionAttempts === "attemptBoth" || options.inversionAttempts === "invertFirst";
      var tryInvertedFirst = options.inversionAttempts === "onlyInvert" || options.inversionAttempts === "invertFirst";
@@ -69,7 +66,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
  }
  jsQR.default = jsQR;
  exports.default = jsQR;
-@@ -407,13 +440,14 @@
+@@ -407,13 +437,14 @@
      };
      return Matrix;
  }());
@@ -85,7 +82,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          for (var y = 0; y < height; y++) {
              var r = data[((y * width + x) * 4) + 0];
              var g = data[((y * width + x) * 4) + 1];
-@@ -425,6 +459,7 @@
+@@ -425,6 +456,7 @@
      var verticalRegionCount = Math.ceil(height / REGION_SIZE);
      var blackPoints = new Matrix(horizontalRegionCount, verticalRegionCount);
      for (var verticalRegion = 0; verticalRegion < verticalRegionCount; verticalRegion++) {
@@ -93,7 +90,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          for (var hortizontalRegion = 0; hortizontalRegion < horizontalRegionCount; hortizontalRegion++) {
              var sum = 0;
              var min = Infinity;
-@@ -469,6 +504,7 @@
+@@ -469,6 +501,7 @@
          inverted = BitMatrix_1.BitMatrix.createEmpty(width, height);
      }
      for (var verticalRegion = 0; verticalRegion < verticalRegionCount; verticalRegion++) {
@@ -101,7 +98,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          for (var hortizontalRegion = 0; hortizontalRegion < horizontalRegionCount; hortizontalRegion++) {
              var left = numBetween(hortizontalRegion, 2, horizontalRegionCount - 3);
              var top_1 = numBetween(verticalRegion, 2, verticalRegionCount - 3);
-@@ -8961,7 +8997,7 @@
+@@ -8961,7 +8994,7 @@
      {
          infoBits: 0x177EC,
          versionNumber: 23,
@@ -110,7 +107,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          errorCorrectionLevels: [
              {
                  ecCodewordsPerBlock: 30,
-@@ -9894,16 +9930,23 @@
+@@ -9894,16 +9927,23 @@
      var y = (topY + bottomY) / 2;
      return { x: x, y: y };
  }
@@ -135,7 +132,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
              var v = matrix.get(x, y);
              if (v === lastBit) {
                  length_1++;
-@@ -9933,7 +9976,8 @@
+@@ -9933,7 +9973,8 @@
                      var line = { startX: startX_1, endX: endX_1, y: y };
                      // Is there a quad directly above the current spot? If so, extend it with the new line. Otherwise, create a new quad with
                      // that line as the starting point.
@@ -145,7 +142,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
                          return (startX_1 >= q.bottom.startX && startX_1 <= q.bottom.endX) ||
                              (endX_1 >= q.bottom.startX && startX_1 <= q.bottom.endX) ||
                              (startX_1 <= q.bottom.startX && endX_1 >= q.bottom.endX && ((scans[2] / (q.bottom.endX - q.bottom.startX)) < MAX_QUAD_RATIO &&
-@@ -9953,7 +9997,8 @@
+@@ -9953,7 +9994,8 @@
                      var line = { startX: startX_2, y: y, endX: endX_2 };
                      // Is there a quad directly above the current spot? If so, extend it with the new line. Otherwise, create a new quad with
                      // that line as the starting point.
@@ -155,7 +152,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
                          return (startX_2 >= q.bottom.startX && startX_2 <= q.bottom.endX) ||
                              (endX_2 >= q.bottom.startX && startX_2 <= q.bottom.endX) ||
                              (startX_2 <= q.bottom.startX && endX_2 >= q.bottom.endX && ((scans[2] / (q.bottom.endX - q.bottom.startX)) < MAX_QUAD_RATIO &&
-@@ -9984,6 +10029,7 @@
+@@ -9984,6 +10026,7 @@
      var finderPatternGroups = finderPatternQuads
          .filter(function (q) { return q.bottom.y - q.top.y >= 2; }) // All quads must be at least 2px tall since the center square is larger than a block
          .map(function (q) {
@@ -163,7 +160,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          var x = (q.top.startX + q.top.endX + q.bottom.startX + q.bottom.endX) / 4;
          var y = (q.top.y + q.bottom.y + 1) / 2;
          if (!matrix.get(Math.round(x), Math.round(y))) {
-@@ -9995,16 +10041,17 @@
+@@ -9995,16 +10038,17 @@
          return { score: score, x: x, y: y, size: size };
      })
          .filter(function (q) { return !!q; }) // Filter out any rejected quads from above
@@ -184,7 +181,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          if (otherPoints.length < 2) {
              return null;
          }
-@@ -10012,12 +10059,12 @@
+@@ -10012,12 +10056,12 @@
          return { points: [point].concat(otherPoints.slice(0, 2)), score: score };
      })
          .filter(function (q) { return !!q; }) // Filter out any rejected finder patterns from above
@@ -199,7 +196,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
      var result = [];
      if (alignment) {
          result.push({
-@@ -10036,7 +10083,7 @@
+@@ -10036,7 +10080,7 @@
      var midTopRight = recenterLocation(matrix, topRight);
      var midTopLeft = recenterLocation(matrix, topLeft);
      var midBottomLeft = recenterLocation(matrix, bottomLeft);
@@ -208,7 +205,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
      if (centeredAlignment) {
          result.push({
              alignmentPattern: { x: centeredAlignment.alignmentPattern.x, y: centeredAlignment.alignmentPattern.y },
-@@ -10052,7 +10099,8 @@
+@@ -10052,7 +10096,8 @@
      return result;
  }
  exports.locate = locate;
@@ -218,7 +215,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
      var _a;
      // Now that we've found the three finder patterns we can determine the blockSize and the size of the QR code.
      // We'll use these to help find the alignment pattern but also later when we do the extraction.
-@@ -10075,8 +10123,10 @@
+@@ -10075,8 +10120,10 @@
          x: topLeft.x + correctionToTopLeft * (bottomRightFinderPattern.x - topLeft.x),
          y: topLeft.y + correctionToTopLeft * (bottomRightFinderPattern.y - topLeft.y),
      };
@@ -229,7 +226,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          var x = (q.top.startX + q.top.endX + q.bottom.startX + q.bottom.endX) / 4;
          var y = (q.top.y + q.bottom.y + 1) / 2;
          if (!matrix.get(Math.floor(x), Math.floor(y))) {
-@@ -10089,7 +10139,10 @@
+@@ -10089,7 +10136,10 @@
          return { x: x, y: y, score: score };
      })
          .filter(function (v) { return !!v; })
