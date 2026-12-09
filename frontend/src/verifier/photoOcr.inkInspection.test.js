@@ -112,6 +112,8 @@ it("cancels optional discovery and rejects late results after the page is dispos
   expect(f.engine.terminate).toHaveBeenCalledTimes(1);
 });
 
+// Text recovery and later ink inspection share one allowance. Resetting the
+// deadline or consumed pixels at the stage boundary would expand page work.
 it("shares the retry deadline and processed-pixel allowance instead of starting a second budget", async () => {
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now);

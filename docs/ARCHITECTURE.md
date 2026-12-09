@@ -28,7 +28,7 @@ A matching exact saved PDF may use the authenticated receipt path described in [
 
 `qr/cameraCaptureCoordinator.js` owns each mounted scanner's live worker, still-photo attempts, pending captures, retained pixels and shutdown. `qr/cameraSession.js` controls camera hardware; `QrScanner.jsx` handles rendering, focus and the page guide. Scan budgets and decoding algorithms remain in the existing worker and decoder modules.
 
-`verifier/photoCaptionRecovery.js` performs the caption-recovery stage: original-pixel crops, recognition, coordinate mapping and confirmed word replacements. `verifier/photoOcr.js` retains worker ownership, guarded recognition and the order of processing stages, including subsequent ink confirmation and bounded text retries.
+`verifier/photoCaptionRecovery.js` performs the caption-recovery stage: original-pixel crops, recognition, coordinate mapping and confirmed word replacements. `verifier/photoTextRecovery.js` coordinates bounded text retries, including crop recognition, coordinate mapping and replacement evidence. Its deadline and consumed pixel count carry forward to optional ink inspection. The existing retry modules supply planning and reconciliation rules. `verifier/photoOcr.js` retains worker ownership, guarded recognition, cancellation, the retained source image and the order of processing stages.
 
 Shared page helpers sit below QR recovery: `qr/watermarkLayout.js` defines watermark margins and page regions, and `qr/paperGeometry.js` detects paper edges and maps page coordinates into image coordinates. PDF placement, OCR layout and camera preparation import these helpers directly. `qr/pageAlignedScan.js` owns QR sampling and recovery and retains its existing helper exports for callers using that entry point.
 
