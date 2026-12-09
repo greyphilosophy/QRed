@@ -60,10 +60,6 @@ export async function decodePhotoWithRecovery(image, { publicKey = "", onRejecte
         if (performance.now() >= deadline) return photoScanTimeoutAction(fallback || action);
         const resolved = await resolveMultipart(action);
         if (!resolved.retry) return resolved.action;
-        // Keep the whole unresolved collection, including other real records.
-        // We cannot identify a bad individual chunk from a failed digest alone.
-        // Later optical evidence is combined with retained alternatives under
-        // a fixed verification budget, rather than discarding correct pieces.
         fallback = resolved.action;
         multipartFallback = true;
         onRejectedCandidate?.(fallback);
