@@ -125,17 +125,17 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       await sealingCheckpoint(progress, "placing", pageIndex + 1, pageSealResults.length);
       let page = pdf.getPage(pageIndex);
       const qrValues = pageSealResults[pageIndex].seals;
-      const qrImages = await Promise.all(qrValues.map(async (value) => pdf.embedPng(await qrPngBytes(value))));
+      const qrSymbols = qrValues.map(value => createQRedQrSymbol(value));
       const { width, height } = visiblePageGeometry(page);
       const resolvedPageScalingStrategy = resolvePageScalingStrategy(tryWatermarks ? "automatic" : pageScalingStrategy, width, height);
-      const layout = planFooterLayout(width, qrImages.length, {
+      const layout = planFooterLayout(width, qrSymbols.length, {
         legal: resolvedPageScalingStrategy === "legal-footer", navigation: pageIndex === 0,
       });
       // Four dense v40 symbols can fit mathematically in a three-inch footer
       // while becoming too small to photograph. Never silently emit such a
       // fallback if the original-page 2x2 watermarks failed their preflight.
-      const minModulePoints = Math.min(...qrValues.map(value =>
-        layout.qrSize / (createQRedQrSymbol(value).modules.size + 8)));
+      const minModulePoints = Math.min(...qrSymbols.map(symbol =>
+        layout.qrSize / (symbol.modules.size + 8)));
       if (minModulePoints < MIN_FOOTER_MODULE_POINTS) {
         throw new Error(`PDF page ${pageIndex + 1} has too many dense QR seals for a readable footer. Choose a layout with appended seal sheets.`);
       }
@@ -144,12 +144,14 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       page.drawRectangle({ x: footerMargin, y: footerMargin, width: layout.panelWidth, height: layout.panelHeight, color: rgb(1, 1, 1), opacity: 0.94 });
       page.drawText(FOOTER_CAPTION, { ...layout.caption, size: FOOTER_CAPTION_SIZE, font, color: rgb(0.05, 0.12, 0.22) });
       if (layout.entry) drawQrSymbol(page, createEntryQrSymbol(), layout.entry, 0);
-      qrImages.forEach((image, index) => {
+      qrSymbols.forEach((symbol, index) => {
         const column = index % layout.columns;
         const row = Math.floor(index / layout.columns);
         const x = footerMargin + (layout.qrOffsetX ?? PANEL_PADDING) + (column * (layout.qrSize + layout.gap));
         const y = footerMargin + (layout.qrOffsetY ?? PANEL_PADDING) + ((layout.rows - row - 1) * (layout.qrSize + layout.gap));
-        page.drawImage(image, { x, y, width: layout.qrSize, height: layout.qrSize });
+        const box = { x, y, width: layout.qrSize, height: layout.qrSize };
+        page.drawRectangle({ ...box, color: rgb(1, 1, 1) });
+        drawQrSymbol(page, symbol, box, 0);
       });
     }
 

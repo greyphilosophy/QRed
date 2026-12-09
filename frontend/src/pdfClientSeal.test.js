@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { extractPdfText, LEGAL_FOOTER_HEIGHT, planQrStampLayout, planQrStampLayoutForFooterBand, qrPngBytes, sealPdfInBrowser } from "./pdfClientSeal.js";
 import { qrScanAction } from "./QrScanner.jsx";
 import { createQrFrameScanner, scanQrImage } from "./qr/scanQrImage.js";
-import { createQRedQrData, qredQrPngDataUrl, qredRasterPlan, qredByteHeaderBits } from "./qredQr.js";
+import { createQRedQrData, createQRedQrSymbol, qredQrPngDataUrl, qredRasterPlan, qredByteHeaderBits } from "./qredQr.js";
 import { qredPayloadFromPhotoScanResult, verifyQRedSeals } from "./qredVerifier.js";
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes=";
@@ -74,6 +74,24 @@ async function scanQRedPngDataUrl(dataUrl) {
   const imageData = new Uint8ClampedArray(png.data);
   const code = jsQR(imageData, png.width, png.height);
   return qrScanAction(imageData, png.width, png.height, code);
+}
+
+function countFooterModuleErrors(png, value) {
+  const symbol = createQRedQrSymbol(value);
+  const count = symbol.modules.size;
+  const total = count + 8;
+  let mismatches = 0;
+  for (let row = 0; row < total; row++) {
+    for (let col = 0; col < total; col++) {
+      const expected = row >= 4 && row < count + 4 && col >= 4 && col < count + 4
+        ? Boolean(symbol.modules.get(row - 4, col - 4)) : false;
+      const x = Math.round((col + 0.5) * png.width / total - 0.5);
+      const y = Math.round((row + 0.5) * png.height / total - 0.5);
+      const black = png.data[(y * png.width + x) * 4] < 128;
+      if (black !== expected) mismatches++;
+    }
+  }
+  return mismatches;
 }
 
 function bitAt(bytes, index) {
@@ -278,10 +296,12 @@ describe("browser PDF sealing", () => {
     expect(stampedQrValues).toHaveLength(2);
     const printed = renderPdfFirstPageToPng(await blob.arrayBuffer(), 200);
     const scanned = [];
+    const moduleErrors = [];
     for (let index = 0; index < 2; index += 1) {
       // Crop the actual 2.75-inch stamps at their unchanged footer positions.
       const png = new PNG({ width: 550, height: 550 });
       PNG.bitblt(printed, png, Math.round((18 + index * 208) * 200 / 72), 2200, 550, 550, 0, 0);
+      moduleErrors.push(countFooterModuleErrors(png, stampedQrValues[index]));
       const pixels = new Uint8ClampedArray(png.data);
       const code = scanQrImage(pixels, png.width, png.height);
       expect(qredPayloadFromScanResult(code)).toMatch(/#QRED3:/);
@@ -296,6 +316,10 @@ describe("browser PDF sealing", () => {
     await expect(verifyQRedSeals(scanned.toReversed(), publicKey)).resolves.toMatchObject({
       status: "VALID", content: expect.stringContaining("Item 45: Received and inspected"),
     });
+    // The exact QR module centers must survive a normal print raster. At 200 dpi
+    // the former embedded PNG produced hundreds of wrong centers in these same
+    // 2.75-inch crops even when a later rescaling pass recovered the signature.
+    expect(moduleErrors, "footer module center errors at 200 dpi").toEqual([0, 0]);
   }, 30000);
 
   it("seals three readable QR parts in a legal footer without losing the signed text", async () => {
