@@ -376,7 +376,9 @@ it("does not checkpoint an accepted duplicate from the native missing-quadrant r
 // not a fresh budget. Calibrate the actual coarse matrix count with this
 // fixture, then exercise exactly zero and one remaining attempts on the same
 // scanner. A deadline at the third checkpoint must also prevent native work.
-// Decoder suppression is intentional; this is a dispatch/budget regression.
+// A later coarse decode can also follow native mapping. Require the final
+// attempt to recover the fourth payload at the native coordinates, and
+// separately force a miss to catch retries that overspend the allowance.
 it("shares the exact matrix allowance across coarse and native recovery", () => {
   const before = digest(fourCodes.data);
   const quad = locatePaper(fourCodes);
@@ -386,13 +388,14 @@ it("shares the exact matrix allowance across coarse and native recovery", () => 
   const nativeOrders = () => pageHomography.mock.calls.flatMap(([points], i) =>
     points.every(point => corners.some(corner => point.x === corner.x && point.y === corner.y))
       ? [pageHomography.mock.invocationCallOrder[i]] : []);
-  function run(maxAttempts, { stopAtNative = false, expireAtCheckpoint = false } = {}) {
+  function run(maxAttempts, { stopAtNative = false, expireAtCheckpoint = false, decodeNative = false } = {}) {
     pageHomography.mockClear();
     jsQR.mockClear();
     recoverRefinedQrRegion.mockClear();
     let active = true, coarseMisses = 0;
     jsQR.mockImplementation((...args) => {
       if (nativeOrders().length) {
+        if (decodeNative) return actualJsQR(...args);
         if (stopAtNative) active = false;
         return null;
       }
@@ -411,8 +414,15 @@ it("shares the exact matrix allowance across coarse and native recovery", () => 
       },
     });
     expect(coarseMisses).toBeGreaterThan(0);
-    expect(result.map(found => found.seal)).toEqual(seals.slice(1));
-    expect(checkpoints).toEqual(seals.slice(1));
+    const expected = decodeNative ? [...seals.slice(1), seals[0]] : seals.slice(1);
+    expect(result.map(found => found.seal)).toEqual(expected);
+    expect(checkpoints).toEqual(expected);
+    if (decodeNative) {
+      const region = pageWatermarkRegions(4)[0];
+      const { topLeftCorner } = result.at(-1).code.location;
+      expect(topLeftCorner.x).toBeCloseTo(60 + 1223 * region.x, 5);
+      expect(topLeftCorner.y).toBeCloseTo(60 + 1583 * region.y, 5);
+    }
     expect(digest(fourCodes.data)).toBe(before);
     return { orders: nativeOrders(), matrices: [...jsQR.mock.invocationCallOrder] };
   }
@@ -432,6 +442,11 @@ it("shares the exact matrix allowance across coarse and native recovery", () => 
   expect(oneLeft.orders).toHaveLength(1);
   expect(oneLeft.matrices).toHaveLength(coarseAttempts + 1);
   expect(oneLeft.matrices.filter(order => order > oneLeft.orders[0])).toHaveLength(1);
+
+  const recovered = run(coarseAttempts + 1, { decodeNative: true });
+  expect(recovered.orders).toHaveLength(1);
+  expect(recovered.matrices).toHaveLength(coarseAttempts + 1);
+  expect(recoverRefinedQrRegion).not.toHaveBeenCalled();
 
   const expired = run(coarseAttempts + 1, { expireAtCheckpoint: true });
   expect(expired.orders).toEqual([]);
