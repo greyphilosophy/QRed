@@ -128,10 +128,14 @@ it("keeps the signer step across browser Back and manual navigation without writ
   await act(async () => { window.history.back(); await popped; });
   checkHistory();
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Signer information" }));
-  continueToPages();
+  // Continue may precede OCR. Forward must reach the current review even when
+  // the initial page position had no comparison yet.
+  const forward = new Promise(resolve => window.addEventListener("popstate", resolve, { once: true }));
+  await act(async () => { window.history.forward(); await forward; });
+  expect(currentCard(view.container)).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: "Automatically load next" }));
   fireEvent.click(screen.getByRole("button", { name: "No difference" }));
-  fireEvent.click(screen.getByRole("button", { name: "Back to signer information" }));
+  fireEvent.click(screen.getByRole("button", { name: "Previous step, signer information" }));
   expect(currentCard(view.container)).toBeNull();
   continueToPages();
   expect(screen.getByRole("button", { name: "No difference" }).getAttribute("aria-pressed")).toBe("true");

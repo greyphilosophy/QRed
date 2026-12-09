@@ -29,7 +29,7 @@ function Signer({ group: { identity, timestamp, keyId, pages }, multiple }) {
         ? "Name from the " + provider + " profile." : "The name is self-declared."}</p>
       {identity.provider !== "google" && <p className="photo-note">QRed did not separately verify control of this mailbox.</p>}
     </> : <>
-      <div className="signer-name">Signing key{keyId && <> · <code>{keyId}</code></>}</div>
+      <div className="signer-name">Signing key ID{keyId && <> · <code>{keyId}</code></>}</div>
       <p>This key alone cannot identify a person. Confirm who supplied the public key through a trusted channel.</p>
     </>}
     {timestamp && <p className="photo-note">Sealed <time dateTime={timestamp}>{sealTime.format(new Date(timestamp))}</time>

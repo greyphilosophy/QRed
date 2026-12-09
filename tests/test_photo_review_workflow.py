@@ -96,6 +96,10 @@ def test_guided_pages_find_changed_word_and_clear_without_persistence(browser, s
         expect(review).to_be_visible(timeout=60000)
         expect(review.locator(".review-sealed-text")).to_contain_text("Friday")
         expect(review.locator(".review-machine-reading")).to_contain_text("Monday")
+        page.go_back()
+        expect(signer.get_by_role("heading", name="Signer information", exact=True)).to_be_focused()
+        page.go_forward()
+        expect(review.locator(".review-machine-reading")).to_contain_text("Monday")
         expect(review.get_by_role("button", name="Different or extra text: Monday", exact=True)).to_be_visible()
         expect(review.get_by_role("img", name="Magnified photo difference").first).to_be_visible()
         automatic = review.get_by_role("checkbox", name="Automatically load next", exact=True)
@@ -324,7 +328,7 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
             review.get_by_role("button", name=label, exact=True).tap()
             assert [choice.bounding_box() for choice in choices.all()] == before_choices
             assert review.get_by_role("group", name="Reading navigation").bounding_box() == before_navigation
-        review.get_by_role("button", name="Back to signer information", exact=True).tap()
+        review.get_by_role("button", name="Previous step, signer information", exact=True).tap()
         expect(signer).to_be_visible()
         expect(review).to_have_count(0)
         page.get_by_role("button", name="Continue to page review", exact=True).tap()

@@ -39,6 +39,7 @@ const reviewPosition = (page, index, summary = false) => page ? {
 } : null;
 
 export function PhotoTextVerification({ session = 0, pdfCheck, ...props }) {
+  const receiptHeading = useRef(null);
   if (pdfCheck?.busy) return <section className="photo-check" aria-label="PDF file verification" data-status="pending">
     <h2>Document check</h2><p role="status">Checking this PDF before reading its page text…</p>
   </section>;
@@ -46,12 +47,12 @@ export function PhotoTextVerification({ session = 0, pdfCheck, ...props }) {
     key={`${session}:${pdfCheck.uploadId}:${pdfCheck.proof.sha256}`} proof={pdfCheck.proof} results={props.results} />;
   const receiptNotice = pdfReceiptNotice(pdfCheck?.receiptStatus);
   return <>{pdfCheck?.receiptStatus && <section aria-label="PDF file verification" data-status={pdfCheck.receiptStatus}>
-    {receiptNotice && <p className="photo-note" role={pdfCheck.receiptStatus === "invalid" ? "alert" : "status"}>{receiptNotice}</p>}
+    {receiptNotice && <p ref={receiptHeading} className="photo-note" role={pdfCheck.receiptStatus === "invalid" ? "alert" : "status"}>{receiptNotice}</p>}
   </section>}
-    <PageChecks key={`${session}:${pdfCheck?.uploadId || 0}`} {...props} session={session} /></>;
+    <PageChecks key={`${session}:${pdfCheck?.uploadId || 0}`} {...props} session={session} receiptHeading={receiptHeading} /></>;
 }
 
-function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captureNotice = "", scanning = false, verifying = false, active = true,
+function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captureNotice = "", scanning = false, verifying = false, active = true,
   checks: providedChecks, onReplacePhoto, onFinish, onScanMore, onChooseMore, addingPage = false, collectionProgress, session, publicKey = "" }) {
   const [checks] = useState(() => providedChecks || createPageTextChecks());
   const snapshot = useSyncExternalStore(checks.subscribe, checks.getSnapshot);
@@ -76,7 +77,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
   const page = pages.find(item => item.id === selected) || pages[0];
   const signers = useMemo(() => signerInformation(results), [results]);
   const [reviewedScope, setReviewedScope] = useState(null);
-  const signerHeading = useRef(null);
+  const signerHeading = useRef(null), checkStart = useRef(null);
   const showSigner = signers.pageCount > 0 && reviewedScope !== signers.scope;
   const pdfPreview = usePdfPagePreview(showSigner ? null : page?.pdfFile, page?.pdfPageNumber);
   const previewPage = page?.pdfFile ? { ...page, url: pdfPreview.url } : page;
@@ -85,16 +86,15 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
   const review = page ? currentReview(reviews[page.id], page) : { index: 0, decisions: {} };
   const activeFinding = Math.min(review.index, Math.max(0, items.length - 1));
   const counts = reviewCounts(items, review.decisions);
-  const pagePosition = reviewPosition(page, activeFinding, showSummary) || { visual: true };
-  const position = showSigner ? { signer: true } : pagePosition;
+  const position = showSigner ? { step: "signer" } : reviewPosition(page, activeFinding, showSummary);
   const remember = useReviewHistory({ active, position: { ...position, scope: signers.scope },
     onRestore: restorePosition, isValid: entry => verifying || (entry.scope === signers.scope &&
-      (entry.signer || (entry.visual && !page) || pageAtPosition(entry))) });
+      (entry.step || pageAtPosition(entry))) });
   const rememberReview = next => remember({ ...next, scope: signers.scope });
   useEffect(() => {
     if (!active || !showSigner || scanning || verifying) return;
     signerHeading.current?.focus({ preventScroll: true });
-    signerHeading.current?.scrollIntoView?.({ block: "start" });
+    (receiptHeading.current || checkStart.current)?.scrollIntoView?.({ block: "start" });
   }, [active, showSigner, signers.scope, scanning, verifying]);
   useEffect(() => {
     setReviewDeparture(previous => previous && pageAtPosition(previous.from) && pageAtPosition(previous.to) ? previous : null);
@@ -149,7 +149,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
     return target;
   }
   function continueToPages() {
-    rememberReview(reviewPosition(page, activeFinding) || { visual: true });
+    rememberReview({ step: "pages" });
     setReviewedScope(signers.scope);
     setShowSummary(false);
     focusPage.current = page?.id;
@@ -157,12 +157,15 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
   function restorePosition(position) {
     if (verifying) return;
     autoAdvanced.current = false;
-    if (position.signer) {
+    if (position.step === "signer") {
       setReviewedScope(null); setViewer(null); setRetake(null); setShowSummary(false);
       return;
     }
     setReviewedScope(signers.scope);
-    if (position.visual) return;
+    if (position.step === "pages") {
+      setShowSummary(false); focusPage.current = page?.id;
+      return;
+    }
     const target = pageAtPosition(position);
     if (!target) return;
     const targetItems = queues.get(target.id) || EMPTY;
@@ -231,7 +234,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
     if (departedReading) selectPage(departedReading.pageId, departedReading.index);
     else if (activeFinding > 0) selectFinding(activeFinding - 1);
     else if (previousPage) selectPage(previousPage.id, queues.get(previousPage.id).length - 1);
-    else { rememberReview({ signer: true }); setReviewedScope(null); }
+    else { rememberReview({ step: "signer" }); setReviewedScope(null); }
   }
   function nextReading() {
     if (activeFinding + 1 < items.length) selectFinding(activeFinding + 1);
@@ -262,7 +265,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
     ...results.map(result => Number(result.page_count) || 0));
   const addPageActions = needsMorePages && <AddPageActions onScan={onScanMore} onChoose={onChooseMore}
     disabled={addingPage} scanning={scanning} />;
-  return <section className="photo-check" aria-label="Document check">
+  return <section ref={checkStart} className="photo-check" aria-label="Document check">
     <h2>Document check</h2>
     {!pages.length && unauthenticated && !scanning && !verifying && <VerificationOutcome kind="unauthenticated"
       pagesAuthenticated={validPages.length} pagesExpected={expectedPages} />}
@@ -320,7 +323,7 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
                 autoAdvance={autoAdvance} onAutoAdvanceChange={value => { autoAdvanced.current = false; setAutoAdvance(value); }} /></ol>
               <div className="photo-finding-controls" role="group" aria-label="Reading navigation">
                 <div className="photo-finding-steps">
-                  <button type="button" aria-label={activeFinding === 0 && !previousPage && !departedReading ? "Back to signer information" : "Previous reading"} onClick={previousReading}>Previous</button>
+                  <button type="button" aria-label={activeFinding === 0 && !previousPage && !departedReading ? "Previous step, signer information" : "Previous reading"} onClick={previousReading}>Previous</button>
                   <button type="button" onClick={nextReading}>{activeFinding + 1 < items.length ? "Next reading" : nextPage ? "Next page to review" : "Review summary"}</button>
                 </div>
                 <div className="review-secondary-actions"><button type="button" className="photo-overview-link" onClick={viewFullPage}>All page highlights</button>
