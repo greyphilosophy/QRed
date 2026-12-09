@@ -2,14 +2,14 @@ import React, { useCallback, useEffect, useId, useImperativeHandle, useRef, useS
 import { scanQrImage } from "./qr/scanQrImage.js";
 import { decodeSeal } from "./qredVerifier.js";
 import { decodePhoto, qrFrameAction } from "./qr/decodePhoto.js";
-import { createLiveScanWorker, preparePhotoScanner, scanPhotoInWorker } from "./qr/photoScanClient.js";
+import { captureCameraFrame, startCameraCaptureCoordinator } from "./qr/cameraCaptureCoordinator.js";
+export { MANUAL_CAPTURE_PENDING_TIMEOUT_MS, isCameraFrameReady, manualCapturePendingAction, captureCameraFrame } from "./qr/cameraCaptureCoordinator.js";
 export { QR_CAMERA_CONSTRAINTS, findPreferredMainCamera, getPreferredCameraStream,
   applyCameraQualityControls, applyContinuousCameraFocus } from "./qr/cameraControls.js";
 export { qrScanAction } from "./qr/decodePhoto.js";
-import { startCameraSession } from "./qr/cameraSession.js";
 import { observePageScanGuide } from "./qr/pageScanGuide.js";
 import { CameraCaptureNotice, PhotoScanProgress, usePhotoScanProgress } from "./qr/PhotoScanProgress.jsx";
-import { readCameraFrame, canCaptureCameraPhoto, captureCameraPhoto, readCameraPhotoFile, cameraFrameDiagnostic, cameraCaptureFeedback, cameraPhotoFailure, cameraCaptureContext, downloadCameraPhoto } from "./qr/cameraPhoto.js";
+import { downloadCameraPhoto } from "./qr/cameraPhoto.js";
 import { QRedMark } from "./AppIcon.jsx";
 import { createScanDiagnosticReport, downloadScanDiagnosticReport, scanDiagnosticModeEnabled } from "./qr/scanDiagnosticReport.js";
 import "./qrScanner.css";
@@ -256,27 +256,6 @@ function ResultPanel({ scannedText }) {
   );
 }
 
-export const MANUAL_CAPTURE_PENDING_TIMEOUT_MS = 4000;
-
-export function isCameraFrameReady(video, canvas) {
-  return Boolean(video && canvas && video.readyState >= 2 && video.videoWidth && video.videoHeight);
-}
-
-export function manualCapturePendingAction(startedAt, now = performance.now()) {
-  if (typeof startedAt !== "number") return null;
-  if (now - startedAt < MANUAL_CAPTURE_PENDING_TIMEOUT_MS) return null;
-  return {
-    status: "feedback",
-    message: "The camera is open, but this browser is not delivering photo frames yet. Wait a moment, then try Capture now again; if this keeps happening, close and reopen the scanner or check camera permissions.",
-  };
-}
-
-export function captureCameraFrame(video, canvas, options) {
-  if (!isCameraFrameReady(video, canvas)) return null;
-  const pixels = readCameraFrame(video, canvas, options);
-  return pixels && { data: pixels.data, width: canvas.width, height: canvas.height };
-}
-
 export function decodeCanvasFrame(video, canvas, options = {}) {
   const image = captureCameraFrame(video, canvas);
   if (!image) return options.manual
@@ -303,258 +282,35 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
   const canvasRef = useRef(null);
   const guideAreaRef = useRef(null);
   const guideRef = useRef(null);
-  const handleScanActionRef = useRef(() => false);
-  const pendingManualCaptureRef = useRef(false);
-  const pendingManualCaptureStartedAtRef = useRef(null);
-  const cameraReadyRef = useRef(false);
-  const photoScanRef = useRef(null);
-  const photoActionRef = useRef(() => {});
+  const captureCoordinatorRef = useRef(null);
   const [error, setError] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [quality, setQuality] = useState(null);
   const [failedPhoto, setFailedPhoto] = useState(null);
 
-  function markCameraReady(ready) {
-    if (cameraReadyRef.current === ready) return;
-    cameraReadyRef.current = ready;
-    setCameraReady(ready);
-  }
-
   useEffect(() => {
     setFeedback(null); setQuality(null); setError(null); setFailedPhoto(null);
-    const seen = new Set();
-    let activeProgress = null;
-    let captureReported = false;
-    let processingCapture = false;
-    let captureDiagnostic = null;
-    let lastQuality = null;
-    let autoPaused = false;
-    const capturedCanvas = canvasRef.current;
-    let camera;
     const stopGuide = sealOnly ? () => {} : observePageScanGuide(videoRef.current, guideAreaRef.current, guideRef.current);
-    preparePhotoScanner();
-    const liveScan = createLiveScanWorker({
-      returnPayload, getPublicKey: () => publicKeyRef.current,
-      requirePageQuality: autoCapture, sealOnly,
-      onQuality: quality => {
-        lastQuality = { state: quality.state };
-        setQuality(quality);
-        if (!quality.ready && captureReported) { captureReported = false; setFeedback(null); }
-      },
-      onCaptured: ({ captureOnly } = {}) => {
-        if (autoPaused) return;
-        if (captureOnly) { capturePhoto(true); return; }
-        processingCapture = true;
-        captureDiagnostic = cameraFrameDiagnostic(canvasRef.current);
-        activeProgress = progress.begin("captured");
-        setFeedback(null);
-        onReadingPhoto(true);
-      },
-      onStage: stage => { activeProgress?.stage(stage); diagnosticReport?.recordStage(stage); },
-      onResult: action => {
-        if (processingCapture) activeProgress?.stop();
-        if (processingCapture) { processingCapture = false; onReadingPhoto(false); }
-        handleScanActionRef.current(action);
-      },
-      onError: error => { diagnosticReport?.recordError("scan-worker"); activeProgress?.stop(); processingCapture = false; onReadingPhoto(false); camera.stop(); setError(error.message); onCameraFailed(true); },
+    const coordinator = startCameraCaptureCoordinator({
+      video: videoRef.current, canvas: canvasRef.current,
+      lightButton: lightButton.current, framingSelect: framingSelect.current,
+      progress, getPublicKey: () => publicKeyRef.current,
+      returnPayload, autoCapture, sealOnly, diagnosticReport,
+      onScan, onReadingPhoto, onReady: setCameraReady,
+      onFeedback: setFeedback, onQuality: setQuality, onFailedPhoto: setFailedPhoto,
+      onCameraError: message => { setError(message); onCameraFailed(true); },
     });
-
-    handleScanActionRef.current = (scanAction) => {
-      diagnosticReport?.recordResult(scanAction);
-      scanAction = cameraCaptureFeedback(scanAction, captureDiagnostic);
-      if (scanAction.status === "found-multiple") {
-        captureReported = true;
-        let shouldStop = false, added = false;
-        for (const text of scanAction.texts) {
-          if (seen.has(text)) continue;
-          seen.add(text);
-          added = true;
-          // All chunks share the same captured page photograph.
-          if (!onScan(text, canvasRef.current)) { shouldStop = true; break; }
-        }
-        setFeedback(scanAction.timedOut ? scanAction.message
-          : added ? (sealOnly ? "Seals collected. Show another seal." : "Page captured. Show the next page.")
-          : (sealOnly ? "These seals are already collected. Show another seal." : "This page is already captured. Show the next page."));
-        if (added && typeof navigator.vibrate === "function") navigator.vibrate(80);
-        if (shouldStop) { camera.stop(); return true; }
-        return false;
-      }
-      if (scanAction.status === "found") {
-        captureReported = true;
-        if (seen.has(scanAction.text)) { setFeedback(sealOnly ? "This seal is already collected. Show another seal." : "This page is already captured. Show the next page."); return false; }
-        seen.add(scanAction.text);
-        // onScan copies the original pixels before the feedback can shake the camera.
-        const keepScanning = onScan(scanAction.text, canvasRef.current);
-        if (typeof navigator.vibrate === "function") navigator.vibrate(80);
-        setFeedback(sealOnly ? "Seal collected. Show another seal." : "Page captured. Show the next page.");
-        if (keepScanning) return false;
-        camera.stop();
-        return true;
-      }
-      if (scanAction.status === "feedback") {
-        setFeedback(scanAction.message);
-      }
-      if (scanAction.status === "pending") {
-        pendingManualCaptureRef.current = true;
-        pendingManualCaptureStartedAtRef.current ??= performance.now();
-        setFeedback(scanAction.message);
-        markCameraReady(false);
-      }
-      return false;
-    };
-
-    async function capturePhoto(preserveGate = false, file) {
-      if (photoScanRef.current) return;
-      setFailedPhoto(null);
-      // A queued live result must never be attached to the new still photo.
-      if (!preserveGate) liveScan.reset();
-      captureDiagnostic = null;
-      autoPaused = false;
-      activeProgress?.stop();
-      const attemptProgress = progress.begin(file ? "opening" : "capturing");
-      activeProgress = attemptProgress;
-      const controller = new AbortController();
-      photoScanRef.current = controller;
-      const current = () => photoScanRef.current === controller && !controller.signal.aborted;
-      let image, nativeBlob;
-      try {
-        const video = videoRef.current, canvas = canvasRef.current;
-        const ready = isCameraFrameReady(video, canvas);
-        // Only the general QR reader can decode a preview if the still fails.
-        const fallbackFrame = !file && ready && !autoCapture ? captureCameraFrame(video, canvas) : null;
-        if (!file && (!ready || (!autoCapture && !fallbackFrame))) {
-          handleScanActionRef.current({ status: "pending", message: "Camera is preparing the photo. Hold steady…" });
-          return;
-        }
-        pendingManualCaptureRef.current = false;
-        pendingManualCaptureStartedAtRef.current = null;
-        if (!file) markCameraReady(true);
-        onReadingPhoto(true);
-        setFeedback(null);
-        const preview = { width: video.videoWidth, height: video.videoHeight };
-        const captureContext = file ? {} : cameraCaptureContext(preview, preserveGate, lastQuality);
-        captureDiagnostic = file ? null : cameraFrameDiagnostic(preview);
-        const options = {
-          captureContext,
-          signal: controller.signal, requireHighResolution: autoCapture, onPhotoTaken: attemptProgress.photoReady,
-          onPhotoBlob: blob => { nativeBlob = blob; },
-          onDiagnostic: diagnostic => {
-            if (current()) captureDiagnostic = { ...diagnostic, ...captureContext };
-          },
-        };
-        let still;
-        if (file) still = await readCameraPhotoFile(file, canvas, options);
-        else if (canCaptureCameraPhoto(video)) still = await captureCameraPhoto(video, canvas, options);
-        if (!current()) return;
-        image = still || fallbackFrame;
-        let action;
-        if (image) {
-          attemptProgress.photoReady();
-          action = await scanPhotoInWorker(image, { returnPayload, publicKey: publicKeyRef.current, sealOnly, signal: controller.signal, onStage: stage => { attemptProgress.stage(stage); diagnosticReport?.recordStage(stage); } });
-          if (!current()) return;
-        } else {
-          action = cameraPhotoFailure(captureDiagnostic);
-        }
-        if (nativeBlob && (action.timedOut || action.status === "feedback")) setFailedPhoto(nativeBlob);
-        autoPaused = autoCapture && (action.timedOut || (!preserveGate && action.captureFailed));
-        handleScanActionRef.current(action);
-      } catch (error) {
-        if (!current() || error.name === "AbortError") return;
-        diagnosticReport?.recordError("capture");
-        if (nativeBlob) setFailedPhoto(nativeBlob);
-        pendingManualCaptureRef.current = false;
-        pendingManualCaptureStartedAtRef.current = null;
-        autoPaused = autoCapture && !preserveGate;
-        setFeedback(image ? error.message : "The camera frame could not be read. Try Capture now again, or choose a photo.");
-      } finally {
-        attemptProgress.stop();
-        if (photoScanRef.current === controller) {
-          photoScanRef.current = null;
-          onReadingPhoto(false);
-        }
-      }
-    }
-    photoActionRef.current = () => {
-      activeProgress?.stop();
-      if (processingCapture) {
-        processingCapture = false; liveScan.reset();
-        onReadingPhoto(false); setFeedback(null); setQuality(null);
-        return;
-      }
-      if (!photoScanRef.current) { capturePhoto(); return; }
-      const controller = photoScanRef.current;
-      photoScanRef.current = null;
-      controller.abort();
-      onReadingPhoto(false);
-      setFeedback(null);
-    };
-
-    function scanFrame() {
-      const video = videoRef.current, canvas = canvasRef.current;
-      const frameReady = isCameraFrameReady(video, canvas);
-      if (frameReady) markCameraReady(true);
-      // Preserve the photographed canvas until its worker result is collected.
-      if (photoScanRef.current || autoPaused) return;
-      if (pendingManualCaptureRef.current && frameReady) { capturePhoto(); return; }
-      const timeout = pendingManualCaptureRef.current
-        ? manualCapturePendingAction(pendingManualCaptureStartedAtRef.current) : null;
-      if (timeout) {
-        pendingManualCaptureRef.current = false;
-        pendingManualCaptureStartedAtRef.current = null;
-      }
-      if (timeout) { handleScanActionRef.current(timeout); return; }
-      if (!frameReady || liveScan.busy) return;
-      const image = captureCameraFrame(video, canvas, { forGuidance: autoCapture });
-      if (image) liveScan.scan(image, { captureOnly: autoCapture || canCaptureCameraPhoto(video) });
-    }
-
-    camera = startCameraSession({
-      video: videoRef.current,
-      lightButton: lightButton.current,
-      framingSelect: framingSelect.current,
-      onPhonePhoto: file => capturePhoto(false, file),
-      progress,
-      onStream: stream => {
-        if (stream) return;
-        markCameraReady(false);
-        if (!photoScanRef.current && !processingCapture) liveScan.reset();
-      },
-      onFrame: scanFrame,
-      onError: (error, stage) => {
-        diagnosticReport?.recordError("camera");
-        if (!processingCapture) liveScan.stop();
-        if (stage === "access" && error.name === "NotFoundError") {
-          setError("No camera was found on this device.");
-        } else if (stage === "access" && !navigator.mediaDevices?.getUserMedia) {
-          setError("Camera access is unavailable in this browser.");
-        } else {
-          setError((stage === "access" ? "Camera access needed: " : "Camera preview could not start: ")
-            + (error.message || "environment camera"));
-        }
-        onCameraFailed(true);
-      },
-    });
-
+    captureCoordinatorRef.current = coordinator;
     return () => {
-      progress.clear();
-      pendingManualCaptureRef.current = false;
-      pendingManualCaptureStartedAtRef.current = null;
-      cameraReadyRef.current = false;
-      handleScanActionRef.current = () => false;
-      photoActionRef.current = () => {};
-      photoScanRef.current?.abort();
-      photoScanRef.current = null;
-      onReadingPhoto(false);
-      camera.stop();
-      liveScan.stop();
-      if (capturedCanvas) capturedCanvas.width = capturedCanvas.height = 0;
+      captureCoordinatorRef.current = null;
+      coordinator.stop();
       stopGuide();
     };
   }, [onScan, returnPayload, onReadingPhoto, onCameraFailed, autoCapture, sealOnly, progress, diagnosticReport]);
 
   useEffect(() => {
-    if (captureRequest > 0) photoActionRef.current();
+    if (captureRequest > 0) captureCoordinatorRef.current?.capture();
   }, [captureRequest]);
 
   if (error && !progressSnapshot) {

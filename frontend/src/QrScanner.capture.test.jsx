@@ -3,6 +3,7 @@ import React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { QrScanner } from "./QrScanner.jsx";
+import { createQRedSeals } from "./qredSealer.js";
 
 const camera = vi.hoisted(() => ({ options: null, live: null, previewScan: vi.fn(), scan: vi.fn() }));
 vi.mock("./qr/cameraSession.js", () => ({ startCameraSession: options => {
@@ -11,7 +12,7 @@ vi.mock("./qr/cameraSession.js", () => ({ startCameraSession: options => {
 vi.mock("./qr/photoScanClient.js", () => ({ preparePhotoScanner: vi.fn(), scanPhotoInWorker: camera.scan,
   createLiveScanWorker: options => { camera.live = options; return { busy: false, scan: camera.previewScan, reset: vi.fn(), stop: vi.fn() }; },
 }));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); camera.scan.mockReset(); camera.previewScan.mockReset(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); delete navigator.vibrate; camera.scan.mockReset(); camera.previewScan.mockReset(); });
 
 function open(props = {}) {
   // The browser interfaces are mocked; use complete, distinct frame buffers
@@ -61,6 +62,37 @@ it.each(["manual", "automatic"])("uses native still pixels after unavailable cap
   expect(camera.previewScan).not.toHaveBeenCalled();
 });
 
+// Collection must copy the original photograph before feedback can shake the
+// camera. Every chunk from one worker result belongs to that same photograph.
+it.each(["found", "found-multiple"])("hands off the retained native photo before vibration for %s results", async status => {
+  const { seals } = await createQRedSeals({
+    privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes",
+    publicKey: "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q",
+    content: "Camera frame ownership. ".repeat(180), encodingStrategy: "plaintext",
+    timestamp: "2026-10-31T12:00:00Z",
+    pageContext: { pageNumber: 1, pageCount: 1 }, preferFourQrPage: true,
+  });
+  expect(seals).toHaveLength(4);
+  const events = [];
+  Object.defineProperty(navigator, "vibrate", { configurable: true, value: vi.fn(() => events.push({ type: "vibrate" })) });
+  const onSealDetected = vi.fn((text, frame) => events.push({ type: "scan", text, frame,
+    pixels: frame.retainedPixels, width: frame.width, height: frame.height }));
+  const { still, bitmap, canvas } = open({ onSealDetected });
+  vi.stubGlobal("ImageCapture", vi.fn(function () { return { takePhoto: async () => new Blob() }; }));
+  vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(bitmap));
+  const texts = status === "found" ? seals.slice(0, 1) : seals;
+  camera.scan.mockResolvedValueOnce(status === "found" ? { status, text: texts[0] } : { status, texts });
+  fireEvent.click(screen.getByRole("button", { name: "Capture now" }));
+  await waitFor(() => expect(onSealDetected).toHaveBeenCalledTimes(texts.length));
+  expect(events.map(event => event.type)).toEqual([...texts.map(() => "scan"), "vibrate"]);
+  for (const [index, event] of events.slice(0, -1).entries()) {
+    expect(event.text).toBe(texts[index]);
+    expect(event.frame === canvas, "handoff retains the captured canvas").toBe(true);
+    expect(event.pixels === still, "handoff retains the native pixel buffer").toBe(true);
+    expect([event.width, event.height]).toEqual([4000, 3000]);
+  }
+});
+
 // A previously captured photo can finish even if reopening the
 // preview fails after a tab switch. Keep its canvas mounted.
 it("finishes a captured photo if the camera cannot reopen on return to the tab", async () => {
@@ -79,6 +111,7 @@ it("finishes a captured photo if the camera cannot reopen on return to the tab",
   expect(onSealDetected).toHaveBeenCalledWith("retained QR", canvas);
 });
 
+// The general QR reader may fall back to a preview; document capture must not.
 it("stops before seal decoding when native photo capture fails", async () => {
   const { preview, canvas } = open();
   vi.stubGlobal("ImageCapture", vi.fn(function () { return {
