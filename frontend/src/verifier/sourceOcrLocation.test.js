@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { addSourceReadings } from "../pdf/sourceOcr.js";
+import { addSourceReadings } from "../pdf/sourceReadings.js";
 import { decodePageEvidence, encodePageEvidence } from "../pageEvidence.js";
 import { comparePageReading } from "./photoReading.js";
 import { compareLocatedPhotoText } from "./photoTextLayout.js";

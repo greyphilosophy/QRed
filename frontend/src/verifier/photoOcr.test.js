@@ -102,6 +102,8 @@ it("preserves readings from the original instead of replacing them with a cleane
   expect(copy.width).toBe(0);
   reader.dispose();
 });
+// Preserve every original word outside the newly read caption.
+// In particular, never drop a nearby addition the crop missed.
 it("independently enlarges a misread caption while preserving a nearby added word", async () => {
   const word = (text, x0, y0, x1) => ({ text, confidence: 95, bbox: { x0, y0, x1, y1: y0 + 12 } });
   const pack = words => ({ data: { blocks: [{ paragraphs: [{ lines: [{ words }] }] }] } });
@@ -123,6 +125,43 @@ it("independently enlarges a misread caption while preserving a nearby added wor
     expect(engine.recognize).toHaveBeenCalledTimes(2);
     expect(engine.setParameters).toHaveBeenLastCalledWith({ tessedit_pageseg_mode: "3" });
     expect(copies.every(canvas => canvas.width === 0 && canvas.height === 0)).toBe(true);
+  } finally { reader.dispose(); vi.unstubAllGlobals(); }
+});
+
+it.each(["recognition failure", "disposal"])("releases caption crops after %s and restores only a live worker", async outcome => {
+  const word = (text, x0, y0, x1) => ({ text, confidence: 95, bbox: { x0, y0, x1, y1: y0 + 12 } });
+  const pack = words => ({ data: { blocks: [{ paragraphs: [{ lines: [{ words }] }] }] } });
+  const original = [word("Friday", 10, 10, 60), word(">", 170, 280, 180), word("2", 90, 280, 100)];
+  const caption = [word("Verify", 16, 16, 76), word("at", 86, 16, 106), word("qred.org", 116, 16, 196)];
+  const engine = worker(), copies = [], prepared = { width: 600, height: 800 };
+  let finishCaption;
+  engine.recognize.mockResolvedValueOnce(pack(original));
+  if (outcome === "recognition failure") engine.recognize.mockRejectedValueOnce(new Error("Caption recognition failed"));
+  else engine.recognize.mockImplementationOnce(() => new Promise(resolve => { finishCaption = resolve; }));
+  vi.stubGlobal("document", { createElement: () => {
+    const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: vi.fn() }) };
+    copies.push(canvas); return canvas;
+  } });
+  const reader = createPhotoOcrReader(() => Promise.resolve(engine), () => ({ canvas: prepared,
+    codes: [{ x0: 100, y0: 200, x1: 160, y1: 260 }] }));
+  try {
+    const reading = reader.read({ width: 600, height: 800 });
+    if (outcome === "disposal") {
+      await vi.waitFor(() => expect(finishCaption).toBeTypeOf("function"));
+      reader.dispose();
+      finishCaption(pack(caption));
+      await expect(reading).rejects.toMatchObject({ name: "AbortError" });
+      // A late caption must not publish words or send a page-mode reset to
+      // the worker the reader already terminated.
+      expect(engine.setParameters).toHaveBeenLastCalledWith({ tessedit_pageseg_mode: "7" });
+      expect(engine.terminate).toHaveBeenCalledOnce();
+    } else {
+      await expect(reading).rejects.toThrow("Caption recognition failed");
+      expect(engine.setParameters).toHaveBeenLastCalledWith({ tessedit_pageseg_mode: "3" });
+    }
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatchObject({ width: 0, height: 0 });
+    expect(prepared).toEqual({ width: 0, height: 0 });
   } finally { reader.dispose(); vi.unstubAllGlobals(); }
 });
 
@@ -322,9 +361,14 @@ it("recovers a missed navigation QR beside a misread caption, and retains additi
       const wholeCaption = urlVariant ? [{ ...first[0], text: "Verify" }, first[1], { ...first[2], text: "gred.org" }] : first;
       const original = variant === "moved" ? moved : [...wholeCaption, ...(variant === "extra" ? [extra] : variant === "duplicate" ? moved : [])];
       engine.recognize.mockResolvedValueOnce(pack([body, ...original]));
+      // Interpolation can blur the URL's descender. Keep the straight
+      // reading unless only the caption's first word remains unclear.
       if (variant === "tilted word") engine.recognize.mockResolvedValueOnce(pack([{ ...enlarged[0], text: "Verily" }, ...enlarged.slice(1)]));
       const weakUrlRetry = ["weak URL recovered", "weak URL at threshold", "weak URL below threshold"].includes(variant);
       if (weakUrlRetry) {
+        // A tiny URL descender needs more sampling detail. This is one
+        // bounded fresh draw of original pixels, with no URL or signed
+        // document wording supplied to recognition.
         engine.recognize.mockResolvedValueOnce(pack([...enlarged.slice(0, 2), { ...enlarged[2], text: "gred.org", confidence: 64 }]));
         engine.recognize.mockImplementationOnce(async detail => {
           expect(detail.width).toBe((first.at(-1).bbox.x1 - first[0].bbox.x0 + 16) * 3);
@@ -347,6 +391,7 @@ it("recovers a missed navigation QR beside a misread caption, and retains additi
       try {
         const result = await reader.read(page, () => {}, { pageNumber: 1 });
         const items = createReviewItems(comparePageReading("Friday", result, page, undefined, { pageNumber: 1 }));
+        for (const call of engine.recognize.mock.calls) expect(call.slice(1)).toEqual([{}, { text: true, blocks: true }]);
         if (weakUrlRetry) expect(engine.recognize).toHaveBeenCalledTimes(3);
         if (variant === "weak URL below threshold") expect(result.words.some(word => word.confirmedNavigationCaption)).toBe(false);
         if (variant === "weak URL at threshold") expect(result.words.filter(word => word.confirmedNavigationCaption)).toHaveLength(3);

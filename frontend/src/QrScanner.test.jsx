@@ -501,6 +501,8 @@ describe("QrScanner manual photo capture", () => {
     expect(screen.getByRole("status", { name: /Starting camera/ })).toBeTruthy();
   });
 
+  // Reset queued live results before replacing their frame with a still photo,
+  // then preserve that photograph until its worker result has been collected.
   it.each(["finish", "close", "resume"])("preserves the manual frame while decoding and handles %s", async outcome => {
     let nextFrame, finish;
     vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(callback => { nextFrame = callback; return 1; });

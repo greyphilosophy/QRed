@@ -1,0 +1,116 @@
+import { useEffect, useRef, useState } from "react";
+import { decodeSigningKey, deriveSigningPublicKey, generateSigningKeyPair, readSigningKeyFile } from "./signingKeys.js";
+import { encodeBase64Url } from "./sealSignature.js";
+
+function saveText(text, filename) {
+  const url = URL.createObjectURL(new Blob([text + "\n"], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Allow browsers to start the download before releasing its URL.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function useSigningKeys(onUsePublicKey) {
+  const [privateKey, setPrivateKeyValue] = useState("");
+  const [publicKey, setPublicKey] = useState("");
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const derivedFor = useRef("");
+
+  useEffect(() => {
+    let current = true;
+    if (derivedFor.current === privateKey) return;
+    derivedFor.current = "";
+    setPublicKey("");
+    if (privateKey.trim()) deriveSigningPublicKey(privateKey)
+      .then(key => { if (current) { derivedFor.current = privateKey; setPublicKey(key); } }).catch(() => {});
+    return () => { current = false; };
+  }, [privateKey]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || window.__qredTestMode !== true) return;
+    window.__qredPublicKeys = publicKey;
+    return () => { delete window.__qredPublicKeys; };
+  }, [publicKey]);
+
+  function reportStatus(text, failed = false) {
+    setStatus(text);
+    setError(failed);
+  }
+
+  async function generate() {
+    if ((privateKey || publicKey) && !window.confirm("Replace the current keys with a new pair? Save your private key first if you want to reuse it.")) return;
+    setBusy(true);
+    reportStatus("Generating an Ed25519 key pair in this browser...");
+    try {
+      const keys = await generateSigningKeyPair();
+      derivedFor.current = keys.privateKey;
+      setPrivateKeyValue(keys.privateKey);
+      setPublicKey(keys.publicKey);
+      setVisible(false);
+      reportStatus("Key pair generated. You can seal a PDF now. Save your private key to reuse this signing identity later.");
+    } catch (error) {
+      reportStatus(`Key generation failed: ${error.message}`, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openFile(file) {
+    setBusy(true);
+    reportStatus("Reading key file on this device...");
+    try {
+      const key = await readSigningKeyFile(file, "private");
+      const matchingPublicKey = await deriveSigningPublicKey(key);
+      const currentPrivateKey = privateKey.trim().replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      if (currentPrivateKey && currentPrivateKey !== key && !window.confirm("Replace the current signing keys with this private key? Save your current private key first if you want to reuse it.")) {
+        reportStatus("Key import cancelled. Current keys kept.");
+        return;
+      }
+      derivedFor.current = key;
+      setPrivateKeyValue(key);
+      setPublicKey(matchingPublicKey);
+      setVisible(false);
+      reportStatus("Private key opened. Matching public key derived. You can seal a PDF now.");
+    } catch (error) {
+      reportStatus(`Key import failed: ${error.message}`, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function save(kind) {
+    try {
+      const key = encodeBase64Url(decodeSigningKey(kind === "private" ? privateKey : publicKey, kind));
+      saveText(key, `qred-ed25519-${kind}-key.txt`);
+      reportStatus(kind === "private"
+        ? "Private key ready to save to your device. This file is unencrypted: keep it private and store it securely."
+        : "Public key ready to save to your device. Share this key with anyone who needs to verify your seals.");
+    } catch (error) {
+      reportStatus(error.message, true);
+    }
+  }
+
+  function useForVerification() {
+    try {
+      const key = encodeBase64Url(decodeSigningKey(publicKey, "public"));
+      onUsePublicKey(key);
+      reportStatus("Public key selected for verification on this device. It will be used when you check your seals.");
+    } catch (error) {
+      reportStatus(error.message, true);
+    }
+  }
+
+  return {
+    privateKey, publicKey, status, error, busy, visible,
+    setPrivateKey(value) { setPrivateKeyValue(value); reportStatus(""); },
+    toggleVisibility() { setVisible(value => !value); },
+    generate, openFile, save, useForVerification,
+  };
+}

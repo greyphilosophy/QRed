@@ -10,17 +10,25 @@ This is a contributor-oriented map of the **current** implementation. It is not 
 
 Text and graphics are not interchangeable: source OCR can capture visible lettering in graphics that PDF text extraction alone misses. A generated seal must survive the actual rendered-pixel readability check or use a documented fallback. QRed markings intentionally inserted during sealing must not be treated as additions or allowed to hide original text.
 
+`pdf/sourceOcr.js` owns the OCR worker and PDF raster lifecycle. `pdf/sourceReadings.js` reconciles independently recognized words with native PDF text and geometry using pure functions. The PDF reader imports that reconciliation directly; its existing export from `sourceOcr.js` remains available.
+
 Account and private-key sealing share `pdf/sealingCompletion.js` for the final download and confirmation message. Authorization, cancellation and active-request checks stay with the calling workflow.
 
 `pdf/sealingAttempt.js` owns the active attempt's request and phase (`idle`, `authenticating`, `sealing`, or `cancelling`). `PdfSealForm.jsx` reads the same snapshot for its controls that asynchronous callbacks use to check the current phase. Provider clicks reserve the request immediately and defer the visible phase change until native link navigation can run. Cancellation retains ownership and the busy state until the operation settles.
 
 `pdf/usePreparedAccountSeal.js` owns background PDF preparation and provider sessions, including progress, errors, expiry refresh, retry and cleanup. Refresh repeats local PDF preparation before creating new sessions. Cleanup releases unused sessions while the active attestation workflow retains its selected session. Preparation pauses after an attempt settles until the user explicitly restarts it or changes the document, layout or sealing method. Native provider-link activation and active sealing remain in the form.
 
+`useSigningKeys.js` owns the form's in-memory key values, derivation, generation, import/export, replacement confirmation and status. `signingKeys.js` provides the underlying cryptographic and file-format operations. The form retains key-field rendering and validates the key pair again when sealing.
+
 ### Verify a saved PDF or photographed paper
 
 `QrScanner.jsx` and `verifier/scanPdf.js` → `qr/photoScanClient.js` / `qr/decodePhoto.js` / `qr/pageAlignedScan.js` → `sealCollection.js` / `qredVerifier.js` → authenticated reference → `verifier/photoOcr.js` / `verifier/photoReading.js` / `verifier/reviewFindings.js` → human review only when needed.
 
 A matching exact saved PDF may use the authenticated receipt path described in [FINAL_PDF_RECEIPTS.md](FINAL_PDF_RECEIPTS.md) without OCR review. An altered copy cannot inherit that fast-path result. Physical prints are compared to fresh original-pixel OCR; a valid signature only authenticates the reference, not the photographed ink.
+
+`qr/cameraCaptureCoordinator.js` owns each mounted scanner's live worker, still-photo attempts, pending captures, retained pixels and shutdown. `qr/cameraSession.js` controls camera hardware; `QrScanner.jsx` handles rendering, focus and the page guide. Scan budgets and decoding algorithms remain in the existing worker and decoder modules.
+
+`verifier/photoCaptionRecovery.js` performs the caption-recovery stage: original-pixel crops, recognition, coordinate mapping and confirmed word replacements. `verifier/photoOcr.js` retains worker ownership, guarded recognition and the order of processing stages, including subsequent ink confirmation and bounded text retries.
 
 Shared page helpers sit below QR recovery: `qr/watermarkLayout.js` defines watermark margins and page regions, and `qr/paperGeometry.js` detects paper edges and maps page coordinates into image coordinates. PDF placement, OCR layout and camera preparation import these helpers directly. `qr/pageAlignedScan.js` owns QR sampling and recovery and retains its existing helper exports for callers using that entry point.
 

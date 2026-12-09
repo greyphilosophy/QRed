@@ -12,6 +12,8 @@ function word(text, y, lineId, confidence = 99) {
   return { text, lineId, confidence, bbox: { x0: .12, x1: .35, y0: y + .01, y1: y + .04 } };
 }
 
+// Keep native line breaks and order. Insert only independently read lettering
+// with no underlying PDF text at those coordinates.
 it("keeps native wording, blank lines and separate occurrences of the same lettering", () => {
   const native = "Room number 819\n\nHARBOR INN";
   const result = addSourceReadings(native, [box(.4), box(.8)], [
@@ -24,6 +26,8 @@ it("keeps native wording, blank lines and separate occurrences of the same lette
   expect(addSourceReadings("Invoice", [box(.4)], [word("Unrelated", .4, 0)]).ocrReadings).toEqual([]);
 });
 
+// These coordinates are fractions of the page, not photo pixels. Applying the
+// photo reader's half-pixel tolerance would wrongly cover distant graphic text.
 it.each([[.1, .6], [.6, .1]])("keeps graphic lettering at y=%s separate from native text at y=%s", (graphicY, nativeY) => {
   const result = addSourceReadings("Invoice 2017", [box(nativeY)], [
     word("HARBOR INN", graphicY, 0), word("Invoice 2017", nativeY, 1),

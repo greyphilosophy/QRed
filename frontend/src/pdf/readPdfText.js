@@ -1,6 +1,7 @@
 import { AnnotationMode, AnnotationType, getDocument, GlobalWorkerOptions, OPS, version } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { sealingCheckpoint } from "./sealingProgress.js";
+import { addSourceReadings } from "./sourceReadings.js";
 
 // Vite emits a same-origin worker for production/offline use. In Node, PDF.js
 // uses its own fake-worker module so the same extractor can run in tests.
@@ -113,7 +114,7 @@ export async function extractPdfPageTexts(file) {
 // rasters. The consumer keeps only its compact signed evidence.
 export async function readPdfPagesWithEvidence(file, consume, { signal, onProgress, captureBaseline = true } = {}) {
   const { canonicalizeText } = await import("../qredSealer.js");
-  const { createSourceOcr, addSourceReadings } = await import("./sourceOcr.js");
+  const { createSourceOcr } = await import("./sourceOcr.js");
   const reader = createSourceOcr();
   try {
     return await withPdfDocument(file, async pdf => {
