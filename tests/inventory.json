@@ -384,7 +384,7 @@
     "frontend/src/documentBundle.test.js": {"features":["document-bundles","pdf","seal-format","sealing"],"levels":["integration"],"resources":["node"]},
     "frontend/src/exampleData.test.js": {"features":["diagnostics","tooling"],"levels":["unit"],"resources":["node"]},
     "frontend/src/finalPdfReceiptFormat.test.js": {"features":["exact-pdf","pdf","seal-format","sealing","security","verification"],"levels":["unit"],"resources":["node"]},
-    "frontend/src/ocrBaseline.test.js": {"features":["ocr","seal-format"],"levels":["unit"],"resources":["node"]},
+    "frontend/src/ocrBaseline.test.js": {"features":["ocr","seal-format","sealing","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/ocrBaselineCompact.test.js": {"features":["ocr","seal-format"],"levels":["unit"],"resources":["node"]},
     "frontend/src/pageEvidence.test.js": {"features":["seal-format","sealing","verification"],"levels":["unit"],"resources":["node"]},
     "frontend/src/pdf/adaptiveWatermark.test.js": {"features":["pdf","qr","sealing","watermark"],"levels":["integration"],"resources":["node"]},

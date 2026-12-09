@@ -22,8 +22,6 @@ function readableFooterCapacity(page, count, version) {
       legal: isLetterSizedPage(page.width, page.height), navigation: (page.pageNumber ?? 1) === 1,
     });
   } catch {
-    // A small page can still take a watermark when it has no usable footer.
-    // Keep that existing placement opportunity with its original record.
     return 0;
   }
   // A version-v symbol spans 17 + 4v modules with an additional 4 quiet
@@ -43,8 +41,6 @@ export async function planPageEvidence(page, { attested = false, multiple = fals
     return { ...page, image: undefined, body, pageEvidence: body };
   }
 
-  // An exact source reading is usable only with its signed line box. Size
-  // this complete record before deciding how many QR pieces the page needs.
   if (ocrReadings?.length) {
     record.layout = { mode: 3, lines };
     record.ocrReadings = ocrReadings;
@@ -55,19 +51,12 @@ export async function planPageEvidence(page, { attested = false, multiple = fals
     record.layout = { mode: 3, lines };
     record.ocrBaseline = ocrBaseline;
   }
-  // The new observation set is advisory. If the entire set would make a
-  // previously usable layout overflow, replan exactly as for an older seal.
-  // Do not silently remove the older required line readings or individual
-  // baseline words. A malformed record or failed compression still fails.
   const withoutBaseline = () => planPageEvidence({ ...page, ocrBaseline: undefined, ocrBaselineOmitted: "capacity" },
     { attested, multiple, encodingStrategy, maxPageSeals, compactWatermarks });
   let chosen;
   try {
     chosen = record.layout ? encodePageEvidence(record) : null;
     if (chosen && ocrBaseline) {
-      // zlib already compresses repeated SHA-256 bytes efficiently. A smaller
-      // raw representation alone is not a win: compare the actual compressed
-      // page bodies before choosing a new signed wire version.
       let compact;
       try { compact = encodePageEvidence({ ...record, ocrBaselineEncoding: 3 }); }
       catch (error) { if (!(error instanceof RangeError)) throw error; }
@@ -91,13 +80,9 @@ export async function planPageEvidence(page, { attested = false, multiple = fals
     const remedy = maxPageSeals < MAX_CHUNKS ? "Choose a layout with appended seal sheets." : "Split this page's content.";
     throw new Error(`PDF page ${page.pageNumber || 1} exceeds the ${maxPageSeals}-QR limit. ${remedy}`);
   }
-  // Zero means an unknown signer identity could cross a size boundary.
-  // It restricts optional additions and never removes required bytes.
   const budgetOptions = { attested, multiple, maxPageSeals };
   let budget = evidenceBodyBudget(baseLength, budgetOptions);
   if (originalRequired) {
-    // An advisory observation must fit both the old QR allocation and the
-    // readable fallback if this page fails its rendered watermark check.
     const originalLength = await encodedBodyLength(originalRequired, encodingStrategy);
     const version = attested ? "4" : "3";
     const count = recordQrCount(baseLength + minimumHeader, version);

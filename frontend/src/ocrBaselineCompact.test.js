@@ -124,13 +124,16 @@ it("chooses the wire format with the fewest actual compressed bytes", async () =
   }));
 });
 
-it("keeps v2 when the extra dictionary cannot actually save bytes", async () => {
-  const source = baseline(1);
+it.each([1, 2])("keeps v2 when the dictionary cannot save compressed bytes for %i words", async count => {
+  // zlib already compresses repeated SHA-256 values. With two words the
+  // dictionary shrinks the raw record but costs more after compression.
+  const source = baseline(count);
   const v2 = encodePageEvidence({ ...base, ocrBaseline: source });
   const v3 = encodePageEvidence({ ...base, ocrBaseline: source, ocrBaselineEncoding: 3 });
   const v2Size = await encodedBodyLength(v2);
   const v3Size = await encodedBodyLength(v3);
-  expect(v3.length).toBeGreaterThan(v2.length);
+  if (count === 1) expect(v3.length).toBeGreaterThan(v2.length);
+  else expect(v3.length).toBeLessThan(v2.length);
   expect(v2Size).toBeLessThanOrEqual(v3Size);
   const result = await planPageEvidence({ ...base, lines, image: fakeImage, ocrBaseline: source });
   expect(result.pageEvidence[0]).toBe(2);

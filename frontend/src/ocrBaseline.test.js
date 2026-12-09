@@ -1,12 +1,13 @@
 import { signAsync } from "@noble/ed25519";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { attestationMessage, pageCommitment } from "./attestation.js";
 import { decodeOcrBaseline, encodeOcrBaseline, MAX_OCR_BASELINE_BYTES } from "./ocrBaseline.js";
-import { decodePageEvidence, encodePageEvidence } from "./pageEvidence.js";
+import { decodePageEvidence, encodePageEvidence, PageEvidenceSizeError } from "./pageEvidence.js";
+import { planFooterLayout } from "./pdf/qrLayout.js";
 import { planPageEvidence } from "./pdf/pageEvidencePlan.js";
 import { computeKeyId, createQRedSeals } from "./qredSealer.js";
 import { decodeSeal, verifyQRedSeals } from "./qredVerifier.js";
-import { concatenate, decodeBase64Url, encodeBase64Url, encodeEnvelope, sealString } from "./sealFormat.js";
+import { concatenate, decodeBase64Url, encodeBase64Url, encodeEnvelope, MAX_SEAL_TEXT_BYTES, sealString } from "./sealFormat.js";
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes";
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
@@ -99,9 +100,73 @@ it("rejects malformed v2 bytes, including invalid UTF-8 and noncanonical lengths
   expect(() => decodeOcrBaseline(duplicate, 1)).toThrow();
 });
 
+const page = { ...record, lines: record.layout.lines, ocrBaseline: baseline,
+  image: { width: 1, height: 1, data: Uint8ClampedArray.of(255, 255, 255, 255) } };
+
+it("preserves the original record when the first page cannot fit a navigation footer", async () => {
+  // A small page can still use a watermark. An impossible fallback footer
+  // must only disqualify the optional observations, never the original plan.
+  const options = { compactWatermarks: true, encodingStrategy: "zlib" };
+  const small = { ...page, width: 96, height: 128, hasPdfText: true, pageNumber: 1 };
+  expect(() => planFooterLayout(small.width, 1, { navigation: true })).toThrow(/too small/);
+  const original = await planPageEvidence({ ...small, ocrBaseline: undefined }, options);
+  const result = await planPageEvidence(small, options);
+  expect(result.ocrBaselineOmitted).toBe("capacity");
+  expect(result.ocrBaseline).toBeUndefined();
+  expect(result.body).toEqual(original.body);
+  expect(decodePageEvidence(result.body)).toMatchObject({
+    text: record.text, layout: { mode: 3 }, ocrReadings: record.ocrReadings,
+  });
+  const roomy = await planPageEvidence({ ...small, width: 612, height: 792 }, options);
+  expect(decodePageEvidence(roomy.body).ocrBaseline).toEqual(baseline);
+});
+
+it("keeps signed line readings when only the advisory baseline crosses the raw evidence limit", async () => {
+  // QR capacity is measured after compression. A compressible record can
+  // still exceed the raw limit before that check. Drop the whole optional
+  // set and preserve the required readings and their signed line boxes.
+  const text = "A".repeat(MAX_SEAL_TEXT_BYTES - 32);
+  const input = { ...page, text };
+  const required = encodePageEvidence({ ...record, text });
+  expect(() => encodePageEvidence(input)).toThrow(PageEvidenceSizeError);
+  const options = { encodingStrategy: "zlib" };
+  const result = await planPageEvidence(input, options);
+  expect(result.ocrBaselineOmitted).toBe("capacity");
+  expect(result.ocrBaseline).toBeUndefined();
+  expect(result.body.length).toBe(required.length);
+  expect(result.body.every((byte, i) => byte === required[i])).toBe(true);
+  const { seals } = await createQRedSeals({ ...options, content: text, pageEvidence: result.body,
+    pageContext: { pageNumber: 1, pageCount: 1 }, privateKey, publicKey, timestamp: stamp });
+  expect(seals.length).toBeGreaterThan(1);
+  expect(seals.length).toBeLessThanOrEqual(4);
+  const verified = await verifyQRedSeals(seals.toReversed(), publicKey);
+  expect(verified.status).toBe("VALID");
+  expect(verified.content === text).toBe(true);
+  expect(verified.evidence.ocrReadings).toEqual(record.ocrReadings);
+  expect(verified.evidence.layout.mode).toBe(3);
+  expect(verified.evidence.ocrBaseline).toBeUndefined();
+
+  // If the required record itself is oversized, stripping readings to
+  // make it fit would silently change the evidence being signed.
+  await expect(planPageEvidence({ ...input, text: "A".repeat(MAX_SEAL_TEXT_BYTES) }, options))
+    .rejects.toThrow(PageEvidenceSizeError);
+}, 30_000);
+
+it("propagates an explicit compression failure during baseline selection", async () => {
+  // A transient encoder failure is not a capacity decision. A retry
+  // without the baseline would succeed and silently lose observations.
+  const compressor = vi.spyOn(globalThis, "CompressionStream").mockImplementationOnce(function () {
+    throw new Error("Test compressor unavailable");
+  });
+  try {
+    await expect(planPageEvidence(page, { encodingStrategy: "zlib" })).rejects.toThrow("Test compressor unavailable");
+  } finally {
+    compressor.mockRestore();
+  }
+});
+
 it("reserves the signed baseline and its row geometry before spending bytes on the optional visual", async () => {
-  const input = { ...record, lines: record.layout.lines, ocrBaseline: baseline,
-    text: "x".repeat(2790), image: { width: 1, height: 1, data: Uint8ClampedArray.of(255, 255, 255, 255) } };
+  const input = { ...page, text: "x".repeat(2790) };
   const options = { encodingStrategy: "plaintext", maxPageSeals: 1 };
   // The previously sealable page still fits, with its complete old evidence.
   // No partial baseline is advertised for the layout that could not fit it.
@@ -116,6 +181,7 @@ it("reserves the signed baseline and its row geometry before spending bytes on t
     expect(decodePageEvidence(result.body).ocrReadings).toEqual(record.ocrReadings);
   }
   await expect(planPageEvidence({ ...input, text: "x".repeat(3100) }, options)).rejects.toThrow(/1-QR limit/);
+  // A malformed record must fail even when the baseline would not fit.
   await expect(planPageEvidence({ ...input, ocrBaseline: { ...baseline, profile: 42 } }, options)).rejects.toThrow(/baseline/);
   const plan = await planPageEvidence(input, { ...options, maxPageSeals: 4 });
   expect(decodePageEvidence(plan.pageEvidence)).toMatchObject({ text: input.text, layout: { mode: 3 }, ocrBaseline: baseline });
@@ -125,13 +191,14 @@ it("reserves the signed baseline and its row geometry before spending bytes on t
 });
 
 it("keeps compact OCR evidence within the original QR allocation and the printed footer's module size", async () => {
-  const page = { ...record, width: 612, height: 792, hasPdfText: true, lines: record.layout.lines, ocrBaseline: baseline,
-    image: { width: 1, height: 1, data: Uint8ClampedArray.of(255, 255, 255, 255) } };
+  const letter = { ...page, width: 612, height: 792, hasPdfText: true };
   const compact = { encodingStrategy: "plaintext", compactWatermarks: true };
-  // The first record would go from one QR to four. The second stays in four
+  // Optional observations must fit the old QR allocation and a readable
+  // fallback if the rendered watermark fails. The first record would go
+  // from one QR to four. The second stays in four
   // pieces, but the first-page legal footer has only 124 points per symbol.
   for (const textLength of [2790, 5810]) {
-    const input = { ...page, text: "x".repeat(textLength) };
+    const input = { ...letter, text: "x".repeat(textLength) };
     const result = await planPageEvidence(input, compact);
     const original = await planPageEvidence({ ...input, ocrBaseline: undefined }, compact);
     expect(result.ocrBaselineOmitted).toBe("capacity");
@@ -139,6 +206,6 @@ it("keeps compact OCR evidence within the original QR allocation and the printed
     const sheets = await planPageEvidence(input, { encodingStrategy: "plaintext", maxPageSeals: 4096 });
     expect(decodePageEvidence(sheets.body).ocrBaseline).toEqual(baseline);
   }
-  const roomy = await planPageEvidence({ ...page, text: "x".repeat(3100) }, compact);
+  const roomy = await planPageEvidence({ ...letter, text: "x".repeat(3100) }, compact);
   expect(decodePageEvidence(roomy.body).ocrBaseline).toEqual(baseline);
 });
