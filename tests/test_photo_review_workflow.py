@@ -84,8 +84,23 @@ def test_guided_pages_find_changed_word_and_clear_without_persistence(browser, s
         expect(review.locator(".photo-differences")).to_contain_text("Monday")
         expect(review.get_by_role("button", name="Different or extra text: Monday", exact=True)).to_be_visible()
         expect(review.get_by_role("img", name="Magnified photo difference").first).to_be_visible()
+        automatic = review.get_by_role("checkbox", name="Automatically load next", exact=True)
+        expect(automatic).to_be_checked()
         review.get_by_role("button", name="Difference found", exact=True).click()
+        summary = page.get_by_role("region", name="Review summary", exact=True)
+        expect(summary).to_contain_text("Review finished — discrepancies recorded")
+        expect(summary.get_by_role("heading", name="Review summary", exact=True)).to_be_focused()
+        page.go_back()
         expect(review.get_by_role("button", name="Difference found", exact=True)).to_have_attribute("aria-pressed", "true")
+        expect(review.get_by_role("heading", name="Reading 1 of 1", exact=True)).to_be_focused()
+        page.go_forward()
+        expect(summary).to_contain_text("Review finished — discrepancies recorded")
+        page.go_back()
+        expect(review).to_be_visible()
+        # History may remember where to return, but cannot retain document evidence.
+        history_state = page.evaluate("JSON.stringify(history.state)")
+        for private_value in [TEXT, "Monday", PUBLIC_KEY, "data:image", "blob:"]:
+            assert private_value not in history_state
         page.get_by_role("button", name=re.compile("Page 1 of 2.*Recognized text matches")).click()
         expect(page.get_by_role("region", name="Review Page 1 of 2", exact=True)).to_be_visible()
         page.get_by_role("button", name=re.compile("Page 2 of 2.*Review needed")).click()
@@ -212,6 +227,32 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
             assert thumbnail.locator("image").get_attribute("href") == closeup.locator("image").get_attribute("href")
             return regions
         first_location = assert_review_visible()
+        automatic = review.get_by_role("checkbox", name="Automatically load next", exact=True)
+        expect(automatic).to_be_checked()
+        expect(automatic).to_be_visible()
+        automatic_label = automatic.locator("xpath=ancestor::label").bounding_box()
+        assert automatic_label["height"] >= 44, automatic_label
+        # Every recorded choice advances; returning changes position, never the
+        # decision. Clearing the same choice must leave this reading open.
+        for label in ["Difference found", "No difference", "Can't tell"]:
+            review.get_by_role("button", name=label, exact=True).tap()
+            expect(review.get_by_role("heading", name="Reading 2 of 2", exact=True)).to_be_focused()
+            expect(review.locator(".photo-differences > ol")).to_contain_text("Monday")
+            assert assert_review_visible() != first_location
+            page.go_back()
+            expect(review.get_by_role("heading", name="Reading 1 of 2", exact=True)).to_be_focused()
+            expect(review.get_by_role("button", name=label, exact=True)).to_have_attribute("aria-pressed", "true")
+            expect(automatic).to_be_checked()
+            review.get_by_role("button", name=label, exact=True).tap()
+            expect(review.get_by_role("heading", name="Reading 1 of 2", exact=True)).to_be_visible()
+            expect(review.get_by_role("button", name=label, exact=True)).to_have_attribute("aria-pressed", "false")
+            page.go_forward()
+            expect(review.get_by_role("heading", name="Reading 2 of 2", exact=True)).to_be_focused()
+            page.go_back()
+            expect(review.get_by_role("heading", name="Reading 1 of 2", exact=True)).to_be_focused()
+            expect(review.get_by_role("button", name=label, exact=True)).to_have_attribute("aria-pressed", "false")
+        automatic.uncheck()
+        expect(automatic).not_to_be_checked()
         choices = review.get_by_role("group", name="Is there an actual difference in the text?").get_by_role("button")
         before_choices = [choice.bounding_box() for choice in choices.all()]
         before_navigation = review.get_by_role("group", name="Reading navigation").bounding_box()
@@ -223,6 +264,7 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
         review.get_by_role("button", name="Difference found", exact=True).tap()
         review.get_by_role("button", name="Next reading", exact=True).click()
         expect(review.locator(".photo-differences > ol")).to_contain_text("Monday")
+        expect(automatic).not_to_be_checked()
         assert assert_review_visible() != first_location
         # Recording the final decision must not introduce a status banner or
         # move the active controls.

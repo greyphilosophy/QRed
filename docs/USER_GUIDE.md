@@ -113,6 +113,13 @@ These are visual observations, not changes to the seal authentication result.
 Original OCR observations can resolve ambiguity only after independent
 recognition. Signed wording is never a recognition hint.
 
+Choosing a review answer automatically opens the next reading, then the next
+page with pending readings, and finally the review summary. Clear the checked
+**Automatically load next** box to stay on each reading instead. Use
+**Previous** or your browser's **Back** button to revisit a reading; browser
+**Forward** returns through the review too. Navigation preserves your answers.
+Selecting an already selected answer clears it and keeps that reading open.
+
 Use page navigation, zoom or retake to inspect fine print. A retake must
 match the authenticated page before replacing a capture. Incomplete pages
 remain unchecked; completed review without concerns does not authenticate

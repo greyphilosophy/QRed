@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { changedCharacters, findingBoxes, sealedPassage, REVIEW_DECISIONS, ARTWORK_REVIEW_DECISIONS } from "./reviewFindings.js";
 import { ImageZoom } from "./ImageZoom.jsx";
 
-export function ReviewReading({ page, item, decision, onDecision, onEnlarge }) {
+export function ReviewReading({ page, item, decision, onDecision, onEnlarge, autoAdvance, onAutoAdvanceChange }) {
   const { difference: d } = item;
   const artwork = d.review === "artwork";
   const decisions = artwork ? ARTWORK_REVIEW_DECISIONS : REVIEW_DECISIONS;
@@ -25,9 +25,12 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge }) {
       ? "Does this look like part of the original document?" : "Is there an actual difference in the text?"}</legend>
       <div>{Object.entries(decisions).map(([value, label]) => <button type="button" key={value}
         className={`review-choice ${value}`} aria-pressed={decision === value}
-        onClick={() => onDecision(decision === value ? undefined : value)}>{label}</button>)}</div>
+        onClick={event => onDecision(decision === value ? undefined : value, event)}>{label}</button>)}</div>
     </fieldset>
     <span className="sr-only" role="status">{decision ? `Recorded: ${decisions[decision]}. Select again to clear.` : "No decision recorded."}</span>
+    <div className="review-options">
+      {onAutoAdvanceChange && <label className="review-auto-advance"><input type="checkbox" checked={autoAdvance}
+        onChange={event => onAutoAdvanceChange(event.target.checked)} />Automatically load next</label>}
     <details key={item.id} className="review-context review-machine-reading"><summary>Why this was flagged</summary>
       {!item.inspection && <><p className="review-reason">{item.reason}</p>
         <div className="review-wording"><strong>Flagged sealed text:</strong>{" "}
@@ -42,6 +45,7 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge }) {
       {d.context && !passage.before && !passage.after && d.context !== d.expected &&
         <p className="review-reference"><strong>Nearby sealed text:</strong> {d.context}</p>}
     </details>
+    </div>
   </li>;
 }
 

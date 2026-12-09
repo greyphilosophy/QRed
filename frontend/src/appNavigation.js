@@ -26,8 +26,9 @@ export function useAppNavigation() {
     if (!Object.hasOwn(paths, next) || next === currentRoute()) return;
     const previous = window.history.state?.qredNavigation || { depth: 0 };
     const entry = replace ? previous : { depth: previous.depth + 1, from: currentRoute() };
-    window.history[replace ? "replaceState" : "pushState"](
-      { ...window.history.state, qredNavigation: entry }, "", "#" + paths[next]);
+    const state = { ...window.history.state, qredNavigation: entry };
+    delete state.qredReview;
+    window.history[replace ? "replaceState" : "pushState"](state, "", "#" + paths[next]);
     setRoute(next);
   }, []);
   const back = useCallback(() => {

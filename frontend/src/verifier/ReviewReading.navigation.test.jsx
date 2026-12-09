@@ -31,7 +31,7 @@ it("shows the authenticated passage and both panel readings with the shared revi
   expect(screen.getByRole("button", { name: "No difference", exact: true })).toBeTruthy();
   expect(screen.getByText(/Count unexpected marks as differences, too/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Difference found", exact: true }));
-  expect(onDecision).toHaveBeenCalledWith("differs");
+  expect(onDecision).toHaveBeenCalledWith("differs", expect.objectContaining({ detail: 0 }));
   expect(comparison.status).toBe("uncertain");
   expect(page.page).toEqual({ content: signed, status: "VALID", signature_valid: true });
 });
@@ -96,13 +96,13 @@ it("uses an artwork-specific question while preserving ordered decision values a
     }
     for (const [index, label] of labels.entries()) {
       fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
-      expect(onDecision).toHaveBeenLastCalledWith(values[index]);
+      expect(onDecision).toHaveBeenLastCalledWith(values[index], expect.objectContaining({ detail: 0 }));
       view.rerender(makeReading(values[index]));
       const selected = screen.getByRole("button", { name: label, exact: true });
       expect(selected.getAttribute("aria-pressed")).toBe("true");
       expect(screen.getByRole("status").textContent).toBe(`Recorded: ${label}. Select again to clear.`);
       fireEvent.click(selected);
-      expect(onDecision).toHaveBeenLastCalledWith(undefined);
+      expect(onDecision).toHaveBeenLastCalledWith(undefined, expect.objectContaining({ detail: 0 }));
       view.rerender(makeReading());
       expect(screen.getByRole("status").textContent).toBe("No decision recorded.");
       expect(page).toEqual(originalPage);
