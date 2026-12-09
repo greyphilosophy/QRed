@@ -242,6 +242,10 @@ try {
   await dialog.getByRole("button", { name: "Show full page", exact: true }).tap();
   await dialog.getByRole("heading", { name: "Page location", exact: true }).waitFor();
   await dialog.getByRole("button", { name: "Back to review", exact: true }).tap();
+  const autoAdvance = card.getByRole("checkbox", { name: "Automatically load next", exact: true });
+  assert.equal(await autoAdvance.isChecked(), true);
+  await autoAdvance.uncheck();
+  assert.equal(await autoAdvance.isChecked(), false);
   for (const label of ["No difference", "Difference found", "Can't tell"]) {
     const button = card.getByRole("button", { name: label, exact: true });
     await button.tap(); assert.equal(await button.getAttribute("aria-pressed"), "true");
@@ -261,7 +265,7 @@ try {
   assert.equal(await card.getByRole("button", { name: "Can't tell", exact: true }).getAttribute("aria-pressed"), "false");
   await card.getByRole("button", { name: "Difference found", exact: true }).tap();
   await layout("returned review with changed decision");
-  report.review.interactionsPassed = ["All three inspection decisions", "Decision replacement and clearing", "Full page and close-up from both entry buttons",
+  report.review.interactionsPassed = ["Default automatic advance with manual-review opt-out", "All three inspection decisions", "Decision replacement and clearing", "Full page and close-up from both entry buttons",
     "Highlight off and on", "200 percent zoom and fit", "Summary counts", "Back from summary with preserved decision"];
 
   if (qr) {
