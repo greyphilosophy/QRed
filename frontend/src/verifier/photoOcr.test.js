@@ -35,6 +35,52 @@ it("terminates a worker which finishes loading after cancellation", async () => 
   expect(engine.terminate).toHaveBeenCalledTimes(1);
 });
 
+// The worker exists before its initial OCR parameters settle. A read that
+// joins a warm-up must wait for those settings, including on cancellation.
+it("shares pending OCR settings with a read that joins initialization", async () => {
+  const engine = worker(), settings = Promise.withResolvers();
+  engine.setParameters.mockReturnValueOnce(settings.promise);
+  const reader = createPhotoOcrReader(async () => engine, () => ({ canvas: {}, codes: [] }));
+  try {
+    const loading = reader.prepare();
+    await vi.waitFor(() => expect(engine.setParameters).toHaveBeenCalledOnce());
+    const reading = reader.read({ width: 30, height: 20 });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(engine.recognize).not.toHaveBeenCalled();
+    settings.resolve();
+    await loading;
+    expect((await reading).words[0].text).toBe("Read");
+    expect(engine.setParameters).toHaveBeenCalledOnce();
+  } finally { settings.resolve(); reader.dispose(); }
+});
+
+// Disposal can happen before the per-read abort controller exists, even
+// when the engine is already warm. Never prepare pixels or start recognition
+// with that stale worker, and leave the replacement reader usable.
+it.each(["initial settings", "warm worker"])("rejects a read disposed during %s", async phase => {
+  const old = worker(), fresh = worker(), settings = Promise.withResolvers();
+  const factory = vi.fn().mockResolvedValueOnce(old).mockResolvedValueOnce(fresh);
+  const prepare = vi.fn(() => ({ canvas: {}, codes: [] })), progress = vi.fn();
+  const reader = createPhotoOcrReader(factory, prepare), canvas = { width: 30, height: 20 };
+  try {
+    if (phase === "warm worker") await reader.prepare();
+    else old.setParameters.mockReturnValueOnce(settings.promise);
+    const reading = reader.read(canvas, progress);
+    if (phase === "initial settings") await vi.waitFor(() => expect(old.setParameters).toHaveBeenCalledOnce());
+    const loading = phase === "initial settings" ? reader.prepare() : null;
+    reader.dispose();
+    settings.resolve();
+    await expect(reading).rejects.toMatchObject({ name: "AbortError" });
+    if (phase === "initial settings") await expect(loading).rejects.toMatchObject({ name: "AbortError" });
+    expect(old.terminate).toHaveBeenCalledOnce();
+    expect(old.recognize).not.toHaveBeenCalled();
+    expect(prepare).not.toHaveBeenCalled();
+    expect(progress).not.toHaveBeenCalled();
+    expect((await reader.read(canvas)).words[0].text).toBe("Read");
+    expect(fresh.recognize).toHaveBeenCalledOnce();
+  } finally { settings.resolve(); reader.dispose(); }
+});
+
 it("aborts concurrent preparation and releases a copy delivered after the reader is disposed", async () => {
   let finishPreparation, signal;
   const engine = worker(), copy = { width: 100, height: 200 };

@@ -28,7 +28,6 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
       // prevent the primary reader from preparing or working offline.
       void Promise.resolve().then(prepareInkDiscovery).catch(() => {});
     }
-    if (worker) return worker;
     if (!pending) {
       const epoch = generation;
       pending = openLocalOcrWorker(workerFactory, event => { if (epoch === generation) progress(event); }).then(async next => {
@@ -40,6 +39,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
         // A less aggressive factor retains light-gray additions that the
         // engine's default Sauvola factor can discard beside a watermark.
         await next.setParameters(DOCUMENT_OCR_PARAMETERS);
+        if (epoch !== generation) throw new DOMException("Reading cancelled", "AbortError");
         return next;
       }).catch(error => {
         if (epoch === generation) { pending = null; worker?.terminate(); worker = null; }
@@ -52,10 +52,12 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
   return {
     prepare,
     async read(canvas, onProgress = () => {}, reference = {}) {
+      const epoch = generation;
       let pass = 0;
       const current = await prepare(event => {
         if (pass === 1) onProgress(event);
       });
+      if (epoch !== generation) throw new DOMException("Reading cancelled", "AbortError");
       const recognize = async image => {
         controller.signal.throwIfAborted();
         pass++;
