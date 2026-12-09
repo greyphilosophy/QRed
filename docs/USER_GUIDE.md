@@ -100,11 +100,16 @@ sensitive images; share intentionally. See [scan metadata](SCAN_PHOTO_METADATA.m
 
 A seal may authenticate even when paper has changed. Independently read
 wording is compared with signed evidence; inspect flagged, missing and
-additional text. Every flagged reading uses the same choices: **No difference**
+additional text. Text comparisons use **No difference**
 when the original document agrees with the sealed text (including when OCR
 invented text); **Difference found** for actual added, changed or missing
-text or unexpected marks; and **Can’t tell** if you cannot decide. These are
-visual observations, not changes to the seal authentication result.
+text or unexpected marks; and **Can’t tell** if you cannot decide.
+For unclear lettering over artwork, QRed asks **Does this look like part of
+the original document?** Choose **Looks original**, **Looks added**, or
+**Can’t tell**. The choices retain their left-to-right order and green, red,
+and neutral outlines. In the review summary, **Looks original** counts under
+**No difference**, and **Looks added** counts under **Difference found**.
+These are visual observations, not changes to the seal authentication result.
 Original OCR observations can resolve ambiguity only after independent
 recognition. Signed wording is never a recognition hint.
 

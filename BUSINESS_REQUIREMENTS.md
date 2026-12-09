@@ -36,6 +36,8 @@ Recognize original pixels independently before comparing them with authenticated
 
 Advance automatically after a review decision by default, with an option to stay on the current reading. Support revisiting readings with Previous and browser Back/Forward while preserving recorded decisions. Navigation alone must not record or clear a decision.
 
+Uncertain lettering over artwork asks whether it looks like part of the original document, with **Looks original**, **Looks added**, and **Can't tell** choices. Text comparisons retain **No difference**, **Difference found**, and **Can't tell**. Both use the same left-to-right decision meanings and colors; observations do not change the seal authentication result.
+
 Contract: [SEALING_OCR_ACCEPTANCE](docs/SEALING_OCR_ACCEPTANCE.md).
 
 ### BR-06 — Exact-file verification
