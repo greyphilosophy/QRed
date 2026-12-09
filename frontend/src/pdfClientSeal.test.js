@@ -106,6 +106,27 @@ function footerCrops(printed, dpi) {
   });
 }
 
+// The exact QR module centers must survive a normal print raster. At 200 dpi
+// the former embedded PNG produced hundreds of wrong centers in these same
+// 2.75-inch crops even when a later rescaling pass recovered the signature.
+function countFooterModuleErrors(png, value) {
+  const symbol = createQRedQrSymbol(value);
+  const count = symbol.modules.size;
+  const total = count + 8;
+  let mismatches = 0;
+  for (let row = 0; row < total; row++) {
+    for (let col = 0; col < total; col++) {
+      const expected = row >= 4 && row < count + 4 && col >= 4 && col < count + 4
+        ? Boolean(symbol.modules.get(row - 4, col - 4)) : false;
+      const x = Math.round((col + 0.5) * png.width / total - 0.5);
+      const y = Math.round((row + 0.5) * png.height / total - 0.5);
+      const black = png.data[(y * png.width + x) * 4] < 128;
+      if (black !== expected) mismatches++;
+    }
+  }
+  return mismatches;
+}
+
 function footerDecode(png, expected, options = {}, raw = false) {
   const pixels = new Uint8ClampedArray(png.data);
   const start = performance.now();
@@ -148,7 +169,8 @@ async function retainFooterDiagnostics({ pdfBytes, crops, values, timestamp, fai
     const expected = values[index];
     const symbol = expected ? createQRedQrSymbol(expected) : null;
     report.crops.push({ index, x: crop.x, y: crop.y, dpi: crop.dpi, size: crop.size,
-      pixelHash: hash(crop.png), expectedPayload: expected ?? null,
+      pixelHash: hash(crop.png), moduleCenterErrors: expected ? countFooterModuleErrors(crop.png, expected) : null,
+      expectedPayload: expected ?? null,
       expectedBytesBase64: expected ? Buffer.from(qrPayloadBytes(expected)).toString("base64") : null,
       byteLength: expected ? qrPayloadBytes(expected).length : null,
       version: symbol?.version ?? null, maskPattern: symbol?.maskPattern ?? null,
@@ -426,6 +448,8 @@ describe("browser PDF sealing", () => {
       await expect(verifyQRedSeals(scanned.toReversed(), publicKey)).resolves.toMatchObject({
         status: "VALID", content: expect.stringContaining("Item 45: Received and inspected"),
       });
+      expect(crops.map(({ png }, index) => countFooterModuleErrors(png, stampedQrValues[index])),
+        "footer module center errors at 200 dpi").toEqual([0, 0]);
     } catch (error) {
       failure = error;
       throw error;
