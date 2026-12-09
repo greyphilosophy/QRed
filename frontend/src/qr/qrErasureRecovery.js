@@ -327,8 +327,7 @@ function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = n
     outliers = [col];
   }
   if (!outliers && ranked && residual.length >= 32) {
-    // Index 32 parity checks for a complementary column, then confirm
-    // the pair against the full residual. Bound the search to pairs with
+    // Index 32 parity checks for a complementary column. Search pairs with
     // at least one low-confidence observation, rejecting multiple matches.
     const signatureRows = residual.slice(0, 32);
     const signature = col => signatureRows.reduce((v, row, b) => v | (Number(bitAt(row, col)) << b), 0);
@@ -351,7 +350,7 @@ function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = n
     if (!outliers && residual.length >= 48) {
       // Try two of the next 48 least reliable bits. Each pair determines
       // the signature of the third, which may be anywhere in this block.
-      // This costs at most 1,128 lookups. Confirm all residual equations.
+      // This costs at most 1,128 lookups.
       const limit = Math.min(count + 48, ranked.length);
       for (let a = count; a < limit; a++) {
         if (!shouldContinue()) return null;
