@@ -28,6 +28,25 @@ function recoveredSeal(qr, bits, unknown) {
   });
 }
 
+function firstBlockModules(qr) {
+  const version = qr.symbol.version;
+  const blockCount = EC_BLOCKS_BY_LEVEL[1][version], firstBlock = [];
+  let index = 0, upward = true;
+  // Select bits of the first interleaved data block via the public QR
+  // traversal, keeping the version and format fields intact.
+  for (let right = qr.size - 1; right > 0; right -= 2) {
+    if (right === 6) right--;
+    for (let k = 0; k < qr.size; k++) for (const x of [right, right - 1]) {
+      const y = upward ? qr.size - 1 - k : k;
+      if (qr.symbol.modules.isReserved(y, x)) continue;
+      if (Math.floor(index / 8) % blockCount === 0) firstBlock.push(y * qr.size + x);
+      index++;
+    }
+    upward = !upward;
+  }
+  return { firstBlock, blockCount };
+}
+
 describe("QR Reed-Solomon erasure-aware recovery", () => {
   it("reads the original complete byte payload without changing its signed wire format", () => {
     const qr = fixture();
@@ -185,6 +204,54 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
       { allowSingleBitError: true })).toBeNull();
   });
 
+  // A whole byte under text can be less trustworthy than a byte with one
+  // ambiguous module. Sum risk across each byte before spending parity.
+  // Try the highest-risk bytes first so Berlekamp–Massey still has six
+  // parity symbols for three unmarked errors in this block.
+  it.each(["weighted", "tied", "missing", "truncated"])("recovers the exact transport bytes with %s erasure risks and intact decoys", mode => {
+    const qr = fixture(), version = qr.symbol.version;
+    const expected = createQRedQrData(qr.seal, { errorCorrectionLevel: "L" }).bytes;
+    const { firstBlock, blockCount } = firstBlockModules(qr);
+    const parity = EC_CODEWORDS_BY_LEVEL[1][version] / blockCount;
+    const bits = qr.bits.slice(), unknown = qr.unknown.slice(), confidence = new Uint8Array(bits.length);
+    // With equal risks the earlier local positions win. With measured risks
+    // the later damaged bytes must outrank the earlier intact ones.
+    const start = mode === "tied" ? 0 : parity;
+    const measured = mode === "weighted" || mode === "tied";
+    for (let byte = 0; byte < 2 * parity; byte++) {
+      const damaged = byte >= start && byte < start + parity - 6;
+      for (let bit = 0; bit < 8; bit++) {
+        const at = firstBlock[8 * byte + bit];
+        if (damaged) bits[at] ^= 1;
+        if (damaged || measured || bit === 0) unknown[at] = 1;
+        // One strong decoy sample must not outweigh eight weaker ones.
+        // Without a complete score map, only the erasure mask is usable.
+        if (damaged || mode === "tied") confidence[at] = 3;
+        else if (measured) confidence[at] = bit === 0 ? 9 : 1;
+        else if (bit === 0) confidence[at] = 30;
+      }
+    }
+    for (let i = 0; i < 3; i++) bits[firstBlock[8 * (2 * parity + i)]] ^= 1;
+    const scores = mode === "missing" ? null : mode === "truncated" ? confidence.subarray(0, -1) : confidence;
+    const read = allowRankedErasures => readErasedQrMatrix(bits, unknown, version, scores, { allowRankedErasures });
+    expect(read(false)).toBeNull();
+    const recovered = read(true);
+    expect(recovered?.interleavedErasures).toBe(2 * parity);
+    expect(Array.from(recovered.dataCodewords)).toEqual(Array.from(expected));
+  });
+
+  // Reliability is indexed by module. A partial or oversized map must
+  // fail even when ordinary decoding could recover a clean symbol.
+  it("requires exactly one reliability value per module before accepting a ranked read", () => {
+    const { bits, unknown, symbol, seal } = fixture();
+    const read = length => readErasedQrMatrix(bits, unknown, symbol.version, null,
+      { bitReliability: new Float32Array(length) });
+    expect(read(bits.length - 1)).toBeNull();
+    expect(read(bits.length + 1)).toBeNull();
+    const expected = createQRedQrData(seal, { errorCorrectionLevel: "L" }).bytes;
+    expect(Array.from(read(bits.length)?.dataCodewords ?? [])).toEqual(Array.from(expected));
+  });
+
   it("recovers the complete payload when weak observations exceed the parity budget", () => {
     const qr = fixture(), bits = qr.bits.slice(), unknown = qr.unknown.slice();
     const reliability = new Float32Array(bits.length).fill(1);
@@ -208,20 +275,7 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
   it.each([2, 3, 4])("checks the parity evidence for %i misread bits beyond the ranked erasures", outliers => {
     const qr = fixture(), version = qr.symbol.version, bits = qr.bits.slice();
     const unknown = new Uint8Array(bits.length), reliability = new Float32Array(bits.length).fill(1);
-    const blockCount = EC_BLOCKS_BY_LEVEL[1][version], firstBlock = [];
-    let index = 0, upward = true;
-    // Select bits of the first interleaved data block via the public QR
-    // traversal, keeping the version and format fields intact.
-    for (let right = qr.size - 1; right > 0; right -= 2) {
-      if (right === 6) right--;
-      for (let k = 0; k < qr.size; k++) for (const x of [right, right - 1]) {
-        const y = upward ? qr.size - 1 - k : k;
-        if (qr.symbol.modules.isReserved(y, x)) continue;
-        if (Math.floor(index / 8) % blockCount === 0) firstBlock.push(y * qr.size + x);
-        index++;
-      }
-      upward = !upward;
-    }
+    const { firstBlock, blockCount } = firstBlockModules(qr);
     // Spread erased bits over enough codewords to exhaust ordinary byte correction.
     const weak = firstBlock.filter((_, i) => i % 8 === 0).slice(0, 70);
     for (const at of weak) { bits[at] ^= 1; unknown[at] = 1; reliability[at] = .02; }
@@ -243,6 +297,27 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
     if (outliers === 4) { expect(fixed).toBeNull(); return; }
     expect(qredPayloadFromScanResult(fixed && { data: "", version,
       binaryData: bytePayloadFromCodewords(fixed.dataCodewords, version) })).toBe(qr.seal);
+  });
+
+  // Reserve at least 24 binary parity checks to detect inconsistent readings.
+  // With pair retries disabled, the remaining equations can locate one
+  // additional error. Spending one more check would also accept the second.
+  it("holds back 24 checks when ranking weak bits within a parity block", () => {
+    const qr = fixture(), version = qr.symbol.version;
+    const { firstBlock, blockCount } = firstBlockModules(qr);
+    const budget = 8 * EC_CODEWORDS_BY_LEVEL[1][version] / blockCount - 24;
+    const bits = qr.bits.slice(), unknown = qr.unknown.slice(), bitReliability = new Float32Array(bits.length);
+    for (let i = 0; i < budget + 2; i++) {
+      const at = firstBlock[i];
+      unknown[at] = 1;
+      bitReliability[at] = i + 1;
+      if (i <= budget) bits[at] ^= 1;
+    }
+    const read = () => readErasedQrMatrix(bits, unknown, version, null, { bitReliability, rankedOutliers: false });
+    const expected = createQRedQrData(qr.seal, { errorCorrectionLevel: "L" }).bytes;
+    expect(Array.from(read()?.dataCodewords ?? [])).toEqual(Array.from(expected));
+    bits[firstBlock[budget + 1]] ^= 1;
+    expect(read()).toBeNull();
   });
 
   it("stops ranked bit recovery when its caller cancels", () => {

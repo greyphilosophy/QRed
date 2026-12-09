@@ -174,9 +174,6 @@ export function recoverErasedDataCodewords(codewords, version, ecLevelBits, inte
   return dataFromBlocks(corrected, info.sizes);
 }
 
-// Soft erasures: a wholly text-covered byte is less trustworthy than a byte
-// with a single ambiguous sample. Spend the limited parity symbols on the
-// highest-risk bytes first, and use BM for any unmarked residual errors.
 export function recoverRankedErasedCodewords(codewords, version, ecLevelBits, riskScores) {
   const info = blockLayout(version, ecLevelBits);
   if (!info || codewords.length < info.total || riskScores.length < info.total) return null;
@@ -449,8 +446,7 @@ export function codewordErasureIndexes(unknown, version) {
   return erased;
 }
 
-// Rank individual weak observations inside each parity block. Leave at least
-// 24 binary parity checks unused for detecting inconsistent observations.
+// Rank individual weak observations inside each parity block.
 function recoverRankedBits(codewords, version, ecLevel, unknown, reliability, shouldContinue, rankedOutliers) {
   const layout = blockLayout(version, ecLevel);
   if (!layout || codewords.length < layout.total || reliability.length !== unknown.length) return null;
