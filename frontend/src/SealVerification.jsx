@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { preparePhotoScanner, scanPhotoInWorker } from "./qr/photoScanClient.js";
-import { readCameraPhotoFile, cameraCaptureFeedback } from "./qr/cameraPhoto.js";
 import { decodeSeal } from "./qredVerifier.js";
 import { isQRedEntryLink } from "./qr/qrPayload.js";
 import { readVerificationKeyFile } from "./signingKeys.js";
@@ -10,8 +8,9 @@ import { PhotoTextVerification } from "./verifier/PhotoTextVerification.jsx";
 import { createScanPhotoCollection } from "./verifier/scanPhotos.js";
 import { PdfSealInput } from "./verifier/PdfSealInput.jsx";
 import { authProvider } from "./authProviders.js";
-import { PhotoScanProgress, usePhotoScanProgress } from "./qr/PhotoScanProgress.jsx";
+import { PhotoScanProgress } from "./qr/PhotoScanProgress.jsx";
 import { createPdfFileCheck } from "./verifier/pdfFileCheck.js";
+import { useSelectedPhotoScan } from "./verifier/useSelectedPhotoScan.js";
 
 export function useSealVerification() {
   const [collection] = useState(createVerificationSession);
@@ -114,36 +113,28 @@ export function useSealVerification() {
 export function SealVerification({ verification, onScanMore, onChooseMore, active = true, onActivity, onFinish }) {
   const [openingKey, setOpeningKey] = useState(false);
   const [keyFileStatus, setKeyFileStatus] = useState("");
-  const [readingImage, setReadingImage] = useState(false);
   const [pdfState, setPdfState] = useState({ busy: false, status: "" });
-  const [imageAttempt, setImageAttempt] = useState(0);
   const keyRead = useRef(0);
-  const imageRead = useRef(0);
-  const imageScan = useRef(null);
   const pdfControls = useRef(null);
   const fileDetails = useRef(null);
   const issuerKeyDetails = useRef(null);
   const photoProgressRegion = useRef(null);
-  const photoProgress = usePhotoScanProgress();
+  const { seals, publicKey, setPublicKey, results, notice, setNotice, busy, addSeal } = verification;
+  const photoScan = useSelectedPhotoScan({
+    session: verification.session, sourceEpoch: verification.sourceEpoch,
+    publicKey, addSeal, setNotice,
+  });
   useEffect(() => {
     // The real file picker scrolls to the input inside the lower disclosure.
     // Bring its status and Cancel back into view once, not on clock ticks.
-    if (active && (readingImage || pdfState.busy)) photoProgressRegion.current?.scrollIntoView?.({ block: "nearest" });
-  }, [active, readingImage, imageAttempt, pdfState.busy]);
-  useEffect(() => { preparePhotoScanner(); }, []);
+    if (active && (photoScan.busy || pdfState.busy)) photoProgressRegion.current?.scrollIntoView?.({ block: "nearest" });
+  }, [active, photoScan.busy, photoScan.attempt, pdfState.busy]);
   useEffect(() => {
     keyRead.current += 1;
     setOpeningKey(false); setKeyFileStatus("");
     if (issuerKeyDetails.current) issuerKeyDetails.current.open = false;
     return () => { keyRead.current += 1; };
   }, [verification.session]);
-  useEffect(() => {
-    imageRead.current += 1;
-    photoProgress.clear();
-    setReadingImage(false);
-    return () => { imageRead.current += 1; imageScan.current?.abort(); };
-  }, [verification.session, verification.sourceEpoch, photoProgress]);
-  const { seals, publicKey, setPublicKey, results, notice, setNotice, busy, addSeal } = verification;
   const hasLocalSeals = seals.some(seal => decodeSeal(seal)?.version === "3") || results.some(result => result.version === "3");
   useEffect(() => {
     if (hasLocalSeals && issuerKeyDetails.current) issuerKeyDetails.current.open = true;
@@ -195,62 +186,14 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     verification.beginPhotoCheck();
     startFileActivity();
     input.value = "";
-    imageScan.current?.abort();
-    const controller = new AbortController();
-    imageScan.current = controller;
-    const request = ++imageRead.current;
-    setImageAttempt(request);
-    const progress = photoProgress.begin("opening");
-    let canvas;
-    setReadingImage(true);
-    setNotice("");
-    try {
-      canvas = document.createElement("canvas");
-      let captureDiagnostic = null;
-      // The gallery and Downloads share a decoder. Ordinary QR images also
-      // use this input and can be smaller than a full-page camera capture.
-      const pixels = await readCameraPhotoFile(file, canvas, {
-        signal: controller.signal, requireHighResolution: false,
-        onDiagnostic: diagnostic => { captureDiagnostic = diagnostic; },
-      });
-      if (request !== imageRead.current) return;
-      if (!pixels) throw new Error("This photo could not be opened at a usable size. Choose another photo.");
-      progress.photoReady();
-      // A single photographed sheet can contain four adjacent watermark
-      // chunks. Recover them all without asking the user to upload the same
-      // image four times. Keep the page photo once for later comparison.
-      const action = cameraCaptureFeedback(
-        await scanPhotoInWorker(pixels, { returnPayload: true, publicKey, signal: controller.signal, onStage: progress.stage }), captureDiagnostic);
-      if (request !== imageRead.current) return;
-      if (action.status === "found-multiple") action.texts.forEach((seal, index) => addSeal(seal, index === 0 ? canvas : null));
-      else if (action.status === "found") addSeal(action.text, canvas);
-      else setNotice(action.message || "No readable seal found. Try another photo.");
-      // A timeout can retain useful chunks without completing the page.
-      // Set this after collection, which clears notices when adding a seal.
-      if (action.timedOut && action.message) setNotice(action.message);
-    } catch (error) {
-      if (request === imageRead.current && error.name !== "AbortError") setNotice(error.message);
-    } finally {
-      progress.stop();
-      if (canvas) canvas.width = canvas.height = 0;
-      if (request === imageRead.current) { imageScan.current = null; setReadingImage(false); }
-    }
-  }
-
-  function cancelImageScan() {
-    imageRead.current += 1;
-    imageScan.current?.abort();
-    imageScan.current = null;
-    photoProgress.clear();
-    setReadingImage(false);
-    setNotice("Photo scan cancelled.");
+    return photoScan.open(file);
   }
 
   return <section className="verification-card" aria-label="Seal verification" id="document-check">
     <div className="verification-actions"><button type="button" onClick={onFinish || verification.clear}>Finish &amp; clear</button></div>
-    {(readingImage || pdfState.status) && <div ref={photoProgressRegion}>
-      {readingImage && <><PhotoScanProgress progress={photoProgress} />
-        <button type="button" onClick={cancelImageScan}>Cancel photo scan</button></>}
+    {(photoScan.busy || pdfState.status) && <div ref={photoProgressRegion}>
+      {photoScan.busy && <><PhotoScanProgress progress={photoScan.progress} />
+        <button type="button" onClick={photoScan.cancel}>Cancel photo scan</button></>}
       {pdfState.status && <p role="status" aria-live="polite">{pdfState.status}</p>}
       {pdfState.busy && <button type="button" onClick={() => pdfControls.current?.stop()}>Stop reading PDF</button>}
     </div>}
@@ -259,7 +202,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       pdfCheck={verification.pdfCheck}
       scanPhotos={verification.scanImages?.photos} captureNotice={verification.scanImages?.notice}
       collectionProgress={verification.progress}
-      onScanMore={onScanMore} onChooseMore={onChooseMore} addingPage={readingImage}
+      onScanMore={onScanMore} onChooseMore={onChooseMore} addingPage={photoScan.busy}
       scanning={verification.scanning} verifying={busy} onReplacePhoto={verification.replacePhoto} onFinish={onFinish || verification.clear} />
     <details id="issuer-key-options" className="verification-details" ref={issuerKeyDetails}>
       <summary>Optional: issuer public key</summary>
