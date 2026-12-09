@@ -105,9 +105,13 @@ def review_differences(review):
     total = int(review.locator(".photo-differences").get_attribute("data-count"))
     for index in range(total):
         expect(position).to_have_text(f"Reading {index + 1} of {total}")
-        current.get_by_text("Why this was flagged", exact=True).click()
-        cards.append(current.inner_text())
-        current.get_by_text("Why this was flagged", exact=True).click()
+        details = review.locator(".review-machine-reading")
+        diagnostics = ""
+        if details.count():
+            details.get_by_text("Text recognition details", exact=True).click()
+            diagnostics = details.inner_text()
+            details.get_by_text("Text recognition details", exact=True).click()
+        cards.append(current.inner_text() + ("\n" + diagnostics if diagnostics else ""))
         if index + 1 < total:
             forward.click()
     return cards

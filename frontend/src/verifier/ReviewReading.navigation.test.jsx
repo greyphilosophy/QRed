@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ReviewReading } from "./ReviewReading.jsx";
+import { RecognitionDetails, ReviewReading } from "./ReviewReading.jsx";
 import { createReviewItems } from "./reviewFindings.js";
 
 afterEach(cleanup);
@@ -17,14 +17,17 @@ it("shows the authenticated passage and both panel readings with the shared revi
   const page = { page: { content: signed, status: "VALID", signature_valid: true }, comparison,
     url: "blob:original-document", width: 600, height: 800 };
   const onDecision = vi.fn();
-  const view = render(<ol><ReviewReading page={page} item={items[0]} onDecision={onDecision} /></ol>);
+  const view = render(<><ol><ReviewReading page={page} item={items[0]} onDecision={onDecision} /></ol>
+    <RecognitionDetails item={items[0]} index={0} total={items.length} /></>);
+  const card = view.container.querySelector(".review-reading");
   const reference = view.container.querySelector(".review-sealed-text .review-reference");
   expect(reference?.textContent).toBe("Amount 7 units");
   expect(view.container.querySelector(".review-sealed-text").textContent).toContain("Sealed text:");
-  expect(screen.getByText("QRed mark overlaps text")).toBeTruthy();
+  expect(within(card).getByText("QRed mark overlaps text")).toBeTruthy();
   expect(screen.getByText("Check the signed text shown here against the original document. A QRed mark overlaps this area and may be hiding the words. Count unexpected marks as differences, too.")).toBeTruthy();
   expect(view.container.querySelector("image").getAttribute("href")).toBe("blob:original-document");
-  fireEvent.click(screen.getByText("Why this was flagged"));
+  expect(card.querySelector(".review-machine-reading")).toBeNull();
+  fireEvent.click(screen.getByText("Text recognition details"));
   const readings = view.container.querySelector(".review-rereads").textContent;
   expect(readings).toContain("First reading: 7 not");
   expect(readings).toContain("Current reading: 7");
@@ -42,17 +45,23 @@ it("uses an artwork-specific question while preserving ordered decision values a
   const artwork = { differences: [{ expected: "", observed: "Crest", review: "artwork", boxes: [box] }] };
   const originalArtwork = { differences: [], originalComparison: { words: [], ...artwork } };
   const extra = { differences: [{ expected: "", observed: "Extra", boxes: [box] }] };
+  const unreadInk = { differences: [], inkInspection: { regions: [{ bbox: box }], complete: true } };
+  const wholePageInspection = { differences: [] };
+  const firstReading = { differences: [{ expected: "Amount 7 units", observed: "Amount 9 units", review: "firstReading", boxes: [box] }] };
+  const nearbyContext = { differences: [{ expected: "7", observed: "9", context: "7 apples and 7 pears", boxes: [box] }] };
   const cases = [
     changed,
     extra,
     { differences: [{ expected: "Amount 7 units", observed: "", boxes: [box] }] },
-    { differences: [], inkInspection: { regions: [{ bbox: box }], complete: true } },
-    { differences: [] },
+    unreadInk,
+    wholePageInspection,
     { differences: [{ expected: "", observed: "", review: "missingObservation", sourceReading: "Crest", boxes: [box] }] },
     { differences: [{ expected: "", observed: "Crest", review: "sourceConsistent", boxes: [box],
       observations: [{ text: "Crest", before: 65, now: 65 }] }] },
     artwork,
     originalArtwork,
+    firstReading,
+    nearbyContext,
     changed,
   ];
   const onDecision = vi.fn();
@@ -67,19 +76,30 @@ it("uses an artwork-specific question while preserving ordered decision values a
     const page = { page: { content: "Amount 7 units", status: "VALID", signature_valid: true },
       comparison, url: "blob:original-document", width: 600, height: 800 };
     const originalPage = structuredClone(page);
-    const makeReading = decision => <ol><ReviewReading page={page} item={items[0]}
-      decision={decision} onDecision={onDecision} /></ol>;
+    const makeReading = decision => <><ol><ReviewReading page={page} item={items[0]}
+      decision={decision} onDecision={onDecision} /></ol>
+      <RecognitionDetails item={items[0]} index={0} total={items.length} /></>;
     view.rerender(makeReading());
     const isArtwork = scenario === artwork || scenario === originalArtwork;
     const question = isArtwork ? "Does this look like part of the original document?" : "Is there an actual difference in the text?";
     const labels = isArtwork ? ["Looks original", "Looks added", "Can't tell"] : ["No difference", "Difference found", "Can't tell"];
+    const card = view.container.querySelector(".review-reading"), details = view.container.querySelector(".review-machine-reading");
+    expect(card.querySelector(".review-machine-reading")).toBeNull();
+    if (scenario !== unreadInk && scenario !== wholePageInspection) {
+      expect(details).toBeTruthy();
+      expect(details.textContent).toContain("Reading 1 of 1");
+      expect(details.textContent).toContain(items[0].reason);
+    } else {
+      expect(details).toBeNull();
+      expect(screen.queryByText("Text recognition details")).toBeNull();
+    }
     const group = screen.getByRole("group", { name: question });
     const buttons = [...group.querySelectorAll("button")];
     expect(buttons.map(button => button.textContent)).toEqual(labels);
     expect(buttons.map(button => button.className)).toEqual(values.map(value => `review-choice ${value}`));
     expect(screen.getByRole("status").textContent).toBe("No decision recorded.");
     if (isArtwork) {
-      expect(screen.getByText("Unclear text or marks")).toBeTruthy();
+      expect(within(card).getByText("Unclear text or marks")).toBeTruthy();
       expect(screen.getByText("QRed is unsure about this area.")).toBeTruthy();
       expect(screen.queryByText(/Count unexpected marks as differences, too/)).toBeNull();
       expect(screen.queryByRole("group", { name: "Is there an actual difference in the text?" })).toBeNull();
@@ -87,9 +107,28 @@ it("uses an artwork-specific question while preserving ordered decision values a
       expect(screen.queryByRole("group", { name: "Does this look like part of the original document?" })).toBeNull();
     }
     if (scenario === originalArtwork) {
-      expect(view.container.querySelector(".review-machine-reading").textContent).toContain(
-        "The first reading found this. Check the original photo; contrast enhancement can hide pale marks.");
-      expect(view.container.querySelector(".review-sealed-text").textContent).not.toContain("The first reading found this.");
+      expect(card.textContent).toContain("The first reading found this. Check the original photo; contrast enhancement can hide pale marks.");
+      expect(details.textContent).not.toContain("The first reading found this.");
+    }
+    for (const note of items[0].notes) {
+      expect(card.textContent.split(note)).toHaveLength(2);
+      expect(details?.textContent || "").not.toContain(note);
+    }
+    if (scenario === firstReading) {
+      expect(within(card).getByText("The first reading found this wording in the same place. Check the original photo to resolve the disagreement.")).toBeTruthy();
+      expect(details.textContent).not.toContain("Check the original photo");
+    }
+    if (scenario === nearbyContext) {
+      expect(card.textContent).toContain("Nearby sealed text: 7 apples and 7 pears");
+      expect(details.textContent).not.toContain("Nearby sealed text:");
+    }
+    if (items[0].difference.sourceReading) {
+      expect(details.textContent).toContain("Before sealing: Crest");
+      expect(details.textContent.match(/Crest/g)).toHaveLength(1);
+    }
+    if (items[0].difference.review === "sourceConsistent") {
+      expect(details.textContent).toContain("Before sealing: Crest (65/100)");
+      expect(details.textContent).toContain("Now: Crest (65/100)");
     }
     if (scenario === extra) {
       expect(screen.getByText("(no corresponding text in the seal)", { selector: ".review-sealed-text .review-text" })).toBeTruthy();
@@ -108,4 +147,17 @@ it("uses an artwork-specific question while preserving ordered decision values a
       expect(page).toEqual(originalPage);
     }
   }
+});
+
+
+it("retains sealing-time OCR details when no current or alternate reading was available", () => {
+  const item = { id: "prior-only", inspection: true, reason: "Sealing-time reading not found", notes: [],
+    difference: { sourceReading: "Harbor crest" }, readings: [] };
+  const view = render(<RecognitionDetails item={item} index={1} total={3} />);
+  const details = view.container.querySelector(".review-machine-reading");
+  expect(details.open).toBe(false);
+  fireEvent.click(screen.getByText("Text recognition details"));
+  expect(within(details).getByRole("heading", { name: "Reading 2 of 3" })).toBeTruthy();
+  expect(details.textContent).toContain("Before sealing, OCR read this line as Harbor crest.");
+  expect(details.textContent).not.toContain("Photo reading:");
 });

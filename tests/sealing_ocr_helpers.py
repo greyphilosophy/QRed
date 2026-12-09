@@ -100,10 +100,13 @@ def _review_cards(review):
         expect(review.locator(".photo-finding-heading")).to_have_text(
             f"Reading {index + 1} of {total}")
         card = review.locator(".photo-differences > ol > li")
-        details = card.locator(".review-machine-reading")
-        if details.get_attribute("open") is None:
-            details.locator("summary").click()
-        wording = details.locator(".review-wording").all_inner_texts()
+        details = review.locator(".review-machine-reading")
+        diagnostics, wording = "", []
+        if details.count():
+            if details.get_attribute("open") is None:
+                details.get_by_text("Text recognition details", exact=True).click()
+            diagnostics = details.inner_text()
+            wording = details.locator(".review-wording").all_inner_texts()
         boxes = card.locator(
             ".difference-thumbnail .difference-location-mark"
         ).evaluate_all("""elements => elements.map(element => {
@@ -113,7 +116,7 @@ def _review_cards(review):
               width: value('width') / page.width,
               height: value('height') / page.height};
         })""")
-        cards.append({"text": card.inner_text(), "wording": wording,
+        cards.append({"text": card.inner_text() + ("\n" + diagnostics if diagnostics else ""), "wording": wording,
                       "locations": boxes})
         if index + 1 < total:
             review.get_by_role("button", name="Next reading", exact=True).click()

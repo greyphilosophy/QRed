@@ -105,7 +105,7 @@ def test_scan_seal_sheet_then_compare_unmarked_originals(browser, tmp_path, path
                     expect(review.locator(".photo-finding-heading")).to_have_text(
                         f"Reading {index + 1} of {total}")
                     card = queue.locator(":scope > ol > li")
-                    wording = card.locator(".review-machine-reading .review-wording").all_text_contents()
+                    wording = review.locator(".review-machine-reading .review-wording").all_text_contents()
                     if any(text.startswith("Flagged sealed text:") and "123.45" in text for text in wording) and any(
                         text.startswith("Photo reading:") and "923.45" in text for text in wording
                     ):

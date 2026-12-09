@@ -46,7 +46,7 @@ def test_browsing_photos_from_camera_finishes_collection_and_checks_text(browser
         expect(page.locator("video")).to_have_count(0, timeout=10000)
         expect(page.get_by_role("region", name="Document check").get_by_text("All 2 pages collected.", exact=True)).to_be_visible()
         expect(page.get_by_text("Show the next page, or review the pages captured so far.", exact=True)).to_have_count(0)
-        expect(page.get_by_role("region", name="Review Page 2 of 2").locator(".photo-differences")).to_contain_text("Monday", timeout=60000)
+        expect(page.get_by_role("region", name="Review Page 2 of 2").locator(".review-machine-reading")).to_contain_text("Monday", timeout=60000)
         assert page.evaluate("window.__cameraTracks.every(track => track.readyState === 'ended')")
         page.get_by_role("button", name="Finish & clear", exact=True).click()
         expect(page.locator(".photo-stage img")).to_have_count(0)
@@ -81,8 +81,8 @@ def test_guided_pages_find_changed_word_and_clear_without_persistence(browser, s
         camera_paper(page, TEXT.replace("Friday", "Monday"), sealed_text[1]["qr"])
         review = page.get_by_role("region", name="Review Page 2 of 2", exact=True)
         expect(review).to_be_visible(timeout=60000)
-        expect(review.locator(".photo-differences")).to_contain_text("Friday")
-        expect(review.locator(".photo-differences")).to_contain_text("Monday")
+        expect(review.locator(".review-sealed-text")).to_contain_text("Friday")
+        expect(review.locator(".review-machine-reading")).to_contain_text("Monday")
         expect(review.get_by_role("button", name="Different or extra text: Monday", exact=True)).to_be_visible()
         expect(review.get_by_role("img", name="Magnified photo difference").first).to_be_visible()
         automatic = review.get_by_role("checkbox", name="Automatically load next", exact=True)
@@ -103,7 +103,9 @@ def test_guided_pages_find_changed_word_and_clear_without_persistence(browser, s
         for private_value in [TEXT, "Monday", PUBLIC_KEY, "data:image", "blob:"]:
             assert private_value not in history_state
         page.get_by_role("button", name=re.compile("Page 1 of 2.*Recognized text matches")).click()
-        expect(page.get_by_role("region", name="Review Page 1 of 2", exact=True)).to_be_visible()
+        clean_review = page.get_by_role("region", name="Review Page 1 of 2", exact=True)
+        expect(clean_review).to_be_visible()
+        expect(clean_review.locator(".review-machine-reading")).to_have_count(0)
         page.get_by_role("button", name=re.compile("Page 2 of 2.*Review needed")).click()
         expect(review).to_be_visible()
         expect(review.get_by_role("button", name="Difference found", exact=True)).to_have_attribute("aria-pressed", "true")
@@ -126,7 +128,7 @@ def test_guided_pages_find_changed_word_and_clear_without_persistence(browser, s
         review.get_by_role("button", name="Retake this page", exact=True).click()
         page.get_by_role("dialog").get_by_role("button", name="Capture now").click()
         expect(page.get_by_role("dialog").get_by_role("alert")).to_contain_text("does not match Page 2", timeout=30000)
-        expect(review.locator(".photo-differences")).to_contain_text("Monday")
+        expect(review.locator(".review-machine-reading")).to_contain_text("Monday")
         page.get_by_role("button", name="Cancel retake", exact=True).click()
 
         # A retake stays in QRed's camera and replaces the old image and verdict.
@@ -136,7 +138,7 @@ def test_guided_pages_find_changed_word_and_clear_without_persistence(browser, s
         expect(dialog.get_by_role("button", name="Capture now")).to_be_enabled()
         dialog.get_by_role("button", name="Capture now").click()
         expect(review.locator(".photo-summary")).to_contain_text("Recognized text matches the signed text", timeout=60000)
-        expect(review.locator(".photo-differences")).not_to_contain_text("Monday")
+        expect(review.locator(".review-machine-reading")).to_have_count(0)
 
         # A deletion and an unreadable page must never become a matching result.
         for text, expected in [(TEXT.replace("Payment due Friday", ""), "to review"), ("", "No text could be read")]:
@@ -185,7 +187,7 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
             assert page.locator("#sealList").evaluate("e => e.scrollWidth <= e.clientWidth")
         page.get_by_role("button", name="Check this page now", exact=True).click()
         review = page.get_by_role("region", name="Review Page 2 of 2", exact=True)
-        expect(review.locator(".photo-differences")).to_contain_text("923.45", timeout=60000)
+        expect(review.locator(".review-machine-reading")).to_contain_text("923.45", timeout=60000)
         expect(review.get_by_role("heading", name=re.compile("Page 2"))).to_be_focused()
         def assert_review_visible():
             card = review.locator(".photo-differences > ol").bounding_box()
@@ -205,7 +207,9 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
             checkbox_box = automatic.bounding_box()
             wording = option.locator("span")
             text_box = wording.bounding_box()
-            disclosure_box = review.locator(".review-machine-reading > summary").bounding_box()
+            diagnostics = review.locator(".review-machine-reading")
+            expect(diagnostics.locator("summary")).to_have_text("Text recognition details")
+            disclosure_box = diagnostics.locator("summary").bounding_box()
             # A large tap target can still hide a full-width checkbox and a
             # crushed, vertically wrapped label. Check the actual contents too.
             assert 16 <= checkbox_box["width"] <= 24, checkbox_box
@@ -215,8 +219,7 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
             assert text_box["height"] <= 2 * wording.evaluate("e => parseFloat(getComputedStyle(e).lineHeight)") + 1, text_box
             assert text_box["x"] >= checkbox_box["x"] + checkbox_box["width"], (checkbox_box, text_box)
             assert text_box["x"] + text_box["width"] <= option_box["x"] + option_box["width"] + 1, (option_box, text_box)
-            assert (option_box["x"] + option_box["width"] <= disclosure_box["x"] + 1
-                    or option_box["y"] + option_box["height"] <= disclosure_box["y"] + 1), (option_box, disclosure_box)
+            expect(review.locator(".photo-differences .review-machine-reading")).to_have_count(0)
             # The wording, photo crop, and navigation must be visible together.
             # A visible button alone does not make review usable.
             assert 0 <= card["y"] <= crop["y"], (card, crop)
@@ -234,6 +237,10 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
             assert navigation["y"] + navigation["height"] <= viewport["height"], navigation
             overview = review.get_by_role("img", name="Page photo being compared with signed text").bounding_box()
             assert overview["y"] > navigation["y"] + navigation["height"]
+            full_page = review.get_by_role("region", name="Full page photo", exact=True).bounding_box()
+            photo_actions = review.locator(":scope > .photo-actions").bounding_box()
+            assert disclosure_box["y"] >= full_page["y"] + full_page["height"], (full_page, disclosure_box)
+            assert disclosure_box["y"] >= photo_actions["y"] + photo_actions["height"], (photo_actions, disclosure_box)
             assert review.locator(".photo-differences > ol").evaluate("e => e.scrollHeight === e.clientHeight")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             # The locator uses full-photo coordinates, highlights only the
@@ -250,6 +257,22 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
         # into a full-width text field or make its label unreadable.
         page.add_style_tag(path=str(Path(__file__).resolve().parents[1] / "frontend/src/verification.css"))
         assert assert_review_visible() == first_location
+        diagnostics = review.locator(".review-machine-reading")
+        diagnostics.locator("summary").tap()
+        expect(diagnostics.get_by_role("heading", name="Reading 1 of 2", exact=True)).to_be_visible()
+        expect(diagnostics).to_contain_text("923.45")
+        review.get_by_role("button", name="Back to reading", exact=True).tap()
+        review.get_by_role("button", name="Next reading", exact=True).tap()
+        expect(diagnostics).not_to_have_attribute("open", "")
+        expect(review.locator(".review-sealed-text")).to_contain_text("Friday")
+        diagnostics.locator("summary").tap()
+        expect(diagnostics.get_by_role("heading", name="Reading 2 of 2", exact=True)).to_be_visible()
+        expect(diagnostics).to_contain_text("Monday")
+        review.get_by_role("button", name="Back to reading", exact=True).tap()
+        review.get_by_role("button", name="Previous reading", exact=True).tap()
+        expect(diagnostics).not_to_have_attribute("open", "")
+        expect(review.locator(".review-sealed-text")).to_contain_text("123.45")
+        assert assert_review_visible() == first_location
         automatic = review.get_by_role("checkbox", name="Automatically load next", exact=True)
         expect(automatic).to_be_checked()
         expect(automatic).to_be_visible()
@@ -260,7 +283,7 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
         for label in ["Difference found", "No difference", "Can't tell"]:
             review.get_by_role("button", name=label, exact=True).tap()
             expect(review.get_by_role("heading", name="Reading 2 of 2", exact=True)).to_be_focused()
-            expect(review.locator(".photo-differences > ol")).to_contain_text("Monday")
+            expect(review.locator(".review-sealed-text")).to_contain_text("Friday")
             assert assert_review_visible() != first_location
             page.go_back()
             expect(review.get_by_role("heading", name="Reading 1 of 2", exact=True)).to_be_focused()
@@ -286,7 +309,7 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
         expect(review.get_by_role("button", name="Previous reading", exact=True)).to_be_disabled()
         review.get_by_role("button", name="Difference found", exact=True).tap()
         review.get_by_role("button", name="Next reading", exact=True).click()
-        expect(review.locator(".photo-differences > ol")).to_contain_text("Monday")
+        expect(review.locator(".review-sealed-text")).to_contain_text("Friday")
         expect(automatic).not_to_be_checked()
         assert assert_review_visible() != first_location
         # Recording the final decision must not introduce a status banner or
@@ -300,7 +323,7 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
         expect(review.get_by_role("button", name="Review summary", exact=True)).to_be_enabled()
         review.get_by_role("button", name="Previous reading", exact=True).click()
         review.get_by_role("button", name="Difference found", exact=True).tap()
-        expect(review.locator(".photo-differences > ol")).to_contain_text("923.45")
+        expect(review.locator(".review-sealed-text")).to_contain_text("123.45")
         assert assert_review_visible() == first_location
         review.get_by_role("button", name="All page highlights", exact=True).click()
         expect(review.get_by_role("heading", name="Full page", exact=True)).to_be_focused()

@@ -19,6 +19,11 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge, aut
               : <>{item.notes[0] && `${item.notes[0]} `}Count unexpected marks as differences, too.</>}</p>
             {!d.expected && <details className="review-context"><summary>Sealed page text</summary>
               <p className="review-reference">{page.page.content}</p></details>}</>}
+        {item.notes.slice(item.inspection && !artwork ? 1 : 0).map((note, index) =>
+          <p className="photo-note" key={index}>{note}</p>)}
+        {d.review === "firstReading" && <p className="photo-note">The first reading found this wording in the same place. Check the original photo to resolve the disagreement.</p>}
+        {d.context && !passage.before && !passage.after && d.context !== d.expected &&
+          <p className="review-reference"><strong>Nearby sealed text:</strong> {d.context}</p>}
       </div>
     </DifferenceCrop>
     <fieldset className="review-decisions"><legend>{artwork
@@ -28,25 +33,29 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge, aut
         onClick={event => onDecision(decision === value ? undefined : value, event)}>{label}</button>)}</div>
     </fieldset>
     <span className="sr-only" role="status">{decision ? `Recorded: ${decisions[decision]}. Select again to clear.` : "No decision recorded."}</span>
-    <div className="review-options">
-      {onAutoAdvanceChange && <label className="review-auto-advance"><input type="checkbox" checked={autoAdvance}
-        onChange={event => onAutoAdvanceChange(event.target.checked)} /><span>Automatically load next</span></label>}
-    <details key={item.id} className="review-context review-machine-reading"><summary>Why this was flagged</summary>
-      {!item.inspection && <><p className="review-reason">{item.reason}</p>
-        <div className="review-wording"><strong>Flagged sealed text:</strong>{" "}
-          <ChangedText parts={parts.expected} empty="(no corresponding text in the seal)" /></div></>}
-      {d.observed !== undefined && <div className="review-wording"><strong>Photo reading:</strong>{" "}
-        <ChangedText parts={parts.observed} empty="(not read — inspect for missing text)" /></div>}
-      {item.readings && <div className="review-rereads">{item.readings.map(reading =>
-        <div key={reading.label}><strong>{reading.label}:</strong> {reading.text}</div>)}</div>}
-      {d.sourceReading && <p>Before sealing, OCR read this line as <strong>{d.sourceReading}</strong>.</p>}
-      {d.review === "firstReading" && <p>The first reading found this wording in the same place. Check the original photo to resolve the disagreement.</p>}
-      {item.notes.slice(item.inspection && !artwork ? 1 : 0).map((note, index) => <p key={index}>{note}</p>)}
-      {d.context && !passage.before && !passage.after && d.context !== d.expected &&
-        <p className="review-reference"><strong>Nearby sealed text:</strong> {d.context}</p>}
-    </details>
-    </div>
+    {onAutoAdvanceChange && <div className="review-options">
+      <label className="review-auto-advance"><input type="checkbox" checked={autoAdvance}
+        onChange={event => onAutoAdvanceChange(event.target.checked)} /><span>Automatically load next</span></label>
+    </div>}
   </li>;
+}
+
+export function RecognitionDetails({ item, index, total }) {
+  const { difference: d } = item;
+  if (d.observed === undefined && !item.readings?.length && !d.sourceReading) return null;
+  const parts = changedCharacters(d.expected, d.observed);
+  return <details className="review-context review-machine-reading"><summary>Text recognition details</summary>
+    <h4>Reading {index + 1} of {total}</h4>
+    <p className="review-reason">{item.reason}</p>
+    {(!item.inspection || item.showSignedText) && <div className="review-wording"><strong>Flagged sealed text:</strong>{" "}
+      <ChangedText parts={parts.expected} empty="(no corresponding text in the seal)" /></div>}
+    {d.observed !== undefined && <div className="review-wording"><strong>Photo reading:</strong>{" "}
+      <ChangedText parts={parts.observed} empty="(not read — inspect for missing text)" /></div>}
+    {item.readings?.length > 0 && <div className="review-rereads">{item.readings.map(reading =>
+      <div key={reading.label}><strong>{reading.label}:</strong> {reading.text}</div>)}</div>}
+    {d.sourceReading && !item.readings?.some(reading => reading.label === "Before sealing" && reading.text === d.sourceReading)
+      && <p>Before sealing, OCR read this line as <strong>{d.sourceReading}</strong>.</p>}
+  </details>;
 }
 
 function ChangedText({ parts, empty }) {

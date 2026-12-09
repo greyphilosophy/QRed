@@ -120,6 +120,12 @@ page with pending readings, and finally the review summary. Clear the checked
 **Forward** returns through the review too. Navigation preserves your answers.
 Selecting an already selected answer clears it and keeps that reading open.
 
+Optional **Text recognition details** appear below the full-page image and
+retake controls. This section starts closed and shows the current
+**Reading n of N**, updating as you navigate. Open it to see why the reading
+was flagged, the raw OCR text and any rereads; these stay on your device.
+Essential inspection guidance remains beside the image.
+
 Use page navigation, zoom or retake to inspect fine print. A retake must
 match the authenticated page before replacing a capture. Incomplete pages
 remain unchecked; completed review without concerns does not authenticate
