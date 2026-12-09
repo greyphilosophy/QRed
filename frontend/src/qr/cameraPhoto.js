@@ -89,8 +89,6 @@ export function readCameraFrame(video, canvas, { forGuidance = false } = {}) {
   return pixels;
 }
 
-// Only dimensions and a fixed reason code leave the capture helper. Never
-// include camera/device identifiers, exception text, document data or pixels.
 export function cameraFrameDiagnostic(frame, reason = "unsupported") {
   return { source: "video-frame", width: frame.width, height: frame.height, reason };
 }
@@ -130,7 +128,6 @@ const unsupportedOptions = error => ["NotSupportedError", "OverconstrainedError"
 
 function workingPhotoSize(width, height) {
   const scale = Math.min(1, Math.sqrt(MAX_WORKING_PHOTO_PIXELS / (width * height)));
-  // Rounding up can exceed the decoder's pixel limit.
   return { width: Math.floor(width * scale), height: Math.floor(height * scale) };
 }
 
@@ -205,7 +202,6 @@ export async function captureCameraPhoto(video, canvas, { signal, timeoutMs = NA
       return { ...readPhotoPixels(bitmap, canvas, context, "native-still", started), blob, snapshot };
     } catch (error) {
       if (replacingFrame) throw error;
-      // Unsupported/rejected still capture retains the already frozen preview.
       return fallback("capture-failed");
     } finally {
       bitmap?.close();
@@ -234,9 +230,6 @@ export async function captureCameraPhoto(video, canvas, { signal, timeoutMs = NA
   }
 }
 
-// An operational floor for a full-page photograph, not a readability verdict.
-// The smallest successful measured full-page replay was 2560 on its long side;
-// the area floor also excludes narrow crops. The capture target remains 12 MP.
 export function hasDocumentPhotoDetail(width, height) {
   return Number.isInteger(width) && Number.isInteger(height)
     && Math.max(width, height) >= MIN_DOCUMENT_PHOTO_LONG_SIDE

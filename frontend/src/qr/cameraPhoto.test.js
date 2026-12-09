@@ -96,6 +96,7 @@ it("uses still-photo detail with flash off and retains exactly the pixels sent t
   expect(bitmap.close).toHaveBeenCalledTimes(1);
 });
 
+// Unsupported/rejected still capture retains the already frozen preview.
 it.each(["unsupported", "rejected", "smaller"])("retains the frozen preview when still capture is %s", async kind => {
   if (kind === "unsupported") vi.stubGlobal("ImageCapture", undefined);
   if (kind === "rejected") camera.takePhoto.mockRejectedValue(new Error("unsupported source"));
@@ -162,12 +163,15 @@ it.each(["NotSupportedError", "OverconstrainedError", "TypeError"])("retries rej
   ]);
 });
 
+// Only dimensions and a fixed reason code leave the capture helper. Never
+// include camera/device identifiers, exception text, document data or pixels.
 it.each(["NotAllowedError", "SecurityError", "OperationError"])("does not retry a permission or camera failure: %s", async name => {
+  Object.assign(canvas, { deviceId: "private camera", text: "fictional document", data: pixels.data });
   camera.takePhoto.mockRejectedValue(new DOMException("private device message", name));
   const onDiagnostic = vi.fn();
   expect(await captureCameraPhoto(video, canvas, { onDiagnostic })).toBeNull();
   expect(camera.takePhoto).toHaveBeenCalledTimes(1);
-  expect(onDiagnostic).toHaveBeenCalledWith({ source: "video-frame", width: 640, height: 480, reason: "capture-failed" });
+  expect(onDiagnostic).toHaveBeenCalledExactlyOnceWith({ source: "video-frame", width: 640, height: 480, reason: "capture-failed" });
   expect(JSON.stringify(onDiagnostic.mock.calls)).not.toContain("private device message");
 });
 
@@ -249,7 +253,13 @@ it("allows a genuine still to finish after the old 1.8-second preview fallback d
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it.each([[1920, 1080, false], [2560, 1440, false], [2560, 1920, true], [3000, 4000, true]])(
+// An operational floor for a full-page photograph, not a readability verdict.
+// The smallest successful measured full-page replay was 2560 on its long side;
+// the area floor also excludes narrow crops. The capture target remains 12 MP.
+it.each([
+  [1920, 1080, false], [2560, 1440, false], [2560, 1920, true], [3000, 4000, true],
+  [2559, 1920, false], [3200, 1249, false], [3200, 1250, true], [1250, 3200, true],
+])(
   "checks actual native photo dimensions %i×%i, not the requested or preview size", async (width, height, usable) => {
     bitmap.width = width; bitmap.height = height;
     const onDiagnostic = vi.fn();
@@ -327,8 +337,56 @@ it("rejects a selected photo whose pixels cannot replace the retained frame", as
   expect(photo.src).toBe("");
 });
 
+function selectedPhoto(width, height) {
+  const photo = { naturalWidth: width, naturalHeight: height, decode: async () => {}, src: "" };
+  vi.stubGlobal("Image", vi.fn(function () { return photo; }));
+  vi.stubGlobal("URL", { createObjectURL: () => "blob:photo", revokeObjectURL: vi.fn() });
+  return photo;
+}
+
+it.each(["native", "selected"])("only requires full-page detail for a %s photo when requested", async source => {
+  const width = 3200, height = 1249;
+  bitmap.width = width; bitmap.height = height;
+  if (source === "selected") selectedPhoto(width, height);
+  const read = requireHighResolution => source === "native"
+    ? captureCameraPhoto(video, canvas, { requireHighResolution })
+    : readCameraPhotoFile(new Blob(), canvas, { requireHighResolution });
+  expect(await read(true)).toBeNull();
+  expect(context.drawImage).not.toHaveBeenCalled();
+  if (source === "native") createImageBitmap.mockResolvedValue({ width, height, close: vi.fn() });
+  expect(await read(false)).toBe(pixels);
+  expect(context.getImageData).toHaveBeenCalledExactlyOnceWith(0, 0, width, height);
+});
+
+// Even when full-page detail is optional, reject oversized input before
+// resizing the retained preview or publishing a blob for later review.
+it.each(["native", "selected"])("rejects a %s photo over 80 MP and releases its resources", async source => {
+  const width = 10000, height = 8001;
+  const onDiagnostic = vi.fn(), onPhotoBlob = vi.fn();
+  const options = { requireHighResolution: false, onDiagnostic, onPhotoBlob };
+  if (source === "native") {
+    bitmap.width = width; bitmap.height = height;
+    expect(await captureCameraPhoto(video, canvas, options)).toBeNull();
+    expect(bitmap.close).toHaveBeenCalledOnce();
+    expect(onDiagnostic).toHaveBeenCalledExactlyOnceWith({
+      source: "video-frame", width: 640, height: 480, reason: "invalid-photo",
+    });
+  } else {
+    const photo = selectedPhoto(width, height);
+    expect(await readCameraPhotoFile(new Blob(), canvas, options)).toBeNull();
+    expect(photo.src).toBe("");
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:photo");
+    expect(onDiagnostic).toHaveBeenCalledExactlyOnceWith({ source: "selected-photo", width, height, reason: "invalid-photo" });
+  }
+  expect(onPhotoBlob).not.toHaveBeenCalled();
+  expect(canvas).toMatchObject({ width: 640, height: 480 });
+  expect(context.drawImage).not.toHaveBeenCalled();
+  expect(context.getImageData).not.toHaveBeenCalled();
+});
+
+// Rounding up can exceed the decoder's pixel limit.
 it.each(["native", "selected"].flatMap(source => [
-  [source, 5312, 2988], [source, 7680, 4320], [source, 2988, 5312], [source, 4032, 3024],
+  [source, 5312, 2988], [source, 7680, 4320], [source, 2988, 5312], [source, 4032, 3024], [source, 10000, 8000],
 ]))("keeps a %s %i×%i photo inside the native decoder's exact pixel cap", async (source, width, height) => {
   const onDiagnostic = vi.fn();
   context.getImageData.mockImplementation((_x, _y, w, h) => ({ ...pixels, width: w, height: h }));
@@ -337,9 +395,7 @@ it.each(["native", "selected"].flatMap(source => [
     bitmap.width = width; bitmap.height = height;
     image = await captureCameraPhoto(video, canvas, { requireHighResolution: true, onDiagnostic });
   } else {
-    const photo = { naturalWidth: width, naturalHeight: height, decode: () => Promise.resolve(), src: "" };
-    vi.stubGlobal("Image", vi.fn(function () { return photo; }));
-    vi.stubGlobal("URL", { createObjectURL: () => "blob:large", revokeObjectURL: vi.fn() });
+    selectedPhoto(width, height);
     image = await readCameraPhotoFile(new Blob(), canvas, { onDiagnostic });
   }
   const scale = Math.sqrt(12_000_000 / (width * height));
