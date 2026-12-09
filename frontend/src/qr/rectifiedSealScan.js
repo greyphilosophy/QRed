@@ -1,6 +1,7 @@
 // A bounded working copy makes rectangular printed QR modules square before
 // locating their own public patterns. The retained photo is never modified.
-import { locatePaper, pageHomography, pageWatermarkRegions } from "./pageAlignedScan.js";
+import { locatePaper, pageHomography } from "./paperGeometry.js";
+import { pageWatermarkRegions } from "./watermarkLayout.js";
 import { recoverShadowedGrid } from "./shadowedModules.js";
 import { bentModuleGrid } from "./bentModuleGrid.js";
 import { curvedPaperMapping } from "./curvedPaper.js";

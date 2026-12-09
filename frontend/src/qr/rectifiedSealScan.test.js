@@ -7,7 +7,8 @@ import { shadowedPrint } from "./testSupport/shadowedPrint.js";
 import { scanRectifiedSeal, createRectifiedSealScanner, prepareCurvedPageScan } from "./rectifiedSealScan.js";
 import { createPhotoScanPreparation } from "./photoScanPreparation.js";
 import * as moduleSamples from "./rectifiedModuleSamples.js";
-import * as pageGeometry from "./pageAlignedScan.js";
+import * as pageGeometry from "./paperGeometry.js";
+import { createPageAlignedScanner } from "./pageAlignedScan.js";
 import * as watermarkFilter from "./watermarkFilter.js";
 import * as recovery from "./pageAlignedRecovery.js";
 import * as shadowGrid from "./shadowedGrid.js";
@@ -336,7 +337,7 @@ it("shares photographed paper geometry with the aligned inspector and honors an 
   const { image, seal } = await overprintedWatermark(0);
   const preparation = createPhotoScanPreparation(image), locate = vi.spyOn(pageGeometry, "locatePaper");
   try {
-    const aligned = pageGeometry.createPageAlignedScanner(image, { preparation });
+    const aligned = createPageAlignedScanner(image, { preparation });
     expect(aligned.inspect().status).toBe("ready");
     const observed = preparation.paper(), onMapping = vi.fn();
     const scan = createRectifiedSealScanner(image, { preparation, onMapping });

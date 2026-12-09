@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { createPhotoScanPreparation } from "./photoScanPreparation.js";
-import { locatePaper, pageHomography } from "./pageAlignedScan.js";
+import { locatePaper, pageHomography } from "./paperGeometry.js";
 import { curvedPaperMapping } from "./curvedPaper.js";
 import { estimatePaperColor } from "./paperColor.js";
 
-vi.mock("./pageAlignedScan.js", () => ({ locatePaper: vi.fn(), pageHomography: vi.fn() }));
+vi.mock("./paperGeometry.js", () => ({ locatePaper: vi.fn(), pageHomography: vi.fn() }));
 vi.mock("./curvedPaper.js", () => ({ curvedPaperMapping: vi.fn() }));
 vi.mock("./paperColor.js", () => ({ estimatePaperColor: vi.fn() }));
 

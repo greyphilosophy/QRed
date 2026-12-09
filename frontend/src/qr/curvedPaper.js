@@ -1,7 +1,7 @@
 // Locate a light sheet against textured, darker surroundings.
 // Follow coherent inward brightness changes along each side, then use the four
 // measured curves to predict where the printed grid bends between the corners.
-import { pageHomography } from "./pageAlignedScan.js";
+import { pageHomography } from "./paperGeometry.js";
 import { solveLinearSystem } from "./linearSystem.js";
 
 function preview(image) {

@@ -1,4 +1,4 @@
-import { locatePaper, pageHomography } from "./pageAlignedScan.js";
+import { locatePaper, pageHomography } from "./paperGeometry.js";
 import { estimatePaperColor } from "./paperColor.js";
 import { curvedPaperMapping } from "./curvedPaper.js";
 

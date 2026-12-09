@@ -1,7 +1,8 @@
 import { rgb, StandardFonts } from "pdf-lib";
 import { createQRedQrSymbol } from "../qredQr.js";
 import { scanQrImage } from "../qr/scanQrImage.js";
-import { DEFAULT_WATERMARK_MARGIN_POINTS, pageWatermarkRegions, scanPageAlignedImage } from "../qr/pageAlignedScan.js";
+import { DEFAULT_WATERMARK_MARGIN_POINTS, pageWatermarkRegions } from "../qr/watermarkLayout.js";
+import { scanPageAlignedImage } from "../qr/pageAlignedScan.js";
 import { qredPayloadFromScanResult } from "../qr/qrPayload.js";
 import { renderPdfPage, withPdfDocument } from "./readPdfText.js";
 import { analyzeWatermarkPage, planWatermarks, watermarkMarginForPage } from "./watermarkPlacement.js";

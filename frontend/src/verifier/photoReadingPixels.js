@@ -2,7 +2,7 @@ import { scanQrImage } from "../qr/scanQrImage.js";
 import { maskQrCode } from "../qr/maskQrCode.js";
 import { isQRedEntryLink, qredPayloadFromScanResult } from "../qr/qrPayload.js";
 import { decodeSeal } from "../qredVerifier.js";
-import { locatePaper } from "../qr/pageAlignedScan.js";
+import { locatePaper } from "../qr/paperGeometry.js";
 import { estimatePaperColor } from "../qr/paperColor.js";
 import { normalizeWatermarkLuminance } from "../qr/watermarkFilter.js";
 
