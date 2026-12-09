@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+from pathlib import Path
 import pytest
 from PIL import Image
 from playwright.sync_api import expect
@@ -198,6 +199,24 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
             expect(decision_buttons).to_have_text(["No difference", "Difference found", "Can't tell"])
             for choice in decision_buttons.all():
                 assert choice.bounding_box()["height"] >= 44
+            automatic = review.get_by_role("checkbox", name="Automatically load next", exact=True)
+            option = automatic.locator("xpath=ancestor::label")
+            option_box = option.bounding_box()
+            checkbox_box = automatic.bounding_box()
+            wording = option.locator("span")
+            text_box = wording.bounding_box()
+            disclosure_box = review.locator(".review-machine-reading > summary").bounding_box()
+            # A large tap target can still hide a full-width checkbox and a
+            # crushed, vertically wrapped label. Check the actual contents too.
+            assert 16 <= checkbox_box["width"] <= 24, checkbox_box
+            assert 16 <= checkbox_box["height"] <= 24, checkbox_box
+            assert 44 <= option_box["height"] <= 64, option_box
+            assert text_box["width"] >= 90, text_box
+            assert text_box["height"] <= 2 * wording.evaluate("e => parseFloat(getComputedStyle(e).lineHeight)") + 1, text_box
+            assert text_box["x"] >= checkbox_box["x"] + checkbox_box["width"], (checkbox_box, text_box)
+            assert text_box["x"] + text_box["width"] <= option_box["x"] + option_box["width"] + 1, (option_box, text_box)
+            assert (option_box["x"] + option_box["width"] <= disclosure_box["x"] + 1
+                    or option_box["y"] + option_box["height"] <= disclosure_box["y"] + 1), (option_box, disclosure_box)
             # The wording, photo crop, and navigation must be visible together.
             # A visible button alone does not make review usable.
             assert 0 <= card["y"] <= crop["y"], (card, crop)
@@ -227,6 +246,10 @@ def test_partial_page_check_has_next_page_guidance_and_focus(browser, sealed_tex
             assert thumbnail.locator("image").get_attribute("href") == closeup.locator("image").get_attribute("href")
             return regions
         first_location = assert_review_visible()
+        # Reapplying the production form styles last must not resize a checkbox
+        # into a full-width text field or make its label unreadable.
+        page.add_style_tag(path=str(Path(__file__).resolve().parents[1] / "frontend/src/verification.css"))
+        assert assert_review_visible() == first_location
         automatic = review.get_by_role("checkbox", name="Automatically load next", exact=True)
         expect(automatic).to_be_checked()
         expect(automatic).to_be_visible()

@@ -30,7 +30,7 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge, aut
     <span className="sr-only" role="status">{decision ? `Recorded: ${decisions[decision]}. Select again to clear.` : "No decision recorded."}</span>
     <div className="review-options">
       {onAutoAdvanceChange && <label className="review-auto-advance"><input type="checkbox" checked={autoAdvance}
-        onChange={event => onAutoAdvanceChange(event.target.checked)} />Automatically load next</label>}
+        onChange={event => onAutoAdvanceChange(event.target.checked)} /><span>Automatically load next</span></label>}
     <details key={item.id} className="review-context review-machine-reading"><summary>Why this was flagged</summary>
       {!item.inspection && <><p className="review-reason">{item.reason}</p>
         <div className="review-wording"><strong>Flagged sealed text:</strong>{" "}
