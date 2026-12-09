@@ -69,9 +69,10 @@ export function createSourceOcr(workerFactory = createWorker) {
         words.map(word => ({ ...word, bbox: { x0: word.bbox.x0 / width, x1: word.bbox.x1 / width,
           y0: word.bbox.y0 / height, y1: word.bbox.y1 / height } })));
     },
-    readBaseline(page, factory, readings, signal) {
+    async readBaseline(page, factory, readings, signal, onStart) {
       if (!readings.lines.length || !readings.text.trim() || readings.lines.some(line =>
         Math.round(line.height * 65535) / 65535 > MAX_PHOTO_LINE_HEIGHT)) return;
+      await onStart?.();
       return readRaster(page, factory, pdfOcrViewport(page), Math.ceil, signal,
         (words, context) => buildSourceOcrBaseline(readings, words, context, signal), true);
     },

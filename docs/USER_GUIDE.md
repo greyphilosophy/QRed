@@ -12,6 +12,11 @@ required font data stop sealing. Layouts preserving original pages may
 retain interactive fields. A receipt authenticates saved bytes and appearances,
 not identical interactive behavior across PDF viewers.
 
+If QRed cannot load its PDF tools after a site update, go online and open
+[Seal PDF](https://qred.org/#/seal) in a new tab. Choose the PDF again.
+The original tab keeps any unsaved key. Save that key securely before
+closing or refreshing the original tab.
+
 ### Local signing keys
 
 Choose **Private key (offline)** and generate an Ed25519 key pair or open/paste
@@ -28,6 +33,10 @@ export, but recipients should never receive private keys. Unidentified files
 are interpreted only as public keys.
 
 ### Account signing
+
+The page number shows which page QRed is working on. Text recognition,
+a second reading where supported, and preparation of seal data can still
+take time on the last page. The sign-in links become available when ready.
 
 Choose a configured Google, Microsoft or Amazon provider. After local
 preparation, open its prepared sign-in link. Keep the original tab open,

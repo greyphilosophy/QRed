@@ -561,7 +561,7 @@
     "tests/test_exact_pdf_verification.py": {"features":["exact-pdf","ocr","offline","pdf","review","sealing","security","verification"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","ocr-model","python"]},
     "tests/test_issuer_key_before_scan.py": {"features":["authentication","qr","security","ui","verification"],"levels":["e2e"],"resources":["built-app","chromium","python"]},
     "tests/test_key_management.py": {"features":["authentication","pdf","privacy","sealing","security","ui","verification"],"levels":["e2e"],"resources":["built-app","chromium","poppler","python"]},
-    "tests/test_mobile_landing.py": {"features":["camera","sealing","ui","verification"],"levels":["e2e"],"resources":["built-app","chromium","python"]},
+    "tests/test_mobile_landing.py": {"features":["authentication","camera","deployment","ocr","sealing","ui","verification"],"levels":["e2e"],"resources":["built-app","chromium","ocr-model","pdf-raster","python"]},
     "tests/test_network_privacy.py": {"features":["ocr","offline","privacy","sealing","security","verification"],"levels":["e2e"],"resources":["built-app","chromium","ocr-model","poppler","python"]},
     "tests/test_pdf_sealing.py": {"features":["document-bundles","pdf","qr","seal-format","sealing","security","verification","watermark"],"levels":["e2e"],"resources":["built-app","chromium","ocr-model","poppler","python"]},
     "tests/test_photo_color_management.py": {"features":["camera","ocr","qr","verification"],"levels":["e2e"],"resources":["built-app","chromium","python"]},

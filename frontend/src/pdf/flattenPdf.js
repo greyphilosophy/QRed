@@ -1,3 +1,4 @@
+import { loadPdfTools, PdfToolsLoadError } from "./loadPdfTools.js";
 import {
   AnnotationFlags, PDFArray, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown,
   PDFName, PDFObjectCopier, PDFRadioGroup, PDFRef, PDFStream, PDFTextField,
@@ -120,7 +121,7 @@ export async function flattenPdfForSealing(file) {
       checks.push({ field, text });
     }
     if (checks.length) {
-      const { extractPdfPageTexts } = await import("./readPdfText.js");
+      const { extractPdfPageTexts } = await loadPdfTools();
       const texts = await extractPdfPageTexts(new Blob([await appearances.save()], { type: "application/pdf" }));
       checks.forEach(({ field, text }, index) => {
         if (normalizedText(texts[index]) !== normalizedText(text)) {
@@ -138,7 +139,7 @@ export async function flattenPdfForSealing(file) {
       flattenedFieldCount: fields.length,
     };
   } catch (error) {
-    if (error.message.startsWith("Cannot safely flatten")) throw error;
+    if (error instanceof PdfToolsLoadError || error.message.startsWith("Cannot safely flatten")) throw error;
     throw cannotFlatten(`form appearance conversion failed (${error.message})`);
   }
 }

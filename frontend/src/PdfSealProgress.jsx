@@ -8,6 +8,9 @@ function progressLabel(progress) {
     case "account-setup": return "Checking sign-in availability…";
     case "authorizing": return "Preparing sign-in links…";
     case "reading": return page ? `Reading ${page}…` : "Reading the PDF…";
+    case "recognizing": return page ? `Recognizing text on ${page}…` : "Recognizing text…";
+    case "rechecking": return page ? `Rechecking text on ${page}…` : "Rechecking text…";
+    case "encoding": return page ? `Preparing seal data for ${page}…` : "Preparing seal data…";
     case "signing": return "Creating document seals…";
     case "placing": return page ? `Adding seals to ${page}…` : "Adding seals to the PDF…";
     case "checking": return page ? `Checking seals on ${page}…` : "Checking seal readability…";
@@ -43,9 +46,7 @@ export function PdfSealProgress({ progress, preparing = false, authenticating = 
       <h3 id="pdf-sealing-progress-heading">{title}</h3>
       <p className="seal-progress-detail">{detail}</p>
     </div>
-    <div className="seal-progress-track">
-      <progress aria-label="PDF sealing progress" />
-    </div>
+    <progress aria-label="PDF sealing progress" />
     <p className="seal-progress-hint">{preparing
       ? "Preparing this PDF on your device for account sign-in."
       : cancelling ? "The unfinished PDF will not be downloaded."

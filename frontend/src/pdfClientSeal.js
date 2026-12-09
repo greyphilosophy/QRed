@@ -6,19 +6,23 @@ import { DEFAULT_PAGE_LAYOUT, LEGAL_FOOTER_HEIGHT, LEGAL_PAGE_HEIGHT } from "./p
 import { QR_SIZE, planQrStampLayout, planQrStampLayoutForFooterBand } from "./pdf/qrLayout.js";
 import { planPageEvidence } from "./pdf/pageEvidencePlan.js";
 import { flattenPdfForSealing } from "./pdf/flattenPdf.js";
-import { renderSealedPdf } from "./pdf/renderSealedPdf.js";
+import { loadPdfTools } from "./pdf/loadPdfTools.js";
 import { usesSealSheets, usesWatermarks } from "./pdf/sealSheets.js";
 import { sealingCheckpoint } from "./pdf/sealingProgress.js";
 import { attachFinalPdfReceipt } from "./pdf/finalPdfReceipt.js";
 import { deriveSigningPublicKey } from "./signingKeys.js";
 import { verifyQRedSeals } from "./qredVerifier.js";
-export { qrPngBytes } from "./pdf/renderSealedPdf.js";
+
+export async function qrPngBytes(value) {
+  const tools = await loadPdfTools();
+  return tools.qrPngBytes(value);
+}
 
 export { QR_SIZE, LEGAL_PAGE_HEIGHT, LEGAL_FOOTER_HEIGHT };
 export { planQrStampLayout, planQrStampLayoutForFooterBand };
 
 async function extractPdfPageTexts(file) {
-  const { extractPdfPageTexts: readPages } = await import("./pdf/readPdfText.js");
+  const { extractPdfPageTexts: readPages } = await loadPdfTools();
   return readPages(file);
 }
 
@@ -51,7 +55,7 @@ async function documentMerkleRoot(pageTexts) {
 }
 
 async function preparePageSealing({ file, privateKey, publicKey, bootstrapUrl, encodingStrategy, attested, pageScalingStrategy, signal, onProgress }) {
-  const { readPdfPagesWithEvidence } = await import("./pdf/readPdfText.js");
+  const { readPdfPagesWithEvidence } = await loadPdfTools();
   const maxPageSeals = usesSealSheets(pageScalingStrategy) ? MAX_CHUNKS : MAX_PDF_SEALS;
   // Explicit footer layouts resize or move the page content. The delivered
   // PDF raster cannot register the original-pixel OCR evidence.
@@ -110,6 +114,7 @@ async function finishPdfSeal({ file, prepared, pageSealResults, plans, pageScali
   // For seal sheets, sign the validated snapshot of form appearances but keep
   // the original pages and their live fields in the delivered document.
   const originalPages = usesSealSheets(pageScalingStrategy);
+  const { renderSealedPdf } = await loadPdfTools();
   const placement = await renderSealedPdf({
     file: originalPages ? file : prepared.file, pageSealResults, pagesWithText: plans.map(page => page.hasPdfText), pageScalingStrategy, signal, onProgress,
   });

@@ -1,3 +1,4 @@
+import { loadPdfTools } from "../pdf/loadPdfTools.js";
 import { maskQrCode } from "../qr/maskQrCode.js";
 import { scanQrImage } from "../qr/scanQrImage.js";
 import { decodeSeal, qredPayloadFromPhotoScanResult, verifyQRedSeals } from "../qredVerifier.js";
@@ -205,7 +206,7 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
 
 export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, onProgress = () => {}, signal, onTiming } = {}) {
   signal?.throwIfAborted();
-  const { withPdfDocument, renderPdfPage } = await import("../pdf/readPdfText.js");
+  const { withPdfDocument, renderPdfPage } = await loadPdfTools();
   signal?.throwIfAborted();
   try {
     return await withPdfDocument(file, async pdf => {
