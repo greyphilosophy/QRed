@@ -7,7 +7,7 @@ import { decodeSeal } from "../qredVerifier.js";
 import { photoProcessingMessage } from "./photoStatus.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
 import { createReviewItems, currentReview, reviewCounts, REVIEW_DECISIONS } from "./reviewFindings.js";
-import { ReadingViewer, ReviewReading } from "./ReviewReading.jsx";
+import { ReadingViewer, ReviewReading, RecognitionDetails } from "./ReviewReading.jsx";
 import { ImageZoom } from "./ImageZoom.jsx";
 import { ExactPdfVerification } from "./ExactPdfVerification.jsx";
 import { VerificationOutcome } from "./VerificationOutcome.jsx";
@@ -318,6 +318,8 @@ function PageChecks({ results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captur
         {comparison && !items.length && <button type="button" onClick={nextPage ? () => openUnreviewed(nextPage) : openSummary}>
           {nextPage ? "Next page to review" : "Review summary"}</button>}
         {comparison && <p className="photo-note">Text recognition can miss or misread marks. Check important numbers and unmarked areas. Photographs and handwriting need visual review.</p>}
+        {items.length > 0 && <RecognitionDetails key={`${page.id}:${page.captureId}:${items[activeFinding].id}`}
+          item={items[activeFinding]} index={activeFinding} total={items.length} />}
       </section>}
     </>}
     {active && viewer && previewPage?.url && viewer.pageId === page.id && viewer.comparison === page.comparison && <ReadingViewer

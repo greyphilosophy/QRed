@@ -39,7 +39,7 @@ def test_whole_page_capture_and_comparison_stay_responsive(browser, sealed_text,
         captured = time.monotonic()
         page.get_by_role("button", name="Check this page now", exact=True).click()
         review = page.get_by_role("region", name="Review Page 2 of 2", exact=True)
-        expect(review.locator(".photo-differences")).to_contain_text("Monday", timeout=4000)
+        expect(review.locator(".review-machine-reading")).to_contain_text("Monday", timeout=4000)
         finished = time.monotonic()
         longest_task = page.evaluate("Math.max(0, ...captureLongTasks)")
         print("Capture performance: " + json.dumps({"path": path, "capture_seconds": captured - started,

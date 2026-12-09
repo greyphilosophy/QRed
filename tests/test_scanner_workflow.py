@@ -390,13 +390,14 @@ def test_full_printed_page_guidance_capture_and_verification(browser, printed_wo
         if degraded:
             assert review_count > 0, "The unread QR marking still needs review"
         if review_count:
-            expect(review.locator(".review-reason")).to_have_text("QRed marking")
+            expect(review.locator(".review-reading .review-reason")).to_have_text("QRed marking")
             markings = []
             for index in range(review_count):
-                expect(review.locator(".review-reason")).to_have_text("QRed marking")
-                review.get_by_text("Why this was flagged", exact=True).click()
-                markings.append(review.locator(".review-reading").inner_text())
-                review.get_by_text("Why this was flagged", exact=True).click()
+                expect(review.locator(".review-reading .review-reason")).to_have_text("QRed marking")
+                details = review.locator(".review-machine-reading")
+                details.get_by_text("Text recognition details", exact=True).click()
+                markings.append(review.locator(".review-reading").inner_text() + "\n" + details.inner_text())
+                details.get_by_text("Text recognition details", exact=True).click()
                 if index + 1 < review_count:
                     review.get_by_role("button", name="Next reading", exact=True).click()
             if degraded:

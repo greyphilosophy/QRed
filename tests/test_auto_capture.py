@@ -85,7 +85,7 @@ def test_native_still_capture_keeps_more_detail_and_acknowledges_only_after_capt
             assert feedback["y"] + feedback["height"] <= controls["y"]
         page.get_by_role("button", name="Check this page now", exact=True).click()
         review = page.get_by_role("region", name="Review Page 2 of 2", exact=True)
-        expect(review.locator(".photo-differences")).to_contain_text("Monday", timeout=30000)
+        expect(review.locator(".review-machine-reading")).to_contain_text("Monday", timeout=30000)
         # The review copy has the existing 6MP retention cap; the decoder below
         # must still receive the full-resolution native capture.
         assert review.locator(".photo-stage img").evaluate("img => [img.naturalWidth,img.naturalHeight]") == [2121, 2828]
@@ -122,14 +122,14 @@ def test_auto_capture_quality_manual_fallback_and_retake(browser, sealed_text, p
         expect(page.locator(".page-check-list button")).to_have_count(1, timeout=45000)
         page.get_by_role("button", name="Check this page now", exact=True).click()
         review = page.get_by_role("region", name="Review Page 2 of 2", exact=True)
-        expect(review.locator(".photo-differences")).to_contain_text("Monday", timeout=60000)
+        expect(review.locator(".review-machine-reading")).to_contain_text("Monday", timeout=60000)
         # Retakes wait for focus, then capture with no shutter tap.
         camera_paper(page, TEXT, sealed_text[1]["qr"], blur=6)
         review.get_by_role("button", name="Retake this page", exact=True).click()
         dialog = page.get_by_role("dialog")
         expect(dialog.get_by_text("The page edges look soft.", exact=False)).to_be_visible(timeout=30000)
         expect(dialog).to_be_visible()
-        expect(review.locator(".photo-differences")).to_contain_text("Monday")
+        expect(review.locator(".review-machine-reading")).to_contain_text("Monday")
         page.screenshot(path=str(tmp_path / "waiting-for-focus.png"))
         # An automatic capture of another page still cannot replace this one.
         camera_paper(page, TEXT, sealed_text[0]["qr"])
@@ -209,7 +209,7 @@ def test_capture_notice_keeps_the_photo_when_the_camera_moves(browser, sealed_te
         assert page.evaluate("__torchChanges") == [[False, True]]
         page.get_by_role("button", name="Check this page now", exact=True).click()
         review = page.get_by_role("region", name="Review Page 2 of 2", exact=True)
-        expect(review.locator(".photo-differences")).to_contain_text("Monday", timeout=15000)
+        expect(review.locator(".review-machine-reading")).to_contain_text("Monday", timeout=15000)
         # The same capture acknowledgement protects an automatic retake.
         camera_paper(page, TEXT, sealed_text[1]["qr"])
         page.evaluate("window.__moveOnCapture = true")

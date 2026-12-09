@@ -29,10 +29,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 const currentCard = container => container.querySelector(".photo-differences > ol > li");
-function readAllCards(container) {
+const currentDetails = container => container.querySelector(".photo-result .review-machine-reading");
+function readAllReadings(container) {
   const total = Number(container.querySelector(".photo-differences").dataset.count), cards = [];
   for (let index = 0; index < total; index++) {
-    cards.push(currentCard(container).textContent);
+    cards.push(currentCard(container).textContent + (currentDetails(container)?.textContent || ""));
     if (index + 1 < total) fireEvent.click(screen.getByRole("button", { name: "Next reading", exact: true }));
   }
   return cards;
@@ -84,11 +85,13 @@ it("presents unread ink as an original-photo inspection and keeps incomplete cov
   const card = currentCard(view.container);
   expect(card.textContent).not.toContain("Possible extra text");
   expect(card.textContent).not.toContain("Photo reading:");
+  expect(currentDetails(view.container)).toBeNull();
   expect(card.querySelector("image").getAttribute("href")).toBe("blob:page-photo");
   expect(card.querySelector("rect").getAttribute("x")).toBe("15");
   fireEvent.click(within(card).getByRole("button", { name: "No difference", exact: true }));
   expect(currentCard(view.container).textContent).toContain("Inspect remaining areas");
   expect(currentCard(view.container).textContent).toContain("did not cover every area");
+  expect(currentDetails(view.container)).toBeNull();
   fireEvent.click(within(currentCard(view.container)).getByRole("button", { name: "Can't tell", exact: true }));
   expect(screen.getByText("Review finished with unclear readings")).toBeTruthy();
   expect(screen.getByText(/1 authenticated page/)).toBeTruthy();
@@ -109,8 +112,8 @@ it.each(["2017", "2012"])("drops a resolved page number from the review and summ
   await waitFor(() => expect(view.container.querySelector(".photo-differences")?.dataset.count).toBe(String(count)));
   expect(view.container.textContent).not.toMatch(/explained readings|‘dof/i);
   if (count) {
-    expect(currentCard(view.container).textContent).toContain("2012");
-    expect(screen.getByText("Reading 1 of 1")).toBeTruthy();
+    expect(currentDetails(view.container).textContent).toContain("2012");
+    expect(screen.getByText("Reading 1 of 1", { selector: ".photo-finding-heading" })).toBeTruthy();
   } else {
     expect(currentCard(view.container)).toBeNull();
     expect(view.container.querySelector(".photo-summary.matches")).toBeTruthy();
@@ -137,11 +140,12 @@ it("includes conflicting dates and other rereads in one navigable queue", async 
   await screen.findByText("Conflicting date readings");
   const dates = currentCard(view.container);
   expect(dates.textContent).toContain("Sealed text: 03-14-27");
-  expect(dates.textContent).toContain("First reading: 03-14-29");
-  expect(dates.textContent).toContain("Closer reading: 03-14-27 (uncertain)");
+  expect(currentDetails(view.container).textContent).toContain("First reading: 03-14-29");
+  expect(currentDetails(view.container).textContent).toContain("Closer reading: 03-14-27 (uncertain)");
+  expect(dates.textContent).not.toContain("First reading:");
   expect(dates.querySelector("image").getAttribute("href")).toBe("blob:page-photo");
   fireEvent.click(screen.getByRole("button", { name: "Next reading", exact: true }));
-  expect(currentCard(view.container).textContent).toContain("Closer reading: Total");
+  expect(currentDetails(view.container).textContent).toContain("Closer reading: Total");
   expect(view.container.querySelector(".photo-summary.differences")).toBeNull();
   expect(view.container.querySelector(".review-progress")).toBeTruthy();
 });
@@ -159,9 +163,9 @@ it("prioritizes doubtful numbers and keeps other weak readings reachable", async
   await screen.findByText("Number or date");
   const numeric = currentCard(view.container);
   expect(numeric.querySelector(".review-sealed-text").textContent).toContain("Sealed text: Amount 17");
-  expect(numeric.textContent).toContain("Photo reading: I7");
+  expect(currentDetails(view.container).textContent).toContain("Photo reading: I7");
   expect(numeric.querySelector("rect.uncertain")).toBeTruthy();
-  const cards = readAllCards(view.container);
+  const cards = readAllReadings(view.container);
   expect(cards.some(card => card.includes("Photo reading: X"))).toBe(true);
   expect(view.container.querySelector(".photo-summary.uncertain")).toBeNull();
   expect(view.container.querySelector(".review-progress")).toBeTruthy();
@@ -175,7 +179,7 @@ it("shows a faint addition from the first reading when contrast-assisted text ag
   expect(view.container.querySelector(".photo-summary.uncertain")).toBeNull();
   expect(view.container.querySelector(".review-progress")).toBeTruthy();
   const original = currentCard(view.container);
-  expect(original.textContent).toContain("Paid");
+  expect(currentDetails(view.container).textContent).toContain("Paid");
   expect(within(original).getByRole("img", { name: "Magnified photo difference" })).toBeTruthy();
   expect(original.textContent).toContain("The first reading found this");
   fireEvent.click(screen.getByRole("button", { name: "Next reading", exact: true }));
@@ -189,7 +193,7 @@ it("keeps spacing and conflicting rereads in the same queue after substantive ch
     retryReviews: [{ original: "900", observed: "100", boxes: [{x0:10,y0:10,x1:90,y1:30}] }] });
   const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
   await screen.findByText("Number or date");
-  const cards = readAllCards(view.container);
+  const cards = readAllReadings(view.container);
   expect(cards[0]).toContain("Photo reading: 900");
   expect(cards.some(card => card.includes("Word spacing"))).toBe(true);
   expect(cards.some(card => card.includes("Closer reading: 100"))).toBe(true);
@@ -201,7 +205,7 @@ it("reviews changed numbers before typography without hiding either", async () =
   const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
   await screen.findByText("Number or date");
   expect(view.container.querySelectorAll(".photo-differences > ol > li")).toHaveLength(1);
-  const cards = readAllCards(view.container);
+  const cards = readAllReadings(view.container);
   expect(cards[0]).toContain("900");
   expect(cards.filter(card => card.includes("Typography"))).toHaveLength(2);
   expect(screen.getByRole("button", { name: "Uncertain reading: 'Pay'" })).toBeTruthy();
@@ -231,7 +235,7 @@ it("explains an unreliable reading without hiding missing signed wording", async
 it("checks all captured pages without extra clicks and opens page 2's changed word", async () => {
   render(<PhotoTextVerification results={[page, other]} scanPhotos={[capture(2, "second", "Monday"), capture(1, "first", "Friday")]} />);
   const review = await screen.findByRole("region", { name: "Review Page 2 of 2" });
-  expect(currentCard(review).textContent).toContain("Monday");
+  expect(currentDetails(review).textContent).toContain("Monday");
   expect(currentCard(review).textContent).toContain("Friday");
   expect(within(review).getByRole("img", { name: "Magnified photo difference" })).toBeTruthy();
   await waitFor(() => expect(document.activeElement).toBe(within(review).getByRole("heading", { name: /Page 2/ })));
@@ -255,7 +259,7 @@ it("reviews the wording and crop before navigation, links full-page highlights, 
     scanPhotos={[capture(2, "second", "second"), capture(1, "first", "first")]} />);
   const first = await screen.findByRole("region", { name: "Review Page 1 of 2" });
   const photo = await within(first).findByRole("img", { name: "Page photo being compared with signed text" });
-  expect(await within(first).findByText("Reading 1 of 2")).toBeTruthy();
+  expect(await within(first).findByText("Reading 1 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
   const card = first.querySelector(".photo-differences > ol");
   fireEvent.click(await screen.findByRole("checkbox", { name: "Automatically load next" }));
   const thumbnail = within(card).getByRole("img", { name: "Page thumbnail showing text location" });
@@ -274,7 +278,7 @@ it("reviews the wording and crop before navigation, links full-page highlights, 
   expect(navigation.compareDocumentPosition(photo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(first.querySelector(".photo-differences > ol").textContent).toContain("Header");
   fireEvent.click(within(first).getByRole("button", { name: "Next reading" }));
-  expect(first.querySelector(".photo-differences > ol").textContent).toContain("Wrong");
+  expect(currentDetails(first).textContent).toContain("Wrong");
   expect(thumbnailBoxes()).not.toEqual(missingLocation);
   expect(thumbnailBoxes()).toHaveLength(1);
   expect(thumbnailBoxes()).toEqual(cropBoxes());
@@ -288,15 +292,15 @@ it("reviews the wording and crop before navigation, links full-page highlights, 
   fireEvent.keyDown(within(first).getByRole("button", { name: "Reading 1: Header" }), { key: "Enter" });
   expect(first.querySelector(".photo-differences > ol").textContent).toContain("Header");
   expect(thumbnailBoxes()).toEqual(missingLocation);
-  expect(document.activeElement).toBe(within(first).getByRole("heading", { name: "Reading 1 of 2" }));
+  expect(document.activeElement).toBe(within(first).getByText("Reading 1 of 2", { selector: ".photo-finding-heading" }));
   fireEvent.click(within(first).getByRole("button", { name: "Different or extra text: Wrong" }));
-  expect(within(first).getByText("Reading 2 of 2")).toBeTruthy();
+  expect(within(first).getByText("Reading 2 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
   fireEvent.click(within(first).getByRole("button", { name: "Previous reading" }));
   expect(card.textContent).toContain("Header");
   fireEvent.click(within(first).getByRole("button", { name: "All page highlights" }));
   expect(document.activeElement).toBe(within(first).getByRole("heading", { name: "Full page" }));
   fireEvent.click(within(first).getByRole("button", { name: "Back to reading" }));
-  expect(document.activeElement).toBe(within(first).getByRole("heading", { name: "Reading 1 of 2" }));
+  expect(document.activeElement).toBe(within(first).getByText("Reading 1 of 2", { selector: ".photo-finding-heading" }));
   fireEvent.click(within(first).getByRole("button", { name: "Next reading" }));
   fireEvent.click(within(first).getByRole("button", { name: "Difference found" }));
   fireEvent.click(within(first).getByRole("button", { name: "200%" }));
@@ -307,7 +311,7 @@ it("reviews the wording and crop before navigation, links full-page highlights, 
   expect(within(second).queryByRole("img", { name: "Page thumbnail showing text location" })).toBeNull();
   expect(view.container.querySelector(".photo-scroll.zoomed")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /Page 1 of 2 · Seal authenticated/ }));
-  expect(screen.getByText("Reading 2 of 2")).toBeTruthy();
+  expect(screen.getByText("Reading 2 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Difference found" }).getAttribute("aria-pressed")).toBe("true");
   expect(boxes(screen.getByRole("img", { name: "Page thumbnail showing text location" }), ".difference-location-mark")).not.toEqual(missingLocation);
 });
@@ -330,7 +334,7 @@ it("shows reported processing progress without claiming completion before the co
   await act(async () => finish([word("Monday")]));
   expect(screen.queryByRole("progressbar")).toBeNull();
   expect(screen.queryByText(/1 reading to review/)).toBeNull();
-  expect(screen.getByText("Reading 1 of 1")).toBeTruthy();
+  expect(screen.getByText("Reading 1 of 1", { selector: ".photo-finding-heading" })).toBeTruthy();
   expect(screen.getByRole("group", { name: "Is there an actual difference in the text?" })).toBeTruthy();
 });
 it("opens a later difference ahead of an earlier uncertain reading", async () => {
@@ -338,7 +342,7 @@ it("opens a later difference ahead of an earlier uncertain reading", async () =>
   render(<PhotoTextVerification results={[page, other]} scanPhotos={[capture(1, "first", "Friday"), capture(2, "second", "Monday")]} />);
   const review = await screen.findByRole("region", { name: "Review Page 2 of 2" });
   await waitFor(() => expect(document.activeElement).toBe(within(review).getByRole("heading", { name: /Page 2/ })));
-  expect(currentCard(review).textContent).toContain("Monday");
+  expect(currentDetails(review).textContent).toContain("Monday");
 });
 it.each(["INVALID", "UNVERIFIED", "INCOMPLETE", "ERROR"])("does not compare %s reference text", status => {
   render(<PhotoTextVerification results={[{ ...page, status }]} scanPhotos={[capture(1, "first", "Friday")]} />);
@@ -373,7 +377,7 @@ it("releases a retake when leaving the task while preserving decisions and the r
     scanPhotos: [capture(1, "first", "two")], onReplacePhoto: vi.fn() };
   ocr.read.mockResolvedValue([word("Pay"), word("900"), word("Due"), word("Monday")]);
   const view = render(<PhotoTextVerification {...props} />);
-  await screen.findByText("Reading 1 of 2");
+  await screen.findByText("Reading 1 of 2", { selector: ".photo-finding-heading" });
   fireEvent.click(await screen.findByRole("checkbox", { name: "Automatically load next" }));
   fireEvent.click(screen.getByRole("button", { name: "Next reading", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }));
@@ -387,7 +391,7 @@ it("releases a retake when leaving the task while preserving decisions and the r
   view.rerender(<PhotoTextVerification {...props} active />);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(retakeCamera.start).toHaveBeenCalledTimes(1);
-  expect(screen.getByText("Reading 2 of 2")).toBeTruthy();
+  expect(screen.getByText("Reading 2 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "No difference", exact: true }).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: "Retake this page", exact: true }));
   expect(retakeCamera.start).toHaveBeenCalledTimes(2);
@@ -440,18 +444,18 @@ it.each(["No difference", "Difference found", "Can't tell"])("automatically adva
   const signed = { ...page, page_count: 1, content: "Pay 100 Due Friday" };
   ocr.read.mockResolvedValue([word("Pay"), word("900"), word("Due"), word("Monday")]);
   const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "two")]} />);
-  await screen.findByText("Reading 1 of 2");
+  await screen.findByText("Reading 1 of 2", { selector: ".photo-finding-heading" });
   expect(screen.getByRole("checkbox", { name: "Automatically load next" }).checked).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
-  expect(screen.getByText("Reading 2 of 2")).toBeTruthy();
+  expect(screen.getByText("Reading 2 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
   expect(view.container.querySelector(".review-progress").textContent).toContain("1/2 reviewed");
-  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Reading 2 of 2" }));
+  expect(document.activeElement).toBe(screen.getByText("Reading 2 of 2", { selector: ".photo-finding-heading" }));
   expect(screen.getByRole("button", { name: label, exact: true }).getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(screen.getByRole("button", { name: "Previous reading" }));
   expect(screen.getByRole("button", { name: label, exact: true }).getAttribute("aria-pressed")).toBe("true");
   // Clearing a previously recorded choice must leave the item available for a new decision.
   fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
-  expect(screen.getByText("Reading 1 of 2")).toBeTruthy();
+  expect(screen.getByText("Reading 1 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
   expect(view.container.querySelector(".review-progress").textContent).toContain("0/2 reviewed");
   fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
   fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
@@ -487,7 +491,7 @@ it("restores review positions without restoring old decisions, captures, or clea
   ocr.read.mockImplementation(async canvas => [word("Pay"), word(canvas.text), word("Due"), word("Monday")]);
   const props = { results: [signed], scanPhotos: [capture(1, "first", "900")] };
   const view = render(<PhotoTextVerification {...props} />);
-  await screen.findByText("Reading 1 of 2");
+  await screen.findByText("Reading 1 of 2", { selector: ".photo-finding-heading" });
   fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }));
   const secondReading = window.history.state;
   fireEvent.click(screen.getByRole("button", { name: "Can't tell", exact: true }));
@@ -497,7 +501,7 @@ it("restores review positions without restoring old decisions, captures, or clea
     window.dispatchEvent(new PopStateEvent("popstate", { state }));
   });
   restore(secondReading);
-  expect(screen.getByText("Reading 2 of 2")).toBeTruthy();
+  expect(screen.getByText("Reading 2 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Can't tell", exact: true }).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }));
   restore(summary);
@@ -507,17 +511,17 @@ it("restores review positions without restoring old decisions, captures, or clea
   fireEvent.click(screen.getByRole("button", { name: "Previous reading" }));
   const firstReading = window.history.state;
   view.rerender(<PhotoTextVerification {...props} scanPhotos={[capture(2, "first", "800")]} />);
-  await waitFor(() => expect(currentCard(view.container)?.textContent).toContain("800"));
+  await waitFor(() => expect(currentDetails(view.container)?.textContent).toContain("800"));
   restore(secondReading);
   // Old history positions cannot bring a retaken capture or its decisions back.
-  expect(screen.getByText("Reading 1 of 2")).toBeTruthy();
-  expect(currentCard(view.container).textContent).toContain("800");
+  expect(screen.getByText("Reading 1 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
+  expect(currentDetails(view.container).textContent).toContain("800");
   expect(screen.getByRole("button", { name: "No difference", exact: true }).getAttribute("aria-pressed")).toBe("false");
   restore(summary);
   expect(screen.queryByRole("region", { name: "Review summary", exact: true })).toBeNull();
   view.rerender(<PhotoTextVerification session={1} />);
   restore(firstReading);
-  expect(screen.queryByText(/Reading [12] of 2/)).toBeNull();
+  expect(screen.queryByText(/Reading [12] of 2/, { selector: ".photo-finding-heading" })).toBeNull();
   expect(screen.queryByRole("img")).toBeNull();
   expect(view.container.textContent).not.toContain("900");
 });
@@ -527,7 +531,7 @@ it("tracks decisions across pages, leaves skipped readings pending, and allows c
   ocr.read.mockImplementation(async canvas => canvas.text === "two" ? [word("Pay"), word("900"), word("Due"), word("Monday")] : [word("Monday")]);
   const view = render(<PhotoTextVerification results={[first, other]}
     scanPhotos={[capture(1, "first", "two"), capture(2, "second", "one")]} />);
-  await screen.findByText("Reading 1 of 2");
+  await screen.findByText("Reading 1 of 2", { selector: ".photo-finding-heading" });
   fireEvent.click(await screen.findByRole("checkbox", { name: "Automatically load next" }));
   fireEvent.click(screen.getByRole("button", { name: "Next reading", exact: true }));
   expect(view.container.querySelector(".review-progress").textContent).toContain("0/2 reviewed");
@@ -545,7 +549,7 @@ it("tracks decisions across pages, leaves skipped readings pending, and allows c
   expect(within(summary).getByText("No decision yet").nextElementSibling.textContent).toBe("1");
   expect(document.activeElement).toBe(within(summary).getByRole("heading", { name: "Review summary" }));
   fireEvent.click(within(summary).getByRole("button", { name: "Continue review" }));
-  expect(screen.getByText("Reading 1 of 2")).toBeTruthy();
+  expect(screen.getByText("Reading 1 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Difference found", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "Next reading", exact: true }));
   expect(screen.getByRole("button", { name: "Can't tell", exact: true }).getAttribute("aria-pressed")).toBe("true");
@@ -554,8 +558,8 @@ it("tracks decisions across pages, leaves skipped readings pending, and allows c
   expect(screen.getByText("Review finished — discrepancies recorded")).toBeTruthy();
   expect(screen.getByText("3 of 3 review decisions recorded.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Page 1 of 2.*2\/2 reviewed/ }));
-  expect(screen.getByText("Reading 2 of 2")).toBeTruthy();
-  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Reading 2 of 2" }));
+  expect(screen.getByText("Reading 2 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByText("Reading 2 of 2", { selector: ".photo-finding-heading" }));
   fireEvent.click(screen.getByRole("button", { name: "Previous reading", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }));
   expect(view.container.querySelector(".photo-summary.differences")).toBeNull();
@@ -596,7 +600,7 @@ it("clears only the retaken page's decisions and clears all decisions in a new s
   expect(screen.getByRole("button", { name: "Difference found", exact: true }).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: /Page 1 of 2 · Seal authenticated/ }));
   expect(view.container.querySelector(".review-progress").textContent).toContain("0/1 reviewed");
-  expect(currentCard(view.container).textContent).toContain("Saturday");
+  expect(currentDetails(view.container).textContent).toContain("Saturday");
   expect(screen.getByRole("button", { name: "No difference", exact: true }).getAttribute("aria-pressed")).toBe("false");
   view.rerender(<PhotoTextVerification session={1} results={results} scanPhotos={[firstCapture, secondCapture]} />);
   await screen.findByRole("button", { name: "No difference", exact: true });
@@ -653,19 +657,19 @@ it("opens the nearest reading from beside a small highlight at fit and enlarged 
   // At half scale the targets are 40×10 and 20×5 CSS pixels, separated by 5 px.
   stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 50 });
   fireEvent.click(stage, { clientX: 51, clientY: 16 });
-  expect(currentCard(view.container).textContent).toContain("900");
+  expect(currentDetails(view.container).textContent).toContain("900");
   fireEvent.click(stage, { clientX: 25, clientY: 35 });
-  expect(currentCard(view.container).textContent).toContain("Monday");
+  expect(currentDetails(view.container).textContent).toContain("Monday");
   // Empty space is not a target, even when an item is already selected.
   fireEvent.click(stage, { clientX: 99, clientY: 49 });
-  expect(currentCard(view.container).textContent).toContain("Monday");
+  expect(currentDetails(view.container).textContent).toContain("Monday");
   fireEvent.click(within(screen.getByRole("group", { name: "Page zoom" })).getByRole("button", { name: "200%" }));
   stage.getBoundingClientRect = () => ({ left: -100, top: -20, width: 400, height: 200 });
   fireEvent.click(stage, { clientX: 145, clientY: 100 });
-  expect(currentCard(view.container).textContent).toContain("900");
+  expect(currentDetails(view.container).textContent).toContain("900");
   // The exact word stays keyboard accessible, with no duplicate overlay.
   fireEvent.keyDown(screen.getByRole("button", { name: "Different or extra text: Monday" }), { key: "Enter" });
-  expect(currentCard(view.container).textContent).toContain("Monday");
+  expect(currentDetails(view.container).textContent).toContain("Monday");
 });
 
 
@@ -701,7 +705,7 @@ it("keeps contextual crops inside all page edges and uses the full photo without
 });
 
 
-it("makes the sealed line and photo primary and keeps raw OCR behind a closed disclosure", async () => {
+it("keeps recognition details below the full-page tools and closes them when the selected reading changes", async () => {
   const signed = { ...page, content: "Approved total 123.45\nPayment due Friday" };
   ocr.read.mockResolvedValue([word("Approved"), word("total"), word("923.45"), word("Payment"), word("due"), word("Monday")]);
   const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
@@ -709,15 +713,25 @@ it("makes the sealed line and photo primary and keeps raw OCR behind a closed di
   const card = currentCard(view.container), reference = card.querySelector(".review-sealed-text");
   expect(reference.textContent).toBe("Sealed text: Approved total 123.45");
   expect([...reference.querySelectorAll("mark")].map(mark => mark.textContent)).toEqual(["1"]);
-  const details = card.querySelector(".review-machine-reading");
+  const details = currentDetails(view.container);
+  expect(card.querySelector(".review-machine-reading")).toBeNull();
   expect(details.open).toBe(false);
+  expect(details.textContent).toContain("Reading 1 of 2");
+  expect(details.textContent).toContain("Flagged sealed text: 123.45");
   expect(details.textContent).toContain("Photo reading: 923.45");
   expect(reference.textContent).not.toContain("923.45");
-  expect(card.querySelector(".review-decisions").compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  fireEvent.click(within(details).getByText("Why this was flagged"));
+  for (const selector of [".photo-finding-controls", ".photo-full-page", ".photo-actions"]) {
+    expect(view.container.querySelector(selector).compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  fireEvent.click(within(details).getByText("Text recognition details"));
   expect(details.open).toBe(true);
+  expect(within(details).getByRole("heading", { name: "Reading 1 of 2", exact: true })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Next reading", exact: true }));
-  expect(currentCard(view.container).querySelector(".review-machine-reading").open).toBe(false);
+  const nextDetails = currentDetails(view.container);
+  expect(nextDetails.open).toBe(false);
+  expect(nextDetails.textContent).toContain("Reading 2 of 2");
+  expect(nextDetails.textContent).toContain("Photo reading: Monday");
+  expect(nextDetails.textContent).not.toContain("923.45");
   expect(currentCard(view.container).querySelector(".review-sealed-text").textContent).toBe("Sealed text: Payment due Friday");
 });
 
@@ -798,14 +812,14 @@ it("does not record the next reading from the second click of a double-click", a
   const signed = { ...page, page_count: 1, content: "Pay 100 Due Friday" };
   ocr.read.mockResolvedValue([word("Pay"), word("900"), word("Due"), word("Monday")]);
   const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "two")]} />);
-  await screen.findByText("Reading 1 of 2");
+  await screen.findByText("Reading 1 of 2", { selector: ".photo-finding-heading" });
   const choice = screen.getByRole("button", { name: "No difference", exact: true });
   fireEvent.click(choice, { detail: 1 });
-  expect(screen.getByText("Reading 2 of 2")).toBeTruthy();
+  expect(screen.getByText("Reading 2 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
   // The DOM button survives auto-advance. A double-click must not decide the
   // newly displayed reading before the reviewer has inspected it.
   fireEvent.click(choice, { detail: 2 });
-  expect(screen.getByText("Reading 2 of 2")).toBeTruthy();
+  expect(screen.getByText("Reading 2 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
   expect(choice.getAttribute("aria-pressed")).toBe("false");
   expect(view.container.querySelector(".review-progress").textContent).toContain("1/2 reviewed");
   fireEvent.click(choice, { detail: 1 });
@@ -855,24 +869,48 @@ it.each(["Previous", "browser Back"])("allows an immediate correction after expl
   const signed = { ...page, page_count: 1, content: "Pay 100 Due Friday Code 123" };
   ocr.read.mockResolvedValue([word("Pay"), word("900"), word("Due"), word("Monday"), word("Code"), word("456")]);
   const view = render(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "three")]} />);
-  await screen.findByText("Reading 1 of 3");
+  await screen.findByText("Reading 1 of 3", { selector: ".photo-finding-heading" });
   fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }), { detail: 1 });
   fireEvent.click(screen.getByRole("button", { name: "Difference found", exact: true }), { detail: 1 });
-  expect(screen.getByText("Reading 3 of 3")).toBeTruthy();
+  expect(screen.getByText("Reading 3 of 3", { selector: ".photo-finding-heading" })).toBeTruthy();
   for (const index of [2, 1]) {
     if (navigation === "Previous") fireEvent.click(screen.getByRole("button", { name: "Previous reading" }));
     else {
       const popped = new Promise(resolve => window.addEventListener("popstate", resolve, { once: true }));
       await act(async () => { window.history.back(); await popped; });
     }
-    await screen.findByText(`Reading ${index} of 3`);
+    await screen.findByText(`Reading ${index} of 3`, { selector: ".photo-finding-heading" });
   }
   // Browser click counts can survive Back. Explicit navigation starts a new
   // review action, including corrections to an earlier, nonadjacent item.
   fireEvent.click(screen.getByRole("button", { name: "No difference", exact: true }), { detail: 2 });
-  expect(screen.getByText("Reading 1 of 3")).toBeTruthy();
+  expect(screen.getByText("Reading 1 of 3", { selector: ".photo-finding-heading" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "No difference", exact: true }).getAttribute("aria-pressed")).toBe("false");
   expect(view.container.querySelector(".review-progress").textContent).toContain("1/3 reviewed");
   fireEvent.click(screen.getByRole("button", { name: "Difference found", exact: true }), { detail: 2 });
-  expect(screen.getByText("Reading 2 of 3")).toBeTruthy();
+  expect(screen.getByText("Reading 2 of 3", { selector: ".photo-finding-heading" })).toBeTruthy();
+});
+
+
+it("closes recognition details when another page or capture has the same finding ID", async () => {
+  const results = [page, other], firstCapture = capture(1, "first", "Monday"), secondCapture = capture(2, "second", "Saturday");
+  const view = render(<PhotoTextVerification results={results} scanPhotos={[firstCapture, secondCapture]} />);
+  await screen.findByRole("checkbox", { name: "Automatically load next" });
+  await waitFor(() => expect(ocr.read).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole("button", { name: /Page 1 of 2 · Seal authenticated/ }));
+  const firstDetails = currentDetails(view.container);
+  fireEvent.click(within(firstDetails).getByText("Text recognition details"));
+  expect(firstDetails.open).toBe(true);
+  expect(firstDetails.textContent).toContain("Photo reading: Monday");
+  fireEvent.click(screen.getByRole("button", { name: /Page 2 of 2 · Seal authenticated/ }));
+  const secondDetails = currentDetails(view.container);
+  expect(secondDetails.open).toBe(false);
+  expect(secondDetails.textContent).toContain("Photo reading: Saturday");
+  expect(secondDetails.textContent).not.toContain("Monday");
+  fireEvent.click(within(secondDetails).getByText("Text recognition details"));
+  expect(secondDetails.open).toBe(true);
+  view.rerender(<PhotoTextVerification results={results} scanPhotos={[firstCapture, capture(3, "second", "Tuesday")]} />);
+  await waitFor(() => expect(currentDetails(view.container)?.textContent).toContain("Photo reading: Tuesday"));
+  expect(currentDetails(view.container).open).toBe(false);
+  expect(currentDetails(view.container).textContent).not.toContain("Saturday");
 });
