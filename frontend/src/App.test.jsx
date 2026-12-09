@@ -350,6 +350,7 @@ describe("App PDF signing keys", () => {
     const keys = await generateKeys();
     fireEvent.click(screen.getByRole("button", { name: "Use public key to verify" }));
     expect(selectPublicKey).toHaveBeenCalledWith(await deriveSigningPublicKey(keys.privateKey));
+    // Expose the public key only to explicitly enabled test harnesses.
     expect(Object.hasOwn(window, "__qredPublicKeys")).toBe(false);
     unmount();
     expect(Object.hasOwn(window, "__qredPublicKeys")).toBe(false);
@@ -543,6 +544,7 @@ describe("App PDF signing keys", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hide private key" }));
     expect(input.type).toBe("password");
     fireEvent.click(screen.getByRole("button", { name: "Finish & clear", exact: true }));
+    // The test harness must not retain the key after the signing form unmounts.
     expect(Object.hasOwn(window, "__qredPublicKeys")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Seal PDF" }));
     expect(screen.queryByLabelText("Private Key")).toBeNull();
