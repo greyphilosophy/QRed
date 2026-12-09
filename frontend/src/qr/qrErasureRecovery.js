@@ -239,7 +239,7 @@ function solveBitErasures(block, erasedBits, parityBytes) {
   for (let col = 0; col < count; col++) {
     let selected = pivotRow;
     while (selected < equations && !bitAt(rows[selected], col)) selected++;
-    if (selected === equations) return null; // Underdetermined; fail closed.
+    if (selected === equations) return null;
     [rows[pivotRow], rows[selected]] = [rows[selected], rows[pivotRow]];
     for (let row = pivotRow + 1; row < equations; row++) {
       if (!bitAt(rows[row], col)) continue;
@@ -407,9 +407,6 @@ export function recoverBitErasedDataCodewords(codewords, version, ecLevelBits, i
       }
     }
     let fixed = solveBitErasures(blocks[i], missing, info.parityPerBlock);
-    // Different regions of one QR can need different correction methods.
-    // Do not discard already-correct blocks because another block contains
-    // a small unmarked error. Extra work is limited to the deep-photo retry.
     if (!fixed && allowSingleBitError) {
       if (!shouldContinue()) return null;
       fixed = solveErasures(blocks[i], new Set(), info.parityPerBlock) ||
@@ -506,10 +503,6 @@ export function readErasedQrMatrix(bits, unknown, version, confidence = null, op
   const bitMasks = moduleBitErasureMasks(unknown, version, codewords.length);
   let data = recoverBitErasedDataCodewords(codewords, version, ecLevelBits, bitMasks, options);
   if (!data && shouldContinue()) data = recoverErasedDataCodewords(codewords, version, ecLevelBits, erased);
-  // The foreground-resistant grid retry must yield to another measured grid
-  // if its evidence fails. Guessing a full parity budget of byte erasures can
-  // manufacture a different valid RS codeword and prematurely stop that
-  // search, even though the eventual document signature correctly rejects it.
   if (!data && erased.size && options.allowRankedErasures !== false && shouldContinue()) {
     const risk = new Uint16Array(codewords.length);
     const quality = confidence?.length === unknown.length ? confidence : unknown;

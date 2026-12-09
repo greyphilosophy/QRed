@@ -307,10 +307,6 @@ function decodeRegion(image, mapping, region, versions, budget) {
     // never from a saved PDF's text, layout or claimed content.
     if (!budget.shouldContinue()) break;
     if (!unknown.some(Boolean)) continue;
-    // Match the photo reader's mixed error/erasure correction before the
-    // legacy ranked-byte fallback can return a different QR codeword. Broad
-    // graphics can consume most parity while leaving a few blurred glyph
-    // edges misread; rank missing bits only after measured recovery fails.
     const recoveries = [
       () => readErasedQrMatrix(bits, unknown, version, confidence,
         { allowSingleBitError: true, allowRankedErasures: false, shouldContinue: budget.shouldContinue }),
@@ -328,9 +324,6 @@ function decodeRegion(image, mapping, region, versions, budget) {
         location: scannedGeometry(mapping, region, size), pageAligned: true, erasureAware: true };
       const seal = qredPayloadFromScanResult(code);
       if (seal && budget.acceptPayload(seal)) return { seal, code };
-      // A previously examined optical candidate must not mask a different
-      // parity recovery on this same grid. The shared clock still bounds all
-      // three established methods; no signed wording guides their readings.
     }
   }
   return null;
