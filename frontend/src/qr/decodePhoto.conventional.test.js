@@ -32,3 +32,19 @@ it("recovers a dense original footer before wider work even when the cheap whole
     .resolves.toMatchObject({ status: "INVALID" });
   expect(image.data.every((value, index) => value === original[index])).toBe(true);
 }, 40_000);
+
+// The same QR occupies more of a cropped footer than of the full page.
+// A restrictive area limit can silently send it to a later reader even
+// though the final signature still verifies.
+it("recovers the cropped invoice in preflight and verifies its signature", async () => {
+  const image = PNG.sync.read(readFileSync("../tests/fixtures/compact-qr/invoice-footer-300dpi.png"));
+  image.data = new Uint8ClampedArray(image.data);
+  const stages = [];
+  const result = decodePhoto(image, { returnPayload: true, maxDurationMs: 30_000,
+    onStage: ({ stage }) => stages.push(stage) });
+  expect(stages).toEqual(["footer"]);
+  expect(result.status).toBe("found");
+  await expect(verifyQRedSeals([result.text], publicKey)).resolves.toMatchObject({
+    status: "VALID", content: expect.stringContaining("Approved total: $123.45"),
+  });
+}, 40_000);

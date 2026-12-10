@@ -408,6 +408,8 @@ it("keeps deep page recovery after unavailable early geometry and an ordinary-co
   expect(scanPageAlignedImage).toHaveBeenCalledOnce();
 });
 
+// A complete original from the measured crop needs no further watermark
+// search. The verifier must still authenticate the recovered bytes.
 it("returns a complete preflight footer without spending effort on watermark evidence", async () => {
   footerQrRegions.mockReturnValue([{ x: 20, y: 140, width: 180, height: 80 }]);
   scanFooterSeals.mockImplementation((_image, { onSeal }) => {
@@ -1052,6 +1054,84 @@ it("stops region attempts when their real collection is complete, without skippi
   expect(scanPageAlignedImage).not.toHaveBeenCalled();
   expect(scanCurvedPageSeal).not.toHaveBeenCalled();
   await expect(verifyQRedSeals(result.texts, publicKey)).resolves.toMatchObject({ status: "VALID" });
+});
+
+// Searching dark regions must leave time for pale watermarks. Even finding
+// the crops can spend the entire preflight allowance before decoding starts.
+it("moves on to alignment when locating dark regions exhausts preflight", () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  footerQrRegions.mockImplementation((_image, { shouldContinue }) => {
+    now = 999;
+    expect(shouldContinue()).toBe(true);
+    now = 1000;
+    expect(shouldContinue()).toBe(false);
+    return [{ x: 0, y: 0, width: 100, height: 100 }];
+  });
+  scanRectifiedSeal.mockReturnValue({ seal: single });
+  expect(decodePhoto(image, { returnPayload: true, maxDurationMs: 8000 }))
+    .toEqual({ status: "found", text: single });
+  expect(footerQrRegions).toHaveBeenCalledOnce();
+  expect(scanFooterSeals).not.toHaveBeenCalled();
+  expect(scanRectifiedSeal).toHaveBeenCalledOnce();
+});
+
+// An interrupted, confirmed sheet needs the remaining photo time for its
+// other codes. Switching to watermark alignment can strand a partial sheet.
+// Re-reading the first crop must not duplicate its checkpoint.
+it.each([[8000, 1000], [60_000, 3000]])(
+  "resumes a confirmed sheet under the original %i ms deadline after %i ms of preflight",
+  async (maxDurationMs, preflightEnd) => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const sheets = multiple.map(seal => sealSheetString(seal));
+    const regions = sheets.map((_, index) => ({ x: index * 80, y: 0, width: 70, height: 70 }));
+    const onProgress = vi.fn();
+    footerQrRegions.mockImplementation(() => { now = 100; return regions; });
+    scanFooterSeals.mockImplementationOnce((_image, options) => {
+      expect(options.regions).toBe(regions);
+      now = preflightEnd - 1;
+      expect(options.shouldContinue()).toBe(true);
+      options.onSeal(sheets[0]);
+      now = preflightEnd;
+      expect(options.shouldContinue()).toBe(false);
+      return [code(sheets[0])];
+    }).mockImplementationOnce((_image, options) => {
+      expect(options.regions).toBe(regions);
+      expect(options.shouldContinue()).toBe(true);
+      expect(onProgress).toHaveBeenCalledOnce();
+      for (const sheet of sheets) options.onSeal(sheet);
+      now = maxDurationMs - 1;
+      expect(options.shouldContinue()).toBe(true);
+      now = maxDurationMs;
+      expect(options.shouldContinue()).toBe(false);
+      return sheets.map(code);
+    });
+
+    const result = decodePhoto(image, { returnPayload: true, maxDurationMs, onProgress });
+    expect(footerQrRegions).toHaveBeenCalledOnce();
+    expect(scanFooterSeals).toHaveBeenCalledTimes(2);
+    expect(createPageAlignedScanner).not.toHaveBeenCalled();
+    expect(onProgress.mock.calls.map(([action]) => action.texts))
+      .toEqual(sheets.map((_, index) => sheets.slice(0, index + 1)));
+    expect(result).toEqual({ status: "found-multiple", texts: sheets });
+    await expect(verifyQRedSeals(result.texts, publicKey)).resolves.toMatchObject({ status: "VALID", seal_sheet: true });
+  });
+
+it.each([999, 8000])("does not restart a sheet after a pass ending at %i ms of an 8000 ms scan", elapsed => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const sheet = sealSheetString(multiple[0]);
+  footerQrRegions.mockReturnValue([{ x: 0, y: 0, width: 100, height: 100 }]);
+  scanFooterSeals.mockImplementationOnce((_image, { onSeal }) => {
+    onSeal(sheet);
+    now = elapsed;
+    return [code(sheet)];
+  });
+  expect(decodePhoto(image, { returnPayload: true, maxDurationMs: 8000 }))
+    .toEqual({ status: "found-multiple", texts: [sheet] });
+  expect(scanFooterSeals).toHaveBeenCalledOnce();
+  expect(createPageAlignedScanner).not.toHaveBeenCalled();
 });
 
 it("reads a confirmed dark seal sheet before starting watermark alignment", async () => {
