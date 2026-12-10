@@ -5,6 +5,7 @@ only recognition input is the PDF opened by the user. The raster-only lettering
 in the public fixture also prevents native PDF text from hiding unavailable OCR.
 """
 import base64
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -37,7 +38,7 @@ from sealing_ocr_helpers import (
     PUBLIC_KEY,
     ROOT,
     _verification_pdf,
-    _delivered_sheet_transport,
+    _delivered_sheet_transport_json,
     _review_cards,
     _at_year,
     _observe_verification_raster,
@@ -45,9 +46,16 @@ from sealing_ocr_helpers import (
 )
 
 
+@pytest.fixture(scope="module")
+def sheet_transport_json():
+    # Only the independent Node inspection of identical downloads is shared.
+    # Each browser still seals its own PDF and verifies its own comparison copy.
+    return lru_cache(maxsize=1)(_delivered_sheet_transport_json)
+
+
 @pytest.mark.parametrize("layout", ["watermark-sheets", "seal-sheets"], ids=["watermarks", "seal-sheets"])
 @pytest.mark.parametrize("changed", [False, True], ids=["unchanged", "changed-year"])
-def test_fresh_seal_to_browser_ocr(browser, tmp_path, layout, changed):
+def test_fresh_seal_to_browser_ocr(browser, tmp_path, layout, changed, sheet_transport_json):
     """Exercise PDF.js, canvas, optical QR recovery and worker OCR in the UI."""
     variant = "changed-year" if changed else "unchanged"
     artifacts = Path(os.environ.get("QRED_TEST_ARTIFACT_DIR", tmp_path)) / layout / variant
@@ -98,7 +106,7 @@ def test_fresh_seal_to_browser_ocr(browser, tmp_path, layout, changed):
         assert diagnostics["outputPdf"]["height"] == fixture["pageHeight"]
         original_frame = {"width": fixture["pageWidth"] * 2, "height": fixture["pageHeight"] * 2}
         if layout == "seal-sheets":
-            transport = diagnostics["deliveredSheet"] = _delivered_sheet_transport(sealed)
+            transport = diagnostics["deliveredSheet"] = json.loads(sheet_transport_json(sealed.read_bytes()))
             scan = transport["scan"]
             assert scan["failedPages"] == [] and scan["missingPages"] == []
             assert scan["pageCount"] == diagnostics["outputPdf"]["pageCount"] > 1
