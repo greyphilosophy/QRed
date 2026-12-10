@@ -1,7 +1,5 @@
 const MAX_GEOMETRY_PIXELS = 1_500_000;
 
-// Only page geometry uses this small preview. Fine watermark evidence stays
-// in the original photo.
 export function previewForPaperEdges(image) {
   const { width, height, data, paperColor } = image;
   if (width * height <= MAX_GEOMETRY_PIXELS) return image;

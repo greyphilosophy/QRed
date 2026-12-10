@@ -93,3 +93,32 @@ it("rejects preparation from another photo and does no work for an expired new r
   expect(scanner.inspect({ shouldContinue: () => false }).status).toBe("interrupted");
   expect(scanner.scan({ shouldContinue: () => false })).toEqual([]);
 });
+
+// Reject oversized rasters before touching pixels. A sparse gray source
+// lets calibration start at the limit without allocating a 320 MB fixture.
+it.each([[8000, 6000, true], [10000, 8000, true], [10001, 8000, false]])("bounds photo preparation at %i × %i", (width, height, allowed) => {
+  let read = false;
+  const data = new Proxy({ length: width * height * 4 }, {
+    get(target, property) {
+      if (typeof property !== "string" || !/^\d+$/.test(property)) return Reflect.get(target, property);
+      read = true;
+      return 220;
+    },
+  });
+  const source = { width, height, data };
+  const shouldContinue = () => !read;
+  for (const inspect of [
+    () => createPageAlignedScanner(source).inspect({ shouldContinue }),
+    () => createPhotoScanPreparation(source).paper(shouldContinue),
+  ]) {
+    read = false;
+    const result = inspect();
+    if (!allowed) {
+      expect(result).toMatchObject({ status: "unavailable", reason: "invalid-image" });
+      expect(read).toBe(false);
+    } else {
+      expect(read).toBe(true);
+      expect(result.status).toBe("interrupted");
+    }
+  }
+});

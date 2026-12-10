@@ -26,9 +26,6 @@ const PHOTO_PAGE_FORMATS = [
   { width: 612, height: 1008 },       // US Legal
   { width: 792, height: 1224 },       // US Tabloid/Ledger
 ].flatMap(size => [size, { width: size.height, height: size.width }]);
-// Allow current 12–48 MP phone stills without duplicating their full raster.
-// Only the page-edge detector uses a small preview. QR module evidence is
-// ALWAYS sampled from the original full-resolution pixels.
 const MAX_PHOTO_PIXELS = 80_000_000;
 const MODULE_RENDER_PIXELS = 4;
 const FINDER_LOCATIONS = ["topRight", "bottomLeft"];
