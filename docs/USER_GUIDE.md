@@ -153,7 +153,11 @@ With only the QR in view, you will need to compare the paper yourself.
    default list is empty. Revocation status is unavailable. A valid signature
    alone cannot establish that a records office issued the certificate.
 3. After the signature passes, QRed automatically reads the page on your
-   device. Review starts with the first flagged field. If **Signed QR**
+   device. When all fields match, **Review summary** opens automatically.
+   The issuer may still be unconfirmed. Choose **View full page** to see the
+   highlights, **Review all fields** to compare by eye, or **Check another
+   document** to clear this check and return home.
+   Otherwise review starts with the first flagged field. If **Signed QR**
    shows 202**3**-10-05 and **Page reading** shows 202**2**-10-05, for
    example, inspect the year in the close-up. Choose **All page highlights**
    to see where QRed found values. A missing reading can mean QRed missed
