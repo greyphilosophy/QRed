@@ -419,9 +419,14 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install Python/browser, Poppler, and build frontend concurrently
         shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           set -euo pipefail
           (
+            case "$SHARD" in
+              auth-and-corrupt|photo-intensive|photo-other|camera-capture|sealing-ocr-browser|exact-pdf-browser) exit 0 ;;
+            esac
             if ! command -v pdftoppm >/dev/null; then
               sudo apt-get install -y poppler-utils || {
                 sudo apt-get update
