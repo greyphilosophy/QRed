@@ -78,6 +78,9 @@ def test_native_still_capture_keeps_more_detail_and_acknowledges_only_after_capt
             feedback = page.locator(".ar-display-scanning .ar-scan-feedback").bounding_box()
             assert controls and feedback
             assert feedback["y"] + feedback["height"] <= controls["y"]
+            close = page.get_by_role("button", name="Close", exact=True).bounding_box()
+            progress = page.locator(".ar-collection-progress").bounding_box()
+            assert close["y"] + close["height"] <= progress["y"]
         page.get_by_role("button", name="Check this page now", exact=True).click()
         continue_to_page_review(page)
         review = page.get_by_role("region", name="Review Page 2 of 2", exact=True)
@@ -337,6 +340,18 @@ def test_save_scan_photo_preserves_pixels_and_capture_metadata_offline(browser, 
                 else:
                     assert record["embeddedXmp"] is False
                     assert saved == original
+            if path == "/":
+                if index == 1:
+                    page.set_viewport_size({"width": 844, "height": 390})
+                    close = page.get_by_role("button", name="Close", exact=True).bounding_box()
+                    capture = page.get_by_role("button", name="Capture now", exact=True).bounding_box()
+                    assert close["y"] + close["height"] <= capture["y"]
+                page.get_by_role("button", name="Dismiss", exact=True).click()
+                expect(page.get_by_text("Synthetic scan timed out.", exact=False)).to_have_count(0)
+                expect(save).to_have_count(0)
+                expect(page.get_by_role("button", name="Capture now", exact=True)).to_be_focused()
+                assert page.evaluate("shutterCount") == index + 1
+                assert len(downloads) == index + 1
         guard.assert_quiet()
     finally:
         context.close()

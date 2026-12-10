@@ -26,7 +26,7 @@ export function captureCameraFrame(video, canvas, options) {
 
 export function startCameraCaptureCoordinator({ video, canvas, lightButton, framingSelect, progress,
   getPublicKey, returnPayload, autoCapture, sealOnly, diagnosticReport,
-  onScan, onReadingPhoto, onReady, onFeedback, onQuality, onFailedPhoto, onCameraError }) {
+  onScan, onReadingPhoto, onReady, onFeedback, onQuality, onCameraError }) {
   let stopped = false;
   let pendingManualCapture = false, pendingManualCaptureStartedAt = null;
   let photoScan = null, cameraReady = false;
@@ -86,10 +86,12 @@ export function startCameraCaptureCoordinator({ video, canvas, lightButton, fram
     },
   });
 
-  function handleScanAction(scanAction) {
+  function handleScanAction(scanAction, photo) {
     if (stopped) return false;
     diagnosticReport?.recordResult(scanAction);
     scanAction = cameraCaptureFeedback(scanAction, captureDiagnostic);
+    const failure = scanAction.timedOut || scanAction.status === "feedback" ? { photo } : null;
+    const report = message => onFeedback(message, failure);
     if (scanAction.status === "found-multiple") {
       captureReported = true;
       let shouldStop = false, added = false;
@@ -100,7 +102,7 @@ export function startCameraCaptureCoordinator({ video, canvas, lightButton, fram
         // All chunks share the same captured page photograph.
         if (!onScan(text, canvas)) { shouldStop = true; break; }
       }
-      onFeedback(scanAction.timedOut ? scanAction.message
+      report(scanAction.timedOut ? scanAction.message
         : added ? (sealOnly ? "Seals collected. Show another seal." : "Page captured. Show the next page.")
         : (sealOnly ? "These seals are already collected. Show another seal." : "This page is already captured. Show the next page."));
       if (added && typeof navigator.vibrate === "function") navigator.vibrate(80);
@@ -109,17 +111,17 @@ export function startCameraCaptureCoordinator({ video, canvas, lightButton, fram
     }
     if (scanAction.status === "found") {
       captureReported = true;
-      if (seen.has(scanAction.text)) { onFeedback(sealOnly ? "This seal is already collected. Show another seal." : "This page is already captured. Show the next page."); return false; }
+      if (seen.has(scanAction.text)) { report(sealOnly ? "This seal is already collected. Show another seal." : "This page is already captured. Show the next page."); return false; }
       seen.add(scanAction.text);
       const keepScanning = onScan(scanAction.text, canvas);
       if (typeof navigator.vibrate === "function") navigator.vibrate(80);
-      onFeedback(sealOnly ? "Seal collected. Show another seal." : "Page captured. Show the next page.");
+      report(sealOnly ? "Seal collected. Show another seal." : "Page captured. Show the next page.");
       if (keepScanning) return false;
       camera.stop();
       return true;
     }
     if (scanAction.status === "feedback") {
-      onFeedback(scanAction.message);
+      report(scanAction.message);
     }
     if (scanAction.status === "pending") {
       pendingManualCapture = true;
@@ -132,7 +134,7 @@ export function startCameraCaptureCoordinator({ video, canvas, lightButton, fram
 
   async function capturePhoto(preserveGate = false, file) {
     if (stopped || photoScan) return;
-    onFailedPhoto(null);
+    captureReported = false;
     if (!preserveGate) liveScan.reset();
     captureDiagnostic = null;
     autoPaused = false;
@@ -182,17 +184,15 @@ export function startCameraCaptureCoordinator({ video, canvas, lightButton, fram
       } else {
         action = cameraPhotoFailure(captureDiagnostic);
       }
-      if (nativeBlob && (action.timedOut || action.status === "feedback")) onFailedPhoto(nativeBlob);
       autoPaused = autoCapture && (action.timedOut || (!preserveGate && action.captureFailed));
-      handleScanAction(action);
+      handleScanAction(action, nativeBlob);
     } catch (error) {
       if (!current() || error.name === "AbortError") return;
       diagnosticReport?.recordError("capture");
-      if (nativeBlob) onFailedPhoto(nativeBlob);
       pendingManualCapture = false;
       pendingManualCaptureStartedAt = null;
       autoPaused = autoCapture && !preserveGate;
-      onFeedback(image ? error.message : "The camera frame could not be read. Try Capture now again, or choose a photo.");
+      onFeedback(image ? error.message : "The camera frame could not be read. Try Capture now again, or choose a photo.", { photo: nativeBlob });
     } finally {
       attemptProgress.stop();
       if (photoScan === controller) {

@@ -130,6 +130,8 @@
         "frontend/src/qr/qrErasureRecovery.test.js",
         "frontend/src/qr/photoScanClient.test.js",
         "frontend/src/qr/cameraSession.test.js",
+        "frontend/src/QrScanner.capture.test.jsx",
+        "tests/test_auto_capture.py",
         "tests/test_scanner_workflow.py"
       ]
     },

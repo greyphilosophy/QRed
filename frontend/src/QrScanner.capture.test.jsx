@@ -69,6 +69,14 @@ it.each(["manual", "automatic"])("uses native still pixels after unavailable cap
   expect(document.body.textContent).toContain(`${mode} capture, 1920 × 1080 preview, last guide: ${mode === "manual" ? "page too small" : "steady hold passed"}`);
   expect(document.body.textContent).not.toMatch(/private device detail|private camera|private ID/);
   expect(screen.getByRole("button", { name: "Save scan photo" })).toBeTruthy();
+  // Dismissal must not restart the shutter on a stationary page after a timeout.
+  const session = camera.options;
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText(/Try another capture/)).toBeNull();
+  expect(screen.queryByText("Safe guide")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save scan photo" })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Capture now" }));
+  expect(camera.options).toBe(session);
   camera.previewScan.mockClear();
   act(() => camera.options.onFrame());
   expect(camera.previewScan).not.toHaveBeenCalled();
@@ -103,6 +111,16 @@ it.each(["found", "found-multiple"])("hands off the retained native photo before
     expect(event.pixels === still, "handoff retains the native pixel buffer").toBe(true);
     expect([event.width, event.height]).toEqual([4000, 3000]);
   }
+  expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+
+  // A guide update for the prior success must not clear the next failed scan.
+  camera.scan.mockResolvedValueOnce({ status: "feedback", message: "No readable seal found." });
+  fireEvent.click(screen.getByRole("button", { name: "Capture now" }));
+  await screen.findByText(/No readable seal found/);
+  act(() => camera.live.onQuality({ ready: false, message: "Move the page" }));
+  expect(screen.getByRole("button", { name: "Save scan photo" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText(/No readable seal found/)).toBeNull();
 });
 
 // A previously captured photo can finish even if reopening the
@@ -134,6 +152,9 @@ it("stops before seal decoding when native photo capture fails", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Capture now" }));
   expect(await screen.findByText(/The camera could not take a photo.*No video frame was scanned/)).toBeTruthy();
   expect(camera.scan).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Save scan photo" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText(/No video frame was scanned/)).toBeNull();
   expect(canvas.retainedPixels).toBe(preview);
   expect(document.body.textContent).not.toContain("private hardware detail");
   const before = camera.previewScan.mock.calls.length;
@@ -232,6 +253,9 @@ it("keeps the new camera attempt's progress when an aborted decoder finishes lat
   await act(async () => finishes[1]({ status: "feedback", message: "New photo" }));
   expect(screen.queryByRole("progressbar")).toBeNull();
   expect(screen.getByText(/New photo/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText(/New photo/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save scan photo" })).toBeNull();
 });
 
 it("reports live-frame decoder stages and clears them on a result", () => {
