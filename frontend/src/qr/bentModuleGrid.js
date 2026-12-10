@@ -3,9 +3,6 @@
 // marks without a discontinuity where adjacent grid cells meet.
 import { solveLinearSystem } from "./linearSystem.js";
 
-// A real bend can move neighboring marks beyond the global affine tolerance.
-// Keep a displaced mark only when its offset continues a pair already measured
-// along its row or column. Repeat from the accepted marks in every direction.
 export function supportedBendAnchors(points, centers, inliers, predict, finderMap, tolerance) {
   const m = centers.length, supported = inliers.slice();
   const remaining = points.filter(p => !supported[p.ri * m + p.ci] && p.score >= .8);
