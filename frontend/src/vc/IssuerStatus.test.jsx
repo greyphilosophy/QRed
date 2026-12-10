@@ -45,3 +45,21 @@ it("withdraws live authorization on suspension, expiry or a stale list even with
   act(() => vi.advanceTimersByTime(1000));
   expect(screen.getByText(/credential has expired/)).toBeTruthy();
 });
+
+it("asks for a new scan when the missing web key arrives instead of treating an unchecked proof as rejected", () => {
+  snapshot = null;
+  const issuer = "did:web:fictional.gov", keyId = issuer + "#one";
+  render(<IssuerStatus result={{ proofValid: null, issuer, keyId }} />);
+  expect(screen.getByText(/Signature unchecked/)).toBeTruthy();
+  const date = ms => new Date(Date.now() + ms).toISOString();
+  act(() => {
+    snapshot = { issuedAt: date(-1000), refreshAfter: date(60000), expiresAt: date(120000),
+      issuers: [{ id: issuer, organization: "Example Office", state: "active", keys: [
+        { id: keyId, publicKeyMultibase: "test", state: "active" },
+      ] }] };
+    update();
+  });
+  expect(screen.queryByText(/key is not authorized/)).toBeNull();
+  expect(screen.queryByText("Issuer recognized")).toBeNull();
+  expect(screen.getByText(/Scan again to check the signature/)).toBeTruthy();
+});

@@ -98,11 +98,19 @@ omit credentials and referrer, bypass HTTP and service worker caches, and
 use a 12-second abort timer and bounded stream. New commits require Web
 Locks and writable local storage. A per-authority lock serializes the
 version comparison and one storage write. The key is
-`qred.registry.v1.<authority>`. The entry contains only the JWS and its
-version and issue time. A replacement needs a higher version and a
+`qred.registry.v1.<authority>`. The normal entry contains only the JWS, its
+version and issue time, plus 160 bytes of reserved whitespace. A replacement needs a higher version and a
 nondecreasing issue time. Reauthenticating the same header and payload
 can repair a damaged signature. A failed update retains the prior
 authenticated copy. Downloaded expired or future snapshots cannot replace it.
+
+If a newer authenticated publication cannot be saved, the reader withholds
+the older result. The reserved space allows an emergency checkpoint beside
+the old signed copy even under quota pressure. It contains the newer version,
+issue time and SHA-256 hash of the JWS signing input. Only a verified retry
+of the same signed content or a later publication can restore authorization.
+A completely inaccessible store can enforce this restriction only in the
+open tab. Restore access and synchronize before relying on another session.
 
 | Signed evidence at local time | Decision |
 | --- | --- |

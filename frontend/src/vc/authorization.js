@@ -10,8 +10,10 @@ function authorizationReason(result, record, information, now) {
   if (record.state === "revoked" || record.state === "suspended") return record.state;
   if (record.state !== "active") return "unavailable";
   const { proofValid, keyId, publicKeyMultibase, created, from, until } = result;
-  const key = record.keys.find(entry => entry.id === keyId && entry.publicKeyMultibase === publicKeyMultibase);
-  if (proofValid !== true || !key) return "key";
+  const key = record.keys.find(entry => entry.id === keyId);
+  if (!key) return "key";
+  if (proofValid !== true) return "unchecked";
+  if (key.publicKeyMultibase !== publicKeyMultibase) return "key";
   if (key.state === "revoked") return "key-revoked";
   if (!record.credentialTypes.includes(result.credentialType)) return "type";
   if (!(from <= now && created <= now && now < until)) return "credential-dates";

@@ -194,14 +194,71 @@ it("recovers a corrupt cached signature only for exactly the same signed content
   expect(JSON.parse(localStorage.getItem(key)).token).toBe(good);
 });
 
-it("keeps the last committed snapshot if storage fails and cancels outstanding work on teardown", async () => {
+// A newer list may revoke an issuer. Once authenticated, even a quota
+// error must not leave an older approval visible in an open review.
+it("withholds older authority on a failed write and recovers only the exact release or a successor", async () => {
+  const original = await signed(3), replacement = await signed(4);
+  fetch.mockResolvedValueOnce(new Response(original));
+  const page = await tab();
+  await vi.waitFor(() => expect(page.getRegistrySnapshot()?.version).toBe(3));
+  const listener = vi.fn();
+  page.subscribeRegistry(listener);
+  const space = localStorage.getItem(key).length;
+  localStorage.setItem.mockImplementationOnce(() => { throw Error("out of space"); });
+  fetch.mockResolvedValueOnce(new Response(replacement));
+  await page.refresh();
+  expect(page.getRegistrySnapshot()).toBeNull();
+  expect(listener).toHaveBeenCalledOnce();
+  expect(JSON.parse(localStorage.getItem(key)).token).toBe(original);
+  expect(localStorage.getItem(key).length).toBeLessThanOrEqual(space);
+
+  fetch.mockResolvedValueOnce(new Response(original));
+  const reopened = await tab();
+  await vi.waitFor(() => expect(navigator.locks.request).toHaveBeenCalledTimes(3));
+  expect(reopened.getRegistrySnapshot()).toBeNull();
+  fetch.mockResolvedValueOnce(new Response(await signed(4, { expiresAt: date(5) })));
+  await reopened.refresh();
+  expect(reopened.getRegistrySnapshot()).toBeNull();
+  fetch.mockResolvedValueOnce(new Response(replacement));
+  await reopened.refresh();
+  expect(reopened.getRegistrySnapshot()?.version).toBe(4);
+  window.dispatchEvent(Object.assign(new Event("storage"), { key }));
+  await vi.waitFor(() => expect(page.getRegistrySnapshot()?.version).toBe(4));
+});
+
+it("blocks fallback in memory even when storage is entirely unwritable", async () => {
   fetch.mockResolvedValueOnce(new Response(await signed(3)));
   const page = await tab();
   await vi.waitFor(() => expect(page.getRegistrySnapshot()?.version).toBe(3));
-  localStorage.setItem.mockImplementationOnce(() => { throw Error("out of space"); });
+  localStorage.setItem.mockImplementation(() => { throw Error("access denied"); });
+  fetch.mockResolvedValueOnce(new Response(await signed(5)));
+  await page.refresh();
+  expect(page.getRegistrySnapshot()).toBeNull();
+  expect(JSON.parse(localStorage.getItem(key)).version).toBe(3);
+  window.dispatchEvent(new Event("pageshow"));
   fetch.mockResolvedValueOnce(new Response(await signed(4)));
   await page.refresh();
-  expect(page.getRegistrySnapshot().version).toBe(3);
+  expect(page.getRegistrySnapshot()).toBeNull();
+});
+
+it.each(["read", "lock"])("withdraws older authority on a %s failure during commit", async failure => {
+  fetch.mockResolvedValueOnce(new Response(await signed(3)));
+  const page = await tab();
+  await vi.waitFor(() => expect(page.getRegistrySnapshot()?.version).toBe(3));
+  if (failure === "read") localStorage.getItem.mockImplementationOnce(() => { throw Error("unreadable"); });
+  else navigator.locks.request.mockRejectedValueOnce(Error("lock unavailable"));
+  fetch.mockResolvedValueOnce(new Response(await signed(4)));
+  await page.refresh();
+  expect(page.getRegistrySnapshot()).toBeNull();
+  fetch.mockResolvedValueOnce(new Response(await signed(5)));
+  await page.refresh();
+  expect(page.getRegistrySnapshot()?.version).toBe(5);
+});
+
+it("cancels outstanding work on teardown", async () => {
+  fetch.mockResolvedValueOnce(new Response(await signed(3)));
+  const page = await tab();
+  await vi.waitFor(() => expect(page.getRegistrySnapshot()?.version).toBe(3));
   const delayed = Promise.withResolvers();
   fetch.mockReturnValueOnce(delayed.promise);
   const refresh = page.refresh();

@@ -5,6 +5,7 @@ import { assessIssuer } from "./authorization.js";
 
 const outcomes = {
   authorized: "Authorized to issue birth certificates.",
+  unchecked: "This key is now listed. Scan again to check the signature.",
   unknown: "This issuer is not on the list.",
   key: "This signing key is not authorized for the claimed issuer.",
   type: "This issuer is not authorized to issue birth certificates.",
@@ -53,7 +54,7 @@ export function IssuerStatus({ result }) {
       <strong role="status">{issuerTrusted ? "Issuer recognized" : "Issuer authority unconfirmed"}</strong>
       {organization && <p>Listed organization · <bdi>{organization}</bdi></p>}
       <p>Claimed issuer <bdi>{result.issuer}</bdi></p>
-      {unavailable ? <p role="alert">Signature unchecked. The signing key was unavailable on this device. Check again after the issuer list updates.</p>
+      {unavailable ? <p role="alert">Signature unchecked. The signing key was unavailable at scan time.</p>
         : <p>{result.keyId?.startsWith("did:web:") ? "Signature matched the issuer-list key used at scan time." :
           "Signature matches the key in this QR code."}</p>}
       <p className="issuer-outcome" aria-live="polite">{outcomes[reason]}</p>

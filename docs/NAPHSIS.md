@@ -25,6 +25,32 @@ asks how third parties can consume, audit and operate the registry.
 | Can vendors change? | A static HTTPS GET of `/registry/issuers.jws` supplies the full list. [Schema, validation and administration](TRUSTED_ISSUERS.md) describe the QRed-specific JSON payload and signature. A verifier can implement those rules independently. No public verification database is required. | Supply independent conformance vectors, integration assistance, a sandbox and migration rehearsal. Transfer signed history and public configuration, preserve version floors and compare both hosts before cutover. Keep private keys under authority control. Software reuse remains subject to the [license](../LICENSE). |
 | How current is an offline result? | A configured app checks on startup and periodically, independently of scans. Only authenticated updates can replace the local snapshot. The UI distinguishes stale, expired and unavailable information. | Offline clients cannot know the latest published version. Set policy for refresh deadlines, clock integrity, browser storage loss, emergency updates and acceptable exposure between publications. |
 
+### Registry and verifier boundaries
+
+For Appendix A registry questions 6–8, the authority sends its pin through
+the verifier release process. The public host receives only the signed list.
+Solid arrows show current data flow. Dashed arrows show proposed adapters.
+
+```mermaid
+flowchart TD
+  Authority["Registry authority"] -->|Public pin| Release["Verifier release"]
+  Authority -->|Signed list| Host["Static host"]
+  Host -->|Scheduled download| Sync["Verify signature and version"]
+  Release --> Sync
+  Sync --> Cache["Local issuer records"]
+  Cache -->|Web DID keys| Proof["W3C proof check"]
+  Scan["QR and page pixels"] --> Proof
+  Scan --> OCR["Independent OCR"]
+  Cache --> Policy["Issuer authorization"]
+  Proof --> Policy
+  Proof -->|Signed fields| Compare["Compare visible fields"]
+  OCR --> Compare
+  Policy --> Review["Local review"]
+  Compare --> Review
+  Mdoc["Future mDoc verifier"] -.-> Policy
+  Status["Future cached status lists"] -.-> Review
+```
+
 ## Credential interoperability
 
 [Attachment C](https://edge.growthzonecms.com/sites/2304/2026/12/Attachment-C-Technical-Requirements.pdf)
