@@ -1,0 +1,126 @@
+/* @vitest-environment jsdom */
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { BirthCredential } from "./BirthCredential.jsx";
+import * as ocr from "./birthPageOcr.js";
+
+const fields = [
+  { id: "name", label: "Name", value: "Tim Doe" },
+  { id: "birthDate", label: "Date of birth", value: "2023-10-05" },
+  { id: "gender", label: "Gender", value: "Male" },
+];
+const renderCard = (id = 1, state = "signed") => <BirthCredential key={id} active
+  credential={{ id, state, result: { fields, issuer: "https://hospital.example/issuer" }, frame: new Blob(["image"]) }} />;
+function page(...lines) {
+  return { width: 600, height: 900, words: lines.flatMap((line, i) => line.split(" ").map((text, j) => ({
+    text, confidence: 96, bbox: { x0: 30 + j * 56, y0: 30 + i * 50, x1: 80 + j * 56, y1: 50 + i * 50 },
+  }))) };
+}
+
+beforeEach(() => {
+  vi.spyOn(ocr, "readBirthPage");
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = vi.fn(() => "blob:private");
+    static revokeObjectURL = vi.fn();
+  });
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("prioritizes the differing date, keeps missing values unlocated and links the page to the shared review", async () => {
+  ocr.readBirthPage.mockResolvedValueOnce(page("Tim Doe", "DOB: 2022-10-05"));
+  const view = render(renderCard());
+  expect(await screen.findByText("1 of 3 fields matched by OCR · 2 flagged")).toBeTruthy();
+  expect(ocr.readBirthPage.mock.calls[0][0]).toBeInstanceOf(Blob);
+  expect(Object.keys(ocr.readBirthPage.mock.calls[0][1]).sort()).toEqual(["onProgress", "signal"]);
+  const card = () => within(view.container.querySelector(".review-reading"));
+  expect(card().getByText("Date of birth")).toBeTruthy();
+  expect([...view.container.querySelectorAll(".review-reading mark")].map(m => m.textContent)).toEqual(["3", "2"]);
+  const full = within(screen.getByRole("region", { name: "Full page photo" }));
+  expect(full.getAllByRole("button", { name: /Matching text/ })).toHaveLength(2);
+  fireEvent.click(card().getByText("Difference found"));
+  expect(card().getByText("Gender")).toBeTruthy();
+  expect(card().queryByRole("img")).toBeNull();
+  expect(card().getByText(/Couldn’t locate this field/)).toBeTruthy();
+  expect(window.history.state.qredReview).toBeTruthy();
+  expect(JSON.stringify(window.history.state)).not.toMatch(/Doe|202[23]|blob:|Male/);
+  fireEvent.click(full.getByRole("button", { name: /Different or extra text/ }));
+  expect(card().getByText("Difference found").getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByText("Next reading"));
+  fireEvent.click(card().getByText("Can't tell"));
+  expect(screen.getByText("2 of 2 fields reviewed · 1 different · 1 uncertain")).toBeTruthy();
+  expect(screen.getByText("Issuer authority unconfirmed")).toBeTruthy();
+  expect(screen.getByText("Revocation status unavailable")).toBeTruthy();
+  view.unmount();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:private");
+});
+
+it("shows matching fields without requiring decisions, and allows review of matches", async () => {
+  ocr.readBirthPage.mockResolvedValueOnce(page("Tim Doe", "DOB: 2023-10-05", "Male"));
+  const view = render(renderCard());
+  expect(await screen.findByText("3 of 3 fields matched by OCR · 0 flagged")).toBeTruthy();
+  expect(view.container.querySelector(".review-reading")).toBeNull();
+  fireEvent.click(screen.getByText("Review all fields"));
+  expect(view.container.querySelector(".review-reading").textContent).toContain("Tim Doe");
+  fireEvent.click(screen.getByLabelText("Automatically load next"));
+  fireEvent.click(screen.getByText("Difference found"));
+  fireEvent.click(screen.getByLabelText("Show matching words too"));
+  expect(view.container.querySelectorAll(".photo-stage rect")).toHaveLength(2);
+  expect(view.container.querySelectorAll(".photo-stage rect.different")).toHaveLength(2);
+  expect(view.container.querySelector('[data-field="name"]').dataset.status).toBe("match");
+  expect(screen.getByText("1/3 reviewed")).toBeTruthy();
+});
+
+it("keeps competing dates visible in the same review and offers the independent manual tool", async () => {
+  ocr.readBirthPage.mockResolvedValueOnce(page("2023-10-05", "2022-10-05"));
+  const view = render(renderCard());
+  const other = await screen.findByText(/Other possible readings include 2023-10-05/);
+  expect(other.closest(".review-reading")).toBeTruthy();
+  expect(view.container.querySelector(".birth-observed .review-text").textContent).toBe("2022-10-05");
+  expect(view.container.querySelector(".difference-location-mark.uncertain")).toBeTruthy();
+  expect(screen.getByText("Check printed birth date")).toBeTruthy();
+});
+
+it("leaves unchecked fields available through an OCR failure and clears decisions on retry", async () => {
+  ocr.readBirthPage.mockRejectedValueOnce(new Error("private error")).mockResolvedValueOnce(page("2022-10-05"));
+  render(renderCard());
+  expect((await screen.findByRole("alert")).textContent).toContain("Text recognition failed");
+  expect(screen.queryByText(/private error/)).toBeNull();
+  fireEvent.click(screen.getByText("Can't tell"));
+  expect(screen.getByText("1/3 reviewed")).toBeTruthy();
+  fireEvent.click(screen.getByText("Read page again"));
+  expect(await screen.findByText("0/3 reviewed")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("starts only after signature success and ignores a late reading after changing credentials", async () => {
+  const pending = Promise.withResolvers();
+  ocr.readBirthPage.mockReturnValueOnce(pending.promise);
+  const view = render(renderCard(1, "invalid"));
+  expect(ocr.readBirthPage).not.toHaveBeenCalled();
+  view.rerender(renderCard(2));
+  const { signal } = ocr.readBirthPage.mock.calls[0][1];
+  expect(signal.aborted).toBe(false);
+  view.rerender(renderCard(3, "checking"));
+  expect(signal.aborted).toBe(true);
+  await act(async () => pending.resolve(page("2022-10-05")));
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(view.container.textContent).not.toMatch(/Doe|202[23]|Review summary/);
+});
+
+// Browser history may point to the earlier flagged-only summary. A recorded
+// discrepancy on a machine match must still count when that entry reopens.
+it("keeps decisions about OCR matches when returning to an earlier summary", async () => {
+  ocr.readBirthPage.mockResolvedValueOnce(page("2022-10-05", "Tim Doe", "Male"));
+  render(renderCard());
+  fireEvent.click(await screen.findByText("Difference found"));
+  const summary = window.history.state;
+  expect(screen.getByText("1 of 1 fields reviewed · 1 different · 0 uncertain")).toBeTruthy();
+  fireEvent.click(screen.getByText("Review all fields"));
+  fireEvent.click(screen.getByText("Next reading"));
+  fireEvent.click(screen.getByText("Difference found"));
+  act(() => {
+    window.history.replaceState(summary, "");
+    window.dispatchEvent(new PopStateEvent("popstate", { state: summary }));
+  });
+  expect(screen.getByText("2 of 3 fields reviewed · 2 different · 0 uncertain")).toBeTruthy();
+});

@@ -54,6 +54,9 @@
       "tests": [
         "frontend/src/vc/birthDateReading.test.js",
         "frontend/src/vc/BirthDateCheck.test.jsx",
+        "frontend/src/vc/birthPageOcr.test.js",
+        "frontend/src/vc/birthPageMatch.test.js",
+        "frontend/src/vc/BirthPageReview.test.jsx",
         "frontend/src/verifier/sealingOcr.acceptance.test.js",
         "frontend/src/verifier/ocrBaselineComparison.test.js",
         "frontend/src/verifier/reviewFindings.test.js",
@@ -62,6 +65,7 @@
         "frontend/src/verifier/photoNavigationCaptionController.test.js",
         "frontend/src/verifier/PhotoTextVerification.test.jsx",
         "tests/test_sealing_ocr_acceptance.py",
+        "tests/test_vc_birth_credential.py",
         "tests/test_photo_review_workflow.py"
       ]
     },

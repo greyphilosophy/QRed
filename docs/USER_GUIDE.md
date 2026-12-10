@@ -141,10 +141,10 @@ receipt does not by itself establish tampering. See [final PDF receipts](FINAL_P
 
 ### Check a birth certificate QR
 
-In the main app, choose **Camera** or **File** and frame one clear QR code.
-For a close-up, choose **Individual seal**. A saved image or single-page PDF
-also works. Try the [fictional W3C example](../tests/fixtures/w3c-birth-certificate/example-1-qr.gif)
-as a file. The small code in the illustrated certificate may be unreadable.
+Choose **Camera** in the main app and include the entire certificate with
+one clear QR code. Or choose **File** for a photo or single-page PDF.
+If the code is too small to read, try **Individual seal** for a close-up.
+With only the QR in view, you will need to compare the paper yourself.
 
 1. Read the signature result. A match means the data was signed with the key
    corresponding to the public key in the QR. Anyone can create their own key.
@@ -152,21 +152,30 @@ as a file. The small code in the illustrated certificate may be unreadable.
    means QRed has no applicable authorization for that issuer and key. The
    default list is empty. Revocation status is unavailable. A valid signature
    alone cannot establish that a records office issued the certificate.
-3. Compare the displayed values with the paper. Choose **No difference**,
-   **Difference found** or **Can't tell** for each field. These choices record
-   your observations for this session. Other text and page layout remain unchecked.
-4. Optionally choose **Check printed birth date**. Use the captured page or
-   choose a photo, zoom if needed and tap two opposite corners around the
-   printed YYYY-MM-DD date. Choose **Read selected date**. QRed compares two
-   independent readings at different sizes with the date portion of the UTC
-   timestamp. Inspect unclear or conflicting results yourself. A second
-   photo could be from a different document.
+3. After the signature passes, QRed automatically reads the page on your
+   device. Review starts with the first flagged field. If **Signed QR**
+   shows 202**3**-10-05 and **Page reading** shows 202**2**-10-05, for
+   example, inspect the year in the close-up. Choose **All page highlights**
+   to see where QRed found values. A missing reading can mean QRed missed
+   the text.
+4. Compare the signed value with the actual print. Choose **No difference**,
+   **Difference found** or **Can't tell**. **Review summary** shows your
+   observations for this check. Expand **Signed fields** to see every value
+   and its reading status. **Review all fields** includes OCR matches too.
+   If QRed cannot read the page, compare one field at a time by eye.
 5. Choose **Finish & clear** before checking another credential.
 
+For a closer look at a YYYY-MM-DD date, choose **Check printed birth date**.
+Tap two opposite corners around the date, then **Read selected date**.
+Compare both readings with the paper. A separate photo supplied here could
+be from a different document. The [fictional W3C example](../tests/fixtures/w3c-birth-certificate/example-1-qr.gif)
+contains only a QR, so it is useful for trying the manual review.
+
 This experimental reader supports [one birth certificate format](ARCHITECTURE.md#birth-certificate-qr).
-It cannot issue credentials, authenticate the whole paper or tell whether a
-genuine QR was copied to a different document. Use **Prepare offline checking**
-before disconnecting.
+It compares the displayed fields only. A matching value could appear in
+the wrong place. QRed cannot issue credentials, authenticate the whole page
+or tell whether someone copied a genuine QR onto another document.
+Before disconnecting, use **Prepare offline checking** and keep the tab open.
 
 ### Capture paper
 

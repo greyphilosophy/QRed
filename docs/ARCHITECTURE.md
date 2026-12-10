@@ -72,17 +72,29 @@ A scan cannot guarantee discovery of every adjacent symbol.
   birth records and distribute key rotations with the app. Future-dated and
   expired records cannot receive an authorized result. The local clock is
   used. There is no revocation check or online issuer registry.
-- `vc/BirthCredential.jsx` records manual observations in memory. Optional
-  `vc/BirthDateCheck.jsx` reads a selected image region at two bounded
-  scales without giving OCR the credential data. It retains disagreements.
-  This checks selected fields only and produces no QRed seal, signed page
-  reference, account identity or exact-file result.
+- After proof verification, `vc/birthPageOcr.js` reads the retained camera
+  frame, photo or rendered PDF page locally with bounded resources. OCR
+  receives pixels independently of the signed fields and PDF text layer.
+  `vc/birthPageMatch.js` then compares recognized words and their positions
+  with the displayed fields, including the date portion of the UTC birth
+  timestamp. The QR supplies no page coordinates. Locations are estimates.
+- `vc/BirthPageReview.jsx` uses the same close-ups, zoom and decision
+  controls as QRed text comparisons. The default queue contains differences,
+  uncertain readings and unlocated values. A flagged birth date comes
+  first. Reviewers can include OCR matches or compare fields by eye if
+  only the QR is available.
+  `vc/BirthDateCheck.jsx` remains an optional second check of a selected
+  date at two scales. It retains disagreements. A separate photo supplied
+  there has no verified connection to the original scan.
+- Decisions stay in memory for the current check. A matching value can occur
+  elsewhere on a page. This workflow cannot authenticate layout or unrelated
+  text and produces no QRed seal, signed page reference, account identity or
+  exact-file result.
 
 The [fixture notes](../tests/fixtures/w3c-birth-certificate/README.md) distinguish the
-standalone QR from the low-resolution illustration. The browser test
-`tests/test_vc_birth_credential.py` uses the real standalone QR and a
-synthetic date image. Physical printing and device capture require separate
-validation.
+standalone QR from the low-resolution illustration. The browser tests in
+`tests/test_vc_birth_credential.py` pair the real QR with synthetic print.
+Physical printing and device capture require separate validation.
 
 ### Optional account attestation
 

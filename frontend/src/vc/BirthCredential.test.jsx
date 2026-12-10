@@ -61,12 +61,22 @@ it("keeps issuer authority and revocation separate from a valid signature and th
   expect(result.current.seals).toEqual([]);
   expect(result.current.results).toEqual([]);
 
-  const name = within(screen.getByRole("group", { name: /Name Tim Doe/ }));
-  const date = within(screen.getByRole("group", { name: /Date of birth 2023-10-05/ }));
-  fireEvent.click(name.getByText("No difference"));
-  fireEvent.click(date.getByText("Difference found"));
+  const reading = () => within(view.container.querySelector(".review-reading"));
+  const summary = () => fireEvent.click(screen.getByRole("button", { name: "Review summary" }));
+  expect(reading().getByText("Date of birth")).toBeTruthy();
+  expect(reading().getByText("2023-10-05")).toBeTruthy();
+  fireEvent.click(reading().getByText("Difference found"));
+  expect(reading().getByText("Name")).toBeTruthy();
+  expect(reading().getByText("Tim Doe")).toBeTruthy();
+  fireEvent.click(reading().getByText("No difference"));
+  summary();
   expect(screen.getByText(/2 of 11 fields reviewed · 1 different/)).toBeTruthy();
-  fireEvent.click(date.getByText("Can't tell"));
+  fireEvent.click(screen.getByText("Continue review"));
+  fireEvent.click(screen.getByText("Previous"));
+  fireEvent.click(screen.getByText("Previous"));
+  expect(reading().getByText("Difference found").getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(reading().getByText("Can't tell"));
+  summary();
   expect(screen.getByText(/2 of 11 fields reviewed · 0 different · 1 uncertain/)).toBeTruthy();
   expect(screen.getByText("Issuer authority unconfirmed")).toBeTruthy();
   expect(fetch.mock.calls).toHaveLength(requests);
@@ -75,7 +85,8 @@ it("keeps issuer authority and revocation separate from a valid signature and th
   // Even if the same QR is presented, decisions made about another sheet must be discarded.
   await act(async () => result.current.addSeal(text));
   view.rerender(<SealVerification verification={result.current} />);
-  expect(screen.getByText(/0 of 11 fields reviewed/)).toBeTruthy();
+  expect(screen.getByText("0/11 reviewed")).toBeTruthy();
+  expect(reading().getByText("Can't tell").getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(screen.getByText("Finish & clear"));
   view.rerender(<SealVerification verification={result.current} />);
   expect(screen.queryByText("Tim Doe")).toBeNull();

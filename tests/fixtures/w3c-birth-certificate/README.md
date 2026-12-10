@@ -4,7 +4,7 @@ Source: [Verifiable Credential Barcodes v1.0, §1.1.1, 30 November 2026 Working 
 The W3C [notice and license](NOTICE.txt) apply to these sample materials.
 
 - [bc-front.png](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/diagrams/bc-front.png) is the unchanged 500 × 386 Figure 1 illustration.
-- `example-1-unsigned.jsonld` is the text of the Credential tab in Example 1 with a final newline. Only the date part of `credentialSubject.newborn.birthDate` is compared. Other fields differ between the illustrations, including the locality.
+- `example-1-unsigned.jsonld` is the text of the Credential tab in Example 1 with a final newline. The original crop test compares only the date part of `credentialSubject.newborn.birthDate`. Other fields differ between the illustrations, including the locality.
 - `example-1-qr.gif` is the original image decoded from the QR Code tab's data URI in Example 1. The test checks the SHA-256 of the entire published VC1- text (UTF-8, no trailing newline). This is a separate, higher-resolution example. The test makes no claim about the small symbol embedded in Figure 1.
 
 ## Scope and replay
@@ -24,5 +24,16 @@ agree. The fictional hospital has no independent trust entry. The original
 illustration and the standalone symbol remain separate test inputs.
 
 Run `npm test -- src/vc src/verifier/w3cScanning.test.js` in `frontend/`.
-The [mobile browser test](../../test_vc_birth_credential.py) also checks
-an altered QR after offline preparation. No physical scan is implied.
+The [mobile browser tests](../../test_vc_birth_credential.py) exercise two
+different edits after offline preparation.
+
+- Change the printed birth year from 2023 to 2022 on a synthetic page while
+  keeping the QR intact. The signature still passes. Automatic review must
+  locate the changed date and highlight the correct digit without a manual
+  crop. The PDF variant covers the original text with the changed image.
+  The control image uses the same QR and the original year.
+- Change the year inside the QR and keep the original signature. Verification
+  must fail before showing the credential fields.
+
+The browser tests also cover manual date selection with a separate image.
+These are digital inputs. Physical capture requires separate testing.

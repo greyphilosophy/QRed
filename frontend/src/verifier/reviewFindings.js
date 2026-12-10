@@ -3,6 +3,11 @@
 export const REVIEW_DECISIONS = { matches: "No difference", differs: "Difference found", unsure: "Can't tell" };
 export const ORIGINALITY_DECISIONS = { matches: "Looks original", differs: "Looks added", unsure: "Can't tell" };
 
+export function reviewTone(decision, initial = "uncertain") {
+  if (!decision) return initial;
+  return decision === "differs" ? "different" : decision === "matches" ? "matched" : "uncertain";
+}
+
 export function findingBoxes(difference, comparison) {
   return difference.boxes || (difference.wordIndices || []).flatMap(index => {
     const box = comparison?.words.find(word => word.sourceIndex === index)?.bbox;

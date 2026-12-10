@@ -29,6 +29,18 @@ An unrelated warning cannot satisfy a deliberate-edit test. The expected words
 and location must be present. Likewise, a valid signature alone cannot satisfy
 an unchanged-page test.
 
+### Birth certificate field comparison
+
+The [W3C profile](ARCHITECTURE.md#birth-certificate-qr) supplies signed
+values without a page reference or layout. The [browser tests](../tests/test_vc_birth_credential.py)
+reuse the same [fictional QR](../tests/fixtures/w3c-birth-certificate/README.md)
+on synthetic pages. Editing the print must leave the signature valid. All 11 fields in
+the control image must match. Changing the printed date from `2023-10-05`
+to `2022-10-05` must automatically open a review item at the date, highlighting
+the fourth year digit. This applies even when the PDF contains covered text
+with the original year. A missing-field warning or unrelated discrepancy
+cannot satisfy this check. Other page text lies outside the signed fields.
+
 ## Production connections exercised
 
 `frontend/src/verifier/sealingOcr.acceptance.test.js` starts with the committed,
