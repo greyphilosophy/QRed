@@ -1,4 +1,10 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
+import { createWorker } from "tesseract.js";
+import { createPhotoOcrReader } from "./photoOcr.js";
+import { preparePhotoReadingPixels } from "./photoReadingPixels.js";
+import { adaptCanvasOcrWorker } from "./testSupport/sealingOcrTrace.js";
 import { createCanvas, ImageData } from "@napi-rs/canvas";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { PNG } from "pngjs";
@@ -73,6 +79,10 @@ it("accounts for invented OCR boxes extending into the exactly verified quiet zo
 });
 
 it.each([
+  { name: "green-only change", x: 1025, y: 1394, width: 1, height: 1, color: "rgb(255,254,255)" },
+  { name: "blue-only change", x: 1025, y: 1394, width: 1, height: 1, color: "rgb(255,255,254)" },
+  { name: "change in the final row", x: 1040, y: 1451, width: 1, height: 1, color: "black" },
+  { name: "change in the final column", x: 1081, y: 1410, width: 1, height: 1, color: "black" },
   { name: "minus in a light module", x: 1024, y: 1394, width: 7, height: 1, color: "black" },
   { name: "faint single pixel in a light module", x: 1025, y: 1394, width: 1, height: 1, color: "rgb(254,254,254)" },
   { name: "colored single pixel in a light module", x: 1025, y: 1394, width: 1, height: 1, color: "rgb(254,255,255)" },
@@ -223,7 +233,7 @@ it("keeps a signed row reviewable when a freshly rendered navigation panel cover
 
 it("declines malformed, oversized, duplicate or undecoded symbols without unbounded pixel work", () => {
   const canvas = page(), context = canvas.getContext("2d"), read = vi.spyOn(context, "getImageData");
-  for (const candidate of [{ ...code, symbol: undefined }, { ...code, symbol: { ...decoded, data: "EXAMPLE.ORG" } },
+  for (const candidate of [{ ...code, symbol: { ...decoded, version: 2 } }, { ...code, symbol: undefined }, { ...code, symbol: { ...decoded, data: "EXAMPLE.ORG" } },
     { ...code, symbol: { ...decoded, location: {} } }, { ...code, symbol: { ...decoded,
       location: { ...decoded.location, topRightCorner: { x: 1000000, y: 1390 } } } }]) {
     expect(confirmNavigationInk(canvas, [candidate], options)[0].confirmedNavigationInk).toBeUndefined();
@@ -232,5 +242,98 @@ it("declines malformed, oversized, duplicate or undecoded symbols without unboun
   expect(confirmNavigationInk(canvas, [code], { pageNumber: 2 })).toEqual([code]);
   expect(read).not.toHaveBeenCalled();
   const signal = AbortSignal.abort();
-  expect(() => confirmNavigationInk(canvas, [code], { ...options, signal })).toThrow();
+  expect(() => confirmNavigationInk(canvas, [code], { ...options, signal })).toThrow(signal.reason);
+  expect(read).not.toHaveBeenCalled();
+});
+
+// Contrast preparation can erase a faint edit. Only the retained image
+// can establish that every pixel of the navigation tile is accounted for.
+it("carries original-pixel navigation proof through the offline OCR reader", async () => {
+  const { seals, publicKey } = JSON.parse(readFileSync(new URL("expected.json", fixture), "utf8"));
+  const reference = await verifyQRedSeals(seals, publicKey);
+  expect(reference).toMatchObject({ status: "VALID", signature_valid: true });
+  const langPath = dirname(createRequire(import.meta.url).resolve("@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz"));
+  const reader = createPhotoOcrReader(async (language, mode) =>
+    adaptCanvasOcrWorker(await createWorker(language, mode, { langPath, cacheMethod: "none" })), source => {
+    const copy = source.getContext("2d").getImageData(0, 0, source.width, source.height);
+    const { image, codes, corners } = preparePhotoReadingPixels(copy);
+    const canvas = createCanvas(image.width, image.height);
+    canvas.getContext("2d").putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
+    return { canvas, codes, corners };
+  });
+  vi.stubGlobal("ImageData", ImageData);
+  try {
+    for (const altered of [false, true]) {
+      const canvas = page(), context = canvas.getContext("2d");
+      if (altered) {
+        context.fillStyle = "rgb(254,254,254)";
+        context.fillRect(1013, 1415, 1, 1);
+      }
+      const result = await reader.read(canvas, undefined, options);
+      const links = result.codes.filter(item => item.kind === "navigation");
+      const comparison = comparePageReading(reference.content, result, canvas, reference.evidence, options);
+      const items = createReviewItems(comparison);
+      expect(items.some(({ difference }) => difference.expected === "2037" && difference.observed === "2032")).toBe(true);
+      const markings = items.filter(item => item.reason === "QRed marking");
+      expect(markings).toHaveLength(altered ? 1 : 0);
+      if (altered) expect(markings[0].difference.boxes.some(b => b.x0 >= 1010 && b.x1 <= 1082 &&
+        b.y0 >= 1380 && b.y1 <= 1452)).toBe(true);
+      expect(links).toHaveLength(1);
+      if (altered) expect(links[0].confirmedNavigationInk).toBeUndefined();
+      else expect(links[0].confirmedNavigationInk).toEqual({ x0: 1010, y0: 1380, x1: 1082, y1: 1452 });
+    }
+  } finally { reader.dispose(); }
+}, 60000);
+
+// Finder measurements only suggest geometry. Every original channel must
+// match, even when the RGB values are identical at a translucent pixel.
+it("rejects a change in alpha alone", () => {
+  const canvas = page(), context = canvas.getContext("2d");
+  context.putImageData(new ImageData(new Uint8ClampedArray([255, 255, 255, 254]), 1, 1), 1025, 1394);
+  expect([...context.getImageData(1025, 1394, 1, 1).data]).toEqual([255, 255, 255, 254]);
+  expect(confirmNavigationInk(canvas, [code], options)[0].confirmedNavigationInk).toBeUndefined();
+});
+
+// Permit a one-row finder error in either direction. Never expand the
+// search beyond three positions or enlarge the proved OCR exclusion box.
+// Rasterization or rotation can prevent proof. Never approximate a match.
+it("bounds vertical correction to one pixel on a freshly rendered tile", async () => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage([140, 140]);
+  await stampWatermarks(pdf, [{ boxes: [], entry: { x: 30, y: 30, width: 70, height: 52 } }], [{ seals: [] }]);
+  const image = await withPdfDocument(new Blob([await pdf.save()], { type: "application/pdf" }),
+    document => renderPdfPage(document, 1, 4));
+  const symbol = scanQrImage(image.data, image.width, image.height, { tryRescaling: false, tryWatermark: false, maxAttempts: 1 });
+  expect(symbol).toMatchObject({ data: "HTTPS://QRED.ORG", version: 1 });
+  vi.stubGlobal("document", { createElement: () => createCanvas(1, 1) });
+  const canvas = createCanvas(image.width, image.height);
+  canvas.getContext("2d").putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
+  // Start from the known printed module edge, so the decoder's own
+  // subpixel error does not bias the controlled displacements.
+  const correction = 248 + 4 * 144 / 29 - symbol.location.topLeftCorner.y;
+  for (const dy of [0, -1, 1, -2, 2]) {
+    const shifted = structuredClone(symbol);
+    for (const key of ["topLeftCorner", "topRightCorner", "bottomRightCorner", "bottomLeftCorner"])
+      shifted.location[key].y += correction + dy;
+    const [result] = confirmNavigationInk(canvas, [{ kind: "navigation", symbol: shifted }], options);
+    expect(result.confirmedNavigationInk, "offset " + dy).toEqual(Math.abs(dy) <= 1
+      ? { x0: 188, y0: 248, x1: 332, y1: 392 } : undefined);
+  }
+});
+
+// Release the native template even if cancellation arrives after pixel
+// acquisition, before the first comparison can accept an exact match.
+it.each(["match", "mismatch", "cancel"])("releases the temporary template on %s", outcome => {
+  const canvas = page(), controller = new AbortController(), template = createCanvas(1, 1);
+  if (outcome === "mismatch") canvas.getContext("2d").fillRect(1013, 1415, 1, 1);
+  const allocate = vi.fn(() => {
+    if (outcome === "cancel") controller.abort(new Error("Cancelled after allocation"));
+    return template;
+  });
+  vi.stubGlobal("document", { createElement: allocate });
+  const check = () => confirmNavigationInk(canvas, [code], { ...options, signal: controller.signal });
+  if (outcome === "cancel") expect(check).toThrow("Cancelled after allocation");
+  else expect(Boolean(check()[0].confirmedNavigationInk)).toBe(outcome === "match");
+  expect(allocate).toHaveBeenCalledExactlyOnceWith("canvas");
+  expect([template.width, template.height]).toEqual([0, 0]);
 });
