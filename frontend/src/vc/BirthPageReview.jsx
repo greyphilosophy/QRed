@@ -1,0 +1,161 @@
+import { useEffect, useRef, useState } from "react";
+import { PagePhoto, ReviewTotals } from "../verifier/PhotoTextVerification.jsx";
+import { ReadingViewer, ReviewPanel } from "../verifier/ReviewReading.jsx";
+import { reviewCounts } from "../verifier/reviewFindings.js";
+import { useReviewHistory } from "../verifier/useReviewHistory.js";
+import BirthDateCheck from "./BirthDateCheck.jsx";
+import { readBirthPage } from "./birthPageOcr.js";
+import { matchBirthFields } from "./birthPageMatch.js";
+
+const labels = { different: "Possible difference", uncertain: "Check by eye", missing: "Not located",
+  match: "OCR match", manual: "Unchecked" };
+
+function pageReview(fields, reading, url, failed = false) {
+  const fieldsRead = reading ? matchBirthFields(fields, reading) : [];
+  const located = fieldsRead.some(field => field.boxes.length);
+  const values = located ? fieldsRead : fields.map(field => ({ ...field, status: "manual", boxes: [] }));
+  const words = [];
+  const items = values.map(field => {
+    const { id, label, value, observed, status, boxes, alternatives } = field;
+    const highlight = status === "match" ? "matched" : status === "different" ? "different" : "uncertain";
+    const wordIndices = boxes.map(bbox => {
+      const sourceIndex = words.length;
+      words.push({ sourceIndex, text: observed, bbox, status: highlight });
+      return sourceIndex;
+    });
+    const notes = [];
+    if (status === "uncertain") notes.push("The reading is uncertain. Check the original page.");
+    if (alternatives?.length) notes.push("Other possible readings include " + alternatives.join(", ") + ".");
+    return { id, fieldLabel: label, reason: labels[status], status, notes,
+      difference: { expected: value, observed, boxes, wordIndices, highlight } };
+  });
+  const priority = item => item.status === "match" ? 4 : item.id === "birthDate" ? 0 :
+    item.status === "different" ? 1 : item.status === "uncertain" ? 2 : 3;
+  items.sort((a, b) => priority(a) - priority(b));
+  return { values, items, located, failed, page: { url, width: reading?.width, height: reading?.height,
+    page: { content: "" }, comparison: { words } } };
+}
+
+export function BirthPageReview({ fields, frame, active }) {
+  const [review, setReview] = useState(() => frame ? null : pageReview(fields));
+  const [progress, setProgress] = useState();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!frame) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let url;
+    async function check() {
+      try {
+        const reading = await readBirthPage(frame, { signal, onProgress(event) {
+          if (!signal.aborted && event.status === "recognizing text") setProgress(event.progress);
+        } });
+        if (signal.aborted) return;
+        url = URL.createObjectURL(frame);
+        setReview(pageReview(fields, reading, url));
+      } catch {
+        if (!signal.aborted) setReview(pageReview(fields, null, null, true));
+      }
+    }
+    check();
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [frame, fields, attempt]);
+  if (!review) return <>
+    <p role="status">Reading the page and locating signed fields on this device…</p>
+    <progress max="1" value={progress} aria-label="Printed-text recognition" />
+  </>;
+  return <>
+    {review.failed && <div role="alert"><p>Text recognition failed. Compare the fields by eye or try again.</p>
+      <button type="button" onClick={() => { setReview(null); setProgress(); setAttempt(attempt + 1); }}>Read page again</button></div>}
+    <FieldReview review={review} active={active} frame={frame} />
+  </>;
+}
+
+function focus(ref) {
+  ref.current?.focus({ preventScroll: true });
+  ref.current?.scrollIntoView?.({ block: "start" });
+}
+
+function FieldReview({ review: { values, items, page, located, failed }, active, frame }) {
+  const [decisions, setDecisions] = useState({});
+  const [position, setPosition] = useState({ index: 0, summary: false, all: false });
+  const [viewer, setViewer] = useState(null);
+  const [autoAdvance, setAutoAdvance] = useState(true);
+  const advanced = useRef(false), reading = useRef(null), overview = useRef(null), summaryHeading = useRef(null);
+  const { index, summary, all } = position;
+  const flagged = items.filter(item => item.status !== "match");
+  const queue = all ? items : flagged;
+  const counts = reviewCounts(queue, decisions);
+  const item = queue[index];
+  const date = values.find(field => field.id === "birthDate")?.value;
+  function restore(next) {
+    advanced.current = false;
+    setViewer(null);
+    setPosition(current => ({ ...next, all: current.all || next.all }));
+  }
+  const remember = useReviewHistory({ active, position, onRestore: restore });
+  function move(nextIndex, showSummary = false, includeAll = all) {
+    if (index === nextIndex && summary === showSummary && includeAll === all) {
+      focus(reading);
+      return;
+    }
+    const next = { index: nextIndex, summary: showSummary, all: includeAll };
+    remember(next);
+    restore(next);
+  }
+  const next = () => index + 1 < queue.length ? move(index + 1) : move(index, true);
+  function decide(value, event) {
+    if (advanced.current && event?.detail > 1) return;
+    setDecisions(previous => ({ ...previous, [item.id]: value }));
+    if (autoAdvance && value) { next(); advanced.current = true; }
+    else advanced.current = false;
+  }
+  const previousPosition = useRef(position);
+  useEffect(() => {
+    if (!active) { setViewer(null); return; }
+    if (previousPosition.current !== position) focus(summary ? summaryHeading : reading);
+    previousPosition.current = position;
+  }, [active, position, summary]);
+  const resume = queue.findIndex(entry => !decisions[entry.id]);
+  const matched = values.length - flagged.length;
+  return <section className="photo-result" aria-label="Compare the printed certificate">
+    {located ? <p className="birth-progress" role="status">{matched} of {values.length} fields matched by OCR · {flagged.length} flagged</p>
+      : !failed && <p className="birth-progress" role="status">No printed fields located. Scan the whole page or compare by eye.</p>}
+    <details className="birth-fields">
+      <summary>Signed fields</summary>
+      <dl>{values.map(field => <div className="birth-field" key={field.id} data-field={field.id} data-status={field.status}>
+        <dt>{field.label}</dt><dd><bdi>{field.value}</bdi><span>{labels[field.status]}</span></dd>
+      </div>)}</dl>
+    </details>
+    {summary ? <section className="review-summary" aria-label="Review summary">
+      <h3 tabIndex={-1} ref={summaryHeading}>Review summary</h3>
+      <p className="review-summary-status" role="status">{counts.reviewed} of {counts.total} fields reviewed · {counts.differs} different · {counts.unsure} uncertain</p>
+      <ReviewTotals total={counts} />
+      <button type="button" onClick={() => move(resume < 0 ? 0 : resume)}>{counts.pending ? "Continue review" : "Revisit readings"}</button>
+    </section> : <>
+      <ReviewPanel page={page} items={queue} index={index} decisions={decisions} contentCount={flagged.length}
+        headingRef={reading} onDecision={decide} onEnlarge={page.url ? (mode, opener) => setViewer({ mode, opener }) : undefined}
+        autoAdvance={autoAdvance} onAutoAdvanceChange={value => { advanced.current = false; setAutoAdvance(value); }}
+        onPrevious={index > 0 ? () => move(index - 1) : undefined} onNext={next}
+        onOverview={page.url ? () => focus(overview) : undefined} onSummary={() => move(index, true)} />
+      {page.url && <section className="photo-full-page" aria-label="Full page photo">
+        <div className="photo-overview-header"><h4 tabIndex={-1} ref={overview}>Full page</h4>
+          {item && <button type="button" onClick={() => focus(reading)}>Back to reading</button>}
+        </div>
+        <PagePhoto page={page} contentDifferences={located ? queue.map(entry => entry.difference) : []}
+          decisions={queue.map(entry => decisions[entry.id])} finding={item ? index : -1} onFinding={move} showAll
+          legend={located ? <ul className="photo-legend" aria-label="Field highlights">
+            <li className="matched">Match</li><li className="different">Difference</li><li className="uncertain">Uncertain</li>
+          </ul> : <p className="photo-note">No fields could be highlighted.</p>} />
+      </section>}
+    </>}
+    {matched > 0 && !all && <button type="button" className="photo-overview-link" onClick={() => move(0, false, true)}>Review all fields</button>}
+    <p className="photo-note">The signature covers the QR data only. Check the original page for misread values, missing fields and other changes.</p>
+    {date && <BirthDateCheck frame={frame} date={date} />}
+    {active && viewer && item && <ReadingViewer page={page} item={item} decision={decisions[item.id]}
+      initialMode={viewer.mode} opener={viewer.opener} onClose={() => setViewer(null)} />}
+  </section>;
+}

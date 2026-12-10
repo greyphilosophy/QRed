@@ -2,8 +2,11 @@
 import io
 import subprocess
 
+import pytest
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import expect
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen.canvas import Canvas
 
 from browser_helpers import (
     BASE_URL, OfflineNetworkGuard, browse_files, prepare_text_for_offline, wait_for_offline_resources,
@@ -57,9 +60,12 @@ def _compare_separate_date(result):
     area.click(position={"x": 2, "y": 2})
     area.click(position={"x": bounds["width"] - 2, "y": bounds["height"] - 2})
     result.get_by_role("button", name="Read selected date").click()
+    _assert_changed_digit(result.locator(".birth-result span"))
+
+
+def _assert_changed_digit(readings):
     # Highlight the fourth digit. A text-only assertion would also pass
     # if the first or third 2 were incorrectly highlighted in 2022.
-    readings = result.locator(".birth-result span")
     expect(readings).to_have_text(["2023-10-05", "2022-10-05"], timeout=30000)
     marks = readings.locator("mark")
     expect(marks).to_have_text(["3", "2"])
@@ -71,9 +77,8 @@ def _compare_separate_date(result):
     })""") == ["202", "202"]
 
 
-def test_birth_credential_checks_the_signature_without_trusting_the_issuer(browser):
-    source = fixture_path("w3c-birth-certificate", "example-1-qr.gif")
-    changed = _altered_birth_year(source)
+@pytest.fixture
+def offline_page(browser):
     context = browser.new_context(service_workers="allow", viewport={"width": 390, "height": 844},
                                   is_mobile=True, has_touch=True)
     try:
@@ -81,35 +86,125 @@ def test_birth_credential_checks_the_signature_without_trusting_the_issuer(brows
         page = context.new_page()
         page.goto(BASE_URL, wait_until="networkidle")
         prepare_text_for_offline(page)
-        wait_for_offline_resources(page, photo=True)
+        wait_for_offline_resources(page, photo=True, pdf=True)
         page.get_by_role("button", name="QRed home").click()
         guard.block()
-        with page.expect_file_chooser() as picker:
-            browse_files(page)
-        picker.value.set_files(source)
-        result = page.get_by_role("region", name="W3C credential check")
-        expect(result.get_by_text("Signature matches the key in this QR code.")).to_be_visible(timeout=20000)
-        expect(result.get_by_text("Issuer authority unconfirmed")).to_be_visible()
-        expect(result.get_by_text("Revocation status unavailable")).to_be_visible()
-        expect(result.get_by_text("https://hospital.example/issuer", exact=True)).to_be_visible()
-        expect(result.get_by_text("Tim Doe", exact=True)).to_be_visible()
-        _compare_separate_date(result)
-        date = result.get_by_role("group").filter(has_text="2023-10-05")
-        date.get_by_role("button", name="Difference found").click()
-        expect(result).to_contain_text("1 different")
-        expect(page.locator(".verification-result")).to_have_count(0)
-        expect(page.locator("body")).not_to_contain_text("VC1-R")
-        page.get_by_role("button", name="Finish & clear", exact=True).click()
-        expect(page.locator("body")).not_to_contain_text("Tim Doe")
-
-        with page.expect_file_chooser() as picker:
-            browse_files(page)
-        picker.value.set_files({"name": "changed.png", "mimeType": "image/png", "buffer": changed})
-        expect(result.get_by_role("alert")).to_contain_text("Signature check failed", timeout=20000)
-        expect(result.get_by_role("group")).to_have_count(0)
-        expect(result).not_to_contain_text("Signature matches")
-        expect(page.locator(".verification-result")).to_have_count(0)
+        yield page
         page.wait_for_load_state("networkidle")
         guard.assert_quiet()
     finally:
         context.close()
+
+
+def _open_file(page, file):
+    with page.expect_file_chooser() as picker:
+        browse_files(page)
+    picker.value.set_files(file)
+    return page.get_by_role("region", name="W3C credential check")
+
+
+def _signed_credential(page, file, *, timeout=20000):
+    result = _open_file(page, file)
+    expect(result.get_by_text("Signature matches the key in this QR code.")).to_be_visible(timeout=timeout)
+    expect(result.get_by_text("Issuer authority unconfirmed")).to_be_visible()
+    expect(result.get_by_text("Revocation status unavailable")).to_be_visible()
+    expect(result.get_by_text("https://hospital.example/issuer", exact=True)).to_be_visible()
+    return result
+
+
+def _finish(page):
+    page.get_by_role("button", name="Finish & clear", exact=True).click()
+    expect(page.locator("body")).not_to_contain_text("Tim Doe")
+    expect(page.locator(".review-reading")).to_have_count(0)
+
+
+def test_birth_credential_checks_the_signature_without_trusting_the_issuer(offline_page):
+    page = offline_page
+    source = fixture_path("w3c-birth-certificate", "example-1-qr.gif")
+    changed = _altered_birth_year(source)
+    result = _signed_credential(page, source)
+    result.locator("summary").filter(has_text="Signed fields").click()
+    expect(result.get_by_text("Tim Doe", exact=True).first).to_be_visible()
+    _compare_separate_date(result)
+    date = result.locator(".review-reading")
+    expect(date).to_contain_text("2023-10-05")
+    date.get_by_role("button", name="Difference found").click()
+    result.get_by_role("button", name="Review summary", exact=True).click()
+    expect(result.locator(".review-summary")).to_contain_text("1 different")
+    expect(page.locator(".verification-result")).to_have_count(0)
+    expect(page.locator("body")).not_to_contain_text("VC1-R")
+    _finish(page)
+
+    result = _open_file(page, {"name": "changed.png", "mimeType": "image/png", "buffer": changed})
+    expect(result.get_by_role("alert")).to_contain_text("Signature check failed", timeout=20000)
+    expect(result.get_by_role("group")).to_have_count(0)
+    expect(result).not_to_contain_text("Signature matches")
+    expect(result).not_to_contain_text("Tim Doe")
+    expect(page.locator(".verification-result")).to_have_count(0)
+
+
+def _certificate(source, year, *, pdf):
+    image = Image.new("RGB", (900, 1200), "white")
+    draw = ImageDraw.Draw(image)
+    label = ImageFont.truetype("DejaVuSans.ttf", 26)
+    value = ImageFont.truetype("DejaVuSans.ttf", 34)
+    for row, (caption, text) in enumerate([
+        ("NAME", "Tim Doe"), ("DATE OF BIRTH", f"{year}-10-05"),
+        ("GENDER", "Male"), ("BIRTHPLACE", "123 Hospital Rd"),
+        ("CITY", "Utopia Town"), ("REGION", "Utopolis"), ("POSTAL CODE", "12345"),
+        ("COUNTRY", "Utopia"), ("MOTHER", "Jane Doe"), ("PRIOR NAME", "Jane Smith"),
+        ("FATHER", "John Doe"),
+    ]):
+        y = 35 + 102 * row
+        draw.text((48, y), caption, font=label, fill="black")
+        draw.text((48, y + 34), text, font=value, fill="black")
+    with Image.open(source) as qr:
+        image.paste(qr.resize((372, 372), Image.Resampling.NEAREST), (480, 750))
+    data = io.BytesIO()
+    if pdf:
+        page = Canvas(data, pagesize=(450, 600), invariant=True)
+        # The covered text still says 2023. Only the visible page pixels
+        # reveal the edit, so trusting the PDF text layer must fail this test.
+        page.drawString(24, 500, "Date of birth: 2023-10-05")
+        page.drawImage(ImageReader(image), 0, 0, width=450, height=600)
+        page.save()
+        return {"name": "certificate.pdf", "mimeType": "application/pdf", "buffer": data.getvalue()}
+    image.save(data, format="PNG")
+    return {"name": "certificate.png", "mimeType": "image/png", "buffer": data.getvalue()}
+
+
+def test_automatic_birth_year_review_uses_visible_pixels_offline(offline_page):
+    page = offline_page
+    source = fixture_path("w3c-birth-certificate", "example-1-qr.gif")
+    result = _signed_credential(page, _certificate(source, 2023, pdf=False))
+    expect(result.locator(".birth-field[data-field=birthDate]")).to_have_attribute("data-status", "match", timeout=30000)
+    expect(result.locator(".birth-field[data-status=match]")).to_have_count(11)
+    expect(result.locator(".review-reading")).to_have_count(0)
+    expect(result.locator(".photo-stage .photo-word.matched").first).to_be_visible()
+    _finish(page)
+
+    for pdf in (False, True):
+        result = _signed_credential(page, _certificate(source, 2022, pdf=pdf), timeout=60000)
+        # No clicks or crop coordinates between opening the page and the first
+        # reading. A valid signature must not hide a changed printed year.
+        reading = result.locator(".photo-differences .review-reading")
+        expect(reading.locator(".birth-observed")).to_be_visible(timeout=30000)
+        expect(result.locator(".birth-field[data-field=birthDate]")).to_have_attribute("data-status", "different")
+        expect(result.locator(".birth-field[data-status=match]")).to_have_count(10)
+        expect(result.locator(".photo-stage .photo-word.different.current-finding")).to_be_visible()
+        _assert_changed_digit(reading.locator(".review-reference .review-text, .birth-observed .review-text"))
+        expect(reading.get_by_role("img", name="Magnified photo difference")).to_be_visible()
+        # The fourth digit is centered near (124, 190) on the 900 × 1200 raster.
+        # A page-sized box or a location on the QR would be useless for review.
+        mark = reading.locator(".difference-location-mark.different")
+        expect(mark).to_have_count(1)
+        x, y, width, height = mark.evaluate("""r => {
+            const box = r.getBBox(), page = r.ownerSVGElement.viewBox.baseVal;
+            return [box.x * 900/page.width, box.y * 1200/page.height,
+                    box.width * 900/page.width, box.height * 1200/page.height];
+        }""")
+        assert x < 124 < x + width and y < 190 < y + height and width < 300 and height < 65
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        reading.get_by_role("button", name="Difference found", exact=True).click()
+        expect(result.locator(".review-summary")).to_contain_text("1 different")
+        _finish(page)

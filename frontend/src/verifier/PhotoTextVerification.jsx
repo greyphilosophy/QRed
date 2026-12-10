@@ -6,8 +6,8 @@ import { createPageTextChecks } from "./pageTextChecks.js";
 import { decodeSeal } from "../qredVerifier.js";
 import { photoProcessingMessage } from "./photoStatus.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
-import { createReviewItems, currentReview, reviewCounts, REVIEW_DECISIONS } from "./reviewFindings.js";
-import { ReadingViewer, ReviewReading, RecognitionDetails } from "./ReviewReading.jsx";
+import { createReviewItems, currentReview, reviewCounts, reviewTone, REVIEW_DECISIONS } from "./reviewFindings.js";
+import { ReadingViewer, ReviewPanel, RecognitionDetails } from "./ReviewReading.jsx";
 import { ImageZoom } from "./ImageZoom.jsx";
 import { ExactPdfVerification } from "./ExactPdfVerification.jsx";
 import { SignerInformation, useSignerReview } from "./SignerInformation.jsx";
@@ -85,7 +85,6 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
   const items = queues.get(page?.id) || EMPTY;
   const review = page ? currentReview(reviews[page.id], page) : { index: 0, decisions: {} };
   const activeFinding = Math.min(review.index, Math.max(0, items.length - 1));
-  const counts = reviewCounts(items, review.decisions);
   const position = showSigner ? { step: "signer" } : reviewPosition(page, activeFinding, showSummary);
   const remember = useReviewHistory({ active, position: { ...position, scope: signers.scope },
     onRestore: restorePosition, isValid: entry => verifying || (entry.scope === signers.scope &&
@@ -314,23 +313,11 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
         {page.state === "reading" && <progress max="1" value={page.progress ?? undefined} aria-label="Printed-text recognition" />}
         {page.error && <p role="alert">{page.error}</p>}
         {comparison && <>
-          <div className="photo-differences" data-count={items.length} data-content-count={contentDifferences.length}>
-            {items.length > 0 && <>
-              <div className="review-progress"><h4 className="photo-finding-heading" ref={findingHeading} tabIndex={-1} aria-live="polite">
-                Reading {activeFinding + 1} of {items.length}</h4><span>{counts.reviewed}/{counts.total} reviewed</span></div>
-              <ol start={activeFinding + 1}><ReviewReading page={previewPage} item={items[activeFinding]}
-                decision={review.decisions[items[activeFinding].id]} onDecision={decide} onEnlarge={enlarge}
-                autoAdvance={autoAdvance} onAutoAdvanceChange={value => { autoAdvanced.current = false; setAutoAdvance(value); }} /></ol>
-              <div className="photo-finding-controls" role="group" aria-label="Reading navigation">
-                <div className="photo-finding-steps">
-                  <button type="button" aria-label={activeFinding === 0 && !previousPage && !departedReading ? "Previous step, signer information" : "Previous reading"} onClick={previousReading}>Previous</button>
-                  <button type="button" onClick={nextReading}>{activeFinding + 1 < items.length ? "Next reading" : nextPage ? "Next page to review" : "Review summary"}</button>
-                </div>
-                <div className="review-secondary-actions"><button type="button" className="photo-overview-link" onClick={viewFullPage}>All page highlights</button>
-                  {activeFinding + 1 < items.length || nextPage ? <button type="button" className="photo-overview-link" onClick={openSummary}>Review summary</button> : null}</div>
-              </div>
-            </>}
-          </div>
+          <ReviewPanel page={previewPage} items={items} index={activeFinding} decisions={review.decisions}
+            contentCount={contentDifferences.length} headingRef={findingHeading} onDecision={decide} onEnlarge={enlarge}
+            autoAdvance={autoAdvance} onAutoAdvanceChange={value => { autoAdvanced.current = false; setAutoAdvance(value); }}
+            previousLabel={activeFinding === 0 && !previousPage && !departedReading ? "Previous step, signer information" : "Previous reading"}
+            onPrevious={previousReading} onNext={nextReading} nextPage={nextPage} onOverview={viewFullPage} onSummary={openSummary} />
           {difficultReading && <p className="photo-note reading-caution">Many characters could not be read reliably. Inspect the marked text on the paper; recognition errors can look like changes.</p>}
         </>}
         {addPageActions}
@@ -386,6 +373,15 @@ function AddPageActions({ onScan, onChoose, disabled, scanning }) {
   </div>;
 }
 
+export function ReviewTotals({ total }) {
+  return <dl className="review-totals">
+    <div><dt>{REVIEW_DECISIONS.matches}</dt><dd>{total.matches}</dd></div>
+    <div><dt>{REVIEW_DECISIONS.differs}</dt><dd>{total.differs}</dd></div>
+    <div><dt>{REVIEW_DECISIONS.unsure}</dt><dd>{total.unsure}</dd></div>
+    <div><dt>No decision yet</dt><dd>{total.pending}</dd></div>
+  </dl>;
+}
+
 function ReviewSummary({ signers, pages, queues, reviews, headingRef, incomplete, validCount, expectedPages, unauthenticated,
   onSelect, onFinish, addPageActions }) {
   const rows = pages.map(page => ({ page, counts: reviewCounts(queues.get(page.id) || [], currentReview(reviews[page.id], page).decisions) }));
@@ -418,12 +414,7 @@ function ReviewSummary({ signers, pages, queues, reviews, headingRef, incomplete
     {total.total > 0 && <>
       <h4>Your observations</h4>
       <p>{total.reviewed} of {total.total} review decisions recorded.</p>
-      <dl className="review-totals">
-        <div><dt>{REVIEW_DECISIONS.matches}</dt><dd>{total.matches}</dd></div>
-        <div><dt>{REVIEW_DECISIONS.differs}</dt><dd>{total.differs}</dd></div>
-        <div><dt>{REVIEW_DECISIONS.unsure}</dt><dd>{total.unsure}</dd></div>
-        <div><dt>No decision yet</dt><dd>{total.pending}</dd></div>
-      </dl>
+      <ReviewTotals total={total} />
     </>}
     <div className="photo-actions">{next && <button type="button" className={allClear ? "photo-overview-link" : undefined}
       onClick={() => onSelect(next.page)}>{total.pending || total.unsure || unfinished.length || unreviewableFlags ? "Continue review" : "Revisit readings"}</button>}
@@ -440,19 +431,24 @@ function ReviewSummary({ signers, pages, queues, reviews, headingRef, incomplete
   </section>;
 }
 
-function PagePhoto({ page, contentDifferences, decisions = [], finding, onFinding }) {
+export function PagePhoto({ page, contentDifferences, decisions = [], finding, onFinding, showAll = false, legend }) {
   const { comparison } = page;
-  const [showMatches, setShowMatches] = useState(false), [selectedWord, setSelectedWord] = useState(null);
+  const [showMatches, setShowMatches] = useState(showAll), [selectedWord, setSelectedWord] = useState(null);
   const [zoom, setZoom] = useState(1);
   const wordToFinding = new Map();
   contentDifferences.forEach((item, i) => (item.wordIndices || []).forEach(index => wordToFinding.set(index, i)));
-  const visibleWords = comparison?.words.filter(word => word.bbox && (showMatches || word.status !== "matched")) || EMPTY;
+  const tone = index => reviewTone(decisions[index], contentDifferences[index]?.highlight);
+  function wordTone(word) {
+    const index = wordToFinding.get(word.sourceIndex);
+    return word.status === "matched" && !contentDifferences[index]?.highlight ? "matched" : tone(index);
+  }
+  const allWords = comparison?.words.filter(word => word.bbox) || EMPTY;
+  const visibleWords = allWords.filter(word => showMatches || word.status !== "matched" || wordTone(word) !== "matched");
   const regionKey = (box, index) => `${index}:${box.x0}:${box.y0}:${box.x1}:${box.y1}`;
   const wordRegions = new Set(visibleWords.filter(word => wordToFinding.has(word.sourceIndex))
     .map(word => regionKey(word.bbox, wordToFinding.get(word.sourceIndex))));
-  const extraRegions = contentDifferences.flatMap((d, index) => (d.boxes || [])
+  const extraRegions = contentDifferences.flatMap((d, index) => (d.highlight === "matched" ? [] : d.boxes || [])
     .filter(box => !wordRegions.has(regionKey(box, index))).map(box => ({ box, index })));
-  const tone = index => decisions[index] === "differs" ? "different" : decisions[index] === "matches" ? "matched" : "uncertain";
   function selectWord(word) {
     if (wordToFinding.has(word.sourceIndex)) selectRegion(wordToFinding.get(word.sourceIndex));
     else setSelectedWord(word);
@@ -489,7 +485,7 @@ function PagePhoto({ page, contentDifferences, decisions = [], finding, onFindin
       {page.url && <img src={page.url} alt="Page photo being compared with signed text" />}
       {comparison && <svg viewBox={`0 0 ${page.width} ${page.height}`} aria-label="Text comparison highlights">
         {visibleWords.map((word, index) => <rect key={index}
-          className={`photo-word ${word.status === "matched" ? "matched" : tone(wordToFinding.get(word.sourceIndex))}${wordToFinding.get(word.sourceIndex) === finding ? " current-finding" : ""}`}
+          className={`photo-word ${wordTone(word)}${wordToFinding.get(word.sourceIndex) === finding ? " current-finding" : ""}`}
           x={word.bbox.x0} y={word.bbox.y0} width={word.bbox.x1 - word.bbox.x0} height={word.bbox.y1 - word.bbox.y0}
           role="button" tabIndex={0} aria-label={`${wordLabel(word)}: ${word.text}`}
           onClick={clickTarget(() => selectWord(word))} onKeyDown={activate(() => selectWord(word))} />)}
@@ -508,11 +504,11 @@ function PagePhoto({ page, contentDifferences, decisions = [], finding, onFindin
     </div>}
     {contentDifferences.length > 0 && <p className="photo-note">Tap a marked area to review it. Zoom in for nearby readings.</p>}
     {selectedWord && <p className="photo-selected" role="status">{wordLabel(selectedWord)}: <strong>{selectedWord.text}</strong></p>}
-    {comparison && <ul className="photo-legend" aria-label="Word counts">
+    {comparison && (legend || <ul className="photo-legend" aria-label="Word counts">
       <li className="matched">OCR matches: {comparison.matchedCount}</li>
       {comparison.baselineMatchCount > 0 && <li>Matched by sealing-time reading and identical image: {comparison.baselineMatchCount}</li>}
       <li className="different">OCR differences: {comparison.differentCount}</li>
       <li className="uncertain">OCR uncertain: {comparison.uncertainCount}</li>
-    </ul>}
+    </ul>)}
   </>;
 }

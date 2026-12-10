@@ -1,6 +1,31 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { changedCharacters, findingBoxes, sealedPassage, REVIEW_DECISIONS, ORIGINALITY_DECISIONS } from "./reviewFindings.js";
+import { changedCharacters, findingBoxes, sealedPassage, reviewCounts, reviewTone, REVIEW_DECISIONS, ORIGINALITY_DECISIONS } from "./reviewFindings.js";
 import { ImageZoom } from "./ImageZoom.jsx";
+
+export function ReviewPanel({ page, items, index, decisions, contentCount, headingRef, onDecision, onEnlarge,
+  autoAdvance, onAutoAdvanceChange, previousLabel = "Previous reading", onPrevious, onNext, nextPage, onOverview, onSummary }) {
+  const item = items[index];
+  const counts = reviewCounts(items, decisions);
+  const more = index + 1 < items.length;
+  return <div className="photo-differences" data-count={items.length} data-content-count={contentCount}>
+    {item && <>
+      <div className="review-progress"><h4 className="photo-finding-heading" ref={headingRef} tabIndex={-1} aria-live="polite">
+        Reading {index + 1} of {items.length}</h4><span>{counts.reviewed}/{counts.total} reviewed</span></div>
+      <ol start={index + 1}><ReviewReading page={page} item={item} decision={decisions[item.id]}
+        onDecision={onDecision} onEnlarge={onEnlarge} autoAdvance={autoAdvance} onAutoAdvanceChange={onAutoAdvanceChange} /></ol>
+      <div className="photo-finding-controls" role="group" aria-label="Reading navigation">
+        <div className="photo-finding-steps">
+          <button type="button" aria-label={previousLabel} disabled={!onPrevious} onClick={onPrevious}>Previous</button>
+          <button type="button" onClick={onNext}>{more ? "Next reading" : nextPage ? "Next page to review" : "Review summary"}</button>
+        </div>
+        <div className="review-secondary-actions">
+          {onOverview && <button type="button" className="photo-overview-link" onClick={onOverview}>All page highlights</button>}
+          {(more || nextPage) && <button type="button" className="photo-overview-link" onClick={onSummary}>Review summary</button>}
+        </div>
+      </div>
+    </>}
+  </div>;
+}
 
 export function ReviewReading({ page, item, decision, onDecision, onEnlarge, autoAdvance, onAutoAdvanceChange }) {
   const { difference: d } = item;
@@ -27,8 +52,11 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge, aut
             <p className="photo-note">Check each letter in the photo.</p></>
             : <p className="photo-note">Check the highlighted area around the code for extra words or marks.</p>}
         </div>}
-        {d.expected && (!item.inspection || item.showSignedText) && <div className="review-wording"><strong>Sealed text:</strong>{" "}
+        {item.fieldLabel && <p className="review-reason">{item.fieldLabel}</p>}
+        {d.expected && (!item.inspection || item.showSignedText) && <div className="review-wording"><strong>{item.fieldLabel ? "Signed QR" : "Sealed text:"}</strong>{" "}
           <span className="review-reference">{passage.before}<ChangedText parts={parts.expected} />{passage.after}</span></div>}
+        {item.fieldLabel && d.observed && <div className="review-wording birth-observed"><strong>Page reading</strong>
+          <bdi><ChangedText parts={parts.observed} /></bdi></div>}
         {item.inspection && !item.marking && !extra && <><p className="review-reason">{item.reason}</p>
             <p className="photo-note">{artwork ? "QRed is unsure about this area."
               : <>{item.notes[0] && `${item.notes[0]} `}Count unexpected marks as differences, too.</>}</p>
@@ -81,7 +109,7 @@ function ChangedText({ parts, empty }) {
 export function cropBounds(page, boxes, difference) {
   if (!boxes.length) return { left: 0, top: 0, width: page.width, height: page.height };
   // Use the full line for comparisons and local context for a standalone mark.
-  const local = difference?.observed && !difference.expected;
+  const local = difference?.highlight || (difference?.observed && !difference.expected);
   const neighboring = local ? [] : [...(page.comparison?.words || []), ...(page.comparison?.originalComparison?.words || [])]
     .map(word => word.bbox).filter(box => box && boxes.some(selected =>
       Math.min(box.y1, selected.y1) - Math.max(box.y0, selected.y0)
@@ -91,8 +119,8 @@ export function cropBounds(page, boxes, difference) {
   // photos. Fixed pixel padding becomes almost invisible as resolution grows.
   const heights = contextBoxes.map(box => box.y1 - box.y0).sort((a, b) => a - b);
   const lineHeight = heights[Math.floor(heights.length / 2)];
-  const horizontal = Math.max(page.width * (local ? .055 : .035), lineHeight * 2);
-  const vertical = Math.max(page.height * .025, lineHeight * (local ? 1.5 : 4));
+  const horizontal = Math.max(page.width * (local ? .055 : .035), lineHeight * (difference?.highlight ? 3 : 2));
+  const vertical = Math.max(page.height * .025, lineHeight * (difference?.highlight ? 2.5 : local ? 1.5 : 4));
   const left = Math.max(0, Math.min(...contextBoxes.map(box => box.x0)) - horizontal);
   const top = Math.max(0, Math.min(...contextBoxes.map(box => box.y0)) - vertical);
   const right = Math.min(page.width, Math.max(...contextBoxes.map(box => box.x1)) + horizontal);
@@ -111,10 +139,10 @@ function LocationMarks({ boxes, tone, halo = false }) {
 
 export function DifferenceCrop({ page, difference, decision, onEnlarge, children }) {
   const boxes = findingBoxes(difference, page.comparison);
-  const tone = decision === "differs" ? "different" : decision === "matches" ? "matched" : "uncertain";
+  const tone = reviewTone(decision, difference.highlight);
   const bounds = cropBounds(page, boxes, difference);
   if (!page.url) return children || null;
-  if (!boxes.length) return <div className="review-no-location">{children}<p className="photo-note">No reliable photo location. Inspect the sealed wording and nearby text on the full page.</p>
+  if (!boxes.length) return <div className="review-no-location">{children}<p className="photo-note">{difference.highlight ? "Couldn’t locate this field. Check the signed value against the full page." : "No reliable photo location. Inspect the sealed wording and nearby text on the full page."}</p>
     {onEnlarge && <button type="button" onClick={event => onEnlarge("page", event.currentTarget)}>Inspect full page</button>}</div>;
   const wrap = (mode, label, image) => onEnlarge
     ? <button type="button" className="review-image-button" aria-label={label} onClick={event => onEnlarge(mode, event.currentTarget)}>{image}<span className="review-enlarge-mark" aria-hidden="true">+</span></button>
@@ -139,7 +167,7 @@ export function ReadingViewer({ page, item, decision, initialMode, opener, onClo
   const [mode, setMode] = useState(initialMode), [zoom, setZoom] = useState(1), [highlight, setHighlight] = useState(true);
   const boxes = findingBoxes(item?.difference || {}, page.comparison);
   const bounds = mode === "detail" ? cropBounds(page, boxes, item?.difference) : { left: 0, top: 0, width: page.width, height: page.height };
-  const tone = decision === "differs" ? "different" : decision === "matches" ? "matched" : "uncertain";
+  const tone = reviewTone(decision, item?.difference.highlight);
   useEffect(() => {
     const node = dialog.current, previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -171,6 +199,6 @@ export function ReadingViewer({ page, item, decision, initialMode, opener, onClo
       <image href={page.url} width={page.width} height={page.height} />
       {highlight && <LocationMarks boxes={boxes} tone={tone} halo />}
     </svg></div>
-    <p className="photo-note">{item?.reason || "Inspect the whole page"} · {page.page.pdf ? `Page ${page.page.page_number}` : "Signed text"}</p>
+    <p className="photo-note">{item?.reason || "Inspect the whole page"} · {page.page.pdf ? `Page ${page.page.page_number}` : item?.fieldLabel || "Signed text"}</p>
   </dialog>;
 }
