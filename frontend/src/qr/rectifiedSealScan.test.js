@@ -73,6 +73,49 @@ it.each([
   }
 }, 15_000);
 
+// When alignment extrapolation drifts by more than half a module on bowed
+// paper, sample the observed finders first. A noisy finder can itself be
+// displaced, so keep the alignment-only map available within the same fit.
+it.each([
+  ["bowed paper", .008, false],
+  ["a displaced finder", 0, true],
+])("recovers from the first grid fit with %s", async (_, bow, displaced) => {
+  const { symbol, seal } = await signedPrintSymbol();
+  const { modules } = symbol;
+  // Move only the top-left finder one module right, leaving the payload intact.
+  const image = shadowedPrint(displaced ? { modules: {
+    size: modules.size,
+    get(row, col) {
+      if (row < 7 && col < 8) return col > 0 && modules.get(row, col - 1);
+      return modules.get(row, col);
+    },
+  } } : symbol, 8, { bow });
+  const fit = vi.spyOn(alignment, "refineQrModuleGrid");
+  const samples = vi.spyOn(moduleSamples, "collectModuleSamples");
+  try {
+    const scan = createRectifiedSealScanner(image, { regions: pageWatermarkRegions(1) });
+    const result = scan({ searchRadius: 12 });
+    expect(fit).toHaveBeenCalledOnce();
+    const { finderModuleMap, moduleMap } = fit.mock.results[0].value;
+    expect(finderModuleMap).toBeTypeOf("function");
+    expect(finderModuleMap).not.toBe(moduleMap);
+    const maps = samples.mock.calls.map(call => call[3]);
+    expect(maps[0]).toBe(finderModuleMap);
+    if (displaced) {
+      expect(maps.at(-1)).toBe(moduleMap);
+    } else {
+      expect(maps).toHaveLength(1);
+    }
+    expect(result?.seal).toBe(seal);
+    await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({
+      status: "VALID", signature_valid: true,
+    });
+  } finally {
+    samples.mockRestore();
+    fit.mockRestore();
+  }
+}, 20_000);
+
 // A bowed sheet can move real alignment marks outside the affine fit. With
 // two partly covered finders, use the measured bend only when the version,
 // finder spacing and independently observed alignment marks support it.

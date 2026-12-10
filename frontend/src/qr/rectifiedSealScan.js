@@ -249,8 +249,6 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
         }
         if (candidate.needsAlignmentEvidence || !grid || grid.quality < 0.66) continue;
         hadSampling = true;
-        // Prefer the observed finders when extrapolation moved by half a module.
-        // Keep the alignment-only map as the alternate in case the finders were noisy.
         const maps = grid.finderModuleMap ? [grid.finderModuleMap, grid.moduleMap] : [grid.moduleMap];
         for (const moduleMap of maps) {
           if (!shouldContinue()) return null;
