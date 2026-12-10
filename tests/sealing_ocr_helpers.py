@@ -95,6 +95,11 @@ def _review_cards(review):
     """Read the final user review queue, including each actual location marker."""
     queue = review.locator(".photo-differences")
     total = int(queue.get_attribute("data-count"))
+    # A page switch can expose OCR readings before the lazy PDF preview.
+    # Sampling the first card then loses its marker while later ones appear.
+    if total:
+        expect(review.get_by_role("img", name="Page photo being compared with signed text",
+                                  exact=True)).to_be_visible()
     cards = []
     for index in range(total):
         expect(review.locator(".photo-finding-heading")).to_have_text(
@@ -124,10 +129,14 @@ def _review_cards(review):
 
 
 def _at_year(box, fixture):
+    return _at_field(box, fixture["year"]["box"], fixture["pageWidth"], fixture["pageHeight"])
+
+
+def _at_field(box, field, page_width, page_height):
     """Require a useful location at the edited field, not a page-wide warning."""
-    x, y, width, height = fixture["year"]["box"]
-    x, width = x / fixture["pageWidth"], width / fixture["pageWidth"]
-    y, height = y / fixture["pageHeight"], height / fixture["pageHeight"]
+    x, y, width, height = field
+    x, width = x / page_width, width / page_width
+    y, height = y / page_height, height / page_height
     area = box["width"] * box["height"]
     target_area = width * height
     overlap = max(0, min(x + width, box["x"] + box["width"]) - max(x, box["x"])) * max(
