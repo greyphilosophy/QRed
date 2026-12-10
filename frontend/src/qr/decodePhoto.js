@@ -201,12 +201,8 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
       if (paper.status === "ready") straightMapping = paper.mapping;
       if (evidenceContinue()) curved = prepareCurvedPageScan(image, straightMapping, evidenceContinue, { preparation });
       if (!evidenceContinue()) return;
-      // Strong public full-page patterns already point to alignment after a
-      // direct sampling miss. Avoid paying for unrelated compact discovery
-      // until that explanation has been tried; the later pass still finds it.
       if (layout.decision === "promising" && !partials.size) return;
       const patches = paleWatermarkRegions(image, { shouldContinue: evidenceContinue });
-      // A timed-out empty discovery must be retried by the later reader.
       if (evidenceContinue()) regionsEvidence = { status: "ready", regions: patches };
     });
 
@@ -271,9 +267,6 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
       if (action && (yield* acceptAction(action))) return action;
     }
 
-    // An interrupted promoted pass stays eligible later. A completed miss
-    // is not repeated with identical parameters just because its old slot
-    // is reached. Wider/deeper configurations keep their own opportunities.
     const fastDeadline = started + maxDurationMs / 2;
     const fastAttempted = shouldContinue() && performance.now() < fastDeadline;
     const fast = fastAttempted ? attempt("rectified-fast", () => scanRectified({
@@ -294,10 +287,6 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
     const preview = previewAttempted ? attempt("watermark-preview", () => scanWatermarkPreview(data, width, height)) : null;
     const payload = qredPayloadFromScanResult(preview);
     if (previewAttempted) reportOutcome("watermark-preview", Boolean(decodeSeal(payload)), !shouldContinue());
-    // A complete single-code seal can skip the expensive alignment search.
-    // Navigation/ordinary QRs must not hide a watermark, and one chunk must
-    // not stop recovery of a four-code page. Trust is checked by the normal
-    // verification session after either decoding path returns its payload.
     if (canReturnSingle(payload)) {
       const action = { status: "found", text: payload };
       if (yield* acceptAction(action)) return action;
@@ -308,10 +297,6 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
       const action = tryRegional(true);
       if (action && (yield* acceptAction(action))) return action;
     }
-    // This is a quick ordinary-code preflight, not a full-photo exhaustive
-    // search. An indivisible 12 MP jsQR miss can otherwise consume the entire
-    // watchdog before footer isolation or wider watermark recovery can run.
-    // Keep dense-code evidence in the original photo for those later passes.
     if (!ordinaryAttempted) {
       const action = tryOrdinary();
       if (action && (yield* acceptAction(action))) return action;
