@@ -2,7 +2,6 @@
 import base64
 import io
 import json
-import os
 import zipfile
 import xml.etree.ElementTree as ET
 
@@ -13,7 +12,7 @@ from browser_helpers import continue_to_page_review, start_camera
 from browser_helpers import (BASE_URL, NATIVE_PHOTO_CAMERA_SCRIPT, OfflineNetworkGuard,
                              assert_document_preview_not_decoded, observe_document_scan_requests,
                              wait_for_offline_resources)
-from photo_verification_helpers import sealed_text, camera_paper, TEXT, PUBLIC_KEY, persistent_state, prepare_reader
+from photo_verification_helpers import sealed_text, camera_paper, TEXT, open_capture_page, persistent_state, prepare_reader
 
 CAPTURED_NOTICE = "Photo captured. You can move your phone."
 
@@ -21,12 +20,8 @@ CAPTURED_NOTICE = "Photo captured. You can move your phone."
 @pytest.mark.parametrize("path", ["/", "/verify.htm"])
 def test_native_still_capture_keeps_more_detail_and_acknowledges_only_after_capture(browser, sealed_text, path):
     context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="allow")
-    page = context.new_page()
     try:
-        context.route("**/api/keys/default", lambda route: route.fulfill(json={"public_key": PUBLIC_KEY}))
-        page.goto(os.environ.get("QRED_BASE_URL", "http://localhost:3000") + path, wait_until="networkidle")
-        if path != "/":
-            page.locator("#publicKeyFileInput").set_input_files({"name": "key.txt", "mimeType": "text/plain", "buffer": PUBLIC_KEY.encode()})
+        page = open_capture_page(context, path)
         prepare_reader(page)
         camera_paper(page, TEXT.replace("Friday", "Monday"), sealed_text[1]["qr"])
         awaitable = """async () => {
@@ -103,12 +98,8 @@ def test_native_still_capture_keeps_more_detail_and_acknowledges_only_after_capt
 @pytest.mark.parametrize("path", ["/", "/verify.htm"])
 def test_auto_capture_quality_manual_fallback_and_retake(browser, sealed_text, path, tmp_path):
     context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="allow")
-    page = context.new_page()
     try:
-        context.route("**/api/keys/default", lambda route: route.fulfill(json={"public_key": PUBLIC_KEY}))
-        page.goto(os.environ.get("QRED_BASE_URL", "http://localhost:3000") + path, wait_until="networkidle")
-        if path != "/":
-            page.locator("#publicKeyFileInput").set_input_files({"name": "key.txt", "mimeType": "text/plain", "buffer": PUBLIC_KEY.encode()})
+        page = open_capture_page(context, path)
         downloads = []
         page.on("download", lambda value: downloads.append(value))
         # A readable seal with no visible paper boundary must not capture itself.
@@ -156,12 +147,8 @@ def test_auto_capture_quality_manual_fallback_and_retake(browser, sealed_text, p
 @pytest.mark.parametrize("path", ["/", "/verify.htm"])
 def test_capture_notice_keeps_the_photo_when_the_camera_moves(browser, sealed_text, path, tmp_path):
     context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="allow")
-    page = context.new_page()
     try:
-        context.route("**/api/keys/default", lambda route: route.fulfill(json={"public_key": PUBLIC_KEY}))
-        page.goto(os.environ.get("QRED_BASE_URL", "http://localhost:3000") + path, wait_until="networkidle")
-        if path != "/":
-            page.locator("#publicKeyFileInput").set_input_files({"name": "key.txt", "mimeType": "text/plain", "buffer": PUBLIC_KEY.encode()})
+        page = open_capture_page(context, path)
         prepare_reader(page)
         camera_paper(page, TEXT.replace("Friday", "Monday"), sealed_text[1]["qr"])
         page.evaluate("""message => {
@@ -234,11 +221,7 @@ def test_capture_notice_keeps_the_photo_when_the_camera_moves(browser, sealed_te
 def test_document_capture_failure_never_decodes_video_and_can_retry(browser, sealed_text, path, failure):
     context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="allow")
     try:
-        context.route("**/api/keys/default", lambda route: route.fulfill(json={"public_key": PUBLIC_KEY}))
-        page = context.new_page()
-        page.goto(os.environ.get("QRED_BASE_URL", "http://localhost:3000") + path, wait_until="networkidle")
-        if path != "/":
-            page.locator("#publicKeyFileInput").set_input_files({"name": "key.txt", "mimeType": "text/plain", "buffer": PUBLIC_KEY.encode()})
+        page = open_capture_page(context, path)
         # The readable preview must not be accepted when a native photo fails.
         # No border keeps this case on the explicit manual-capture path.
         photo = camera_paper(page, TEXT, sealed_text[1]["qr"], border=False)

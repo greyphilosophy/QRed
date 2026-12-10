@@ -168,9 +168,14 @@ it.each([35, 40])("ranks dense v%i by either visible timing stripe", version => 
       const covered = field(row, col) || field(col, row) ||
         (visible !== "row" && timing(row, col)) || (visible !== "column" && timing(col, row));
       const offset = (y * width + x) * 4;
-      data[offset] = data[offset + 1] = data[offset + 2] = covered ? 25 : modules.get(row, col) ? 205 : 245;
+      // A shadow across the middle of the page makes bare paper darker
+      // than ink at the corners. Read timing against the local paper level.
+      const distance = Math.abs(x / width + y / height - .5);
+      const paper = Math.round(130 + 90 * Math.min(1, Math.max(0, (distance - .29) * 7)));
+      const gray = modules.get(row, col) ? Math.round(.84 * paper) : paper;
+      data[offset] = data[offset + 1] = data[offset + 2] = covered ? 25 : gray;
     }
-    const image = { data, width, height };
+    const image = { data, width, height, paperAt: paperBrightnessMap({ data, width, height }, mapping) };
     expect(versionPatternMatches(image, mapping, region, version)).toBe(false);
     return chooseVersions(image, mapping, region);
   }
@@ -316,6 +321,7 @@ it("estimates only covered paper tiles with nearby measured evidence, without pr
   // Only the two covered columns within reach of each edge can be estimated.
   expect([at(10), at(11), at(15), at(16)]).toEqual([130, 130, 220, 220]);
   expect([at(12), at(13), at(14)]).toEqual([35, 35, 35]);
+  // Bright colored glyphs must not raise the local paper estimate in shadow.
   expect(at(5, 5)).toBe(130);
   expect(paperAt.coveredTiles).toBe(4 * 32 + 1);
   expect(data).toEqual(original);

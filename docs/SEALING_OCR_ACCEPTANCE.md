@@ -139,6 +139,22 @@ zone. A one-level faint pixel, a colored pixel, or added wording in a light
 module or quiet zone prevents proof. Nearby text and missing signed content
 remain reviewable even when the navigation QR still decodes.
 
+When a caption suggests a first-page navigation code, the verifier searches
+a bounded crop. If the usual midpoint cutoff finds no code, it can retry
+once at 40% of the measured ink-to-paper range for the standard URL or a
+weak q/g ambiguity. Only a decoded version 1 QRed link in the expected
+position can establish the caption location. An unconfirmed caption remains
+a visible marking with its original spelling in recognition details. The
+standard printing label is separate from signed wording. The original and
+contrast-assisted readings both contribute markings. Identical readings
+at the same location share one decision.
+
+For extra text, the review separates reliably located word groups with a
+gap greater than four word heights. Each group has its own decision, page
+highlight and local close-up. Signed replacements, ambiguous word-to-box
+mappings and overlapping readings of one table rule stay together.
+Review choices leave the underlying comparison and signature unchanged.
+
 The full navigation panel, including its white backing and caption area, is
 also checked against reliably registered signed text rows. A panel overlapping
 such a row requires located review independently of what OCR happens to read

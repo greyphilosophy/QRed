@@ -312,7 +312,7 @@ it("shows a faint addition from the first reading when contrast-assisted text ag
   ocr.read.mockResolvedValue({ words: [word("Friday")], originalReading: [word("Friday"),
     { ...word("Paid"), confidence: 40, bbox: {x0:10,y0:50,x1:90,y1:70} }], contrastAssisted: true });
   const view = renderPageReview(<PhotoTextVerification results={[page]} scanPhotos={[capture(1, "first", "unused")]} />);
-  await screen.findByText("Possible extra text");
+  await screen.findByText("Possible extra text", { selector: ".review-sealed-text strong" });
   expect(view.container.querySelector(".photo-summary.uncertain")).toBeNull();
   expect(view.container.querySelector(".review-progress")).toBeTruthy();
   const original = currentCard(view.container);
@@ -1063,4 +1063,37 @@ it("closes recognition details when another page or capture has the same finding
   await waitFor(() => expect(currentDetails(view.container)?.textContent).toContain("Photo reading: Tuesday"));
   expect(currentDetails(view.container).open).toBe(false);
   expect(currentDetails(view.container).textContent).not.toContain("Saturday");
+});
+
+// Distant additions on one OCR line need independent decisions and close-ups.
+// Putting the whole line back in the crop makes the selected word illegible.
+it("reviews a logo and a distant added word separately and preserves both answers", async () => {
+  const signed = { ...page, page_count: 1 };
+  ocr.open.mockResolvedValue({ width: 1000, height: 1300 });
+  const extra = (text, x) => ({ text, confidence: 95, bbox: { x0: x, y0: 200, x1: x + 60, y1: 220 } });
+  ocr.read.mockResolvedValue([word("Friday"), extra("Crest", 100), extra("VOID", 800)]);
+  const view = renderPageReview(<PhotoTextVerification results={[signed]} scanPhotos={[capture(1, "first", "unused")]} />);
+  await screen.findByText("Reading 1 of 2", { selector: ".photo-finding-heading" });
+  const check = (text, x, otherX) => {
+    const card = currentCard(view.container);
+    expect(currentDetails(view.container).textContent).toContain("Photo reading: " + text);
+    const marks = card.querySelectorAll(".difference-location-mark");
+    expect(marks).toHaveLength(1);
+    expect(Number(marks[0].getAttribute("x"))).toBe(x);
+    const crop = card.querySelector(".difference-crop").getAttribute("viewBox");
+    const [left, , width] = crop.split(" ").map(Number);
+    expect(left <= x && left + width >= x + 60).toBe(true);
+    expect(left > otherX + 60 || left + width < otherX).toBe(true);
+    fireEvent.click(within(card).getByRole("button", { name: "Enlarge close-up" }));
+    expect(screen.getByRole("dialog").querySelector("svg").getAttribute("viewBox")).toBe(crop);
+    fireEvent.click(screen.getByRole("button", { name: "Back to review" }));
+  };
+  check("Crest", 100, 800);
+  fireEvent.click(screen.getByRole("button", { name: "Looks original" }));
+  check("VOID", 800, 100);
+  expect(screen.getByRole("button", { name: "Looks original" }).getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(screen.getByRole("button", { name: "Looks added" }));
+  const summary = screen.getByRole("region", { name: "Review summary" });
+  for (const label of ["No difference", "Difference found"])
+    expect(within(summary).getByText(label).nextElementSibling.textContent).toBe("1");
 });

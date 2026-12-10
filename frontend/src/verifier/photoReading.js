@@ -246,7 +246,9 @@ export function comparePageReading(expected, reading, dimensions, evidence, opti
     .filter(indices => !navigationOverlaps.some(finding =>
       indices.every(index => insideNavigationPanel(words[index].bbox, finding.boxes[0]))))
     .map(indices => ({ observed: indices.map(index => words[index].text).join(" "),
-    boxes: indices.map(index => words[index].bbox) }));
+    boxes: indices.map(index => words[index].bbox),
+    ...(indices.length === 3 && indices.every(index => words[index].navigationCaption)
+      ? { navigationCaption: true } : {}) }));
   if (comparison.status === "matches" && (contrastAssisted || (originalComparison && originalComparison.status !== "matches") ||
       markings.length || navigationOverlaps.length || retryReviews.length || inkInspection?.regions?.length || inkInspection?.complete === false)) comparison.status = "uncertain";
   return { ...comparison, contrastAssisted, markings, navigationOverlaps, retryReviews, originalComparison,
