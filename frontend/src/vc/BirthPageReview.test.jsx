@@ -54,11 +54,25 @@ it("prioritizes the differing date, keeps missing values unlocated and links the
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:private");
 });
 
-it("shows matching fields without requiring decisions, and allows review of matches", async () => {
+it("opens a complete OCR match at the summary with issuer uncertainty intact and optional review", async () => {
   ocr.readBirthPage.mockResolvedValueOnce(page("Tim Doe", "DOB: 2023-10-05", "Male"));
   const view = render(renderCard());
   expect(await screen.findByText("3 of 3 fields matched by OCR · 0 flagged")).toBeTruthy();
-  expect(view.container.querySelector(".review-reading")).toBeNull();
+  const summary = screen.getByRole("region", { name: "Review summary" });
+  expect(summary.textContent).toContain("3 of 3 fields matched by OCR");
+  expect(summary.textContent).not.toMatch(/0 of 0|fields reviewed|authenticated|verified/i);
+  expect(screen.getByText("Issuer authority unconfirmed")).toBeTruthy();
+  expect(screen.getByText("Signature matches the key in this QR code.")).toBeTruthy();
+  expect(screen.getByText("Revocation status unavailable")).toBeTruthy();
+  expect(view.container.querySelector(".review-reading, .review-totals, .photo-stage")).toBeNull();
+  expect(screen.queryByText("Check printed birth date")).toBeNull();
+  expect(screen.queryByText("Revisit readings")).toBeNull();
+  fireEvent.click(screen.getByText("View full page"));
+  expect(screen.getByText("Check printed birth date")).toBeTruthy();
+  expect(view.container.querySelectorAll(".photo-stage .matched")).toHaveLength(4);
+  fireEvent.click(screen.getByText("Back to summary"));
+  expect(screen.getByRole("region", { name: "Review summary" })).toBeTruthy();
+  expect(ocr.readBirthPage).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByText("Review all fields"));
   expect(view.container.querySelector(".review-reading").textContent).toContain("Tim Doe");
   fireEvent.click(screen.getByLabelText("Automatically load next"));
@@ -68,6 +82,8 @@ it("shows matching fields without requiring decisions, and allows review of matc
   expect(view.container.querySelectorAll(".photo-stage rect.different")).toHaveLength(2);
   expect(view.container.querySelector('[data-field="name"]').dataset.status).toBe("match");
   expect(screen.getByText("1/3 reviewed")).toBeTruthy();
+  fireEvent.click(screen.getByText("Review summary"));
+  expect(screen.getByText("1 of 3 fields reviewed · 1 different · 0 uncertain")).toBeTruthy();
 });
 
 it("keeps competing dates visible in the same review and offers the independent manual tool", async () => {
@@ -123,4 +139,31 @@ it("keeps decisions about OCR matches when returning to an earlier summary", asy
     window.dispatchEvent(new PopStateEvent("popstate", { state: summary }));
   });
   expect(screen.getByText("2 of 3 fields reviewed · 2 different · 0 uncertain")).toBeTruthy();
+});
+
+it.each([
+  ["missing", ["Tim Doe", "Male"]],
+  ["uncertain", ["Tim Doe", "2023-10-05", "Male"]],
+  ["changed", ["Tim Doe", "DOB: 2022-10-05", "Male"]],
+  ["unreadable", []],
+])("keeps %s fields in guided review instead of opening a match summary", async (_, lines) => {
+  ocr.readBirthPage.mockResolvedValueOnce(page(...lines));
+  render(renderCard());
+  expect(await screen.findByText("Reading 1 of " + (lines.length ? 1 : 3))).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Review summary" })).toBeNull();
+  expect(screen.getByText("Date of birth", { selector: ".review-reason" })).toBeTruthy();
+});
+
+it.each([
+  [{ issuerTrusted: true }, "Issuer recognized"],
+  [{ expired: true }, "This credential has expired."],
+  [{ notYetValid: true }, "Credential or signature is dated in the future."],
+])("preserves credential status on a complete match (%s)", async (status, message) => {
+  ocr.readBirthPage.mockResolvedValueOnce(page("Tim Doe", "DOB: 2023-10-05", "Male"));
+  render(<BirthCredential active credential={{ state: "signed", frame: new Blob(["image"]),
+    result: { fields, issuer: "https://hospital.example/issuer", ...status } }} />);
+  expect(await screen.findByRole("region", { name: "Review summary" })).toBeTruthy();
+  expect(screen.getByText(message)).toBeTruthy();
+  expect(screen.getByText("Revocation status unavailable")).toBeTruthy();
+  expect(Boolean(screen.queryByText("Issuer authority unconfirmed"))).toBe(!status.issuerTrusted);
 });

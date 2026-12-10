@@ -8,7 +8,7 @@ const errors = {
   invalid: "Signature check failed. Do not rely on this credential.",
 };
 
-export function BirthCredential({ credential: { state, result, frame }, active }) {
+export function BirthCredential({ credential: { state, result, frame }, active, onFinish }) {
   const heading = useRef(null);
   useEffect(() => {
     if (active && state !== "checking") {
@@ -22,19 +22,17 @@ export function BirthCredential({ credential: { state, result, frame }, active }
     {state === "checking" && <p role="status">Checking the QR signature on this device…</p>}
     {errors[state] && <p role="alert">{errors[state]}</p>}
     {state === "signed" && <>
-      <div className="birth-issuer">
+      <div className="birth-issuer" data-recognized={result.issuerTrusted === true}>
         <strong role="status">{result.issuerTrusted ? "Issuer recognized" : "Issuer authority unconfirmed"}</strong>
         <p>Claimed issuer <bdi>{result.issuer}</bdi></p>
         <p>Signature matches the key in this QR code.</p>
+        {!result.issuerTrusted && <p>QRed can’t confirm that this key belongs to an authorized issuer.</p>}
         <p>Revocation status unavailable</p>
-        <details><summary>Signing key</summary>
-          {!result.issuerTrusted && <p>QRed cannot confirm that this key belongs to an authorized birth certificate issuer.</p>}
-          <code>{result.keyId}</code>
-        </details>
+        <details><summary>Signing key</summary><code>{result.keyId}</code></details>
       </div>
       {result.notYetValid && <p role="alert">Credential or signature is dated in the future.</p>}
       {result.expired && <p role="alert">This credential has expired.</p>}
-      <BirthPageReview fields={result.fields} frame={frame} active={active} />
+      <BirthPageReview fields={result.fields} frame={frame} active={active} onFinish={onFinish} />
     </>}
   </section>;
 }

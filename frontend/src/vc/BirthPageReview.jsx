@@ -36,7 +36,7 @@ function pageReview(fields, reading, url, failed = false) {
     page: { content: "" }, comparison: { words } } };
 }
 
-export function BirthPageReview({ fields, frame, active }) {
+export function BirthPageReview({ fields, frame, active, onFinish }) {
   const [review, setReview] = useState(() => frame ? null : pageReview(fields));
   const [progress, setProgress] = useState();
   const [attempt, setAttempt] = useState(0);
@@ -70,7 +70,7 @@ export function BirthPageReview({ fields, frame, active }) {
   return <>
     {review.failed && <div role="alert"><p>Text recognition failed. Compare the fields by eye or try again.</p>
       <button type="button" onClick={() => { setReview(null); setProgress(); setAttempt(attempt + 1); }}>Read page again</button></div>}
-    <FieldReview review={review} active={active} frame={frame} />
+    <FieldReview review={review} active={active} frame={frame} onFinish={onFinish} />
   </>;
 }
 
@@ -79,14 +79,17 @@ function focus(ref) {
   ref.current?.scrollIntoView?.({ block: "start" });
 }
 
-function FieldReview({ review: { values, items, page, located, failed }, active, frame }) {
+function FieldReview({ review: { values, items, page, located, failed }, active, frame, onFinish }) {
+  const flagged = items.filter(item => item.status !== "match");
+  const completeMatch = located && !flagged.length;
   const [decisions, setDecisions] = useState({});
-  const [position, setPosition] = useState({ index: 0, summary: false, all: false });
+  const [position, setPosition] = useState({ index: 0, summary: completeMatch, all: false });
   const [viewer, setViewer] = useState(null);
   const [autoAdvance, setAutoAdvance] = useState(true);
   const advanced = useRef(false), reading = useRef(null), overview = useRef(null), summaryHeading = useRef(null);
-  const { index, summary, all } = position;
-  const flagged = items.filter(item => item.status !== "match");
+  const { index, summary } = position;
+  const all = position.all || items.some(item => item.status === "match" && decisions[item.id]);
+  const matchSummary = summary && completeMatch && !all;
   const queue = all ? items : flagged;
   const counts = reviewCounts(queue, decisions);
   const item = queue[index];
@@ -94,7 +97,7 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
   function restore(next) {
     advanced.current = false;
     setViewer(null);
-    setPosition(current => ({ ...next, all: current.all || next.all }));
+    setPosition(next);
   }
   const remember = useReviewHistory({ active, position, onRestore: restore });
   function move(nextIndex, showSummary = false, includeAll = all) {
@@ -116,20 +119,39 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
   const previousPosition = useRef(position);
   useEffect(() => {
     if (!active) { setViewer(null); return; }
-    if (previousPosition.current !== position) focus(summary ? summaryHeading : reading);
+    const moved = previousPosition.current !== position;
+    if (matchSummary) {
+      if (moved) summaryHeading.current?.focus({ preventScroll: true });
+      summaryHeading.current?.closest(".birth-credential")?.scrollIntoView?.({ block: "start" });
+    } else if (moved) focus(summary ? summaryHeading : item ? reading : overview);
     previousPosition.current = position;
-  }, [active, position, summary]);
+  }, [active, position, summary, matchSummary, item]);
   const resume = queue.findIndex(entry => !decisions[entry.id]);
   const matched = values.length - flagged.length;
+  const progress = located ? <p className="birth-progress" role="status">{matched} of {values.length} fields matched by OCR · {flagged.length} flagged</p>
+    : !failed && <p className="birth-progress" role="status">No printed fields located. Scan the whole page or compare by eye.</p>;
+  const signedFields = <details className="birth-fields">
+    <summary>Signed fields</summary>
+    <dl>{values.map(field => <div className="birth-field" key={field.id} data-field={field.id} data-status={field.status}>
+      <dt>{field.label}</dt><dd><bdi>{field.value}</bdi><span>{labels[field.status]}</span></dd>
+    </div>)}</dl>
+  </details>;
+  const reviewAll = matched > 0 && !all &&
+    <button type="button" className="photo-overview-link" onClick={() => move(0, false, true)}>Review all fields</button>;
+  if (matchSummary) return <section className="review-summary birth-match" aria-label="Review summary">
+    <h3 tabIndex={-1} ref={summaryHeading}>Review summary</h3>
+    {progress}
+    <p className="photo-note">Only the QR data is signed. Check the page for changes that text recognition might have missed.</p>
+    {signedFields}
+    <div className="birth-match-actions">
+      <button type="button" className="photo-overview-link" onClick={() => move(0)}>View full page</button>
+      {reviewAll}
+      {onFinish && <button type="button" className="qred-outcome-next" onClick={onFinish}>Check another document</button>}
+    </div>
+  </section>;
   return <section className="photo-result" aria-label="Compare the printed certificate">
-    {located ? <p className="birth-progress" role="status">{matched} of {values.length} fields matched by OCR · {flagged.length} flagged</p>
-      : !failed && <p className="birth-progress" role="status">No printed fields located. Scan the whole page or compare by eye.</p>}
-    <details className="birth-fields">
-      <summary>Signed fields</summary>
-      <dl>{values.map(field => <div className="birth-field" key={field.id} data-field={field.id} data-status={field.status}>
-        <dt>{field.label}</dt><dd><bdi>{field.value}</bdi><span>{labels[field.status]}</span></dd>
-      </div>)}</dl>
-    </details>
+    {progress}
+    {signedFields}
     {summary ? <section className="review-summary" aria-label="Review summary">
       <h3 tabIndex={-1} ref={summaryHeading}>Review summary</h3>
       <p className="review-summary-status" role="status">{counts.reviewed} of {counts.total} fields reviewed · {counts.differs} different · {counts.unsure} uncertain</p>
@@ -143,7 +165,8 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
         onOverview={page.url ? () => focus(overview) : undefined} onSummary={() => move(index, true)} />
       {page.url && <section className="photo-full-page" aria-label="Full page photo">
         <div className="photo-overview-header"><h4 tabIndex={-1} ref={overview}>Full page</h4>
-          {item && <button type="button" onClick={() => focus(reading)}>Back to reading</button>}
+          {item ? <button type="button" onClick={() => focus(reading)}>Back to reading</button>
+            : completeMatch && <button type="button" onClick={() => move(0, true)}>Back to summary</button>}
         </div>
         <PagePhoto page={page} contentDifferences={located ? queue.map(entry => entry.difference) : []}
           decisions={queue.map(entry => decisions[entry.id])} finding={item ? index : -1} onFinding={move} showAll
@@ -152,7 +175,7 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
           </ul> : <p className="photo-note">No fields could be highlighted.</p>} />
       </section>}
     </>}
-    {matched > 0 && !all && <button type="button" className="photo-overview-link" onClick={() => move(0, false, true)}>Review all fields</button>}
+    {reviewAll}
     <p className="photo-note">The signature covers the QR data only. Check the original page for misread values, missing fields and other changes.</p>
     {date && <BirthDateCheck frame={frame} date={date} />}
     {active && viewer && item && <ReadingViewer page={page} item={item} decision={decisions[item.id]}

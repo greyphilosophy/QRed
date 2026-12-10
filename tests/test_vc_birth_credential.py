@@ -105,11 +105,15 @@ def _open_file(page, file):
 
 def _signed_credential(page, file, *, timeout=20000):
     result = _open_file(page, file)
+    _assert_unconfirmed_issuer(result, timeout=timeout)
+    return result
+
+
+def _assert_unconfirmed_issuer(result, *, timeout=5000):
     expect(result.get_by_text("Signature matches the key in this QR code.")).to_be_visible(timeout=timeout)
     expect(result.get_by_text("Issuer authority unconfirmed")).to_be_visible()
     expect(result.get_by_text("Revocation status unavailable")).to_be_visible()
     expect(result.get_by_text("https://hospital.example/issuer", exact=True)).to_be_visible()
-    return result
 
 
 def _finish(page):
@@ -180,8 +184,29 @@ def test_automatic_birth_year_review_uses_visible_pixels_offline(offline_page):
     expect(result.locator(".birth-field[data-field=birthDate]")).to_have_attribute("data-status", "match", timeout=30000)
     expect(result.locator(".birth-field[data-status=match]")).to_have_count(11)
     expect(result.locator(".review-reading")).to_have_count(0)
+    # The issuer warning must survive the switch from reading the signature
+    # to showing the finished OCR result, even when every field matches.
+    summary = result.locator(".review-summary")
+    expect(summary).to_be_visible()
+    _assert_unconfirmed_issuer(result)
+    expect(result.locator(".photo-full-page")).to_be_hidden()
+    expect(page.locator("#qr-image")).to_be_hidden()
+    expect(result.get_by_text("Issuer authority unconfirmed")).to_be_in_viewport()
+    expect(summary.get_by_role("button", name="Check another document")).to_be_in_viewport(ratio=1)
+    result.get_by_role("button", name="View full page", exact=True).click()
     expect(result.locator(".photo-stage .photo-word.matched").first).to_be_visible()
-    _finish(page)
+    result.get_by_role("button", name="Back to summary", exact=True).click()
+    expect(summary).to_be_visible()
+    expect(result.get_by_text("Issuer authority unconfirmed")).to_be_in_viewport()
+    expect(result.locator(".photo-full-page")).to_be_hidden()
+    result.get_by_role("button", name="Review all fields", exact=True).click()
+    expect(result.locator(".review-reading")).to_be_visible()
+    page.go_back()
+    expect(summary).to_be_visible()
+    result.get_by_role("button", name="Check another document", exact=True).click()
+    expect(page.get_by_role("button", name="File", exact=True)).to_be_visible()
+    expect(page.locator("body")).not_to_contain_text("Tim Doe")
+    expect(result).to_have_count(0)
 
     for pdf in (False, True):
         result = _signed_credential(page, _certificate(source, 2022, pdf=pdf), timeout=60000)
@@ -189,6 +214,7 @@ def test_automatic_birth_year_review_uses_visible_pixels_offline(offline_page):
         # reading. A valid signature must not hide a changed printed year.
         reading = result.locator(".photo-differences .review-reading")
         expect(reading.locator(".birth-observed")).to_be_visible(timeout=30000)
+        expect(result.locator(".review-summary")).to_be_hidden()
         expect(result.locator(".birth-field[data-field=birthDate]")).to_have_attribute("data-status", "different")
         expect(result.locator(".birth-field[data-status=match]")).to_have_count(10)
         expect(result.locator(".photo-stage .photo-word.different.current-finding")).to_be_visible()
