@@ -49,9 +49,6 @@ async function partialWatermark(file, records, index, recovered, progress) {
 async function finishWithSheets(bytes, records, onPageParts, watermarkLayout, progress) {
   await sealingCheckpoint(progress, "placing");
   const firstWatermark = watermarkLayout?.[0];
-  // A complete on-page watermark still needs a visible route to verification.
-  // When the navigation QR cannot be retained, keep that watermark and put
-  // the instruction on a complete document seal sheet, as this mode allows.
   const missingNavigation = firstWatermark && !firstWatermark.entry && !firstWatermark.entryText;
   const needsSheet = records.some(({ seals }, index) => onPageParts[index].length < seals.length) || missingNavigation;
   const bundle = needsSheet ? await createDocumentBundle(records) : null;
