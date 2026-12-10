@@ -1,6 +1,10 @@
 """Offline checks of the actual W3C QR, synthetic print and an altered credential."""
 import io
 import subprocess
+from datetime import datetime, timezone
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 
 import pytest
 from PIL import Image, ImageDraw, ImageFont
@@ -234,3 +238,76 @@ def test_automatic_birth_year_review_uses_visible_pixels_offline(offline_page):
         reading.get_by_role("button", name="Difference found", exact=True).click()
         expect(result.locator(".review-summary")).to_contain_text("1 different")
         _finish(page)
+
+
+@pytest.fixture
+def registry_site(tmp_path):
+    site = tmp_path / "site"
+    subprocess.run(["node", "tests/registry_fixture.mjs", str(site)], cwd=ROOT, check=True)
+    handler = partial(SimpleHTTPRequestHandler, directory=str(site))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}", site
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(browser, registry_site):
+    origin, site = registry_site
+    source = fixture_path("w3c-birth-certificate", "example-1-qr.gif")
+    context = browser.new_context(service_workers="allow", viewport={"width": 390, "height": 844},
+                                  is_mobile=True, has_touch=True)
+    try:
+        guard = OfflineNetworkGuard(context, origin, build=site)
+        page = context.new_page()
+        page.clock.set_fixed_time(datetime(2026, 12, 2, tzinfo=timezone.utc))
+        # Sync must run before the user selects any file. Reload once online
+        # under service-worker control to cache the HTML and initial JS too.
+        with page.expect_response(origin + "/registry/issuers.jws") as sync:
+            page.goto(origin, wait_until="networkidle")
+        assert sync.value.ok and sync.value.body() == (site / "registry/issuers.jws").read_bytes()
+        wait_for_offline_resources(page)
+        page.reload(wait_until="networkidle")
+        prepare_text_for_offline(page)
+        wait_for_offline_resources(page, photo=True)
+        page.get_by_role("button", name="QRed home").click()
+
+        for year in (2023, 2022):
+            if year == 2022:
+                guard.allow_resources()
+                context.set_offline(True)
+                page.reload(wait_until="networkidle")
+            # The first check runs with navigator.onLine true, so attempted
+            # lookups masked by an offline-only fast path are caught too.
+            guard.block(offline=year == 2022)
+            assert page.evaluate("navigator.onLine") == (year == 2023)
+            result = _open_file(page, _certificate(source, year, pdf=False))
+            expect(result.get_by_text("Issuer recognized", exact=True)).to_be_visible(timeout=20000)
+            expect(result.get_by_text("Utopia Hospital")).to_be_visible()
+            expect(result.get_by_text("Authorized to issue birth certificates.")).to_be_visible()
+            expect(result.get_by_text("Signature matches the key in this QR code.")).to_be_visible()
+            expect(result.get_by_text("Revocation status unavailable")).to_be_visible()
+            updated = result.get_by_text("Issuer list updated")
+            expect(updated).to_contain_text("current")
+            expect(updated.locator("time")).to_have_attribute("datetime", "2026-12-01T00:00:00Z")
+            if year == 2023:
+                expect(result.locator(".birth-field[data-status=match]")).to_have_count(11, timeout=30000)
+                expect(result.locator(".review-reading")).to_have_count(0)
+                expect(result.locator(".birth-match")).to_be_visible()
+                expect(result.get_by_text("Issuer recognized", exact=True)).to_be_in_viewport()
+                expect(result.get_by_role("button", name="Check another document")).to_be_in_viewport(ratio=1)
+            else:
+                # A trusted issuer and unchanged QR must still leave changed
+                # paper pixels to independent OCR and human review.
+                reading = result.locator(".photo-differences .review-reading")
+                _assert_changed_digit(reading.locator(".review-reference .review-text, .birth-observed .review-text"))
+                reading.get_by_role("button", name="Difference found", exact=True).click()
+                expect(result.locator(".review-summary")).to_contain_text("1 different")
+            _finish(page)
+            page.wait_for_load_state("networkidle")
+            guard.assert_quiet()
+    finally:
+        context.close()

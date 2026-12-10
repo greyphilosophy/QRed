@@ -11,7 +11,8 @@ import { readFixture } from "../testSupport/fixtureFiles.js";
 import { digest } from "../verifier/testSupport/sealingOcrTrace.js";
 import { barcodeBytes, decodeBarcode, documentLoader } from "./credentialBarcode.js";
 import { verifyBirthCredential } from "./verify.js";
-import trustedIssuers from "./trustedBirthIssuers.json" with { type: "json" };
+import { validateSnapshot } from "../registry/protocol.js";
+import { assessIssuer } from "./authorization.js";
 
 let example, credential;
 beforeAll(async () => {
@@ -85,38 +86,155 @@ it.each([
   expect(await verifyBirthCredential(await barcode(changed))).toEqual({ proofValid: false });
 });
 
-it("requires the exact issuer AND key, with valid dates, even for a correctly signed replacement", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
+const issuerId = "https://registrar.example/";
+const webId = "did:web:fictional-records.gov:vital:records";
+const dates = { effectiveAt: "2026-01-01T00:00:00Z", expiresAt: "2028-01-01T00:00:00Z" };
+
+function disposableKey(id) {
   const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const { x, y } = publicKey.export({ format: "jwk" });
-  const multikey = "z" + base58(Uint8Array.of(0x80, 0x24, 2 | (Buffer.from(y, "base64url").at(-1) & 1),
+  const publicKeyMultibase = "z" + base58(Uint8Array.of(0x80, 0x24, 2 | (Buffer.from(y, "base64url").at(-1) & 1),
     ...Buffer.from(x, "base64url")));
-  const keyId = "did:key:" + multikey;
+  return { privateKey, key: { id: id ?? "did:key:" + publicKeyMultibase, publicKeyMultibase, ...dates, state: "active" } };
+}
+
+function issuerRecord(key, changes) {
+  return { id: issuerId, organization: "Fictional Records", domain: "registrar.example", jurisdiction: "Utopia",
+    credentialTypes: ["BirthCertificateCredential"], ...dates, state: "active", keys: [key], ...changes };
+}
+
+function snapshot(...issuers) {
+  const date = delta => new Date(Date.now() + delta).toISOString();
+  return validateSnapshot({ schema: 1, authority: "fictional", version: 1, issuedAt: date(-1000),
+    refreshAfter: date(3600000), expiresAt: date(7200000), issuers });
+}
+
+async function signedBarcode({ key, privateKey }, issuer = issuerId, created = credential.proof.created) {
   const { proof, ...document } = structuredClone(credential);
-  document.issuer = "https://registrar.example/";
+  document.issuer = issuer;
   document.credentialSubject.newborn.name = "Avery Example";
   document.validUntil = "2027-01-01T00:00:00Z";
-  proof.verificationMethod = keyId;
+  proof.verificationMethod = key.id;
+  proof.created = created;
   const config = { "@context": document["@context"], ...proof };
   delete config.proofValue;
   const hash = async value => digest(await cryptosuite.canonize(value, { documentLoader }));
   const message = Buffer.from(await hash(config) + await hash(document), "hex");
   proof.proofValue = "z" + base58(sign("sha256", message, { key: privateKey, dsaEncoding: "ieee-p1363" }));
-  const text = await barcode({ ...document, proof });
-  const { issuer } = document;
-  expect(await verifyBirthCredential(text)).toMatchObject({ proofValid: true, issuerTrusted: false });
-  const previous = trustedIssuers.length;
-  try {
-    trustedIssuers.push({ issuer, keyId: credential.proof.verificationMethod }, { issuer: credential.issuer, keyId });
-    expect((await verifyBirthCredential(text)).issuerTrusted).toBe(false);
-    trustedIssuers.push({ issuer, keyId });
-    expect(await verifyBirthCredential(text)).toMatchObject({ proofValid: true, issuerTrusted: true, status: "unavailable" });
-    vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
-    expect(await verifyBirthCredential(text)).toMatchObject({ proofValid: true, issuerTrusted: false, expired: true });
-    vi.setSystemTime(new Date("2026-11-01T00:00:00Z"));
-    expect(await verifyBirthCredential(text)).toMatchObject({ proofValid: true, issuerTrusted: false, notYetValid: true });
-  } finally { trustedIssuers.splice(previous); }
+  return barcode({ ...document, proof });
+}
+
+function setClock() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
+}
+
+it("requires the exact issuer AND key, with valid dates, even for a correctly signed replacement", async () => {
+  setClock();
+  const signer = disposableKey(), stranger = disposableKey();
+  const text = await signedBarcode(signer);
+  const issuer = issuerRecord(signer.key);
+  expect(await verifyBirthCredential(text)).toMatchObject({ proofValid: true, issuerTrusted: false, reason: "unavailable" });
+  // The same public key under another issuer on the same domain cannot authorize this claim.
+  const other = issuerRecord(signer.key, { id: issuerId + "other" });
+  expect(await verifyBirthCredential(text, snapshot(other))).toMatchObject({
+    proofValid: true, issuerTrusted: false, recognized: false, reason: "unknown",
+  });
+  expect(await verifyBirthCredential(text, snapshot(issuerRecord(stranger.key), other))).toMatchObject({
+    proofValid: true, issuerTrusted: false, recognized: true, reason: "key",
+  });
+  const result = await verifyBirthCredential(text, snapshot(issuer));
+  expect(result).toMatchObject({ proofValid: true, recognized: true, issuerTrusted: true,
+    organization: "Fictional Records", credentialType: "BirthCertificateCredential", reason: "authorized", status: "unavailable" });
+  vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
+  expect(await verifyBirthCredential(text, snapshot(issuer))).toMatchObject({
+    proofValid: true, issuerTrusted: false, expired: true, reason: "credential-dates",
+  });
+  vi.setSystemTime(new Date("2026-11-01T00:00:00Z"));
+  expect(await verifyBirthCredential(text, snapshot(issuer))).toMatchObject({
+    proofValid: true, issuerTrusted: false, notYetValid: true, reason: "credential-dates",
+  });
+});
+
+it("preserves proof and credential status independently of authorization scope, state, dates and freshness", async () => {
+  setClock();
+  const signer = disposableKey(), { key } = signer;
+  const text = await signedBarcode(signer);
+  const active = issuerRecord(key, { credentialTypes: ["DeathCertificateCredential", "BirthCertificateCredential"] });
+  const current = snapshot(active);
+  const result = await verifyBirthCredential(text, current);
+  expect(result.issuerTrusted).toBe(true);
+  for (const [changes, reason] of [
+    [{ credentialTypes: ["DeathCertificateCredential"] }, "type"],
+    [{ state: "suspended" }, "suspended"], [{ state: "revoked" }, "revoked"],
+    [{ keys: [{ ...key, state: "revoked" }] }, "key-revoked"],
+    [{ effectiveAt: "2026-11-30T15:20:17Z" }, "dates"], [{ expiresAt: "2026-12-01T00:00:00Z" }, "dates"],
+    [{ keys: [{ ...key, effectiveAt: "2026-11-30T15:20:17Z" }] }, "dates"],
+    [{ keys: [{ ...key, expiresAt: "2026-12-01T00:00:00Z" }] }, "dates"],
+  ]) {
+    const next = snapshot(issuerRecord(key, changes));
+    expect(await verifyBirthCredential(text, next)).toMatchObject({
+      proofValid: true, recognized: true, issuerTrusted: false, reason, status: "unavailable",
+    });
+    expect(assessIssuer(result, next)).toMatchObject({ issuerTrusted: false, reason });
+  }
+  for (const [date, reason] of [[current.refreshAfter, "stale"], [current.expiresAt, "expired"]]) {
+    vi.setSystemTime(new Date(date));
+    expect(await verifyBirthCredential(text, current)).toMatchObject({ proofValid: true, issuerTrusted: false, reason });
+  }
+});
+
+it("uses only the exact local did:web method, without online resolution or reusing authorization after a key change", async () => {
+  setClock();
+  vi.stubGlobal("fetch", vi.fn(() => { throw Error("Unexpected network access"); }));
+  const signer = disposableKey(webId + "#key-1");
+  const record = issuerRecord(signer.key, { id: webId, domain: "fictional-records.gov" });
+  const text = await signedBarcode(signer, webId);
+  const result = await verifyBirthCredential(text, snapshot(record));
+  expect(result).toMatchObject({ proofValid: true, issuerTrusted: true, issuer: webId, keyId: signer.key.id });
+  const replaced = snapshot({ ...record, keys: [disposableKey(signer.key.id).key] });
+  expect(await verifyBirthCredential(text, replaced)).toEqual({ proofValid: false });
+  // A review already on screen was verified with the previous material under this same identifier.
+  expect(assessIssuer(result, replaced)).toMatchObject({ issuerTrusted: false, reason: "key" });
+  const differentFragment = { ...signer.key, id: webId + "#key-2" };
+  for (const missing of [null, snapshot({ ...record, keys: [differentFragment] })]) {
+    expect(await verifyBirthCredential(text, missing)).toEqual({ proofValid: null, issuer: webId, keyId: signer.key.id });
+  }
+  expect(await verifyBirthCredential(await signedBarcode(signer, webId + ":other"), snapshot(record)))
+    .toEqual({ proofValid: null, issuer: webId + ":other", keyId: signer.key.id });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("checks historical signatures after rotation while authorizing only the new key", async () => {
+  setClock();
+  const old = disposableKey(webId + "#old"), next = disposableKey(webId + "#new");
+  const transition = "2026-11-30T16:00:00Z";
+  const rotated = snapshot(issuerRecord(old.key, { id: webId, domain: "fictional-records.gov", keys: [
+    { ...old.key, state: "retired", expiresAt: transition }, { ...next.key, effectiveAt: transition },
+  ] }));
+  // The holder of a retired key could backdate the proof. A matching signature still has historical value.
+  for (const [signer, time, reason] of [
+    [old, credential.proof.created, "retired"], [old, transition, "dates"],
+    [next, credential.proof.created, "dates"], [next, transition, "authorized"],
+  ]) {
+    expect(await verifyBirthCredential(await signedBarcode(signer, webId, time), rotated)).toMatchObject({
+      proofValid: true, recognized: true, issuerTrusted: reason === "authorized", reason,
+    });
+  }
+});
+
+it("rejects malformed web identifiers before lookup and keeps untrusted resource names offline", async () => {
+  vi.stubGlobal("fetch", vi.fn());
+  for (const id of ["did:web:127.0.0.1", "did:web:example.gov%3A8080", "did:web:foo@evil.gov",
+    "did:web:example.gov:..", "did:web:example.gov?status", "did:web:example.gov/path"]) {
+    const changed = structuredClone(credential);
+    changed.issuer = id;
+    await expect(verifyBirthCredential(await barcode(changed))).rejects.toThrow();
+    changed.issuer = webId;
+    changed.proof.verificationMethod = id + "#key";
+    await expect(verifyBirthCredential(await barcode(changed))).rejects.toThrow();
+  }
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it.each([

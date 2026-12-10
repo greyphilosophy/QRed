@@ -1,0 +1,144 @@
+import { spawnSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
+import { Buffer } from "node:buffer";
+import { execPath, platform } from "node:process";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { encode } from "base58-universal";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { administer } from "../../scripts/issuerRegistry.mjs";
+import { authenticateRegistry } from "./protocol.js";
+
+const authority = "fictional-county", id = "did:web:records.example";
+const dates = { effectiveAt: "2020-01-01T00:00:00Z", expiresAt: "2100-01-01T00:00:00Z" };
+function method(name) {
+  const { publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const { x, y } = publicKey.export({ format: "jwk" });
+  const publicKeyMultibase = "z" + encode(Uint8Array.of(0x80, 0x24,
+    2 | (Buffer.from(y, "base64url").at(-1) & 1), ...Buffer.from(x, "base64url")));
+  return { id: id + "#" + name, publicKeyMultibase, ...dates, state: "active" };
+}
+
+let dir, journal, key, pin, issuer;
+const path = file => join(dir, file);
+function json(value) {
+  const file = path("input.json");
+  writeFileSync(file, JSON.stringify(value));
+  return file;
+}
+const run = (command, ...args) => administer(command, journal, ...args);
+const verify = (file, anchor = pin) => authenticateRegistry(readFileSync(file, "utf8"),
+  { authority, minimumVersion: 25, anchors: [anchor] });
+async function approve() {
+  const { digest } = await run("review", id);
+  await run("approve", id, digest);
+}
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), "qred-admin-"));
+  journal = path("history");
+  key = path("first.pem");
+  pin = await administer("keygen", key, "first");
+  await run("init", authority, json(pin), "25");
+  issuer = { id, organization: "Fictional Office", domain: "records.example", jurisdiction: "Utopia",
+    credentialTypes: ["BirthCertificateCredential"], ...dates, state: "active", keys: [method("one")] };
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+it("exports only reviewed records and preserves signed history through rotation, suspension and revocation", async () => {
+  await run("add", json(issuer));
+  const first = await run("review", id);
+  expect(first).toMatchObject({ proposal: issuer, current: null });
+  await run("sign", key);
+  const initial = path("initial.jws");
+  await run("export", initial);
+  expect(await verify(initial)).toMatchObject({ version: 25, issuers: [] });
+
+  // A later edit must invalidate the earlier review, even under the same identifier.
+  issuer.credentialTypes.push("MarriageCertificateCredential");
+  await run("add", json(issuer));
+  await expect(run("approve", id, first.digest)).rejects.toThrow(/Review/);
+  await approve();
+  await run("sign", key);
+  expect(await run("audit", "26")).toMatchObject({ version: 26, issuers: [issuer] });
+
+  const next = method("two");
+  await run("rotate", id, issuer.keys[0].id, json(next));
+  await approve();
+  const { candidate } = await run("validate");
+  expect(candidate.issuers[0].keys).toMatchObject([{ state: "retired", id: issuer.keys[0].id }, next]);
+  await expect(run("update", json(issuer))).rejects.toThrow(/historical/);
+  await run("sign", key);
+  const rotated = path("rotated.jws");
+  await run("export", rotated);
+  expect((await verify(rotated)).issuers).toEqual(candidate.issuers);
+
+  const updated = { ...candidate.issuers[0], organization: "Fictional Bureau" };
+  await run("update", json(updated));
+  const { digest } = await run("review", id);
+  await run("suspend", id);
+  await expect(run("export", path("obsolete.jws"))).rejects.toThrow(/fresh/);
+  await expect(run("approve", id, digest)).rejects.toThrow(/Review/);
+  expect((await run("validate")).candidate.issuers[0].state).toBe("suspended");
+  await run("update", json(updated));
+  await approve();
+  await run("revoke", id);
+  await expect(run("update", json(updated))).rejects.toThrow(/Revoked/);
+  await run("sign", key);
+  expect((await run("audit", "28")).issuers[0]).toEqual({ ...updated, state: "revoked" });
+  expect((await run("audit", "26")).issuers[0]).toEqual(issuer);
+});
+
+it("requires explicit authority rotation and keeps private material out of the journal and CLI output", async () => {
+  const second = path("second.pem");
+  const script = fileURLToPath(new URL("../../scripts/issuerRegistry.mjs", import.meta.url));
+  const cli = (...args) => spawnSync(execPath, [script, ...args], { encoding: "utf8" });
+  const result = cli("keygen", second, "second");
+  expect(result.status, result.stderr).toBe(0);
+  const replacement = JSON.parse(result.stdout);
+  expect(replacement.jwk).not.toHaveProperty("d");
+  if (platform !== "win32") expect(statSync(second).mode & 0o777).toBe(0o600);
+  const secret = readFileSync(second, "utf8").split("\n")[1];
+  expect(cli("keygen", second, "overwrite").status).toBe(1);
+  await run("sign", key);
+  await expect(run("sign", second)).rejects.toThrow(/Wrong authority/);
+  await run("authority", json(replacement));
+  await expect(run("authority", json(pin))).rejects.toThrow(/fresh/);
+  await expect(run("sign", key)).rejects.toThrow(/Wrong authority/);
+  const signed = cli("sign", journal, second);
+  expect(signed.status, signed.stderr).toBe(0);
+  const file = path("latest.jws");
+  await run("export", file);
+  expect((await verify(file, replacement)).version).toBe(26);
+  await expect(verify(file)).rejects.toThrow();
+  expect((await run("audit", "25")).version).toBe(25);
+  const audit = cli("audit", journal);
+  expect(JSON.parse(audit.stdout).events.map(e => e.action)).toEqual(["init", "sign", "authority", "sign"]);
+  expect(audit.stdout + signed.stdout + signed.stderr + result.stdout + result.stderr).not.toContain(secret);
+  writeFileSync(path(".git"), "simulated worktree");
+  await expect(administer("keygen", path("blocked.pem"), "bad")).rejects.toThrow(/outside/);
+});
+
+it("rejects altered administrative events before signing or public export", async () => {
+  await run("add", json(issuer));
+  await approve();
+  await run("sign", key);
+  const file = join(journal, "0000000002.json");
+  writeFileSync(file, readFileSync(file, "utf8").replace("Fictional Office", "Impersonator"));
+  await expect(run("sign", key)).rejects.toThrow(/checksum/);
+  await expect(run("export", path("bad.jws"))).rejects.toThrow(/checksum/);
+});
+
+it("refuses invalid points, substitution under an existing method and reactivation of a revoked key", async () => {
+  const impossible = "z" + encode(Uint8Array.of(0x80, 0x24, 2, ...new Uint8Array(32).fill(255)));
+  await expect(run("add", json({ ...issuer, keys: [{ ...issuer.keys[0], publicKeyMultibase: impossible }] })))
+    .rejects.toThrow();
+  await run("add", json(issuer));
+  await approve();
+  await expect(run("update", json({ ...issuer, keys: [method("one")] }))).rejects.toThrow(/historical/);
+  await run("update", json({ ...issuer, keys: [{ ...issuer.keys[0], state: "revoked" }] }));
+  await approve();
+  await expect(run("update", json(issuer))).rejects.toThrow(/historical/);
+});

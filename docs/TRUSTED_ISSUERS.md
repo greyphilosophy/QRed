@@ -1,0 +1,153 @@
+# QRed trusted issuer registry v1
+
+The [authority workstation](REGISTRY_ADMIN.md) approves issuers and signs
+a complete, public list. The website distributes one static file. An
+independent operator can run both roles or give an app host the signed bytes
+without giving it a signing key. Anyone can retrieve the same file without
+identifying a document, signer or verifier account. No database or account
+attestation Worker is involved.
+
+The upstream build has **no installed registry authority**. It issues no
+registry requests and recognizes no issuers. An operator must authorize
+real issuers independently before enabling trust. An empty signed list is
+also valid. These choices have different meanings for a reader who sees an
+unknown issuer. See the [NAPHSIS assessment](NAPHSIS.md).
+
+## Distribution and signature
+
+1. Install the authority ID, a positive minimum version and 1–8 public pins
+   in the verifier release via [config.js](../frontend/src/registry/config.js).
+   Each pin contains exactly `kid` and `jwk`. IDs within a key set are unique.
+   Each JWK contains only `kty` = EC, `crv` = P-256, and `x`, `y` as unpadded
+   base64url encodings of 32-byte coordinates. Distribute the release via an
+   independently authenticated channel. A registry cannot add a pin.
+2. Serve `GET /registry/issuers.jws` on the app's HTTPS origin as
+   `application/jose`, status 200, without redirects. Maximum 2 MiB after
+   HTTP decoding. Use [compact JWS](https://www.rfc-editor.org/rfc/rfc7515)
+   with a protected header containing exactly
+   `{"alg":"ES256","typ":"qred-issuer-registry+jws","kid":"board-1"}`
+   using the deployed key ID. No padding, outer whitespace, BOM or final
+   newline. The header segment is at most 512 ASCII characters.
+3. Both header and payload are UTF-8 JSON objects in compact ECMAScript
+   `JSON.stringify` form. Preserve property order as supplied. Re-serialization
+   must reproduce the decoded JSON bytes, which excludes duplicate names,
+   extra whitespace and alternative number spellings. Sign the ASCII
+   base64url header, a period and the base64url payload using
+   [ES256](https://www.rfc-editor.org/rfc/rfc7518#section-3.4) (P-256,
+   SHA-256, 64-byte R || S signature). The verifier checks the original
+   encoded segments with the pinned key via `jose` and Web Crypto.
+4. Require matching authority, version at least the installed floor, valid
+   schema, and issue time no later than the device clock. The schema and
+   actual checks are in [protocol.js](../frontend/src/registry/protocol.js).
+   Unverified header or storage metadata can reject input but cannot
+   authenticate it.
+
+## Payload schema
+
+All properties listed for each record are required. Unknown fields and
+schema versions are rejected. A new security policy, algorithm, key format
+or identifier profile needs a coordinated version change. Version 1 can
+carry additional credential type names without enabling new parsers.
+
+| Snapshot field | Constraint |
+| --- | --- |
+| `schema` | Integer 1 |
+| `authority` | Operator token, independent of issuer IDs |
+| `version` | Strictly increasing positive integer through 2^53 − 1, including across signing-key changes |
+| `issuedAt`, `refreshAfter`, `expiresAt` | Strictly increasing UTC timestamps, total span at most 31 days |
+| `issuers` | Array of 0–4096 issuer records, unique exact IDs |
+
+All dates use `YYYY-MM-DDTHH:mm:ssZ` with optional 1–3 fractional second
+digits before Z, valid calendar dates and no leap seconds. Intervals
+include the start and exclude the end. Tokens (including authority, kid,
+type, DID path segments and fragments) match
+`[A-Za-z0-9][A-Za-z0-9._-]{0,63}` in full. Compare IDs case-sensitively.
+
+| Issuer field | Constraint |
+| --- | --- |
+| `id` | Canonical HTTPS URL (origin with or without slash, or a path) without credentials, port, query or fragment, or a constrained web DID. Maximum 256 characters. |
+| `organization`, `jurisdiction` | Trimmed display strings, 1–160 UTF-16 units. Reject control characters, bidi controls, lone surrogates and replacement characters. |
+| `domain` | Exact lowercase ASCII hostname of the ID, 2 or more labels, maximum 253 characters, maximum 63 per label. Alphanumeric label ends, interior hyphens allowed, alphabetic final label of at least 2 letters. No wildcard, IP literal or internationalized label. |
+| `credentialTypes` | 1–64 distinct type tokens. The scanner currently checks only `BirthCertificateCredential`. |
+| `effectiveAt`, `expiresAt` | Increasing timestamps for authorization |
+| `state` | `active`, `suspended` or `revoked` |
+| `keys` | 1–64 key records with distinct IDs and material within the issuer. All approved keys apply to all listed types. |
+
+| Key field | Constraint |
+| --- | --- |
+| `id` | Bare `did:key:` plus the exact multibase value, or a web DID with a required `#fragment`. Method IDs must not map to conflicting public material across the list. |
+| `publicKeyMultibase` | `z` and 48 base58btc characters encoding the P-256 multicodec prefix 0x80 0x24 and a compressed SEC1 point (0x02 or 0x03 and 32 bytes). The CLI checks curve membership during enrollment. The reader requires a usable key to verify a proof. |
+| `effectiveAt`, `expiresAt` | Increasing timestamps for the key |
+| `state` | `active`, `retired` or `revoked` |
+
+The [did:web](https://w3c-ccg.github.io/did-method-web/) subset accepts
+`did:web:domain` and up to eight colon-separated path tokens. No encoded
+delimiters, ports, slash paths or queries. The complete ID or method is at
+most 256 characters. Web method controllers must match the issuer domain,
+and must equal the entire issuer DID when it is a web DID. A government
+name such as `did:web:fictional.gov:records#one` needs the same independent
+approval as any other. Enrollment establishes the binding out of band.
+There is no live DNS, DID, JSON-LD context or status lookup during a scan.
+
+## Synchronization and decisions
+
+[Sync](../frontend/src/registry/sync.js) starts with the main app and
+schedules hourly checks while open. It reauthenticates the last signed
+local copy on startup and other tabs' storage updates. Online fetches
+omit credentials and referrer, bypass HTTP and service worker caches, and
+use a 12-second abort timer and bounded stream. New commits require Web
+Locks and writable local storage. A per-authority lock serializes the
+version comparison and one storage write. The key is
+`qred.registry.v1.<authority>`. The normal entry contains only the JWS, its
+version and issue time, plus 160 bytes of reserved whitespace. A replacement needs a higher version and a
+nondecreasing issue time. Reauthenticating the same header and payload
+can repair a damaged signature. A failed update retains the prior
+authenticated copy. Downloaded expired or future snapshots cannot replace it.
+
+If a newer authenticated publication cannot be saved, the reader withholds
+the older result. The reserved space allows an emergency checkpoint beside
+the old signed copy even under quota pressure. It contains the newer version,
+issue time and SHA-256 hash of the JWS signing input. Only a verified retry
+of the same signed content or a later publication can restore authorization.
+A completely inaccessible store can enforce this restriction only in the
+open tab. Restore access and synchronize before relying on another session.
+
+| Signed evidence at local time | Decision |
+| --- | --- |
+| Current, before refresh deadline | Evaluate exact issuer, method, key material, credential type, dates and states |
+| Stale, from refresh deadline | Historical information only, even when the network is down |
+| Expired, from expiration | Cached records may explain a signature. Current authorization is unknown. |
+| Unavailable, including missing pins, no authenticated copy or clock before issue | No affirmative recognition. Self-contained keys may still verify signatures. |
+
+The UI shows the signed publication time in local time. It reevaluates
+on registry updates, time boundaries and visibility changes. It uses the
+actual key material verified at scan time. A missing web key leaves the
+signature unchecked and fields hidden. Scan again after synchronization.
+A mismatched signature also withholds fields. An embedded key can sign a
+claim about any issuer, so the exact approved pair is essential.
+
+Authorization requires an active issuer and key at both proof creation
+and review time, the exact credential type, and a currently valid credential.
+A retired key can verify a historical signature. The proof time comes
+from the signer and provides no independent timestamp. Suspension, key
+revocation and issuer revocation all withhold current authorization.
+**Individual credential status remains unavailable**, even for an
+authorized issuer. A verified signature still opens independent printed
+field comparison, including possible differences and uncertain OCR readings.
+The issuer list has no effect on QRed-native seals or account trust.
+
+## Threat model and residual risks
+
+| Threat | Defense and residual risk |
+| --- | --- |
+| Forged issuer, replaced key or injected resolver | Exact, preapproved identifier, key, type and jurisdictional enrollment. No fetched key URLs. A dishonest or compromised authority can approve false records. |
+| Malicious mirror, tampering or rollback | Pinned JWS, version floor, signed lifetime, atomic publication and local high-water mark. A mirror can deny service or withhold a newer signed list within the freshness window. The first install and a full storage reset retain only the release floor. |
+| Lost or corrupted cache | Inconsistent metadata blocks updates. Recover with a verified release whose minimum version is raised to the latest verified publication before clearing the affected entry and reloading. Browser storage cannot resist full replacement by a local attacker. |
+| Wrong clock, suspended tab, offline emergency | Results depend on the local clock and browser timers. A disconnected verifier cannot learn of revocation immediately. Require a fresh release and synchronization after compromise. |
+| Compromised app host or workstation | A hostile app can replace its own pins or UI. Protect releases independently, restrict administrator access, retain independent journal checkpoints, and follow the [rotation and recovery procedure](REGISTRY_ADMIN.md). |
+| Scan tracking or copied paper | Public refresh is independent of scanning. Cold browsers can still request ordinary app, OCR or PDF resources. Prepare offline checking before sensitive work. A copied QR and matching subset of fields cannot authenticate an entire sheet. |
+
+The [browser regression](../tests/test_vc_birth_credential.py) uses a
+separate temporary deployment, disposable authority, genuine signed example
+QR, synthetic print and network guard. It supplies no evidence of physical
+print reliability, production governance, or third-party certification.

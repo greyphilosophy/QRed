@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BirthCredential } from "./BirthCredential.jsx";
 import * as ocr from "./birthPageOcr.js";
+import * as registry from "../registry/sync.js";
 
 const fields = [
   { id: "name", label: "Name", value: "Tim Doe" },
@@ -10,7 +11,7 @@ const fields = [
   { id: "gender", label: "Gender", value: "Male" },
 ];
 const renderCard = (id = 1, state = "signed") => <BirthCredential key={id} active
-  credential={{ id, state, result: { fields, issuer: "https://hospital.example/issuer" }, frame: new Blob(["image"]) }} />;
+  credential={{ id, state, result: { proofValid: state === "signed", fields, issuer: "https://hospital.example/issuer" }, frame: new Blob(["image"]) }} />;
 function page(...lines) {
   return { width: 600, height: 900, words: lines.flatMap((line, i) => line.split(" ").map((text, j) => ({
     text, confidence: 96, bbox: { x0: 30 + j * 56, y0: 30 + i * 50, x1: 80 + j * 56, y1: 50 + i * 50 },
@@ -160,8 +161,18 @@ it.each([
   [{ notYetValid: true }, "Credential or signature is dated in the future."],
 ])("preserves credential status on a complete match (%s)", async (status, message) => {
   ocr.readBirthPage.mockResolvedValueOnce(page("Tim Doe", "DOB: 2023-10-05", "Male"));
+  const now = Date.now(), date = delta => new Date(now + delta).toISOString();
+  const issuer = "https://hospital.example/issuer", keyId = "did:web:hospital.example#one";
+  const validity = { state: "active", effectiveAt: date(-60000), expiresAt: date(60000) };
+  const key = { id: keyId, publicKeyMultibase: "test", ...validity };
+  const credentialType = "BirthCertificateCredential";
+  vi.spyOn(registry, "getRegistrySnapshot").mockReturnValue({
+    issuedAt: date(-60000), refreshAfter: date(30000), expiresAt: date(60000),
+    issuers: [{ id: issuer, organization: "Fictional Hospital", credentialTypes: [credentialType], keys: [key], ...validity }],
+  });
   render(<BirthCredential active credential={{ state: "signed", frame: new Blob(["image"]),
-    result: { fields, issuer: "https://hospital.example/issuer", ...status } }} />);
+    result: { fields, issuer, keyId, proofValid: true, publicKeyMultibase: key.publicKeyMultibase, credentialType,
+      created: now, from: status.notYetValid ? now + 60000 : now, until: status.expired ? now : Infinity } }} />);
   expect(await screen.findByRole("region", { name: "Review summary" })).toBeTruthy();
   expect(screen.getByText(message)).toBeTruthy();
   expect(screen.getByText("Revocation status unavailable")).toBeTruthy();

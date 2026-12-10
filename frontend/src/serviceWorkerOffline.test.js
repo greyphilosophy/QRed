@@ -49,3 +49,9 @@ it("does not start caching arbitrary JSON or API data", async () => {
   test.fetch.mockClear(); expect(test.request("/api/private.json")).toBeUndefined();
   expect(test.fetch).not.toHaveBeenCalled();
 });
+
+it("leaves registry refresh and authenticated offline storage to the registry client", () => {
+  const test = setup();
+  expect(test.request("/registry/issuers.jws")).toBeUndefined();
+  expect(test.fetch).not.toHaveBeenCalled();
+});
