@@ -68,9 +68,6 @@ export function insertObservedWords(words, reading, crop) {
   const next = lines.findIndex(line => line.box.y0 >= box.y1);
   const lineIndex = next < 0 ? lines.length : next;
   const adjacent = [lines[lineIndex - 1], lines[lineIndex]].filter(Boolean);
-  // A free-standing mark alongside the text has no established sequence slot.
-  // Missing first/last lines need one horizontal anchor; a middle line needs
-  // both. Signed line geometry is intentionally not consulted here.
   if (adjacent.some(line => line.hasWideGap || line.box.x0 >= box.x1 || line.box.x1 <= box.x0)) return null;
   const slot = next < 0 ? words.length : lines[next].start;
   return [...words.slice(0, slot), ...reading, ...words.slice(slot)];

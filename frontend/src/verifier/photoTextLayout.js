@@ -12,8 +12,6 @@ export function enclosingBox(boxes) {
     x1: Math.max(...boxes.map(b => b.x1)), y1: Math.max(...boxes.map(b => b.y1)) };
 }
 
-// A crop can replace only complete words from that reading. A clipped glyph
-// can belong to a neighboring line or column.
 export function indicesInsidePhotoCrop(words, box) {
   const indices = [];
   for (const [index, { bbox: b }] of words.entries()) {

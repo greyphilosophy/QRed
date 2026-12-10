@@ -95,6 +95,21 @@ describe("placing an independent reading in observed page order", () => {
     expect(insertObservedWords(original, reading, crop(reading))).toBeNull();
   });
 
+  // A first or last row needs one horizontal anchor in the observed
+  // words. A wide signed crop cannot supply overlap for a detached mark.
+  it.each([100, 300])("uses observed overlap at the page boundary y=%i", y => {
+    const existing = word("Record", 20, 200);
+    const candidate = { indices: [], signedLine: true, signedText: "VOID",
+      bbox: { x0: 20, y0: y - 2, x1: 165, y1: y + 22 } };
+    const read = x => applyTextRetries([existing], [{ candidate, words: [word("VOID", x, y)] }]);
+    const detached = read(90);
+    expect(detached.words).toEqual([existing]);
+    expect(detached.retryReviews).toMatchObject([{ readingOrder: true, observed: "VOID", boxes: [candidate.bbox] }]);
+    const anchored = read(89);
+    expect(text(anchored.words)).toEqual(y === 100 ? ["VOID", "Record"] : ["Record", "VOID"]);
+    expect(anchored.retryReviews).toEqual([]);
+  });
+
   it("requires a middle line to overlap the horizontal span of both neighboring rows", () => {
     const original = [word("Above", 20, 100), word("Below", 400, 300)];
     const reading = [word("Unanchored", 20, 200)];
@@ -139,6 +154,8 @@ describe("placing an independent reading in observed page order", () => {
 });
 
 describe("new-region retry integration", () => {
+  // A newly read region has no previous word index. Place it after ordinary
+  // replacements by geometry. Appending it invents a page-ending insertion.
   it("aligns a recovered banner at its observed location without a signed layout", () => {
     const original = [word("Batch", 20, 536), word("2037", 100, 536),
       word("No", 20, 901), word("conditions", 100, 901), word("Footer", 20, 1500)];
@@ -224,6 +241,24 @@ describe("new-region retry integration", () => {
     const result = applyTextRetries(original, [replacement(reading), replacement(reading), replacement(conflict)]);
     expect(text(result.words)).toEqual(["Start", "720.00", "End"]);
     expect(result.retryReviews).toEqual([expect.objectContaining({ readingOrder: true, observed: "120.00" })]);
+  });
+
+  // A free-standing mark beside the page has no established slot. A
+  // recovered middle row needs horizontal overlap with both neighbors
+  // after correction, even if the initial geometry suggested otherwise.
+  it.each([[69, 70], [70, 69]])("checks final anchors when the lower word changes width from %i to %i", (oldWidth, width) => {
+    const first = word("First", 20, 100), middle = word("VOID", 89, 200);
+    const last = { ...word("Last", 20, 300, oldWidth), confidence: 40 };
+    const corrected = word("Last", 20, 300, width);
+    const result = applyTextRetries([first, last], [replacement([middle]),
+      { candidate: { indices: [1], bbox: crop([last, corrected]) }, words: [corrected] }]);
+    if (width === 70) {
+      expect(result.words).toEqual([first, middle, corrected]);
+      expect(result.retryReviews).toEqual([]);
+    } else {
+      expect(result.words).toEqual([first, corrected]);
+      expect(result.retryReviews).toMatchObject([{ readingOrder: true, observed: "VOID", boxes: [crop([middle])] }]);
+    }
   });
 
   it("places new words after ordinary replacements while preserving untouched word objects", () => {

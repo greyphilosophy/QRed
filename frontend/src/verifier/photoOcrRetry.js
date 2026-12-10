@@ -80,7 +80,6 @@ export function planTextRetries(words, comparison, signedLines, { width, height 
       else if (b.x0 >= base.x1) box.x1 = Math.min(box.x1, b.x0);
     }
     if (box.x1 <= box.x0 || box.y1 <= box.y0 || box.y1 - box.y0 > height * .15) continue;
-    // Include additions inside the crop; never replace partly cropped words.
     const indices = indicesInsidePhotoCrop(words, box);
     if (!indices) continue;
     if (group.dateField) {
@@ -98,8 +97,6 @@ export function planTextRetries(words, comparison, signedLines, { width, height 
     const candidate = { bbox: box, indices, priority, signedLine: Boolean(group.text), signedText: sameLine ? group.text : undefined,
       ...(group.separatedValue ? { separatedValue: true } : {}), ...(group.numericField ? { numericField: true } : {}) };
     candidates.push(candidate);
-    // Include newly observed additions inside the padding as well as the full
-    // signed row. Later padding separation must never clip either kind of ink.
     cropContent.set(candidate, enclosingBox([base, ...indices.map(index => words[index].bbox)]));
   }
   const selected = [];
@@ -110,8 +107,6 @@ export function planTextRetries(words, comparison, signedLines, { width, height 
       if (a.x0 >= b.x1 || a.x1 <= b.x0 || a.y0 >= b.y1 || a.y1 <= b.y0) return true;
       const ac = cropContent.get(candidate), bc = cropContent.get(other);
       if (!ac || !bc) return false;
-      // Separate only empty padding between complete crops. This also keeps
-      // a tall residual mark from stealing a nearby ordinary text retry.
       if (ac.y1 <= bc.y0) padding.push([a, b, (ac.y1 + bc.y0) / 2, "y"]);
       else if (bc.y1 <= ac.y0) padding.push([b, a, (bc.y1 + ac.y0) / 2, "y"]);
       else if (ac.x1 <= bc.x0) padding.push([a, b, (ac.x1 + bc.x0) / 2, "x"]);
@@ -261,9 +256,6 @@ export function applyTextRetries(words, replacements, compareWords) {
       observed = reading.map(word => word.text).join(" ");
     }
     if (changed) conflict ??= { original, observed, boxes: [candidate.bbox] };
-    // A newly read region has no old word index to replace. Establish its
-    // sequence position only after the other replacements have been applied.
-    // Appending it would invent a page-ending insertion in sequence alignment.
     if (!candidate.indices.length) {
       extra.push({ candidate, before, after: reading, conflict });
       continue;
