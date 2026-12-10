@@ -98,6 +98,9 @@ export function planFooterLayout(pageWidth, qrCount, { legal = false, navigation
     y: captionAbove ? footerMargin + layout.panelHeight - (layout.labelBeside ? 12 : PANEL_PADDING + 9)
       : bounds.y + bounds.height / 2,
   };
+  if (layout.qrSize <= 0 || bounds.x + bounds.width > pageWidth || caption.x + captionWidth > pageWidth) {
+    throw new Error("This page is too narrow for a readable footer. Choose separate seal pages.");
+  }
   let entry = null;
   if (navigation) {
     entry = spareCell()

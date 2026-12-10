@@ -1,3 +1,4 @@
+import { PageLayoutError } from "./pdf/pageLayoutError.js";
 import { MAX_PDF_SEALS, recordQrCount } from "./sealBudget.js";
 import { decodePageEvidence } from "./pageEvidence.js";
 import { signAsync as signEd25519 } from "@noble/ed25519";
@@ -90,7 +91,10 @@ export async function createQRedSeals({
     return { chunks, qr_count: chunks.length, payload_bytes: chunks.reduce((sum, chunk) => sum + chunk.length, 0) };
   });
   const selected = selectBodyEncoding({ candidates, failures }, encodingStrategy);
-  if (pageContext && selected.qr_count > maxPageSeals) throw new Error(`PDF page ${pageContext.pageNumber} exceeds the ${maxPageSeals}-QR limit. Choose seal sheets or split this page's content.`);
+  if (pageContext && selected.qr_count > maxPageSeals) {
+    throw new PageLayoutError([{ pageNumber: pageContext.pageNumber,
+      reason: `The signed page exceeds the ${maxPageSeals}-QR limit. Choose seal sheets or split this page's content.` }]);
+  }
   const plaintext = candidates.find(item => item.encoding === "plaintext");
   return {
     ...metadata, ...(evidence ? { evidence } : {}), bootstrap_url: (bootstrapUrl || DEFAULT_BOOTSTRAP_URL).split("#")[0],

@@ -70,6 +70,12 @@
       "id": "BR-07",
       "contract": "docs/WATERMARK_READABILITY_REQUIREMENTS.md",
       "tests": [
+        "frontend/src/SealPageEditor.test.jsx",
+        "frontend/src/SealPageRecovery.test.jsx",
+        "frontend/src/pdf/editorPreview.test.js",
+        "frontend/src/pdf/manualSeal.test.js",
+        "frontend/src/pdf/pageLayouts.test.js",
+        "tests/test_pdf_sealing.py",
         "frontend/src/pdf/watermarkPreflight.test.js",
         "frontend/src/qr/watermarkReadability.acceptance.test.js",
         "frontend/src/qr/blackBanner.integration.test.js",

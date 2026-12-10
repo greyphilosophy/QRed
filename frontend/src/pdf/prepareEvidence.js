@@ -1,0 +1,52 @@
+import { loadPdfTools } from "./loadPdfTools.js";
+import { layoutFor } from "./pageLayouts.js";
+import { PageLayoutError } from "./pageLayoutError.js";
+import { planPageEvidence } from "./pageEvidencePlan.js";
+
+// Keys are owned by one file selection in the form. Only compact source
+// evidence is reusable. Each seal attempt builds fresh commitments and QRs.
+const selections = new WeakMap();
+
+function preparationFor(owner, source, attested, encodingStrategy) {
+  if (!owner) return null;
+  const previous = selections.get(owner);
+  if (previous?.source === source && previous.attested === attested && previous.encodingStrategy === encodingStrategy) return previous;
+  const next = { source, attested, encodingStrategy, pages: new Map() };
+  selections.set(owner, next);
+  return next;
+}
+
+export async function prepareEvidence({ file, source, attested, encodingStrategy, pageScalingStrategy, pageLayouts,
+  preparationCache, signal, onProgress }) {
+  const { readPdfPagesWithEvidence } = await loadPdfTools();
+  const cache = preparationFor(preparationCache, source, attested, encodingStrategy);
+  const layout = number => layoutFor(number, pageScalingStrategy, pageLayouts);
+  const problems = [];
+  const plans = await readPdfPagesWithEvidence(file, async page => {
+    const { maxPageSeals, compactWatermarks, mode } = layout(page.pageNumber);
+    try {
+      const plan = await planPageEvidence(page, {
+        attested, multiple: page.pageCount > 1, encodingStrategy, maxPageSeals, compactWatermarks,
+      });
+      signal?.throwIfAborted();
+      const { body, pageEvidence, text, hasPdfText, pageNumber, pageCount, ocrUnavailable } = plan;
+      const compact = { body, pageEvidence, text, hasPdfText, pageNumber, pageCount, ocrUnavailable };
+      if (cache && !ocrUnavailable) cache.pages.set(pageNumber, { mode, compact });
+      return compact;
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (!(error instanceof PageLayoutError)) throw error;
+      problems.push(...error.pageProblems);
+      return null;
+    }
+  }, {
+    signal, onProgress, captureBaseline: number => layout(number).captureBaseline,
+    preparedPage(number, count) {
+      const saved = cache?.pages.get(number);
+      if (saved?.mode === layout(number).mode && saved.compact.pageCount === count) return saved.compact;
+      return null;
+    },
+  });
+  if (problems.length) throw new PageLayoutError(problems);
+  return plans;
+}

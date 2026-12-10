@@ -32,6 +32,7 @@
       "src/verifier/highResScan.test.js"
     ],
     "seal-sheets": [
+      "src/pdf/pageLayouts.test.js",
       "src/pdf/sealSheets.test.js"
     ]
   },

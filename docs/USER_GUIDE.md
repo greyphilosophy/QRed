@@ -6,11 +6,12 @@ No native app is required.
 ## Seal a PDF
 
 Choose **Seal PDF**, one PDF, a layout and a signing method. Review the
-downloaded file, especially form values. Supported form appearances are
-validated using a flattened signing snapshot; unsupported forms or missing
-required font data stop sealing. Layouts preserving original pages may
-retain interactive fields. A receipt authenticates saved bytes and appearances,
-not identical interactive behavior across PDF viewers.
+downloaded file, especially form values. QRed validates the appearance of
+supported form fields before signing. Unsupported forms or missing required
+font data stop sealing. If any page uses a layout that can add a footer,
+QRed flattens the fields throughout the PDF. Otherwise the output keeps
+the supported fields. A receipt authenticates saved bytes and appearances.
+Interactive behavior can vary across PDF viewers.
 
 If QRed cannot load its PDF tools after a site update, go online and open
 [Seal PDF](https://qred.org/#/seal) in a new tab. Choose the PDF again.
@@ -70,6 +71,53 @@ readability. Digital preflight is not proof of physical print reliability.
 See [watermark recovery](WATERMARK_DECODING.md),
 [readability requirements](WATERMARK_READABILITY_REQUIREMENTS.md) and
 [document bundles](DOCUMENT_BUNDLES_V5.md).
+
+### Edit individual pages
+
+Choose **Edit page layouts**, select a thumbnail and change **Seal on this
+page**. Pages set to **Default** follow the document layout. For example,
+keep the default watermarks on a letter and put a visible QR in an empty
+box on the receipt. Choose **Apply layouts** to keep the changes or
+**Cancel** to discard the edits. Choosing another PDF clears page overrides.
+
+| Page choice | What to expect |
+| --- | --- |
+| **Auto-positioned watermark** | QRed looks for a readable watermark on this page. If none fits, you choose the alternative. |
+| **Place a pale watermark** | Position one pale square over the page. Text or graphics can make it unreadable. |
+| **Place a visible QR** | Position one dark square in blank white space. Allow room for its clear border. |
+| **Separate seal pages** | Leave this page unmarked. The appended sheets carry the entire document's signed records. |
+| **Footer on larger paper** | Add three inches below the page while keeping the original content size. |
+| **Footer with smaller content** | Shrink the content to fit the footer on the original paper size. |
+
+If QRed suggests an empty outlined square, choose **Use box** to place a
+visible QR there or **Ignore** to keep the current layout. Check that the
+box is actually meant for a QR, especially on forms or preprinted paper.
+
+Drag a square to move it or pull its corner to resize it. With the square
+focused, use arrow keys to move it or Shift and arrow keys to resize it.
+You can also enter **Left**, **Top** and **Size** in points (72 per inch).
+Allow for your printer's margins. If you place a square on the first page
+and there are no extra seal sheets, QRed automatically adds a small
+navigation QR and verifier address. Leave blank space outside your square
+for that instruction.
+
+**The whole page is signed.** A square marks where the seal prints.
+For example, if a check and its stub share a page, keep them together
+for verification. The preview uses sample codes. QRed checks the actual
+signed code during sealing.
+
+### Fix a layout problem
+
+If a placement fails, QRed opens the affected page with your settings
+intact. Read the reason and adjust that page. For example, enlarge a
+square if the modules are too small. If the evidence needs several codes,
+choose automatic placement or separate seal pages. Use **Next problem**
+to visit other flagged pages.
+
+Choose **Retry** to seal again with your private key. For account sealing,
+choose **Prepare sign-in again** and open a fresh provider link. QRed can
+reuse compatible page preparation for this PDF. It signs the document
+again and starts the download only after sealing succeeds.
 
 ## Check documents
 

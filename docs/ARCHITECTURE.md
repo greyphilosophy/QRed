@@ -10,6 +10,8 @@ This is a contributor-oriented map of the **current** implementation. It is not 
 
 The browser loads `pdf/pdfTools.js` on the first PDF operation or during explicit offline preparation. Its static imports include the PDF reader, source OCR adapter and watermark renderer. An open tab can reuse that code across a deployment. PDF.js workers, fonts and OCR model files remain separate resources. The OCR worker starts only when needed.
 
+`SealPageEditor.jsx` edits page overrides separately from the document layout. `pdf/editorPreview.js` renders local previews and suggests empty squares. `pdf/pageLayouts.js` resolves each page's options before evidence planning and placement. `pdf/prepareEvidence.js` can reuse compatible page evidence in memory for the same file. Each retry rebuilds the document root and signs again. `pdf/manualSeal.js` places and checks a single code at the requested position. Page-specific layout failures return to the editor before final-file signing or download.
+
 Text and graphics are not interchangeable: source OCR can capture visible lettering in graphics that PDF text extraction alone misses. A generated seal must survive the actual rendered-pixel readability check or use a documented fallback. QRed markings intentionally inserted during sealing must not be treated as additions or allowed to hide original text.
 
 `pdf/sourceOcr.js` owns the OCR worker and PDF raster lifecycle. `pdf/sourceReadings.js` reconciles independently recognized words with native PDF text and geometry using pure functions. The PDF reader imports that reconciliation directly; its existing export from `sourceOcr.js` remains available.
@@ -18,7 +20,7 @@ Account and private-key sealing share `pdf/sealingCompletion.js` for the final d
 
 `pdf/sealingAttempt.js` owns the active attempt's request and phase (`idle`, `authenticating`, `sealing`, or `cancelling`). `PdfSealForm.jsx` reads the same snapshot for its controls that asynchronous callbacks use to check the current phase. Provider clicks reserve the request immediately and defer the visible phase change until native link navigation can run. Cancellation retains ownership and the busy state until the operation settles.
 
-`pdf/usePreparedAccountSeal.js` owns background PDF preparation and provider sessions, including progress, errors, expiry refresh, retry and cleanup. Refresh repeats local PDF preparation before creating new sessions. Cleanup releases unused sessions while the active attestation workflow retains its selected session. Preparation pauses after an attempt settles until the user explicitly restarts it or changes the document, layout or sealing method. Native provider-link activation and active sealing remain in the form.
+`pdf/usePreparedAccountSeal.js` owns background PDF preparation and provider sessions, including progress, errors, expiry refresh, retry and cleanup. Refresh prepares the current layout before creating new sessions. Cleanup releases unused sessions while the active attestation workflow retains its selected session. Preparation pauses during layout editing and after an attempt settles until the user restarts it or changes the document, layout or sealing method. Native provider-link activation and active sealing remain in the form.
 
 `useSigningKeys.js` owns the form's in-memory key values, derivation, generation, import/export, replacement confirmation and status. `signingKeys.js` provides the underlying cryptographic and file-format operations. The form retains key-field rendering and validates the key pair again when sealing.
 
