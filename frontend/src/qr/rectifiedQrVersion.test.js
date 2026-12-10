@@ -43,6 +43,15 @@ function printedVersion(version, {
   return { gray, side, corners, map, size };
 }
 
+// Simulate a shared pitch error after JPEG decoding at both version fields.
+// Even if local samples miss by over half a module, the spacing
+// between the three observed finder centers still locates the printed word.
+it.each([.91, 1.1])("reads the printed version despite a shared finder pitch bias of %s", factor => {
+  const { gray, side, corners } = printedVersion(31, { accuratePitch: true });
+  const biased = corners.map(point => ({ ...point, pitch: point.pitch * factor }));
+  expect(readRectifiedQrVersion(gray, side, biased)).toBe(31);
+});
+
 it.each([17, 27, 31, 40])("reads v%i from corner spacing despite inaccurate local finder pitches", version => {
   const { gray, side, corners } = printedVersion(version);
   expect(readRectifiedQrVersion(gray, side, corners)).toBe(version);
@@ -161,13 +170,24 @@ it.each([7, 17, 27, 40])("calibrates public fields across supported grid sizes (
 
 it.each([
   ["flat", 225, 225], ["too little contrast", 220, 225],
-  ["reversed", 225, 180], ["foreground", 50, 80],
+  ["reversed", 225, 180], ["foreground", 50, 80], ["foreground on bright paper", 150, 250],
 ])("rejects %s finder evidence even with a printed version field", (_label, finderInk, finderPaper) => {
   const { gray, side, corners } = printedVersion(31, {
     ink: 180, paper: 225, finders: true, finderInk, finderPaper,
   });
   expect(readRectifiedQrVersion(gray, side, corners)).toBeUndefined();
 });
+
+// Local exposure can differ across the page. Calibrate only from the finder
+// next to the visible field, independently of the expected version bits.
+// Borrowed contrast or foreground ink can admit an unsupported version.
+it.each([["bottomLeft", 2], ["topRight", 1]])(
+  "rejects the %s field when only the opposite finder can calibrate it", (field, unavailableFinder) => {
+    const { gray, side, corners } = printedVersion(31, {
+      ink: 180, paper: 225, finders: true, field, unavailableFinder,
+    });
+    expect(readRectifiedQrVersion(gray, side, corners)).toBeUndefined();
+  });
 
 it.each([["bottomLeft", 1], ["topRight", 2]])(
   "can use the %s field when the other finder is unavailable", (field, unavailableFinder) => {
@@ -180,7 +200,15 @@ it.each([["bottomLeft", 1], ["topRight", 2]])(
 it("bounds the calibrated retry by public modules rather than image area", () => {
   const { gray, side, corners } = printedVersion(31, { ink: 180, paper: 225, finders: true });
   let reads = 0;
-  const observed = new Proxy(gray, { get: (target, key) => { reads++; return target[key]; } });
+  // Calibration must not read the document interior. Only the top-right and
+  // bottom-left neighborhoods contain version fields and adjacent finders.
+  const observed = new Proxy(gray, { get(target, key) {
+    reads++;
+    const x = Number(key) % side, y = Math.floor(Number(key) / side);
+    if (!(x > .8 * side && y < .2 * side || x < .2 * side && y > .8 * side))
+      throw new Error("Read outside the version corners");
+    return target[key];
+  } });
   expect(readRectifiedQrVersion(observed, side, corners)).toBe(31);
   // Even checking every allowed size, two fields and both maps is bounded.
   expect(reads).toBeLessThan(15000);
