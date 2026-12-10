@@ -287,7 +287,6 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
             }
             return tryAdaptive();
           };
-          // Faint or covered corners favor native samples after alignment.
           if (candidate.nativeFirst) {
             const result = tryNativeContrast();
             if (result) return result;
