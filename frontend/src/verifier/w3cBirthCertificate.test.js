@@ -48,10 +48,17 @@ it("reads the W3C date independently and flags a one-digit year change for revie
     const items = createReviewItems(changed);
     expect(items).toHaveLength(1);
     const { expected, observed, boxes } = items[0].difference;
-    expect(boxes).toContainEqual(after.words[0].bbox);
-    const parts = changedCharacters(expected, observed);
-    expect(parts.expected.filter(part => part.changed).map(part => part.text)).toEqual(["3"]);
-    expect(parts.observed.filter(part => part.changed).map(part => part.text)).toEqual(["2"]);
+    expect(boxes).toEqual([after.words[0].bbox]);
+    const { x0, y0, x1, y1 } = boxes[0];
+    const x = (187 + 2 - 171) * scale, y = (157 + 3 - 154) * scale;
+    expect(x0 <= x && x <= x1 && y0 <= y && y <= y1).toBe(true);
+    // Any of the three 2s could satisfy a value-only check. Only the fourth digit changed.
+    const highlighted = digit => [
+      { text: "202", changed: false }, { text: digit, changed: true }, { text: "-10-05", changed: false },
+    ];
+    expect(changedCharacters(expected, observed)).toEqual({
+      expected: highlighted("3"), observed: highlighted("2"),
+    });
   } finally { reader.dispose(); }
 }, 20000);
 
