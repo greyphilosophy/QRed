@@ -31,11 +31,6 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
       pending = openLocalOcrWorker(workerFactory, event => { if (epoch === generation) progress(event); }).then(async next => {
         if (epoch !== generation) { await next.terminate(); throw new Error("Reading cancelled."); }
         worker = next;
-        // A pale watermark can dominate a page-wide threshold and turn the
-        // background into letters. Local adaptive thresholding reads the
-        // original pixels, including faint additions, without a second pass.
-        // A less aggressive factor retains light-gray additions that the
-        // engine's default Sauvola factor can discard beside a watermark.
         await next.setParameters(DOCUMENT_OCR_PARAMETERS);
         if (epoch !== generation) throw new DOMException("Reading cancelled", "AbortError");
         return next;

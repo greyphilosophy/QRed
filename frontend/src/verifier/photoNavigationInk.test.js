@@ -5,7 +5,7 @@ import { createWorker } from "tesseract.js";
 import { createPhotoOcrReader } from "./photoOcr.js";
 import { preparePhotoReadingPixels } from "./photoReadingPixels.js";
 import { adaptCanvasOcrWorker } from "./testSupport/sealingOcrTrace.js";
-import { createCanvas, ImageData } from "@napi-rs/canvas";
+import { createCanvas, ImageData, Path2D } from "@napi-rs/canvas";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { PNG } from "pngjs";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -246,14 +246,10 @@ it("declines malformed, oversized, duplicate or undecoded symbols without unboun
   expect(read).not.toHaveBeenCalled();
 });
 
-// Contrast preparation can erase a faint edit. Only the retained image
-// can establish that every pixel of the navigation tile is accounted for.
-it("carries original-pixel navigation proof through the offline OCR reader", async () => {
-  const { seals, publicKey } = JSON.parse(readFileSync(new URL("expected.json", fixture), "utf8"));
-  const reference = await verifyQRedSeals(seals, publicKey);
-  expect(reference).toMatchObject({ status: "VALID", signature_valid: true });
+function offlineReader() {
+  vi.stubGlobal("ImageData", ImageData);
   const langPath = dirname(createRequire(import.meta.url).resolve("@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz"));
-  const reader = createPhotoOcrReader(async (language, mode) =>
+  return createPhotoOcrReader(async (language, mode) =>
     adaptCanvasOcrWorker(await createWorker(language, mode, { langPath, cacheMethod: "none" })), source => {
     const copy = source.getContext("2d").getImageData(0, 0, source.width, source.height);
     const { image, codes, corners } = preparePhotoReadingPixels(copy);
@@ -261,7 +257,57 @@ it("carries original-pixel navigation proof through the offline OCR reader", asy
     canvas.getContext("2d").putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
     return { canvas, codes, corners };
   });
-  vi.stubGlobal("ImageData", ImageData);
+}
+
+// A page-wide threshold can turn pale watermark modules into letters.
+// This strip has only paper and watermark, with no printed words.
+it("reads no words from a watermark-only strip", async () => {
+  const strip = createCanvas(pixels.width, 60), context = strip.getContext("2d");
+  context.drawImage(page(), 0, 1080, pixels.width, 60, 0, 0, pixels.width, 60);
+  const data = context.getImageData(0, 0, strip.width, strip.height).data;
+  expect(data.reduce((min, value) => Math.min(min, value), 255)).toBe(230);
+  const reader = offlineReader();
+  try {
+    const result = await reader.read(strip, undefined, options);
+    expect(result.words).toEqual([]);
+  } finally { reader.dispose(); }
+}, 20000);
+
+// The default Sauvola factor can discard a light-gray addition beside a
+// watermark. Require the first local adaptive pass on original pixels to
+// find it independently, before the signed text enters the comparison.
+it("localizes a faint VOID on the first pass without losing the changed year", async () => {
+  const { seals, publicKey } = JSON.parse(readFileSync(new URL("expected.json", fixture), "utf8"));
+  const reference = await verifyQRedSeals(seals, publicKey);
+  expect(reference).toMatchObject({ status: "VALID", signature_valid: true });
+  const canvas = page(), context = canvas.getContext("2d");
+  // Fixed glyph outlines keep the pixels independent of installed fonts.
+  context.fillStyle = "rgb(175,175,175)";
+  context.fill(new Path2D("M430 1278h7l6 19 6-19h7l-9 26h-8Z " +
+    "M457 1291a13 14 0 1 0 26 0a13 14 0 1 0-26 0 M464 1291a6 9 0 1 0 12 0a6 9 0 1 0-12 0 " +
+    "M488 1278h7v26h-7Z M501 1278h10q15 0 15 13t-15 13h-10Z M508 1283h3q8 0 8 8t-8 8h-3Z"), "evenodd");
+  const reader = offlineReader();
+  try {
+    const result = await reader.read(canvas, undefined, options);
+    expect(result.contrastAssisted).toBe(false);
+    const added = result.words.find(word => word.text === "VOID");
+    expect(added?.lineId).toMatch(/^1:/);
+    expect(added.bbox).toEqual({ x0: 430, y0: 1277, x1: 526, y1: 1305 });
+    const items = createReviewItems(comparePageReading(reference.content, result, canvas, reference.evidence, options));
+    expect(items.map(item => item.difference)).toContainEqual(expect.objectContaining({
+      expected: "", observed: "VOID", boxes: [added.bbox],
+    }));
+    expect(items.some(({ difference }) => difference.expected === "2037" && difference.observed === "2032")).toBe(true);
+  } finally { reader.dispose(); }
+}, 30000);
+
+// Contrast preparation can erase a faint edit. Only the retained image
+// can establish that every pixel of the navigation tile is accounted for.
+it("carries original-pixel navigation proof through the offline OCR reader", async () => {
+  const { seals, publicKey } = JSON.parse(readFileSync(new URL("expected.json", fixture), "utf8"));
+  const reference = await verifyQRedSeals(seals, publicKey);
+  expect(reference).toMatchObject({ status: "VALID", signature_valid: true });
+  const reader = offlineReader();
   try {
     for (const altered of [false, true]) {
       const canvas = page(), context = canvas.getContext("2d");
@@ -274,6 +320,9 @@ it("carries original-pixel navigation proof through the offline OCR reader", asy
       const comparison = comparePageReading(reference.content, result, canvas, reference.evidence, options);
       const items = createReviewItems(comparison);
       expect(items.some(({ difference }) => difference.expected === "2037" && difference.observed === "2032")).toBe(true);
+      // Neither the base page nor the single-pixel QR edit contains VOID.
+      expect(result.words.some(word => word.text === "VOID")).toBe(false);
+      expect(items.some(item => item.difference.observed === "VOID")).toBe(false);
       const markings = items.filter(item => item.reason === "QRed marking");
       expect(markings).toHaveLength(altered ? 1 : 0);
       if (altered) expect(markings[0].difference.boxes.some(b => b.x0 >= 1010 && b.x1 <= 1082 &&
