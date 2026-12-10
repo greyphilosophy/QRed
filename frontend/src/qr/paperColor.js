@@ -1,6 +1,5 @@
 // Estimate the illumination tint from the same central paper area used by
-// page detection. Apply it only while reading pixels; never clone a phone's
-// full-resolution raster or change the document's printed colors.
+// page detection.
 const IDENTITY = Object.freeze([1, 1, 1]);
 
 export function estimatePaperColor({ data, width, height }) {

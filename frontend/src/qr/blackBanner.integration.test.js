@@ -1,15 +1,56 @@
 import { Buffer } from "node:buffer";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { verifyQRedSeals } from "../qredVerifier.js";
 import { verifySealCollection } from "../sealCollection.js";
 import { extractPdfPageTexts, renderPdfPage, withPdfDocument } from "../pdf/readPdfText.js";
 import { simulatePrintPhoto } from "../pdf/watermarkPreflight.js";
 import { renderSealedPdf } from "../pdf/renderSealedPdf.js";
-import { scanPageAlignedImage } from "./pageAlignedScan.js";
+import { createPhotoScanPreparation } from "./photoScanPreparation.js";
+import { createPageAlignedScanner, scanPageAlignedImage } from "./pageAlignedScan.js";
 import { decodePhoto } from "./decodePhoto.js";
 import { bannerFile, bannerReference, framedBanner, renderBanner } from "./testSupport/blackBannerFixture.js";
 
+let sampledBuffers;
+vi.mock("./paperColor.js", async importOriginal => {
+  const actual = await importOriginal();
+  return { ...actual, photoLuminance(image, offset) {
+    sampledBuffers?.set(image.data.buffer, image.width * image.height);
+    return actual.photoLuminance(image, offset);
+  } };
+});
+
 describe("solid banners with reversed text", () => {
+  // A 12–48 MP phone photo is expensive to copy, even when the copy
+  // decodes perfectly. The smaller edge preview can lose faint modules.
+  // Apply tint correction on read so the captured colors survive later review.
+  // Separate inspection from decoding so geometry reads cannot satisfy the QR check.
+  it.each([false, true])("samples the original photo for QR recovery (shared preparation: %s)", async shared => {
+    const photo = framedBanner(await renderBanner("normal"));
+    const tint = [240, 220, 190];
+    for (let i = 0; i < photo.data.length; i += 4) {
+      for (let c = 0; c < 3; c++) photo.data[i + c] = Math.round(photo.data[i + c] * tint[c] / 255);
+    }
+    const original = Buffer.from(photo.data);
+    const preparation = shared ? createPhotoScanPreparation(photo) : undefined;
+    const scanner = createPageAlignedScanner(photo, { preparation });
+    sampledBuffers = new Map();
+    try {
+      expect(scanner.inspect().candidateCount).toBeGreaterThan(0);
+      expect(sampledBuffers.size).toBe(2);
+      expect(sampledBuffers.get(photo.data.buffer)).toBe(photo.width * photo.height);
+      expect(Math.min(...sampledBuffers.values())).toBeLessThan(photo.width * photo.height);
+
+      sampledBuffers.clear();
+      const results = scanner.scan({ fullPageOnly: true, maxAttempts: 2 });
+      expect(results.map(result => result.seal)).toEqual(bannerReference.seals);
+      expect(Buffer.from(photo.data).equals(original)).toBe(true);
+      expect(sampledBuffers.size).toBe(1);
+      expect(sampledBuffers.get(photo.data.buffer)).toBe(photo.width * photo.height);
+    } finally {
+      sampledBuffers = undefined;
+    }
+  }, 20000);
+
   it.each(["control", "normal", "tall"])("recovers the exact signed %s page before and after print softening", async kind => {
     const image = await renderBanner(kind), original = Buffer.from(image.data);
     for (const softened of [false, true]) {
