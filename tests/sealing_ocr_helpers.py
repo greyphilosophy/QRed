@@ -47,7 +47,7 @@ def _verification_pdf(sealed, destination, fixture, changed):
     return json.loads(process.stdout)
 
 
-def _delivered_sheet_transport(sealed):
+def _delivered_sheet_transport_json(pdf_bytes):
     """Inspect the downloaded sheet's actual payloads, without feeding the UI.
 
     The existing sealing hook exposes the page record, whereas a separate sheet
@@ -56,16 +56,17 @@ def _delivered_sheet_transport(sealed):
     and authenticate the PDF itself, attach its original page, and perform OCR.
     """
     script = """
-      import fs from 'node:fs';
+      import { buffer } from 'node:stream/consumers';
       import { createServer } from 'vite';
-      const [source, publicKey] = process.argv.slice(1);
+      const [publicKey] = process.argv.slice(1);
+      const source = await buffer(process.stdin);
       const server = await createServer({logLevel: 'error', server: {middlewareMode: true}});
       try {
         const {scanPdfSeals, pdfScanSummary} = await server.ssrLoadModule('/src/verifier/scanPdf.js');
         const {verifySealCollection} = await server.ssrLoadModule('/src/sealCollection.js');
         const {decodeSeal} = await server.ssrLoadModule('/src/qredVerifier.js');
         const seals = [], originalFrames = [];
-        const scan = await scanPdfSeals(new File([fs.readFileSync(source)], 'sealed.pdf',
+        const scan = await scanPdfSeals(new File([source], 'sealed.pdf',
           {type: 'application/pdf'}), {
           onSeal(seal) {seals.push(seal);},
           onOriginalPage(_seal, frame, {documentId}) {
@@ -84,11 +85,11 @@ def _delivered_sheet_transport(sealed):
       } finally {await server.close();}
     """
     process = subprocess.run(
-        ["node", "--input-type=module", "-e", script, str(sealed), PUBLIC_KEY],
-        cwd=ROOT / "frontend", capture_output=True, text=True, timeout=60,
+        ["node", "--input-type=module", "-e", script, PUBLIC_KEY],
+        cwd=ROOT / "frontend", input=pdf_bytes, capture_output=True, timeout=60,
     )
     assert process.returncode == 0, f"Could not inspect delivered sheet: {process.stderr}"
-    return json.loads(process.stdout.strip().splitlines()[-1])
+    return process.stdout.strip().splitlines()[-1]
 
 
 def _review_cards(review):
