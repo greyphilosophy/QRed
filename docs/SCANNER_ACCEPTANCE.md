@@ -36,6 +36,8 @@ never the framing decision, recovered seal, authenticated result, or OCR text.
 - `tests/test_auto_capture.py`: keep the existing changed-text, mismatched-page
   retake, capture acknowledgement, separate low-resolution preview/native still,
   unavailable/rejected/undersized native-photo, and explicit recovery checks.
+  In the main camera, dismiss a failed scan and retry with the camera still
+  open. Dismissal clears the save action without another download or capture.
 - `tests/test_scanner_usability.py`: keep main-camera selection, orientation,
   guide/control geometry, worker backpressure, cancellation, same-camera resume,
   and offline checks. Component tests also guard delayed camera startup and

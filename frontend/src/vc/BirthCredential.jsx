@@ -9,7 +9,7 @@ const errors = {
   invalid: "Signature check failed. Do not rely on this credential.",
 };
 
-export function BirthCredential({ credential: { state, result, frame }, active }) {
+export function BirthCredential({ credential: { state, result, frame }, active, onFinish }) {
   const heading = useRef(null);
   useEffect(() => {
     if (active && state !== "checking") {
@@ -23,6 +23,6 @@ export function BirthCredential({ credential: { state, result, frame }, active }
     {state === "checking" && <p role="status">Checking the QR signature on this device…</p>}
     {errors[state] && <p role="alert">{errors[state]}</p>}
     {(state === "signed" || state === "missing-key") && <IssuerStatus result={result} />}
-    {state === "signed" && <BirthPageReview fields={result.fields} frame={frame} active={active} />}
+    {state === "signed" && <BirthPageReview fields={result.fields} frame={frame} active={active} onFinish={onFinish} />}
   </section>;
 }

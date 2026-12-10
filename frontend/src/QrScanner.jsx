@@ -206,6 +206,7 @@ export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSeal
       React.createElement(ScannerView, {
         key: cameraAttempt,
         onCameraFailed: setCameraFailed,
+        captureButton: startButton,
         onScan: handleScan,
         onClose: closeScanner,
         captureRequest,
@@ -277,7 +278,7 @@ export function decodeCanvasFrame(video, canvas, options = {}) {
   return qrFrameAction(image, code, options);
 }
 
-function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadingPhoto, returnPayload, publicKey, autoCapture, sealOnly = false, scanTarget, onScanTargetChange, diagnosticReport }) {
+function ScannerView({ onScan, onClose, onCameraFailed, captureButton, captureRequest, onReadingPhoto, returnPayload, publicKey, autoCapture, sealOnly = false, scanTarget, onScanTargetChange, diagnosticReport }) {
   const publicKeyRef = useRef(publicKey);
   publicKeyRef.current = publicKey;
   const progress = usePhotoScanProgress();
@@ -294,10 +295,22 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
   const [feedback, setFeedback] = useState(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [quality, setQuality] = useState(null);
-  const [failedPhoto, setFailedPhoto] = useState(null);
+  const failure = feedback?.failure;
+
+  function dismissFailure() {
+    setFeedback(null);
+    setQuality(null);
+    captureButton.current?.focus({ preventScroll: true });
+  }
+
+  function saveFailedPhoto() {
+    downloadCameraPhoto(failure.photo, message => {
+      setFeedback(current => current === feedback ? { ...current, message } : current);
+    });
+  }
 
   useEffect(() => {
-    setFeedback(null); setQuality(null); setError(null); setFailedPhoto(null);
+    setFeedback(null); setQuality(null); setError(null);
     const stopGuide = sealOnly ? () => {} : observePageScanGuide(videoRef.current, guideAreaRef.current, guideRef.current);
     const coordinator = startCameraCaptureCoordinator({
       video: videoRef.current, canvas: canvasRef.current,
@@ -305,7 +318,8 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
       progress, getPublicKey: () => publicKeyRef.current,
       returnPayload, autoCapture, sealOnly, diagnosticReport,
       onScan, onReadingPhoto, onReady: setCameraReady,
-      onFeedback: setFeedback, onQuality: setQuality, onFailedPhoto: setFailedPhoto,
+      onFeedback: (message, failure) => setFeedback(message ? { message, failure } : null),
+      onQuality: setQuality,
       onCameraError: message => { setError(message); onCameraFailed(true); },
     });
     captureCoordinatorRef.current = coordinator;
@@ -344,15 +358,17 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureRequest, onReadin
       )
     ),
     React.createElement("canvas", { ref: canvasRef, style: { display: "none" } }),
-    !cameraReady && !progressSnapshot ? React.createElement(CameraLoadingIndicator, { message: feedback || "Starting camera…" }) : null,
+    !cameraReady && !failure && !progressSnapshot ? React.createElement(CameraLoadingIndicator, { message: feedback?.message || "Starting camera…" }) : null,
     React.createElement(PhotoScanProgress, { progress }),
     React.createElement("p", { id: lightHint, className: "ar-light-feedback camera-light-hint", role: "status",
       hidden: Boolean(progressSnapshot) }),
-    cameraReady && !progressSnapshot ? React.createElement("div", { className: "ar-scan-feedback ar-camera-advice", role: "status", "aria-live": "polite" },
+    (cameraReady || failure) && !progressSnapshot ? React.createElement("div", { className: "ar-scan-feedback ar-camera-advice", role: "status", "aria-live": "polite",
+      "aria-label": !cameraReady ? feedback.message : undefined },
       quality && !feedback ? React.createElement("span", null, quality.message) : null,
-      feedback ? React.createElement("span", null, feedback) : null,
-      failedPhoto ? React.createElement("button", { type: "button", className: "save-scan-photo",
-        onClick: () => downloadCameraPhoto(failedPhoto, setFeedback) }, "Save scan photo") : null,
+      feedback ? React.createElement("span", null, feedback.message) : null,
+      failure ? React.createElement("div", { className: "ar-failure-actions" },
+        failure.photo ? React.createElement("button", { type: "button", onClick: saveFailedPhoto }, "Save scan photo") : null,
+        React.createElement("button", { type: "button", onClick: dismissFailure }, "Dismiss")) : null,
       !quality && !feedback ? (sealOnly ? "Move closer until one large QR fills the view." : "Keep all four page corners visible. Avoid glare.") : null,
       quality?.state === "hold" && !feedback ? React.createElement("progress", { className: "capture-readiness", max: 1,
         value: quality.progress, "aria-label": "Steady hold before automatic capture" }) : null) : null,

@@ -150,6 +150,9 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     if (issuerKeyDetails.current) issuerKeyDetails.current.open = false;
     return () => { keyRead.current += 1; };
   }, [verification.session, credential?.id]);
+  useEffect(() => {
+    if (credential?.state === "signed" && fileDetails.current) fileDetails.current.open = false;
+  }, [credential]);
   const hasLocalSeals = seals.some(seal => decodeSeal(seal)?.version === "3") || results.some(result => result.version === "3");
   useEffect(() => {
     if (hasLocalSeals && issuerKeyDetails.current) issuerKeyDetails.current.open = true;
@@ -213,7 +216,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       {pdfState.busy && <button type="button" onClick={() => pdfControls.current?.stop()}>Stop reading PDF</button>}
     </div>}
     {notice && notice !== "Check cleared. Camera off." && <p role="status">{notice}</p>}
-    {credential ? <BirthCredential key={credential.id} active={active} credential={credential} /> :
+    {credential ? <BirthCredential key={credential.id} active={active} credential={credential} onFinish={onFinish || verification.clear} /> :
     <PhotoTextVerification active={active} publicKey={publicKey} results={results} seals={seals} session={verification.session} checks={verification.textChecks}
       pdfCheck={verification.pdfCheck}
       scanPhotos={verification.scanImages?.photos} captureNotice={verification.scanImages?.notice}

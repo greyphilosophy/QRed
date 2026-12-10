@@ -28,16 +28,37 @@
   height: calc(100% - var(--camera-top) - var(--camera-bottom));
 }
 .ar-display-scanning :is(.ar-scan-feedback, .ar-light-feedback) { width: min(86vw, 560px); }
-.ar-scan-feedback .save-scan-photo {
-  display: block;
-  margin: .25rem auto 0;
-  padding: .5rem .75rem;
+.ar-scan-feedback:has(.ar-failure-actions) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - var(--camera-top) - 9.5rem);
+}
+.ar-scan-feedback:has(.ar-failure-actions) > span { overflow-y: auto; }
+.ar-failure-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: .25rem .75rem;
+  margin-top: .25rem;
+}
+.ar-failure-actions button {
+  min-height: 44px;
+  padding: .5rem;
   background: transparent;
   border: 0;
   color: inherit;
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
+}
+
+.ar-failure-actions button:last-child {
+  padding-inline: .9rem;
+  border: 1px solid #94a3b8;
+  border-radius: 999px;
+  text-decoration: none;
 }
 
 /* Keep scan steps above the controls without moving the fixed page guide. */
@@ -131,13 +152,31 @@
      window. Keep feedback to its left and camera controls to its right. */
   .ar-camera { --camera-top: .5rem; --camera-bottom: .5rem; --camera-sides: 10.5rem; }
   .ar-display-scanning:has(.ar-framing:not([hidden])) .ar-collection-progress { left: .75rem; right: auto; width: 8.75rem; }
-  .ar-camera-tools { flex-direction: column; width: 8.5rem; }
+  .qred-camera-view .ar-display.ar-display-scanning {
+    min-height: max(calc(100dvh - 1rem), 24rem);
+  }
+  .qred-camera-view .ar-display-scanning:has(.ar-controls > :nth-child(4)) {
+    min-height: max(calc(100dvh - 1rem), 28rem);
+  }
+  .ar-camera-tools { flex-direction: column; width: 8.5rem; gap: .25rem; }
+  .ar-display-scanning .ar-button { min-height: 44px; }
+  .ar-scan-feedback:has(.ar-failure-actions) { max-height: calc(100% - 2rem); }
+  .ar-display-scanning:has(.ar-failure-actions) .ar-collection-progress {
+    max-height: 40%;
+    overflow-y: auto;
+    pointer-events: auto;
+  }
+  .ar-display-scanning:has(.ar-collection-progress:not(:empty)) .ar-scan-feedback:has(.ar-failure-actions) {
+    max-height: calc(60% - 2.5rem);
+  }
   .ar-camera-tools select { width: 100%; }
   .ar-display-scanning .ar-controls {
     left: auto;
     right: 1rem;
     bottom: 1rem;
     width: 8.5rem;
+    padding: .25rem;
+    gap: .25rem;
     transform: none;
     flex-direction: column;
     border-radius: 24px;
@@ -158,7 +197,7 @@
 .ar-camera-tools .ar-scan-target { width: 9rem; }
 @media (max-width: 640px) {
   .ar-camera-tools .ar-scan-target { margin-right: auto; }
-  .ar-display-scanning:has(.ar-scan-target) .ar-collection-progress { top: 7.5rem; left: .75rem; right: .75rem; }
+  .ar-display-scanning:has(.ar-scan-target:not([hidden])) .ar-collection-progress { top: 7.5rem; left: .75rem; right: .75rem; }
   .ar-display-scanning:has(.ar-scan-target) .ar-camera { --camera-top: 8rem; }
   .ar-display-scanning:has(.ar-scan-target):has(.ar-collection-progress:not(:empty)) .ar-camera { --camera-top: 11rem; }
 }

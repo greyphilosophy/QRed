@@ -46,7 +46,7 @@ Advance automatically after a review decision by default, with an option to stay
 
 For possible extra text or uncertain lettering over artwork, ask whether it looks like part of the original document. Offer **Looks original**, **Looks added**, and **Can't tell** choices. Separate distant additions with reliable word positions so each gets its own close-up and decision. Label unconfirmed QRed markings separately and keep the standard caption distinct from signed text. Text comparisons retain **No difference**, **Difference found**, and **Can't tell**. Both use the same left-to-right decision meanings and colors; observations do not change the seal authentication result.
 
-For a supported birth certificate with a valid QR signature, automatically read the visible page and compare the displayed signed fields. Flag changed, unclear and missing values for the same one-at-a-time review. A changed birth year must be located and highlighted on a legible page without requiring a manual crop. Allow manual comparison when the scan contains only the QR or the page cannot be read. A field match establishes neither issuer authority nor whole-page authenticity.
+For a supported birth certificate with a valid QR signature, automatically read the visible page and compare the displayed signed fields. Show the summary immediately when every displayed field matches by OCR, keeping issuer authorization and credential status visible. Flag changed, unclear and missing values for the same one-at-a-time review. A changed birth year must be located and highlighted on a legible page without requiring a manual crop. Allow manual comparison when the scan contains only the QR or the page cannot be read. A field match establishes neither issuer authority nor whole-page authenticity.
 
 Contract: [SEALING_OCR_ACCEPTANCE](docs/SEALING_OCR_ACCEPTANCE.md).
 
@@ -78,7 +78,7 @@ Contract: [ACCOUNT_ATTESTATION](docs/ACCOUNT_ATTESTATION.md).
 
 ### BR-10 — Bounded workflows
 
-Bound scanner, decompression and OCR resources; support cancellation, retakes and cleanup. Explain incomplete, uncertain and unauthenticated outcomes. Do not persist document evidence in browser storage or promise forensic erasure.
+Bound scanner, decompression and OCR resources; support cancellation, retakes and cleanup. Let users dismiss failed scans in the main camera without closing it or triggering another capture. Explain incomplete, uncertain and unauthenticated outcomes. Do not persist document evidence in browser storage or promise forensic erasure.
 
 Contract: [SCANNER_ACCEPTANCE](docs/SCANNER_ACCEPTANCE.md).
 

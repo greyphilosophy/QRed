@@ -15,7 +15,7 @@ const outcomes = {
   "key-revoked": "This signing key has been revoked.",
   dates: "The issuer or key is outside its authorization dates.",
   "credential-dates": "Authorization cannot be confirmed for these credential dates.",
-  unavailable: "Issuer list unavailable. Check the issuer independently.",
+  unavailable: "Issuer list unavailable. QRed can’t confirm that this key belongs to an authorized issuer.",
   stale: "The issuer list is stale. Current authorization is unknown.",
   expired: "The issuer list has expired. Current authorization is unknown.",
 };
@@ -50,7 +50,7 @@ export function IssuerStatus({ result }) {
   const expired = result.until === undefined ? result.expired : now >= result.until;
   const unavailable = result.proofValid !== true;
   return <>
-    <div className="birth-issuer">
+    <div className="birth-issuer" data-recognized={issuerTrusted}>
       <strong role="status">{issuerTrusted ? "Issuer recognized" : "Issuer authority unconfirmed"}</strong>
       {organization && <p>Listed organization · <bdi>{organization}</bdi></p>}
       <p>Claimed issuer <bdi>{result.issuer}</bdi></p>
@@ -63,10 +63,7 @@ export function IssuerStatus({ result }) {
       <p>Individual certificate · <span>Revocation status unavailable</span></p>
       {snapshot && <p className="issuer-update">Issuer list updated <time dateTime={snapshot.issuedAt}>
         {new Date(snapshot.issuedAt).toLocaleString()}</time> · {state}</p>}
-      <details><summary>Signing key</summary>
-        {!issuerTrusted && <p>QRed cannot confirm that this key belongs to an authorized birth certificate issuer.</p>}
-        <code>{result.keyId}</code>
-      </details>
+      <details><summary>Signing key</summary><code>{result.keyId}</code></details>
     </div>
     {pending && <p role="alert">Credential or signature is dated in the future.</p>}
     {expired && <p role="alert">This credential has expired.</p>}

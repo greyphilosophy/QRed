@@ -81,7 +81,9 @@ A scan cannot guarantee discovery of every adjacent symbol.
   with the displayed fields, including the date portion of the UTC birth
   timestamp. The QR supplies no page coordinates. Locations are estimates.
 - `vc/BirthPageReview.jsx` uses the same close-ups, zoom and decision
-  controls as QRed text comparisons. The default queue contains differences,
+  controls as QRed text comparisons. A nonempty set of entirely matched
+  fields opens the summary directly, with no manual decisions recorded.
+  Issuer authorization and status remain separate. The queue contains differences,
   uncertain readings and unlocated values. A flagged birth date comes
   first. Reviewers can include OCR matches or compare fields by eye if
   only the QR is available.
