@@ -91,8 +91,20 @@ def verify_coverage(all_nodes: list[str], by_shard: dict[str, list[str]]) -> Non
         raise ValueError('Invalid CI E2E coverage: ' + '; '.join(details))
 
 
+def verify_poppler_setup(workflow: str, by_shard: dict[str, list[str]], classifications: dict) -> None:
+    """Check the installer exemptions against actual collection, including -k and catch-all jobs."""
+    exempt = [name for name, nodes in by_shard.items()
+              if all('poppler' not in classifications[node.split('::', 1)[0]]['resources']
+                     for node in nodes)]
+    expected = '|'.join(exempt) + ') exit 0 ;;'
+    case = re.search(r'case "\$SHARD" in\s+([^\n]+)\s+esac', workflow)
+    if not case or case.group(1) != expected:
+        raise ValueError('Expected browser Poppler exemptions: ' + expected)
+
+
 def main() -> None:
-    matrix = matrix_entries(WORKFLOW.read_text(encoding='utf-8'), json.loads(SELECTION.read_text(encoding='utf-8')))
+    workflow = WORKFLOW.read_text(encoding='utf-8')
+    matrix = matrix_entries(workflow, json.loads(SELECTION.read_text(encoding='utf-8')))
     all_nodes = collect_pytest(['tests'])
     inventory = json.loads(INVENTORY.read_text(encoding='utf-8'))
     verify_inventory_collection(all_nodes, inventory['suites']['pytest'])
@@ -101,6 +113,7 @@ def main() -> None:
         by_shard[name] = collect_pytest(args)
         print(f'{name}: {len(by_shard[name])} browser cases', flush=True)
     verify_coverage(all_nodes, by_shard)
+    verify_poppler_setup(workflow, by_shard, inventory['classifications'])
     print(f'Coverage OK: {len(all_nodes)} pytest cases in {len(matrix)} disjoint shards')
 
 
