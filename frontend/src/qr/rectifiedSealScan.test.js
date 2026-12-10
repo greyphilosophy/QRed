@@ -11,6 +11,7 @@ import { pageWatermarkRegions } from "./watermarkLayout.js";
 import * as versionField from "./rectifiedQrVersion.js";
 import { alignmentCenters } from "./qrLowLevel.js";
 import * as bend from "./bentModuleGrid.js";
+import * as adaptive from "./adaptiveGrid.js";
 import * as alignment from "./qrAlignmentRefinement.js";
 import * as moduleSamples from "./rectifiedModuleSamples.js";
 import * as pageGeometry from "./paperGeometry.js";
@@ -92,6 +93,7 @@ it.each([
     },
   } } : symbol, 8, { bow });
   const fit = vi.spyOn(alignment, "refineQrModuleGrid");
+  const normalized = vi.spyOn(watermarkFilter, "normalizeWatermarkLuminance");
   const samples = vi.spyOn(moduleSamples, "collectModuleSamples");
   try {
     const scan = createRectifiedSealScanner(image, { regions: pageWatermarkRegions(1) });
@@ -100,6 +102,9 @@ it.each([
     const { finderModuleMap, moduleMap } = fit.mock.results[0].value;
     expect(finderModuleMap).toBeTypeOf("function");
     expect(finderModuleMap).not.toBe(moduleMap);
+    // With clear finders the rectified grid can recover the seal directly.
+    // Spending the first attempt on native contrast can exhaust a short scan.
+    expect(samples.mock.calls[0][0] === normalized.mock.results[0].value).toBe(true);
     const maps = samples.mock.calls.map(call => call[3]);
     expect(maps[0]).toBe(finderModuleMap);
     if (displaced) {
@@ -113,6 +118,7 @@ it.each([
     });
   } finally {
     samples.mockRestore();
+    normalized.mockRestore();
     fit.mockRestore();
   }
 }, 20_000);
@@ -226,10 +232,14 @@ async function overprintedWatermark(panelSize) {
 
 it.each([0, 25, 35])("authenticates a shaded overprinted watermark (opaque panel width %i)", async panelSize => {
   const { image, seal } = await overprintedWatermark(panelSize);
+  const samples = vi.spyOn(moduleSamples, "collectModuleSamples");
   const recover = vi.spyOn(recovery, "recoverSampledQrMatrix");
   let result;
   try {
     result = scanRectifiedSeal(image, { searchRadius: 12 });
+    // The navigation panel obscures part of a finder. Trying the rectified
+    // grid first can spend the remaining budget before native pixels are read.
+    expect(samples.mock.calls[0][0] === image.data).toBe(true);
     const exposed = recover.mock.calls.findIndex(([, , , options]) => options?.bitReliability);
     expect(exposed).toBeGreaterThanOrEqual(0);
     if (panelSize) {
@@ -242,7 +252,10 @@ it.each([0, 25, 35])("authenticates a shaded overprinted watermark (opaque panel
     } else {
       expect(recover.mock.results[exposed].value?.seal).toBe(seal);
     }
-  } finally { recover.mockRestore(); }
+  } finally {
+    samples.mockRestore();
+    recover.mockRestore();
+  }
   expect(result?.seal).toBe(seal);
   await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({ status: "VALID", signature_valid: true });
   await expect(verifyQRedSeals([result.seal], "Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI"))
@@ -690,12 +703,38 @@ function coveredFinderPhoto({ modules }, hide, damage) {
   });
 }
 
-it.each([0, 1, 2])("recovers a low contrast watermark with finder %i covered", async hide => {
-  const { symbol, seal } = await signedPrintSymbol();
-  const scan = coveredFinderPhoto(symbol, hide);
-  const result = scan({ searchRadius: 12 });
+// A faint or hidden finder can need smoothing for alignment. Read the
+// original through the adaptive grid before a rectified pass can hide
+// the loss of that recovery path by decoding the same seal.
+async function expectAdaptiveRecovery(scan, seal) {
+  const reader = vi.spyOn(adaptive, "recoverAdaptiveGrid");
+  const samples = vi.spyOn(moduleSamples, "collectModuleSamples");
+  let result;
+  try {
+    result = scan({ searchRadius: 12 });
+    expect(reader).toHaveBeenCalledOnce();
+    expect(reader.mock.results[0].value?.seal).toBe(seal);
+    expect(samples).not.toHaveBeenCalled();
+  } finally {
+    samples.mockRestore();
+    reader.mockRestore();
+  }
   expect(result?.seal, scan.assessment().reason).toBe(seal);
   await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({ signature_valid: true });
+}
+
+it.each([0, 1, 2])("recovers a low contrast watermark with finder %i covered", async hide => {
+  const { symbol, seal } = await signedPrintSymbol();
+  await expectAdaptiveRecovery(coveredFinderPhoto(symbol, hide), seal);
+}, 15000);
+
+// Smoothing can make all three finders look strong even when the
+// original ink is only seven gray levels darker than the paper.
+it("keeps adaptive sampling first for three faint but intact finders", async () => {
+  const { symbol, seal } = await signedPrintSymbol();
+  const { modules } = symbol;
+  const scan = finderPhoto(modules.size, 206, (row, col) => modules.get(row, col) ? 199 : 206);
+  await expectAdaptiveRecovery(scan, seal);
 }, 15000);
 
 it.each([["second finder", "no-grid"], ["version", "no-grid"], ["grid", "alignment-miss"]])(
