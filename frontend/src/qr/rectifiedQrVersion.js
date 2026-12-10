@@ -15,8 +15,6 @@ function moduleMedian(gray, side, point, pitch) {
   return median(values);
 }
 
-// Use the public finder next to each version field, not document content or
-// expected version bits. Local exposure can differ substantially by corner.
 function finderThreshold(gray, side, point) {
   const dark = [], light = [];
   for (let row = 0; row < 7; row++) for (let col = 0; col < 7; col++) {
@@ -31,8 +29,6 @@ function finderThreshold(gray, side, point) {
   return paper - ink >= 8 ? (ink + paper) / 2 : null;
 }
 
-// Local finder pitch can shift after JPEG decoding by a few percent; also
-// measure the grid from the three independently located corners.
 function readVersion(gray, side, corners, thresholds = null) {
   const candidates = [], span = side * 0.92;
   const record = (word, version) => {
