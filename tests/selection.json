@@ -33,6 +33,7 @@
     ],
     "seal-sheets": [
       "src/pdf/pageLayouts.test.js",
+      "src/pdf/sealSheets.dense.test.js",
       "src/pdf/sealSheets.test.js"
     ]
   },

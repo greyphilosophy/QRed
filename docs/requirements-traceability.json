@@ -96,6 +96,7 @@
         "frontend/src/qr/rectifiedSealScan.test.js",
         "frontend/src/qr/watermarkReadability.acceptance.test.js",
         "frontend/src/qr/blackBanner.integration.test.js",
+        "frontend/src/pdf/sealSheets.dense.test.js",
         "frontend/src/pdf/sealSheets.test.js"
       ]
     },
