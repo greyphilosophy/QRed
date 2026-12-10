@@ -54,6 +54,32 @@ function photograph(image) {
 }
 
 describe("full-page watermark retries", () => {
+  it("rejects a faint seal that still survives both PDF-bounded scans with a covered corner", async () => {
+    // A logo can obscure a finder while the PDF still supplies perfect page
+    // geometry. Passing both PDF scans alone must not approve this print.
+    const pdf = await PDFDocument.create(), page = pdf.addPage([612, 792]);
+    page.drawRectangle({ x: 54, y: 689, width: 45, height: 49, color: rgb(.1, .1, .1) });
+    page.drawRectangle({ x: 54, y: 520, width: 504, height: 18, color: rgb(.1, .1, .1) });
+    page.drawText("Example award.", { x: 166, y: 680, size: 13 });
+    const record = await createQRedSeals({ privateKey, publicKey, content: "Example award. ".repeat(42),
+      encodingStrategy: "plaintext", timestamp: "2026-10-31T12:00:00Z", pageContext: { pageNumber: 1, pageCount: 1 } });
+    const layout = { pageAligned: true, boxes: [{ x: 54, y: 54, width: 504, height: 684 }] };
+    const file = new Blob([await pdf.save()]);
+    expect(await trial(file, record, layout)).toEqual([]);
+    const faint = { ...layout, gray: .975 };
+    const copy = await PDFDocument.load(await file.arrayBuffer());
+    await stampWatermarks(copy, [faint], [record]);
+    const reasons = [];
+    expect(await checkWatermarks(await copy.save(), [faint], [record],
+      { onFailure: (_, reason) => reasons.push(reason) })).toEqual([0]);
+    expect(reasons).toEqual(["The watermark did not survive simulated low-contrast photography."]);
+    // A backup can retain just one surviving quadrant. Its part count alone
+    // does not mean the remaining QR fills the entire sheet.
+    const parts = await repackPageSeals(record.seals);
+    expect(await trial(file, { seals: [parts[3]] }, { pageAligned: true,
+      boxes: [{ x: 306, y: 54, width: 252, height: 342 }] })).toEqual([]);
+  }, 30_000);
+
   it("reports only parts independently recovered from both full-page renders", async () => {
     // An easy clean render can hide a print failure. Allocation must retry
     // every part missing from either scan, using the original part indexes.

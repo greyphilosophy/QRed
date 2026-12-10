@@ -77,6 +77,9 @@
         "frontend/src/pdf/pageLayouts.test.js",
         "tests/test_pdf_sealing.py",
         "frontend/src/pdf/watermarkPreflight.test.js",
+        "frontend/src/pdf/watermarkPlanning.test.js",
+        "frontend/src/qr/adaptiveGrid.integration.test.js",
+        "frontend/src/qr/rectifiedSealScan.test.js",
         "frontend/src/qr/watermarkReadability.acceptance.test.js",
         "frontend/src/qr/blackBanner.integration.test.js",
         "frontend/src/pdf/sealSheets.test.js"
@@ -108,6 +111,8 @@
       "contract": "docs/SCANNER_ACCEPTANCE.md",
       "tests": [
         "frontend/src/qr/decodePhoto.deadline.test.js",
+        "frontend/src/qr/adaptiveConfidence.test.js",
+        "frontend/src/qr/qrErasureRecovery.test.js",
         "frontend/src/qr/photoScanClient.test.js",
         "frontend/src/qr/cameraSession.test.js",
         "tests/test_scanner_workflow.py"

@@ -1,13 +1,14 @@
 import { rgb, StandardFonts } from "pdf-lib";
-import { createQRedQrSymbol } from "../qredQr.js";
+import { createQRedQrSymbol, qredModuleCount } from "../qredQr.js";
 import { scanQrImage } from "../qr/scanQrImage.js";
-import { DEFAULT_WATERMARK_MARGIN_POINTS, pageWatermarkRegions } from "../qr/watermarkLayout.js";
+import { DEFAULT_WATERMARK_MARGIN_POINTS } from "../qr/watermarkLayout.js";
 import { scanPageAlignedImage } from "../qr/pageAlignedScan.js";
 import { qredPayloadFromScanResult } from "../qr/qrPayload.js";
 import { renderPdfPage, withPdfDocument } from "./readPdfText.js";
-import { analyzeWatermarkPage, planWatermarks, watermarkMarginForPage } from "./watermarkPlacement.js";
+import { alignedFinderBoxes, alignedWatermarkBoxes, analyzeWatermarkPage, createFinderMarginChoice,
+  planWatermarks, watermarkMarginForPage } from "./watermarkPlacement.js";
 import { watermarkPlanningContextFor } from "./watermarkPlanning.js";
-import { scanAllSealsFromPage, scanFramedSealFromPage, simulatePrintPhoto } from "./watermarkPreflight.js";
+import { checkPalePrint, scanAllSealsFromPage, scanFramedSealFromPage, simulatePrintPhoto } from "./watermarkPreflight.js";
 
 export { planWatermarks } from "./watermarkPlacement.js";
 
@@ -50,8 +51,7 @@ export function findEntryPlacement(image, { avoidBoxes = [], textOnly = false } 
       if (ink[bottom * stride + right] - ink[top * stride + right]
           - ink[bottom * stride + left] + ink[top * stride + left] !== 0) continue;
       const candidate = { x: bounds.x + x, y: bounds.y + y, width: ENTRY_WIDTH, height: entryHeight };
-      // Caller-supplied keepouts protect legacy square watermarks and their
-      // quiet zones. Full-page overlays instead rely on combined preflight.
+      // Protect legacy squares or the finders of page-aligned symbols.
       // Match the first-pass planner's 8-point entry clearance.
       const clearance = 8;
       if (avoidBoxes.some(box =>
@@ -67,8 +67,11 @@ export function findEntryPlacement(image, { avoidBoxes = [], textOnly = false } 
 // navigation-code position on the original page. Page-aligned watermarks may
 // be covered by the optional entry panel, but the combined render must still
 // pass exact-payload preflight. Legacy squares retain their quiet zones.
-export async function findEntryForWatermark(file, boxes, { pageAligned = false, textOnly = false, signal, onProgress } = {}) {
+export async function findEntryForWatermark(file, boxes, { pageAligned = false, seals, errorCorrectionLevel,
+  textOnly = false, signal, onProgress } = {}) {
   if (!boxes?.length) return null;
+  const avoidBoxes = pageAligned && seals?.length === boxes.length
+    ? alignedFinderBoxes(boxes, seals.map(seal => qredModuleCount(seal, errorCorrectionLevel))) : boxes;
   return withPdfDocument(file, async (pdf) => {
     await sealingCheckpoint({ signal, onProgress }, "placing", 1, pdf.numPages);
     const page = await pdf.getPage(1);
@@ -77,15 +80,16 @@ export async function findEntryForWatermark(file, boxes, { pageAligned = false, 
       page.getViewport({ scale: 2, rotation: 0 }).height <= 12_000_000;
     if (!supported) { page.cleanup(); return null; }
     const image = await renderPdfPage(pdf, 1);
-    try { return findEntryPlacement(image, { avoidBoxes: pageAligned ? [] : boxes, textOnly }); }
+    try { return findEntryPlacement(image, { avoidBoxes, textOnly }); }
     catch { return null; }
   });
 }
 
-async function documentWatermarkMargin(source, progress) {
+async function documentWatermarkMargin(source, progress, records, pageIndices, errorCorrectionLevel) {
   // Choose from the whole original document, even when planning only a subset
   // of its pages during a retry. A later narrow-margin page must also enlarge
   // earlier full-page watermarks. Discard each raster before reading the next.
+  const choice = createFinderMarginChoice(), requested = new Set(pageIndices);
   for (let number = 1; number <= source.numPages; number++) {
     await sealingCheckpoint(progress, "placing", number, source.numPages);
     const page = await source.getPage(number);
@@ -94,10 +98,16 @@ async function documentWatermarkMargin(source, progress) {
       page.cleanup();
       continue;
     }
-    const margin = watermarkMarginForPage(await renderPdfPage(source, number));
+    const image = await renderPdfPage(source, number);
+    const margin = watermarkMarginForPage(image);
     if (margin < DEFAULT_WATERMARK_MARGIN_POINTS) return margin;
+    const seals = records[number - 1]?.seals;
+    if (seals?.length === 1 || seals?.length === 4) {
+      const level = requested.has(number - 1) ? errorCorrectionLevel : "auto";
+      choice.consider(image, seals.map(seal => qredModuleCount(seal, level)));
+    }
   }
-  return DEFAULT_WATERMARK_MARGIN_POINTS;
+  return choice.marginPoints;
 }
 
 // Adaptive allocation needs the ORIGINAL foreground, never QR ink from a
@@ -135,7 +145,8 @@ export async function planPdfWatermarks(file, pageSealResults, pageIndices = pag
     // Legacy square retries do not use the page-aligned margin profile.
     let marginPoints = DEFAULT_WATERMARK_MARGIN_POINTS;
     if (pageIndices.some(index => !excludedLayouts?.[index])) {
-      marginPoints = context?.marginPoints ?? await documentWatermarkMargin(source, progress);
+      marginPoints = context?.marginPoints ??
+        await documentWatermarkMargin(source, progress, pageSealResults, pageIndices, errorCorrectionLevel);
       context?.setMargin(marginPoints);
     }
     for (const index of pageIndices) {
@@ -167,12 +178,7 @@ export async function planPdfWatermarks(file, pageSealResults, pageIndices = pag
           // Only the standardized page-relative geometry can be decoded
           // without the signer sharing its placement. Four *legacy squares*
           // must not be mislabeled as four aligned quadrants.
-          const standard = pageWatermarkRegions(symbols.length, image.bounds, options).map(region => ({
-            x: image.bounds.x + region.x * image.bounds.width,
-            y: image.bounds.y + (1 - region.y - region.height) * image.bounds.height,
-            width: region.width * image.bounds.width,
-            height: region.height * image.bounds.height,
-          }));
+          const standard = alignedWatermarkBoxes(symbols.length, image.bounds, marginPoints);
           const aligned = proposed.length === standard.length && proposed.every((box, i) =>
             ["x", "y", "width", "height"].every(key => Math.abs(box[key] - standard[i][key]) <= 0.05));
           if (aligned) { boxes = proposed; pageAligned = true; }
@@ -263,10 +269,6 @@ export async function readableEntry(image, entry, progress) {
   return true;
 }
 
-// Preflight each watermark against exact-payload decoding, mild simulated
-// print/photo degradation and full-page discovery. Any failure uses a footer.
-// Physical printer/camera tests remain necessary; simulations cannot promise
-// compatibility with every device.
 export async function checkWatermarks(bytes, layouts, pageSealResults, { onFailure = null, onPartial = null, signal, onProgress } = {}) {
   const progress = { signal, onProgress };
   const shouldContinue = () => !signal?.aborted;
@@ -298,6 +300,12 @@ export async function checkWatermarks(bytes, layouts, pageSealResults, { onFailu
             .filter(part => part >= 0);
           if (parts.length) onPartial?.(index, parts, layouts[index]);
           fail(index, "The page-aligned watermark could not be recovered from the complete rendered page.");
+        } else if (!failed.has(index)) {
+          const parts = await checkPalePrint(image, layouts[index], expected, progress, shouldContinue);
+          if (parts.length !== expected.length) {
+            if (parts.length) onPartial?.(index, parts, layouts[index]);
+            fail(index, "The watermark did not survive simulated low-contrast photography.");
+          }
         }
         continue;
       }

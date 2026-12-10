@@ -3,6 +3,7 @@
 import { locatePaper, pageHomography } from "./paperGeometry.js";
 import { pageWatermarkRegions } from "./watermarkLayout.js";
 import { recoverShadowedGrid } from "./shadowedModules.js";
+import { recoverAdaptiveGrid } from "./adaptiveGrid.js";
 import { bentModuleGrid } from "./bentModuleGrid.js";
 import { curvedPaperMapping } from "./curvedPaper.js";
 import { estimatePaperColor } from "./paperColor.js";
@@ -40,7 +41,7 @@ function rectifiedImage(image, mapping, region) {
 
 // Seek each finder independently near the page corners. Dense text can give
 // a general-purpose QR locator a better-scoring false triple in mid-page.
-function findCorners(gray) {
+function findCorners(gray, minDeviation = 5) {
   const score = (cx, cy, pitch) => {
     let sum = 0, square = 0, pattern = 0, cross = 0, count = 0;
     for (let row = 0; row < 7; row++) for (let col = 0; col < 7; col++) {
@@ -53,7 +54,7 @@ function findCorners(gray) {
       cross += value * expected; count++;
     }
     const variance = square - sum * sum / count;
-    return count >= 40 && variance > 25 * count
+    return count >= 40 && variance > minDeviation ** 2 * count
       ? (cross - sum * pattern / count) / Math.sqrt(variance * (count - pattern * pattern / count)) : -1;
   };
   return [[0, 0], [1, 0], [0, 1]].map(([right, bottom]) => {
@@ -77,6 +78,59 @@ function findCorners(gray) {
       }
     return best;
   });
+}
+
+// Average exposed pixels only around the three possible finder/field pairs.
+function smoothFinderPatches(gray) {
+  const smooth = gray.slice();
+  const extent = SIDE / 3;
+  for (const [left, top] of [[0, 0], [SIDE - extent, 0], [0, SIDE - extent]]) {
+    for (let y = top + 1; y < top + extent - 1; y++) for (let x = left + 1; x < left + extent - 1; x++) {
+      let sum = 0, count = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const value = gray[(y + dy) * SIDE + x + dx];
+        if (value > 205) { sum += value; count++; }
+      }
+      smooth[y * SIDE + x] = count ? Math.round(sum / count) : 0;
+    }
+  }
+  return smooth;
+}
+
+// Two visible corners of a rectified square determine a search origin.
+// Only the independently located alignment patterns define the final grid.
+function twoFinderSearch(gray) {
+  const corners = findCorners(gray, 3);
+  const measured = corners.filter(p => p.score >= .8);
+  if (measured.length < 2) return null;
+  if (measured.length === 2) {
+    const [a, b] = measured, dx = b.x - a.x, dy = b.y - a.y;
+    const index = corners.findIndex(p => p.score < .8);
+    const point = [
+      { x: a.x + (dx - dy) / 2, y: a.y + (dy + dx) / 2 },
+      { x: a.x + dy, y: a.y - dx },
+      { x: a.x - dy, y: a.y + dx },
+    ][index];
+    corners[index] = { ...point, pitch: (a.pitch + b.pitch) / 2, score: 0 };
+  }
+  return corners;
+}
+
+function locateGrid(gray, shouldContinue) {
+  const initial = findCorners(gray);
+  const consistent = (corners, version) => corners.every(p =>
+    Math.abs(p.pitch * (17 + 4 * version) / (SIDE * INTERIOR) - 1) <= .15);
+  if (initial.some(p => p.score >= .8) && initial.every(p => p.score >= .70)) {
+    const version = readRectifiedQrVersion(gray, SIDE, initial);
+    if (!version) return null;
+    if (initial.every(p => p.score >= .8) || consistent(initial, version))
+      return { corners: initial, version, smoothed: false };
+  }
+  if (!shouldContinue()) return null;
+  const smooth = smoothFinderPatches(gray);
+  const corners = twoFinderSearch(smooth);
+  const version = corners && readRectifiedQrVersion(smooth, SIDE, corners);
+  return version && consistent(corners, version) ? { corners, version, smoothed: true } : null;
 }
 
 function measuredThreshold(gray, corners) {
@@ -133,25 +187,25 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
   const candidates = regions ?? [{ marginPoints: 54 }, { marginPoints: 36 }, { legacy: true }]
     .map(profile => pageWatermarkRegions(1, undefined, profile)[0]);
 
-  function prepare(region) {
+  function prepare(region, shouldContinue) {
     if (prepared.has(region)) return prepared.get(region);
     const working = rectifiedImage(image, mapping, region);
-    const gray = normalizeWatermarkLuminance(working.data, SIDE, SIDE), corners = findCorners(gray);
+    const gray = normalizeWatermarkLuminance(working.data, SIDE, SIDE);
+    const located = locateGrid(gray, shouldContinue);
+    if (!located) {
+      if (shouldContinue()) prepared.set(region, null);
+      return null;
+    }
+    const { version, corners, smoothed } = located;
     const strong = corners.filter(p => p.score >= .8).length;
-    if (strong < 1 || corners.some(p => p.score < .70)) { prepared.set(region, null); return null; }
-    const version = readRectifiedQrVersion(gray, SIDE, corners);
-    if (!version) { prepared.set(region, null); return null; }
     const size = 17 + 4 * version, [tl, tr, bl] = corners;
     const gridMap = (u, v) => ({
       x: tl.x + (u * size - 3.5) * (tr.x - tl.x) / (size - 7) + (v * size - 3.5) * (bl.x - tl.x) / (size - 7),
       y: tl.y + (u * size - 3.5) * (tr.y - tl.y) / (size - 7) + (v * size - 3.5) * (bl.y - tl.y) / (size - 7),
     });
-    if (strong < 3 && corners.some(p => Math.abs(p.pitch * size / (SIDE * INTERIOR) - 1) > .15)) {
-      prepared.set(region, null); return null;
-    }
-    const thresholds = [...new Set([230, measuredThreshold(gray, corners)])];
-    const candidate = { working, gray, version, gridMap, thresholds, weakFinder: strong < 3,
-      needsAlignmentEvidence: strong < 2, triedExposed: false, triedShadow: false, bentRadius: null };
+    const thresholds = [...new Set([230, measuredThreshold(gray, corners.filter(p => p.score > 0))])];
+    const candidate = { working, gray, version, gridMap, thresholds, smoothed, nativeFirst: smoothed || strong < 3,
+      needsAlignmentEvidence: strong < 2, triedAdaptive: false, triedExposed: false, triedShadow: false, bentRadius: null };
     prepared.set(region, candidate);
     return candidate;
   }
@@ -177,14 +231,15 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
     if (!mapping) return null;
     for (const region of candidates) {
       if (!shouldContinue()) break;
-      const candidate = prepare(region);
+      const candidate = prepare(region, shouldContinue);
       if (!candidate) continue;
       hadCandidate = true;
       const { working, gray, version, gridMap, thresholds } = candidate;
       for (const foregroundRobust of [true, false]) {
         if (!shouldContinue()) break;
         const grid = refineQrModuleGrid(working, gridMap, { x: 0, y: 0, width: 1, height: 1 },
-          version, { foregroundRobust, searchRadius, shouldContinue, measuredFinders: foregroundRobust });
+          version, { foregroundRobust, searchRadius, shouldContinue, measuredFinders: foregroundRobust && !candidate.smoothed });
+        if (candidate.smoothed && (!grid || grid.quality < .8)) continue;
         if (foregroundRobust && grid?.bendAnchors && grid.quality >= .5 &&
             (candidate.needsAlignmentEvidence || grid.quality < .66)) {
           hadSampling = true;
@@ -203,8 +258,18 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
             const p = moduleMap(col, row);
             return working.toPhoto(p.x, p.y);
           };
+          const tryAdaptive = () => {
+            if (candidate.triedAdaptive || !shouldContinue()) return null;
+            const result = recoverAdaptiveGrid(image, photoMap, version, shouldContinue);
+            if (!result && shouldContinue()) candidate.triedAdaptive = true;
+            return result;
+          };
           const tryNativeContrast = () => {
             if (!foregroundRobust || grid.quality < .8 || !shouldContinue()) return null;
+            if (candidate.smoothed) {
+              const result = tryAdaptive();
+              if (result || !shouldContinue()) return result;
+            }
             if (!candidate.triedExposed) {
               const recovered = recoverExposed(image, photoMap, version, shouldContinue);
               if (recovered || !shouldContinue()) return recovered;
@@ -219,14 +284,15 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
                 candidate.bentRadius = searchRadius;
               }
             }
-            if (candidate.triedShadow || !shouldContinue()) return null;
-            const recovered = recoverShadowedGrid(image, photoMap, version, shouldContinue);
-            if (!recovered && shouldContinue()) candidate.triedShadow = true;
-            return recovered;
+            if (!candidate.triedShadow && shouldContinue()) {
+              const recovered = recoverShadowedGrid(image, photoMap, version, shouldContinue);
+              if (recovered || !shouldContinue()) return recovered;
+              candidate.triedShadow = true;
+            }
+            return tryAdaptive();
           };
-          // A partly covered finder can still define the grid when separate
-          // alignment patterns agree. Try the exposed native pixels first.
-          if (candidate.weakFinder) {
+          // Faint or covered corners favor native samples after alignment.
+          if (candidate.nativeFirst) {
             const result = tryNativeContrast();
             if (result) return result;
           }
@@ -247,7 +313,7 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
           const sharp = collectModuleSamples(sharpenedGray, image.width, image.height, photoMap, version);
           const sharpRecovered = recoverObservations(sharp, photoMap, version, thresholds, shouldContinue);
           if (sharpRecovered) return sharpRecovered;
-          if (!candidate.weakFinder) {
+          if (!candidate.nativeFirst) {
             const result = tryNativeContrast();
             if (result) return result;
           }

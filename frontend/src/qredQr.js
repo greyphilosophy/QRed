@@ -101,6 +101,11 @@ export function createQRedQrData(value, options = DEFAULT_QR_OPTIONS) {
   return { version, errorCorrectionLevel, payloadBytes, bytes: new Uint8Array(buffer.buffer), codewords: createCodewords(buffer, version, errorCorrectionLevel) };
 }
 
+export function qredModuleCount(value, errorCorrectionLevel = "auto") {
+  const { version } = chooseQrShape(qrPayloadBytes(value), errorCorrectionLevel);
+  return Utils.getSymbolSize(version);
+}
+
 export function createQRedQrSymbol(value, options = DEFAULT_QR_OPTIONS) {
   const payloadBytes = qrPayloadBytes(value);
   const { version, errorCorrectionLevel } = chooseQrShape(payloadBytes, options.errorCorrectionLevel);

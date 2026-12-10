@@ -552,3 +552,47 @@ it("shares photographed paper geometry with the aligned inspector and honors an 
     expect(() => createRectifiedSealScanner({ ...image }, { preparation })).toThrow("another image");
   } finally { locate.mockRestore(); }
 }, 20000);
+
+// A logo can hide a whole finder. Use the two visible ones to locate the
+// version fields and search for independent alignment evidence. A missing
+// version or an unsupported fit must stop the retry before reading payloads.
+function coveredFinderPhoto({ modules }, hide, damage) {
+  const width = 1350, height = 1750, data = new Uint8ClampedArray(width * height * 4).fill(255);
+  const [region] = pageWatermarkRegions(1);
+  const { size } = modules;
+  const marker = (row, col) => row < 7 && col < 7 ? 0 : row < 7 && col >= size - 7 ? 1 :
+    row >= size - 7 && col < 7 ? 2 : -1;
+  const field = (r, c) => r < 6 && c >= size - 11 && c < size - 8;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const col = Math.floor((x / width - region.x) / region.width * size);
+    const row = Math.floor((y / height - region.y) / region.height * size);
+    let level = 206;
+    if (row >= 0 && row < size && col >= 0 && col < size) {
+      const finder = marker(row, col), version = field(row, col) || field(col, row);
+      if (finder === hide || (damage === "second finder" && finder === 1)) level = 42;
+      else if (!(damage === "version" && version) && !(damage === "grid" && !version && finder === -1)
+        && modules.get(row, col)) level -= 9;
+    }
+    const index = (y * width + x) * 4;
+    data[index] = data[index + 1] = data[index + 2] = level;
+  }
+  return createRectifiedSealScanner({ width, height, data }, {
+    pageMapping: (u, v) => ({ x: u * width, y: v * height }), regions: [region],
+  });
+}
+
+it.each([0, 1, 2])("recovers a low contrast watermark with finder %i covered", async hide => {
+  const { symbol, seal } = await signedPrintSymbol();
+  const scan = coveredFinderPhoto(symbol, hide);
+  const result = scan({ searchRadius: 12 });
+  expect(result?.seal, scan.assessment().reason).toBe(seal);
+  await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({ signature_valid: true });
+}, 15000);
+
+it.each([["second finder", "no-grid"], ["version", "no-grid"], ["grid", "alignment-miss"]])(
+  "rejects a covered finder without supporting %s evidence", async (damage, reason) => {
+    const { symbol } = await signedPrintSymbol();
+    const scan = coveredFinderPhoto(symbol, 0, damage);
+    expect(scan({ searchRadius: 12 })).toBeNull();
+    expect(scan.assessment().reason).toBe(reason);
+  });

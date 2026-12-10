@@ -375,6 +375,38 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
     expect(read()).toBeNull();
   });
 
+  // A new reading may only train on cells from complete, parity-checked
+  // blocks. The lost block and the public QR patterns supply no labels.
+  it("reapplies the QR mask to corrected bits and retries only the missing block once", () => {
+    const qr = fixture(), version = qr.symbol.version;
+    const { firstBlock } = firstBlockModules(qr);
+    const bits = qr.bits.slice(), unknown = qr.unknown.slice().fill(1);
+    for (let i = 0; i < 48; i++) bits[firstBlock[i * 8]] ^= 1;
+    const neighbor = qr.size ** 2 - 1 - 4 * qr.size;
+    bits[neighbor] ^= 1;
+    const read = (calibrate, shouldContinue) => readErasedQrMatrix(bits, unknown, version, null, {
+      bitReliability: new Float32Array(bits.length).fill(1), rankedOutliers: true, calibrate, shouldContinue,
+    });
+    expect(read()).toBeNull();
+    let calls = 0;
+    const result = read(labels => {
+      calls++;
+      expect(labels[0]).toBe(-1);
+      expect(labels[neighbor]).toBe(qr.bits[neighbor]);
+      expect(firstBlock.slice(0, 48 * 8).every(i => labels[i] === -1)).toBe(true);
+      // Reverse already-corrected blocks so rereading them would corrupt the payload.
+      return Float32Array.from(qr.bits, (bit, i) => (bit ? -1 : 1) * (labels[i] === -1 ? 1 : -1));
+    });
+    expect(calls).toBe(1);
+    expect(Array.from(result.dataCodewords)).toEqual(Array.from(createQRedQrData(qr.seal, { errorCorrectionLevel: "L" }).bytes));
+    let cancelled = false;
+    expect(read(() => {
+      cancelled = true;
+      return Float32Array.from(qr.bits, bit => bit ? -1 : 1);
+    }, () => !cancelled)).toBeNull();
+    expect(cancelled).toBe(true);
+  });
+
   it("stops ranked bit recovery when its caller cancels", () => {
     const qr = fixture();
     expect(readErasedQrMatrix(qr.bits, qr.unknown, qr.symbol.version, null,
