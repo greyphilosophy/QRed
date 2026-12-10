@@ -88,9 +88,6 @@ function readVersion(gray, side, corners, thresholds = null) {
   return candidates.sort((a, b) => a.distance - b.distance)[0];
 }
 
-// The version is public BCH-protected QR structure, never inferred from the
-// document text. A damaged fixed-threshold reading can be within three bits
-// of the wrong size. Prefer a closer BCH match from local finder contrast.
 export function readRectifiedQrVersion(gray, side, corners) {
   const fixed = readVersion(gray, side, corners);
   if (fixed?.distance === 0) return fixed.version;

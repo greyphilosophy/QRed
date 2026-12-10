@@ -6,6 +6,8 @@ import { verifyQRedSeals } from "../qredVerifier.js";
 import { shadowedPrint } from "./testSupport/shadowedPrint.js";
 import { scanRectifiedSeal, createRectifiedSealScanner, prepareCurvedPageScan } from "./rectifiedSealScan.js";
 import { createPhotoScanPreparation } from "./photoScanPreparation.js";
+import { pageWatermarkRegions } from "./watermarkLayout.js";
+import * as versionField from "./rectifiedQrVersion.js";
 import * as alignment from "./qrAlignmentRefinement.js";
 import * as moduleSamples from "./rectifiedModuleSamples.js";
 import * as pageGeometry from "./paperGeometry.js";
@@ -17,7 +19,7 @@ import * as shadowGrid from "./shadowedGrid.js";
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
 
 
-it("authenticates a bowed warm-lit print against a ridged background from pixels alone", async () => {
+async function signedPrintSymbol() {
   const { seals } = await createQRedSeals({
     privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,
     content: "Synthetic bowed print. ".repeat(40), encodingStrategy: "plaintext",
@@ -25,11 +27,57 @@ it("authenticates a bowed warm-lit print against a ridged background from pixels
   });
   const { payloadBytes } = createQRedQrData(seals[0]);
   const symbol = QRCode.create([{ data: payloadBytes, mode: "byte" }], { version: 31, errorCorrectionLevel: "L" });
+  return { symbol, seal: seals[0] };
+}
+
+// A partly covered finder still needs consistent module spacing and a BCH-readable
+// version. A plausible corner alone must not spend the scan budget fitting a grid.
+it.each([
+  ["consistent spacing", 7, false, true],
+  ["an oversized finder", 11, false, false],
+  ["both version fields erased", 7, true, false],
+])("checks a partly covered QR finder with %s before alignment", async (_, width, eraseVersion, accepted) => {
+  const { symbol, seal } = await signedPrintSymbol();
+  const { modules } = symbol;
+  const inVersionField = (row, col) => row < 6 && col >= modules.size - 11 && col < modules.size - 8;
+  const image = shadowedPrint({ modules: {
+    size: modules.size,
+    get(row, col) {
+      if (eraseVersion && (inVersionField(row, col) || inVersionField(col, row))) return false;
+      if (row >= width || col >= width) return modules.get(row, col);
+      // Cover the same two rows of the top-left finder at either magnification.
+      const r = Math.floor(row * 7 / width), c = Math.floor(col * 7 / width);
+      return r !== 1 && r !== 2 && modules.get(r, c);
+    },
+  } }, 8);
+  const read = vi.spyOn(versionField, "readRectifiedQrVersion");
+  const fit = vi.spyOn(alignment, "refineQrModuleGrid");
+  try {
+    const scan = createRectifiedSealScanner(image, { regions: pageWatermarkRegions(1) });
+    const result = scan({ searchRadius: 12 });
+    expect(read).toHaveBeenCalledOnce();
+    expect(read.mock.results[0].value).toBe(eraseVersion ? undefined : 31);
+    if (accepted) {
+      expect(fit).toHaveBeenCalled();
+      expect(result?.seal).toBe(seal);
+    } else {
+      expect(fit).not.toHaveBeenCalled();
+      expect(result).toBeNull();
+      expect(scan.assessment().reason).toBe("no-grid");
+    }
+  } finally {
+    fit.mockRestore();
+    read.mockRestore();
+  }
+}, 15_000);
+
+it("authenticates a bowed warm-lit print against a ridged background from pixels alone", async () => {
+  const { symbol, seal } = await signedPrintSymbol();
   const image = shadowedPrint(symbol, 8, { bow: .018 });
   const alternative = prepareCurvedPageScan(image, null, () => true);
   expect(alternative?.preferred).toBe(true);
   const result = alternative.scan({ searchRadius: 12 });
-  expect(result?.seal).toBe(seals[0]);
+  expect(result?.seal).toBe(seal);
   await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({
     status: "VALID", signature_valid: true,
   });
