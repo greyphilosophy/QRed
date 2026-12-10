@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
 import { scanQrImage } from "./qr/scanQrImage.js";
+import { isVcQrText } from "./qr/qrPayload.js";
 import { decodeSeal } from "./qredVerifier.js";
 import { decodePhoto, qrFrameAction } from "./qr/decodePhoto.js";
 import { captureCameraFrame, startCameraCaptureCoordinator } from "./qr/cameraCaptureCoordinator.js";
@@ -52,11 +53,17 @@ export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSeal
   useEffect(() => { onScanningChange?.(mode === "scanning"); }, [mode, onScanningChange]);
   const handleScan = useCallback((text, frame) => {
     onSealDetected?.(text, frame);
+    if (collectSeals && isVcQrText(text)) {
+      reviewRequested.current = true;
+      setMode("result");
+      onReview?.();
+      return false;
+    }
     setScannedText(text);
     const keepScanning = collectSeals && Boolean(decodeSeal(text));
     if (!keepScanning) setMode("result");
     return keepScanning;
-  }, [onSealDetected, collectSeals]);
+  }, [onSealDetected, collectSeals, onReview]);
 
   useEffect(() => {
     // A file or PDF can finish the same collection while the camera is open.

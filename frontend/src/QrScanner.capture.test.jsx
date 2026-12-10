@@ -36,6 +36,18 @@ function open(props = {}) {
   return { preview, still, bitmap, pixelReads, canvas: document.querySelector("canvas") };
 }
 
+it("opens the credential check once with the captured canvas and keeps the encoded payload off the scanner screen", async () => {
+  const onSealDetected = vi.fn(), onReview = vi.fn();
+  const { canvas } = open({ onSealDetected, onReview });
+  const text = "VC1-R0OR  ABC ";
+  act(() => camera.live.onResult({ status: "found", text }));
+  expect(onSealDetected).toHaveBeenCalledWith(text, canvas);
+  expect(onReview).toHaveBeenCalledOnce();
+  expect(onSealDetected).toHaveBeenCalledBefore(onReview);
+  expect(document.body.textContent).not.toContain("VC1-R");
+  expect(document.querySelector("video")).toBeNull();
+});
+
 it.each(["manual", "automatic"])("uses native still pixels after unavailable capability discovery during %s capture", async mode => {
   const { still, bitmap, pixelReads, canvas } = open();
   const takePhoto = vi.fn().mockResolvedValue(new Blob());

@@ -38,6 +38,29 @@ function setup(options = {}) {
   return { control, checks, reader, renderPdf, complete, begin, scan, setKey: value => { publicKey = value; } };
 }
 
+it.each(["native seal", "receipt", "partial scan", "multiple credentials", "multiple pages", "cancelled"])(
+  "keeps a PDF with %s out of single-credential verification", async mode => {
+    const onCredential = vi.fn();
+    const test = setup({ onCredential, scan: async (_file, callbacks) => {
+      callbacks.onCredential?.("VC1-R0OR  ABC ", {});
+      if (mode === "receipt") expect(callbacks.onCredential).toBeUndefined();
+      if (mode === "cancelled") test.control.cancel();
+      if (mode === "multiple credentials") callbacks.onCredential("VC1-R0OR  DEF ", {});
+      if (mode === "native seal") await callbacks.onSeal(seals[0], null);
+      return { ...summary(0), pageCount: mode === "multiple pages" ? 2 : 1,
+        failedPages: mode === "partial scan" ? [{ pageNumber: 1, message: "QR scan limit reached" }] : [] };
+    } });
+    try {
+      await test.control.openFile(mode === "receipt" ? delivered : base);
+      expect(onCredential).not.toHaveBeenCalled();
+      const state = test.control.getSnapshot();
+      expect(state.busy).toBe(false);
+      if (mode === "multiple credentials") expect(state.status).toContain("Multiple credentials");
+      else if (mode === "cancelled") expect(state.status).toContain("stopped");
+      else expect(test.complete).toHaveBeenCalledOnce();
+    } finally { test.control.dispose(); test.checks.dispose(); }
+  });
+
 it("gates all captures before callbacks and authenticates an exact PDF without preparing or running OCR", async () => {
   const pending = deferred(), verify = vi.fn(async (...args) => { await pending.promise; return verifyFinalPdfReceipt(...args); });
   const test = setup({ verifyReceipt: verify });

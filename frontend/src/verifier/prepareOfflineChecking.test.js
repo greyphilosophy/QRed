@@ -10,6 +10,11 @@ vi.mock("../pdf/readPdfText.js", async () => {
   pdf.imported(); await pdf.gate;
   return { withPdfDocument: pdf.read, readPdfPagesWithEvidence: pdf.read };
 });
+const credential = vi.hoisted(() => ({ imported: vi.fn(), verify: vi.fn() }));
+vi.mock("../vc/verify.js", () => {
+  credential.imported();
+  return { verifyBirthCredential: credential.verify };
+});
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { resolve, promise }; };
 const body = new TextEncoder().encode("public PDF resource"), base = `/pdfjs/${version}/`;
 const entry = path => ({ path, bytes: body.length, sha256: createHash("sha256").update(body).digest("hex") });
@@ -33,17 +38,20 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-it("waits for actual service-worker control and the lazy PDF module without reading a document", async () => {
+it("waits for service worker control and lazy PDF and credential code without reading a document", async () => {
   const imported = deferred(); pdf.gate = imported.promise;
   worker.controller = null;
   const ready = vi.fn(), pending = prepareOfflineChecking().then(ready);
   await Promise.resolve(); await Promise.resolve();
   expect(fetch).not.toHaveBeenCalled(); expect(pdf.imported).not.toHaveBeenCalled();
+  expect(credential.imported).not.toHaveBeenCalled();
   worker.controller = {}; worker.dispatchEvent(new Event("controllerchange"));
   await vi.waitFor(() => expect(pdf.imported).toHaveBeenCalledOnce());
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(6));
   expect(ready).not.toHaveBeenCalled();
   imported.resolve(); await pending;
+  expect(credential.imported).toHaveBeenCalledOnce();
+  expect(credential.verify).not.toHaveBeenCalled();
   expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual([
     pdfWorkerUrl, photoWorkerUrl, `${base}offline.json`, ...files.map(file => base + file.path),
   ].sort());

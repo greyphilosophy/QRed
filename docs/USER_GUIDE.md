@@ -139,6 +139,35 @@ PDF starts a fresh check with the selected trust settings. Replacing the file,
 changing trust or cancelling the check clears the previous file proof. Other PDFs and photos use comparison. A missing
 receipt does not by itself establish tampering. See [final PDF receipts](FINAL_PDF_RECEIPTS.md).
 
+### Check a birth certificate QR
+
+In the main app, choose **Camera** or **File** and frame one clear QR code.
+For a close-up, choose **Individual seal**. A saved image or single-page PDF
+also works. Try the [fictional W3C example](../tests/fixtures/w3c-birth-certificate/example-1-qr.gif)
+as a file. The small code in the illustrated certificate may be unreadable.
+
+1. Read the signature result. A match means the data was signed with the key
+   corresponding to the public key in the QR. Anyone can create their own key.
+2. Check the claimed issuer independently. **Issuer authority unconfirmed**
+   means QRed has no applicable authorization for that issuer and key. The
+   default list is empty. Revocation status is unavailable. A valid signature
+   alone cannot establish that a records office issued the certificate.
+3. Compare the displayed values with the paper. Choose **No difference**,
+   **Difference found** or **Can't tell** for each field. These choices record
+   your observations for this session. Other text and page layout remain unchecked.
+4. Optionally choose **Check printed birth date**. Use the captured page or
+   choose a photo, zoom if needed and tap two opposite corners around the
+   printed YYYY-MM-DD date. Choose **Read selected date**. QRed compares two
+   independent readings at different sizes with the date portion of the UTC
+   timestamp. Inspect unclear or conflicting results yourself. A second
+   photo could be from a different document.
+5. Choose **Finish & clear** before checking another credential.
+
+This experimental reader supports [one birth certificate format](ARCHITECTURE.md#birth-certificate-qr).
+It cannot issue credentials, authenticate the whole paper or tell whether a
+genuine QR was copied to a different document. Use **Prepare offline checking**
+before disconnecting.
+
 ### Capture paper
 
 For an appendix, scan the small navigation code with the phone camera, then

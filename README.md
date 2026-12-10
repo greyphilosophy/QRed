@@ -40,6 +40,11 @@ seals use bundled authority keys.
 - For appended bundles, collect every piece before checking original pages.
   Missing or untrusted evidence is not an all-clear.
 
+The main app can also check the signature on a
+[W3C short-form birth certificate QR](docs/USER_GUIDE.md#check-a-birth-certificate-qr)
+and compare its fields with the paper. This experimental reader ships with
+no approved birth certificate issuers and cannot check revocation.
+
 See the [user guide](docs/USER_GUIDE.md) for layouts, keys, capture,
 offline preparation and review.
 

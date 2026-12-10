@@ -134,6 +134,27 @@ it.each([true, false])("filters damaged seal URLs from mixed frames (sealOnly=%s
   expect(scanQrImage).toHaveBeenCalledTimes(sealOnly ? 1 : 2);
 });
 
+it("asks for one credential when a frame has competing candidates and keeps QRed collections separate", () => {
+  const first = { data: "VC1-R0OR  ABC " }, second = { data: "VC1-R0OR  DEF " };
+  const scan = (...codes) => {
+    scanQrImage.mockReturnValueOnce({ codes });
+    return decodePhoto(image, { returnPayload: true, sealOnly: true });
+  };
+  expect(scan(first, second)).toMatchObject({ status: "feedback", message: expect.stringContaining("Multiple credentials") });
+  expect(scan(first, first)).toEqual({ status: "found", text: first.data });
+  expect(scan(first, code(single))).toEqual({ status: "found-multiple", texts: [single] });
+  const nativeFragment = "VC1-R0OR" + single.slice(single.indexOf("#"));
+  expect(scan({ data: nativeFragment })).toEqual({ status: "found-multiple", texts: [nativeFragment] });
+});
+
+it("retains the native watermark when there is also a conventional credential QR", () => {
+  footerQrRegions.mockReturnValue([{ x: 10, y: 20, width: 64, height: 64 }]);
+  scanFooterSeals.mockImplementationOnce((_image, { onCredential }) => { onCredential("VC1-R0OR  ABC "); return []; });
+  inspectPageAligned.mockReturnValue({ status: "ready", candidateCount: 1, bestScore: .96 });
+  scanPageAlignedImage.mockReturnValue([{ seal: single }]);
+  expect(decodePhoto(image, { returnPayload: true })).toEqual({ status: "found-multiple", texts: [single] });
+});
+
 it("resumes later stages after rejecting a complete original from the late footer pass", async () => {
   const sealed = await createQRedSeals({ privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,
     content: "Fictional late footer", encodingStrategy: "plaintext" });
@@ -686,7 +707,7 @@ it("recovers a complete ordinary footer seal before exhaustive alignment", async
   expect(scanQrImage).toHaveBeenCalledTimes(1);
   expect(scanQrImage).toHaveBeenCalledWith(image.data, image.width, image.height,
     { tryRescaling: false, tryWatermark: false, maxAttempts: 2, maxScanPixels: 1_500_000, fastResize: true,
-      shouldContinue: expect.any(Function) });
+      shouldContinue: expect.any(Function), onCredential: expect.any(Function) });
   expect((await verifyQRedSeals([action.text], publicKey)).status).toBe("VALID");
 });
 

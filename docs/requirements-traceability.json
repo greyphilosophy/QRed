@@ -6,6 +6,7 @@
       "id": "BR-01",
       "contract": "docs/BUSINESS_RULES.md",
       "tests": [
+        "tests/test_vc_birth_credential.py",
         "tests/test_network_privacy.py",
         "tests/test_photo_offline.py",
         "frontend/src/serviceWorkerOffline.test.js"
@@ -15,6 +16,7 @@
       "id": "BR-02",
       "contract": "docs/LICENSING_AND_COMPATIBILITY.md",
       "tests": [
+        "frontend/src/verifier/w3cScanning.test.js",
         "tests/test_qr_image_uploads.py",
         "tests/test_mobile_landing.py",
         "frontend/src/App.test.jsx",
@@ -35,6 +37,8 @@
       "id": "BR-04",
       "contract": "docs/COMPACT_SEALS_V3.md",
       "tests": [
+        "frontend/src/vc/verify.test.js",
+        "frontend/src/vc/BirthCredential.test.jsx",
         "frontend/src/qredVerifier.test.js",
         "frontend/src/sealCollection.test.js",
         "frontend/src/SealVerification.test.jsx",
@@ -48,6 +52,8 @@
       "id": "BR-05",
       "contract": "docs/SEALING_OCR_ACCEPTANCE.md",
       "tests": [
+        "frontend/src/vc/birthDateReading.test.js",
+        "frontend/src/vc/BirthDateCheck.test.jsx",
         "frontend/src/verifier/sealingOcr.acceptance.test.js",
         "frontend/src/verifier/ocrBaselineComparison.test.js",
         "frontend/src/verifier/PhotoTextVerification.test.jsx",

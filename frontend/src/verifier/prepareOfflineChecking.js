@@ -137,6 +137,7 @@ export async function prepareOfflineChecking({ signal } = {}) {
       controller.signal.throwIfAborted();
       await Promise.all([
         loadPdfTools(),
+        import("../vc/verify.js"),
         preparePdfSupport(controller.signal),
         ...[pdfWorkerUrl, photoWorkerUrl].map(url => publicBytes(url, controller.signal, MAX_BYTES)),
       ]);

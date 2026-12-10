@@ -18,8 +18,13 @@
     "test:fast": "node ../tools/selection.mjs ci fast"
   },
   "dependencies": {
+    "@digitalbazaar/cborld": "8.1.0",
+    "@digitalbazaar/credentials-context": "3.2.0",
+    "@digitalbazaar/ecdsa-rdfc-2019-cryptosuite": "1.3.0",
     "@noble/ed25519": "^3.1.0",
     "@tesseract.js-data/eng": "1.0.0",
+    "base58-universal": "2.0.0",
+    "cborg": "5.1.11",
     "client-zip": "1.7.1",
     "jose": "^6.2.13",
     "jsqr": "1.4.0",
