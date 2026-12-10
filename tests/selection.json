@@ -55,7 +55,10 @@
       "tests/test_visual_page_seals.py::test_load_pdf_seals_on_both_verifiers_offline[chromium-/]"
     ],
     "pdf-standalone": [
-      "tests/test_visual_page_seals.py::test_load_pdf_seals_on_both_verifiers_offline[chromium-/verify.htm]"
+      "tests/test_visual_page_seals.py::test_load_pdf_seals_on_both_verifiers_offline[chromium-/verify.htm]",
+      "tests/test_exact_pdf_verification.py",
+      "-k",
+      "test_load_pdf_seals_on_both_verifiers_offline or watermarks"
     ],
     "printed-visual-other": [
       "tests/test_visual_page_seals.py",
@@ -95,7 +98,9 @@
       "tests/test_sealing_ocr_acceptance.py"
     ],
     "exact-pdf-browser": [
-      "tests/test_exact_pdf_verification.py"
+      "tests/test_exact_pdf_verification.py",
+      "-k",
+      "not watermarks"
     ],
     "deployment-document": [
       "tests/test_pdf_sealing.py",
