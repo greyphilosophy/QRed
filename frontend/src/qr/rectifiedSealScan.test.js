@@ -8,6 +8,8 @@ import { scanRectifiedSeal, createRectifiedSealScanner, prepareCurvedPageScan } 
 import { createPhotoScanPreparation } from "./photoScanPreparation.js";
 import { pageWatermarkRegions } from "./watermarkLayout.js";
 import * as versionField from "./rectifiedQrVersion.js";
+import { alignmentCenters } from "./qrLowLevel.js";
+import * as bend from "./bentModuleGrid.js";
 import * as alignment from "./qrAlignmentRefinement.js";
 import * as moduleSamples from "./rectifiedModuleSamples.js";
 import * as pageGeometry from "./paperGeometry.js";
@@ -68,6 +70,47 @@ it.each([
   } finally {
     fit.mockRestore();
     read.mockRestore();
+  }
+}, 15_000);
+
+// A bowed sheet can move real alignment marks outside the affine fit. With
+// two partly covered finders, use the measured bend only when the version,
+// finder spacing and independently observed alignment marks support it.
+it.each([true, false])("checks a bent QR with two obscured finders (corner mark present: %s)", async marked => {
+  const { symbol: { modules }, seal } = await signedPrintSymbol();
+  const corner = alignmentCenters(31).at(-1);
+  const image = shadowedPrint({ modules: {
+    size: modules.size,
+    get(row, col) {
+      if (col < 7 && (row === 1 || row === 2)) return false;
+      if (col >= modules.size - 7 && (row === 4 || row === 5)) return false;
+      if (!marked && Math.abs(row - corner) <= 2 && Math.abs(col - corner) <= 2) return false;
+      return modules.get(row, col);
+    },
+  } }, 8, { cornerBend: .065 });
+  const fit = vi.spyOn(alignment, "refineQrModuleGrid");
+  const warp = vi.spyOn(bend, "bentModuleGrid");
+  try {
+    const scan = createRectifiedSealScanner(image, { regions: pageWatermarkRegions(1) });
+    const result = scan({ searchRadius: 12 });
+    expect(fit).toHaveBeenCalled();
+    expect(fit.mock.calls[0][3]).toBe(31);
+    expect(fit.mock.results[0].value).toBeTruthy();
+    if (marked) {
+      expect(warp).toHaveBeenCalled();
+      expect(result?.seal).toBe(seal);
+      await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({
+        status: "VALID", signature_valid: true,
+      });
+    } else {
+      // Removing just the displaced 5x5 mark leaves the same readable version.
+      // An independent recovery is fine, but the missing bend cannot be invented.
+      expect(warp).not.toHaveBeenCalled();
+      if (result) expect(result.seal).toBe(seal);
+    }
+  } finally {
+    warp.mockRestore();
+    fit.mockRestore();
   }
 }, 15_000);
 

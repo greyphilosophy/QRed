@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { alignmentCenters } from "./qrLowLevel.js";
+import { supportedBendAnchors } from "./bentModuleGrid.js";
 import { refineQrModuleGrid } from "./qrAlignmentRefinement.js";
 
 function shiftedPatterns(shift, version = 14, pitch = 7, markerLimit = Infinity, outlier = 0) {
@@ -174,4 +175,39 @@ it("bounds neighborhood storage for unusually large module pitches", () => {
     expect(grid?.quality).toBe(1);
     expect(Math.max(...allocations)).toBeLessThanOrEqual(65_536);
   } finally { vi.unstubAllGlobals(); }
+});
+
+// Beyond the affine tolerance, a displaced mark must continue the measured
+// offsets of two neighbors. An isolated match can warp the entire symbol.
+it.each([
+  ["right", i => [2, i]],
+  ["left", i => [2, 5 - i]],
+  ["down", i => [i, 2]],
+  ["up", i => [5 - i, 2]],
+])("extends a coherent bend %s and rejects unsupported marks", (direction, index) => {
+  const centers = alignmentCenters(31);
+  const horizontal = direction === "left" || direction === "right";
+  const point = (i, offset, score = 1) => {
+    const [ri, ci] = index(i);
+    const col = centers[ci] + .5, row = centers[ri] + .5;
+    return { ri, ci, col, row, x: col + (horizontal ? offset : 0), y: row + (horizontal ? 0 : offset), score };
+  };
+  const inliers = Array(centers.length ** 2).fill(null);
+  const first = point(1, 0), second = point(2, 5);
+  for (const p of [first, second]) {
+    inliers[p.ri * centers.length + p.ci] = { dx: p.x - p.col, dy: p.y - p.row };
+  }
+  const extend = (...extra) => supportedBendAnchors([first, second, ...extra], centers, inliers,
+    p => ({ x: p.col, y: p.row }), (col, row) => ({ x: col, y: row }), 7);
+
+  // The farther mark arrives first and only gains support on a second pass.
+  const near = point(3, 16), far = point(4, 27), outlier = point(5, -20);
+  const anchors = extend(far, near, outlier);
+  expect(anchors).not.toBeNull();
+  expect(anchors).toContainEqual(near);
+  expect(anchors).toContainEqual(far);
+  expect(anchors).not.toContainEqual(outlier);
+  expect(extend(far)).toBeNull();
+  expect(extend(point(3, 10, .7))).toBeNull();
+  expect(extend(point(3, -10))).toBeNull();
 });

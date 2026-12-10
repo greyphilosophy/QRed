@@ -185,9 +185,6 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
         if (!shouldContinue()) break;
         const grid = refineQrModuleGrid(working, gridMap, { x: 0, y: 0, width: 1, height: 1 },
           version, { foregroundRobust, searchRadius, shouldContinue, measuredFinders: foregroundRobust });
-        // A bowed sheet can move true alignment marks outside the affine
-        // fit. Keep the coherent curved marks only after the version field,
-        // finder pitches and independently remeasured public patterns agree.
         if (foregroundRobust && grid?.bendAnchors && grid.quality >= .5 &&
             (candidate.needsAlignmentEvidence || grid.quality < .66)) {
           hadSampling = true;
