@@ -12,6 +12,10 @@ export function isQRedSealText(text) {
   return typeof text === "string" && /^(?:[^#]*#)?QRED[345]:/.test(text);
 }
 
+export function isVcQrText(text) {
+  return typeof text === "string" && text.startsWith("VC1-R") && !isQRedSealText(text);
+}
+
 export function bytePayloadFromCodewords(data, version) {
   if (!data?.length || !Number.isInteger(version) || version < 1 || version > 40) return null;
   let offset = 0;

@@ -42,3 +42,8 @@ The browser regression `test_missing_ocr_language_resource_fails_and_retries`
 returns a real 404 for the model and checks that the reader reports an error
 and can subsequently load successfully. Recheck this behavior when upgrading
 Tesseract; its Apache-2.0 license is included with the deployed OCR resources.
+
+## Birth credential dependency notices
+
+The patches for `@digitalbazaar/credentials-context` and `varint` add
+distribution notices only. See the [review and sources](../../docs/THIRD_PARTY_NOTICES.md#birth-credential-verification).

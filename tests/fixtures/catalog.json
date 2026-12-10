@@ -95,6 +95,14 @@
       "generators": []
     },
     {
+      "id": "w3c-birth-certificate",
+      "directory": "tests/fixtures/w3c-birth-certificate",
+      "documentation": "tests/fixtures/w3c-birth-certificate/README.md",
+      "purpose": "Read a printed birth date independently of the reference and distinguish a VC1 barcode from a QRed seal",
+      "provenance": "W3C Verifiable Credential Barcodes v1.0, 2026-11-30, fictional Figure 1 and Example 1",
+      "generators": []
+    },
+    {
       "id": "watermark-ecc",
       "directory": "tests/fixtures/watermark-ecc",
       "documentation": "tests/fixtures/watermark-ecc/README.md",

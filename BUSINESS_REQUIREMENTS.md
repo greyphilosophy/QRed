@@ -32,6 +32,8 @@ Show signer information as the first step before page review and repeat it in th
 
 For each authenticated account, emphasize the full email address alongside the display name and its source. Explain that the name alone cannot establish identity. Ask **Do you recognize this email address?** before page review, in the summary and directly on exact PDF results. Keep optional answers editable for this check only. **No** or **Not sure** prompts independent confirmation through a trusted channel. Answers do not affect authentication or count as page review decisions.
 
+For a supported W3C birth certificate QR, show the signature check, the claimed issuer, independent authorization and status availability separately. Display credential fields for comparison only after a successful signature check. Keep these results outside QRed seal collections and exact-file verification. See the [supported profile](docs/ARCHITECTURE.md#birth-certificate-qr).
+
 Contract: [COMPACT_SEALS_V3](docs/COMPACT_SEALS_V3.md).
 
 ### BR-05 — Independent comparison

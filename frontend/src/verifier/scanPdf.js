@@ -4,7 +4,7 @@ import { scanQrImage } from "../qr/scanQrImage.js";
 import { decodeSeal, qredPayloadFromPhotoScanResult, verifyQRedSeals } from "../qredVerifier.js";
 import { scanPageAlignedImage } from "../qr/pageAlignedScan.js";
 import { footerQrRegions, scanFooterSeals } from "../qr/footerSealScan.js";
-import { qredPayloadFromScanResult } from "../qr/qrPayload.js";
+import { isVcQrText, qredPayloadFromScanResult } from "../qr/qrPayload.js";
 import { SEALS_PER_SHEET } from "../pdf/sealSheetLayout.js";
 import { createPdfOriginalRasterCache } from "./pdfOriginalRasterCache.js";
 
@@ -99,7 +99,7 @@ function regionPixels(pixels, width, region) {
   return data;
 }
 
-export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligned = true, onTiming } = {}) {
+export async function scanPdfPage(image, { onSeal = () => {}, onCredential, signal, pageAligned = true, onTiming } = {}) {
   const seals = new Set();
   let footerRegions = [];
   const fullSealSheet = () => {
@@ -113,7 +113,7 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
   if (image.bounds || !pageAligned) {
     footerRegions = measureStage(onTiming, "pdf-footer-region-detection", () => footerQrRegions(image, { shouldContinue: () => !signal?.aborted, maxAreaFraction: .8 }));
     const candidates = measureStage(onTiming, "pdf-footer-symbol-decoding", () => scanFooterSeals(image, { shouldContinue: () => !signal?.aborted,
-      regions: footerRegions }));
+      regions: footerRegions, onCredential }));
     for (const code of candidates) {
       const seal = qredPayloadFromScanResult(code);
       if (!decodeSeal(seal)?.seal_sheet || seals.has(seal)) continue;
@@ -183,6 +183,7 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
         ownsPixels = true;
       }
       const payload = qredPayloadFromPhotoScanResult(data, region.width, region.height, code);
+      if (isVcQrText(payload)) onCredential?.(payload);
       if (decodeSeal(payload) && !seals.has(payload)) {
         seals.add(payload);
         await onSeal(payload, image);
@@ -204,7 +205,7 @@ export async function scanPdfPage(image, { onSeal = () => {}, signal, pageAligne
   }
 }
 
-export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, onProgress = () => {}, signal, onTiming } = {}) {
+export async function scanPdfSeals(file, { onSeal = () => {}, onCredential, onOriginalPage, onProgress = () => {}, signal, onTiming } = {}) {
   signal?.throwIfAborted();
   const { withPdfDocument, renderPdfPage } = await loadPdfTools();
   signal?.throwIfAborted();
@@ -239,7 +240,8 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, on
         try {
           const image = await pageImage(number);
           signal?.throwIfAborted();
-          const result = await measureAsyncStage(onTiming, "pdf-optical-page-scan", () => scanPdfPage(image, { signal, onTiming, onSeal: async (seal, frame) => {
+          const collectCredential = onCredential && pdf.numPages === 1 ? text => onCredential(text, image) : undefined;
+          const collectSeal = async (seal, frame) => {
             if (seen.has(seal)) return;
             seen.add(seal);
             const decoded = decodeSeal(seal);
@@ -251,7 +253,9 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onOriginalPage, on
             } else {
               await onSeal(seal, frame, { pdfPageNumber: number });
             }
-          } }));
+          };
+          const result = await measureAsyncStage(onTiming, "pdf-optical-page-scan", () =>
+            scanPdfPage(image, { signal, onTiming, onCredential: collectCredential, onSeal: collectSeal }));
           // A no-seal page has not been handed to any seal callback: its
           // original pixels are safe to retain until the appended sheet is read.
           if (originalRasters && !result.seals.length && !result.limited) originalRasters.remember(number, image);

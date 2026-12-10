@@ -1,0 +1,77 @@
+import { decode as decodeCborld, encode as encodeCborld } from "@digitalbazaar/cborld";
+import { contexts } from "@digitalbazaar/credentials-context";
+import { decode as decodeCbor } from "cborg";
+import { vitalRecords } from "./vitalRecords.js";
+
+const VC = "https://www.w3.org/ns/credentials/v2";
+const VITAL = "https://w3id.org/vital-records/v1rc1";
+const documents = new Map([[VC, contexts.get(VC)], [VITAL, vitalRecords]]);
+const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+const header = [0xd9, 0xcb, 0x1d, 0x82, 0x01]; // CBOR-LD 1.0, registry entry 1
+
+function requireFormat(condition) {
+  if (!condition) throw new Error("Unsupported credential encoding");
+}
+
+export async function documentLoader(url) {
+  requireFormat(documents.has(url));
+  return { contextUrl: null, documentUrl: url, document: documents.get(url) };
+}
+
+export function requireContexts({ document }) {
+  const list = document["@context"];
+  requireFormat(Array.isArray(list) && list.length === 2 && list[0] === VC && list[1] === VITAL);
+}
+
+export function barcodeBytes(text) {
+  requireFormat(typeof text === "string" && text.length <= 4296 && text.startsWith("VC1-R"));
+  const data = text.slice(5);
+  requireFormat(data.length > 0 && data.length % 3 !== 1);
+  const bytes = new Uint8Array(Math.floor(data.length * 2 / 3));
+  let offset = 0;
+  for (let i = 0; i < data.length; i += 3) {
+    const pair = i + 2 < data.length;
+    const a = alphabet.indexOf(data[i]), b = alphabet.indexOf(data[i + 1]);
+    const c = pair ? alphabet.indexOf(data[i + 2]) : 0;
+    const value = a + b * 45 + c * 2025;
+    requireFormat(a >= 0 && b >= 0 && c >= 0 && value <= (pair ? 65535 : 255));
+    if (pair) bytes[offset++] = value >>> 8;
+    bytes[offset++] = value & 255;
+  }
+  return bytes;
+}
+
+function checkCompressedTerms(value, depth = 0) {
+  requireFormat(depth <= 8);
+  if (value instanceof Map) {
+    requireFormat(value.size <= 16);
+    for (const [key, child] of value) {
+      requireFormat(Number.isInteger(key) && key >= (depth ? 2 : 1) && key <= 1023);
+      requireFormat(!(key % 2 && value.has(key - 1)));
+      checkCompressedTerms(child, depth + 1);
+    }
+  } else if (Array.isArray(value)) {
+    requireFormat(value.length <= 8);
+    for (const child of value) checkCompressedTerms(child, depth + 1);
+  } else if (typeof value === "string") {
+    requireFormat(value.length <= 256);
+  } else {
+    requireFormat(Number.isSafeInteger(value) || (value instanceof Uint8Array && value.length <= 96));
+  }
+}
+
+export async function decodeBarcode(text) {
+  const cborldBytes = barcodeBytes(text);
+  requireFormat(header.every((byte, i) => cborldBytes[i] === byte));
+  const root = decodeCbor(cborldBytes.subarray(header.length), {
+    strict: true, useMaps: true, rejectDuplicateMapKeys: true, allowIndefinite: false, allowBigInt: false,
+  });
+  requireFormat(root instanceof Map);
+  requireContexts({ document: { "@context": root.get(1) } });
+  checkCompressedTerms(root);
+  const credential = await decodeCborld({ cborldBytes, documentLoader });
+  requireContexts({ document: credential });
+  const roundTrip = await encodeCborld({ jsonldDocument: credential, documentLoader, registryEntryId: 1 });
+  requireFormat(roundTrip.length === cborldBytes.length && roundTrip.every((byte, i) => cborldBytes[i] === byte));
+  return credential;
+}

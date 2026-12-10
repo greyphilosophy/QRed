@@ -1,0 +1,16 @@
+.birth-check { min-width: 0; margin: .75rem 0; line-height: 1.45; }
+.birth-check button { min-height: 44px; margin: 0; padding: .5rem .8rem; color: #16365c; font: inherit; font-weight: 600; border-radius: .6rem; border: 1px solid #9db1c9; background: #fff; cursor: pointer; }
+.birth-check input[hidden] { display: none; }
+.birth-check .image-zoom { display: flex; gap: .3rem; flex-wrap: wrap; align-items: center; }
+.birth-check .image-zoom button { padding: .4rem .6rem; }
+.birth-check button[aria-pressed=true] { background: #16365c; color: #fff; }
+.birth-scroll { max-height: 45svh; overflow: auto; margin: .6rem 0; border: 1px solid #9db1c9; }
+.birth-check button.birth-page { position: relative; padding: 0; border: none; border-radius: 0; display: block; min-height: 0; max-width: none; cursor: crosshair; touch-action: manipulation; }
+.birth-check button.birth-page:focus-visible { outline-offset: -3px; }
+.birth-page canvas, .birth-preview { display: block; width: 100%; height: auto; }
+.birth-box, .birth-dot { position: absolute; outline: 2px solid #1d4ed8; pointer-events: none; }
+.birth-dot { width: 7px; height: 7px; transform: translate(-50%, -50%); background: #fff; border-radius: 50%; }
+.birth-preview { margin: 1rem auto; max-width: 420px; max-height: 10rem; object-fit: contain; }
+.birth-result > div { display: flex; gap: 1rem; justify-content: space-between; max-width: 22rem; }
+.birth-result span { font: 600 1.1rem/1.5 monospace; white-space: nowrap; }
+.birth-result mark { background: #fde68a; color: #451a03; }

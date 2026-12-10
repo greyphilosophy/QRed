@@ -1,5 +1,5 @@
 import { scanQrImage } from "./scanQrImage.js";
-import { qredPayloadFromScanResult } from "./qrPayload.js";
+import { isVcQrText, qredPayloadFromScanResult } from "./qrPayload.js";
 
 export function footerQrRegions(image, { shouldContinue = () => true, maxAreaFraction = .45 } = {}) {
   const { data, width, height } = image;
@@ -44,7 +44,7 @@ export function footerQrRegions(image, { shouldContinue = () => true, maxAreaFra
   return regions.sort((a, b) => b.width * b.height - a.width * a.height).slice(0, 8);
 }
 
-export function scanFooterSeals(image, { shouldContinue = () => true, onSeal, regions } = {}) {
+export function scanFooterSeals(image, { shouldContinue = () => true, onSeal, onCredential, regions } = {}) {
   if (!shouldContinue()) return [];
   const codes = [], found = new Set();
   for (const box of regions ?? footerQrRegions(image, { shouldContinue })) {
@@ -62,6 +62,7 @@ export function scanFooterSeals(image, { shouldContinue = () => true, onSeal, re
     const code = scanQrImage(data, width, height,
       { tryWatermark: false, maxAttempts: 4, shouldContinue });
     const payload = qredPayloadFromScanResult(code);
+    if (!payload && isVcQrText(code?.data)) onCredential?.(code.data);
     if (!payload || found.has(payload)) continue;
     found.add(payload);
     codes.push({ ...code, location: code.location && Object.fromEntries(

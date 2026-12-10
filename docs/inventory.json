@@ -412,6 +412,12 @@
       "purpose": "readme — tests/fixtures/verification-browser"
     },
     {
+      "path": "tests/fixtures/w3c-birth-certificate/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "Sources and limits for the W3C birth certificate OCR and barcode fixtures"
+    },
+    {
       "path": "tests/fixtures/watermark-ecc/README.md",
       "category": "support",
       "status": "support",
