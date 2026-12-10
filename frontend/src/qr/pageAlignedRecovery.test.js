@@ -1,13 +1,73 @@
 import { expect, it, vi } from "vitest";
+import jsQR from "jsqr";
+import * as erasure from "./qrErasureRecovery.js";
 import * as alignment from "./qrAlignmentRefinement.js";
 import { createQRedSeals } from "../qredSealer.js";
 import { createQRedQrSymbol } from "../qredQr.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
-import { recoverRefinedQrRegion, sampleRefinedQrMatrix } from "./pageAlignedRecovery.js";
-import { readErasedQrMatrix } from "./qrErasureRecovery.js";
+import { recoverRefinedQrRegion, recoverSampledQrMatrix, sampleRefinedQrMatrix } from "./pageAlignedRecovery.js";
 import { bytePayloadFromCodewords, qredPayloadFromScanResult } from "./qrPayload.js";
 
+vi.mock("jsqr", { spy: true });
+
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
+
+// Either version field can establish the grid with up to three bad bits.
+// Reject a mismatch in both before spending time on ordinary decoding or
+// erasure recovery. Parity can still recover a payload on a rejected grid.
+it.each([
+  [0, 0, false, "ordinary"],
+  [3, 4, false, "ordinary"],
+  [4, 3, false, "ordinary"],
+  [4, 4, false, "reject"],
+  [3, 4, true, "erasure"],
+  [4, 4, true, "reject"],
+])("checks version damage %i/%i before decoding (covered finders: %s, expected %s)", async (top, bottom, covered, route) => {
+  const { seals } = await createQRedSeals({
+    privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes", publicKey,
+    content: "Fictional optical control. ".repeat(30),
+    encodingStrategy: "plaintext", timestamp: "2026-10-31T12:00:00Z",
+  });
+  const { modules, version } = createQRedQrSymbol(seals[0]);
+  expect(version).toBeGreaterThanOrEqual(7);
+  const { size } = modules;
+  const bits = Uint8Array.from(modules.data), unknown = new Uint8Array(bits.length);
+  for (const [index, i] of [0, 5, 12, 17].entries()) {
+    const row = Math.floor(i / 3), col = size - 11 + i % 3;
+    if (index < top) bits[row * size + col] ^= 1;
+    if (index < bottom) bits[col * size + row] ^= 1;
+  }
+  // Mark a damaged data module so an ordinary miss is eligible for parity.
+  bits[bits.length - 1] ^= 1;
+  unknown[bits.length - 1] = 1;
+  if (covered) {
+    for (const [y, x] of [[0, 0], [0, size - 7], [size - 7, 0]]) {
+      for (let row = y; row < y + 7; row++) bits.fill(0, row * size + x, row * size + x + 7);
+    }
+  }
+
+  jsQR.mockClear();
+  const parity = vi.spyOn(erasure, "readErasedQrMatrix");
+  try {
+    const sampled = { bits, size, unknown, confidence: unknown.slice() };
+    const result = recoverSampledQrMatrix(sampled, (x, y) => ({ x, y }), version);
+    expect(jsQR).toHaveBeenCalledTimes(route === "reject" ? 0 : 1);
+    expect(parity).toHaveBeenCalledTimes(route === "erasure" ? 1 : 0);
+    if (route === "reject") {
+      expect(result).toBeNull();
+      return;
+    }
+    if (route === "erasure") {
+      expect(jsQR).toHaveBeenCalledBefore(parity);
+      expect(result?.code.erasureAware).toBe(true);
+    }
+    expect(result?.seal).toBe(seals[0]);
+    await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({ signature_valid: true });
+  } finally {
+    parity.mockRestore();
+    jsQR.mockClear();
+  }
+});
 
 // Isolate optical sampling after public-pattern alignment. The renderer
 // knows the signed modules; the sampler receives only pixels and a grid.
@@ -42,7 +102,7 @@ it("recovers the exact signed payload through letter strokes that corrupt mean s
   const { image, moduleMap } = printedText(symbol);
   const recover = foregroundRobust => {
     const sampled = sampleRefinedQrMatrix(image, moduleMap, symbol.version, { foregroundRobust });
-    const recovered = readErasedQrMatrix(sampled.bits, sampled.unknown, symbol.version, sampled.confidence);
+    const recovered = erasure.readErasedQrMatrix(sampled.bits, sampled.unknown, symbol.version, sampled.confidence);
     return recovered && qredPayloadFromScanResult({ data: "", version: symbol.version,
       binaryData: bytePayloadFromCodewords(recovered.dataCodewords, symbol.version) });
   };
