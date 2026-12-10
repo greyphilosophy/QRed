@@ -5,10 +5,10 @@ import { applyTextRetries } from "./photoOcrRetry.js";
 import { comparePageReading } from "./photoReading.js";
 import { createReviewItems } from "./reviewFindings.js";
 
-function fixture() {
+function fixture(fill = "black") {
   const canvas = createCanvas(600, 500), context = canvas.getContext("2d");
   context.fillStyle = "white"; context.fillRect(0, 0, 600, 500);
-  context.fillStyle = "black"; context.fillRect(30, 200, 540, 40);
+  context.fillStyle = fill; context.fillRect(30, 200, 540, 40);
   context.fillStyle = "white";
   // Actual foreground ink lies in the independent second reading's boxes.
   // The original punctuation box overshoots into the first real word.
@@ -107,6 +107,74 @@ it.each(["minus", "punctuation", "faint mark", "colored mark"])("retains a real 
 it("retains a faint continuing stroke even when its end touches a bright recognized glyph", () => {
   const f = fixture();
   f.context.fillStyle = "rgb(1,1,1)"; f.context.fillRect(247, 219, 3, 1);
+  expect(uniformPunctuationArtifacts(f.canvas, f.before, f.after)).toEqual([]);
+});
+
+// OCR boxes can round inward through antialiasing. Only a single layer of
+// dim gray pixels touching a bright glyph inside a confident reading can be
+// attributed to it. Expanding the entire box could hide an added stroke.
+const gray = value => [value, value, value, 255];
+function putPixel(context, x, y, rgba) {
+  const pixel = context.createImageData(1, 1);
+  pixel.data.set(rgba);
+  context.putImageData(pixel, x, y);
+  expect([...context.getImageData(x, y, 1, 1).data]).toEqual(rgba);
+}
+
+it.each([
+  ["left", -1, 0], ["right", 1, 0], ["above", 0, -1], ["below", 0, 1],
+])("accepts a one-pixel fringe %s of a bright glyph at the confidence threshold", (_, dx, dy) => {
+  const f = fixture();
+  f.context.fillStyle = "black";
+  f.context.fillRect(40, 210, 225, 20);
+  const glyph = { ...f.after[0], confidence: 85, bbox: { x0: 200, x1: 201, y0: 219, y1: 220 } };
+  putPixel(f.context, 200, 219, gray(254));
+  putPixel(f.context, 200 + dx, 219 + dy, gray(127));
+  expect(uniformPunctuationArtifacts(f.canvas, f.before, [glyph])).toEqual([f.before[0]]);
+  expect(uniformPunctuationArtifacts(f.canvas, f.before, [{ ...glyph, confidence: 84 }])).toEqual([]);
+});
+
+it.each([
+  { name: "exact brightness and ratio thresholds", accepted: true },
+  { name: "diagonal contact only", y: 218 },
+  { name: "one blank pixel between strokes", x: 248 },
+  { name: "a dim neighbor", edge: gray(63), glyph: gray(127) },
+  { name: "a neighbor below twice the edge intensity", edge: gray(100), glyph: gray(199) },
+  { name: "a green difference in the edge", edge: [64, 63, 64, 255] },
+  { name: "a blue difference in the edge", edge: [64, 64, 65, 255] },
+  { name: "a translucent edge", edge: [64, 64, 64, 254] },
+  { name: "a green difference in the glyph", glyph: [128, 127, 128, 255] },
+  { name: "a blue difference in the glyph", glyph: [128, 128, 129, 255] },
+  { name: "a translucent glyph", glyph: [255, 255, 255, 254] },
+  { name: "a nonblack fill", fill: "#000010" },
+])("checks the original banner pixels through review with $name", ({
+  x = 249, y = 219, edge = gray(64), glyph = gray(128), fill = "black", accepted = false,
+}) => {
+  const f = fixture(fill);
+  // Replace the first white bar with one measured glyph pixel.
+  f.context.fillStyle = fill;
+  f.context.fillRect(250, 210, 15, 20);
+  putPixel(f.context, x, y, edge);
+  putPixel(f.context, 250, 219, glyph);
+  const nonText = uniformPunctuationArtifacts(f.canvas, f.before, f.after);
+  expect(nonText).toEqual(accepted ? [f.before[0]] : []);
+  const [candidate] = solidFillRetries(f.canvas, f.before);
+  expect(candidate.indices).toEqual([0, 1, 2]);
+  const result = applyTextRetries(f.before, [{ candidate, words: f.after, nonText }],
+    words => comparePageReading("Status Complete", { words }, f.canvas));
+  const items = createReviewItems(comparePageReading("Status Complete", result, f.canvas));
+  expect(items.map(item => item.difference.observed)).toEqual(accepted ? [] : ["~~ Status Complete"]);
+  if (!accepted) expect(items[0].difference.boxes).toEqual([candidate.bbox]);
+});
+
+// A broad reread could leave too little background to prove the punctuation
+// spurious. At least half of the original crop must be independently checked.
+it("requires half the punctuation crop outside the reread even on a flat fill", () => {
+  const f = fixture();
+  f.before[0].bbox.x1 = 264;
+  f.after[0].bbox.x0 = 152;
+  expect(uniformPunctuationArtifacts(f.canvas, f.before, f.after)).toEqual([f.before[0]]);
+  f.after[0].bbox.x0--;
   expect(uniformPunctuationArtifacts(f.canvas, f.before, f.after)).toEqual([]);
 });
 

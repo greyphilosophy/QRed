@@ -140,9 +140,6 @@ export function uniformPunctuationArtifacts(canvas, before, after,
     const insideReading = (x, y) => after.some(({ bbox: b }) => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1);
     const glyphFringe = (x, y, offset) => {
       const value = image.data[offset];
-      // OCR bounds round inward through antialiasing. Attribute at most one
-      // dim grayscale edge pixel to a directly adjacent bright glyph already
-      // inside a confidently read box; never expand a blanket exclusion band.
       if (color.some(value => value !== 0) || value > 127 ||
         image.data[offset + 1] !== value || image.data[offset + 2] !== value || image.data[offset + 3] !== 255) return false;
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
