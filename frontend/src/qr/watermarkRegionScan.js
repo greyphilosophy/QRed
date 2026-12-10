@@ -108,9 +108,6 @@ export function scanWatermarkRegions(image, { pageMapping = null, shouldContinue
     }
   }
   if (!pageMapping) return results;
-  // Each quadrant has its own measured finders, version, alignment marks and
-  // local bend. Reuse the same reader as a whole-page seal, at both established
-  // print scales. The caller bounds this entire pass and checkpoints each part.
   for (const profile of [{ marginPoints: 54 }, { marginPoints: 36 }, { legacy: true }]) {
     for (const scale of [1, .97]) {
       const mapping = scale === 1 ? pageMapping :

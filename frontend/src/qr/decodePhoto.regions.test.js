@@ -114,6 +114,29 @@ it("stops a pale crop mid-copy without decoding or emitting progress", () => {
   }
 }, 15_000);
 
+// A local bend can displace alignment marks even when the page corners and
+// finders still fit. Too narrow a search silently loses one signed part.
+it("authenticates all four parts when only the upper-left quadrant bows", async () => {
+  const image = photo("lot-register-oblique");
+  // Shift the interior of the first symbol by up to nine pixels, tapering
+  // to zero at its top and bottom. Leave the sheet outline untouched.
+  for (let y = 340; y < 1160; y++) {
+    const shift = Math.round(9 * Math.sin(Math.PI * (y - 340) / 820) ** 2);
+    const row = y * image.width;
+    image.data.copyWithin((row + 200 + shift) * 4, (row + 200) * 4, (row + 980 - shift) * 4);
+  }
+  const before = digest(image.data), seals = [];
+  const results = scanWatermarkRegions(image, { regions: [], onSeal: seal => seals.push(seal),
+    shouldContinue: () => seals.length < 4 });
+  const record = expected["lot-register"];
+  expect(seals.map(digest).sort()).toEqual(record.sealDigests);
+  expect(results.map(result => result.seal)).toEqual(seals);
+  expect(digest(image.data)).toBe(before);
+  await expect(verifyQRedSeals(seals, publicKey)).resolves.toMatchObject({
+    status: "VALID", signature_valid: true, page_hash: record.pageHash,
+  });
+}, 30_000);
+
 it("checkpoints a real quadrant and preserves it when the shared deadline stops later work", async () => {
   const seals = [];
   const results = scanWatermarkRegions(photo("lot-register-oblique"), {
