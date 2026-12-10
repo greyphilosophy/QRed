@@ -138,9 +138,6 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
       message: "Move closer to one large seal, keep the whole QR and its white border visible, and avoid glare." };
   }
   if (returnPayload) {
-    // A sheet of dark QR symbols needs no watermark alignment. Locate dense
-    // regions cheaply, then give this preflight a small part of the budget.
-    // Reserve the remaining budget for pale watermarks and other layouts.
     const sheetDeadline = started + Math.min(3000, maxDurationMs / 8);
     const sheetContinue = () => performance.now() < sheetDeadline;
     const regions = footerQrRegions(image, { shouldContinue: sheetContinue, maxAreaFraction: .8 });
@@ -150,13 +147,9 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
       for (const code of earlyFooter) keepPartial(qredPayloadFromScanResult(code));
       reportOutcome("footer", earlyFooter.length > 0, performance.now() >= sheetDeadline);
       if ([...partials].some(seal => decodeSeal(seal).seal_sheet)) {
-        // Once a sheet is confirmed, finish its remaining conventional codes
-        // with the photo budget rather than starting watermark recovery.
         if (!sheetContinue() && shouldContinue()) attempt("footer", () => scanFooterSeals(image, { regions, shouldContinue, onSeal: keepPartial }));
         return { status: "found-multiple", texts: [...partials] };
       }
-      // A complete original read from a measured dark crop needs no further
-      // watermark search. Authentication still belongs to the verifier.
       const complete = originalCollectionAction();
       if (complete && (yield* acceptAction(complete))) return complete;
     }
