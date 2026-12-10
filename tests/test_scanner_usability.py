@@ -10,12 +10,18 @@ from browser_helpers import start_camera
 from browser_helpers import show_seal_details, show_file_inputs, prepare_text_for_offline, BASE_URL, OfflineNetworkGuard, wait_for_offline_resources, NATIVE_PHOTO_CAMERA_SCRIPT
 
 
+def _wait_for_camera_entry(page, path):
+    label = "Camera" if path == "/" else "Check document"
+    expect(page.get_by_role("button", name=label, exact=True)).to_be_visible()
+
+
 @pytest.mark.parametrize("path", ["/", "/verify.htm"])
 def test_main_camera_at_one_times_zoom_with_optional_flashlight(browser, path):
     context = browser.new_context(service_workers="block", viewport={"width": 393, "height": 873})
     try:
         page = context.new_page()
-        page.goto(BASE_URL + path, wait_until="networkidle")
+        page.goto(BASE_URL + path)
+        _wait_for_camera_entry(page, path)
         page.evaluate("""generic => {
             window.cameraTest = { requests: [], controls: [], stopped: [] };
             let activeTrack;
@@ -163,7 +169,8 @@ def test_light_stays_discoverable_after_the_mobile_preview_starts(browser, path,
         page = context.new_page()
         key = DEMO_PUBLIC_KEY
         context.route("**/api/keys/default", lambda route: route.fulfill(json={"public_key": key}))
-        page.goto(BASE_URL + path, wait_until="networkidle")
+        page.goto(BASE_URL + path)
+        _wait_for_camera_entry(page, path)
         if path != "/":
             page.locator("#publicKeyFileInput").set_input_files({"name": "key.txt", "mimeType": "text/plain", "buffer": key.encode()})
         camera_script = """mode => {
@@ -224,7 +231,8 @@ def test_light_stays_discoverable_after_the_mobile_preview_starts(browser, path,
             assert page.evaluate("localStorage.getItem('qred.document-camera.v1')") is None
             page.get_by_role("button", name="Close" if path == "/" else "Stop camera", exact=True).click()
             assert page.evaluate("lensTracks.every(t => t.readyState === 'ended')")
-            page.reload(wait_until="networkidle")
+            page.reload()
+            _wait_for_camera_entry(page, path)
             if path != "/":
                 page.locator("#publicKeyFileInput").set_input_files({"name": "key.txt", "mimeType": "text/plain", "buffer": key.encode()})
             page.evaluate(camera_script, mode)
@@ -297,7 +305,8 @@ def test_light_stays_discoverable_after_the_mobile_preview_starts(browser, path,
                 # A fresh page selects automatically again. Older saved
                 # preferences are deleted on load, before opening the camera.
                 page.evaluate("localStorage.setItem('qred.document-camera.v1', 'main')")
-                page.reload(wait_until="networkidle")
+                page.reload()
+                _wait_for_camera_entry(page, path)
                 assert page.evaluate("localStorage.getItem('qred.document-camera.v1')") is None
                 if path != "/":
                     page.locator("#publicKeyFileInput").set_input_files({"name": "key.txt", "mimeType": "text/plain", "buffer": key.encode()})
@@ -317,7 +326,8 @@ def test_same_lens_framing_reaches_the_still_and_survives_flash_and_reopen(brows
     context = browser.new_context(viewport={"width": 360, "height": 800})
     try:
         page = context.new_page()
-        page.goto(BASE_URL + path, wait_until="networkidle")
+        page.goto(BASE_URL + path)
+        _wait_for_camera_entry(page, path)
         page.evaluate("""async () => {
             window.lenses = []; window.shutters = [];
             const photo = await new Promise(resolve => document.createElement('canvas').toBlob(resolve));
