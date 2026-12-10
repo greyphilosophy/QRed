@@ -230,10 +230,6 @@ export function comparePageReading(expected, reading, dimensions, evidence, opti
   const navigationOverlaps = navigationPanelOverlaps(layout, codes, dimensions, options).map(finding => ({ ...finding,
     observed: words.filter(word => insideNavigationPanel(word.bbox, finding.boxes[0])).map(word => word.text).join(" "),
   }));
-  // A reliable registration from the retained first reading can still locate
-  // an obstruction when the later reading cannot register the page. Keep one
-  // warning per signed region and panel, preserving any conflicting wording
-  // from the first reading instead of silently choosing the later observation.
   for (const finding of originalComparison?.navigationOverlaps || []) {
     const current = navigationOverlaps.find(item => item.expected === finding.expected &&
       JSON.stringify(item.boxes) === JSON.stringify(finding.boxes));
@@ -246,8 +242,6 @@ export function comparePageReading(expected, reading, dimensions, evidence, opti
     .filter(indices => !(options.pageNumber === 1 && indices.length === 3 &&
     indices.every(i => words[i].confirmedNavigationCaption) &&
     indices.map(i => words[i].text).join(" ") === "Verify at qred.org"))
-    // The specific obstruction finding already retains these marking words
-    // and their full panel crop. Ordinary document differences are untouched.
     .filter(indices => !navigationOverlaps.some(finding =>
       indices.every(index => insideNavigationPanel(words[index].bbox, finding.boxes[0]))))
     .map(indices => ({ observed: indices.map(index => words[index].text).join(" "),

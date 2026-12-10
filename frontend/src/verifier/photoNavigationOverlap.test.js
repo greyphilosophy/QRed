@@ -36,6 +36,18 @@ function caption(x = 400, y = 500, confirmed = false) {
 const compare = (f, reading, evidence = f.evidence, opts = options) =>
   comparePageReading(f.expected, { words: f.words, codes: [code()], corners, ...reading }, dimensions, evidence, opts);
 
+// An obstruction warning neither authenticates who placed the link nor
+// excuses text in its panel. Even an apparently blank visual thumbnail
+// cannot establish that a signed row was empty.
+it("keeps a covered signed digit in review despite a white thumbnail", () => {
+  const f = fixture();
+  const visual = { codebook: 1, rows: 2, columns: 2, indices: new Uint8Array(4).fill(15) };
+  const result = compare(f, {}, { ...f.evidence, visual });
+  expect(result.status).toBe("uncertain");
+  expect(createReviewItems(result)).toMatchObject([{ reason: "QRed mark overlaps text", inspection: true,
+    showSignedText: true, difference: { expected: "7", observed: "7", boxes: [panel] } }]);
+});
+
 it("requires a located review even when QR-shaped OCR agrees with the hidden signed digit", () => {
   const f = fixture(), result = compare(f, { words: [...f.words, ...caption(400, 500, true)] });
   expect(result).toMatchObject({ status: "uncertain", lineAware: true, differences: [], markings: [] });
@@ -80,6 +92,8 @@ it("allows a canonical panel moved to a text-free location without claiming its 
   expect(createReviewItems(result)).toEqual([]);
 });
 
+// Exact artwork confirmation may decline duplicate links. Every distinct
+// decoded link can still obstruct signed text.
 it("checks duplicated decoded links even when exact artwork confirmation is unavailable", () => {
   const f = fixture();
   const covered = navigationPanelOverlaps(f.layout, [code(400, 580, false), code(400, 500, false)], dimensions, options);
@@ -88,6 +102,14 @@ it("checks duplicated decoded links even when exact artwork confirmation is unav
   for (const key of ["x0", "y0", "x1", "y1"]) expect(covered[0].boxes[0][key]).toBeCloseTo(panel[key], 8);
   expect(navigationPanelOverlaps(f.layout, [code(), code()], dimensions, options)).toHaveLength(1);
   expect(navigationPanelOverlaps(f.layout, [code(), code(410, 500, false)], dimensions, options)).toHaveLength(2);
+});
+
+// A copied panel can extend off the page while its symbol still decodes.
+// Review its visible backing without assuming the rest was clear.
+it("clips the warning to the bottom and right edges while retaining covered text", () => {
+  const result = compare(fixture(box(588, 776, 10, 16)), { codes: [code(510, 724)] });
+  expect(result.navigationOverlaps).toEqual([{ expected: "7", observed: "7", boxes: [box(476, 716, 124, 84)] }]);
+  expect(createReviewItems(result)).toMatchObject([{ reason: "QRed mark overlaps text" }]);
 });
 
 it("warns when the visible backing of a partly off-page panel covers a matching signed reading", () => {
@@ -121,6 +143,8 @@ it("warns for a decoded symbol whose quiet zone is clipped while OCR agrees with
   expect(clipped.confirmedNavigationInk).toBeUndefined();
 });
 
+// A reliable first reading can locate an obstruction even if registration
+// fails on the reread. Preserve conflicting wording under one warning.
 it("retains a located obstruction from a reliable first reading if the later reading cannot register the page", () => {
   const f = fixture(), later = f.words.map((item, i) => i === 1 ? item : { ...item, text: i === 0 ? "Statt" : "Encl" });
   const result = compare(f, { words: later, originalReading: f.words });
@@ -195,4 +219,84 @@ it("uses actual signed polygons instead of an inflated bounding rectangle on a t
   expect(navigationPanelOverlaps(layout, [code()], dimensions, options)).toHaveLength(1);
   layout.lines[0].polygon = polygon(box(420, 480, 20, 12));
   expect(navigationPanelOverlaps(layout, [code()], dimensions, options)).toEqual([]);
+});
+
+// Merge first and current readings only for the same panel and signed
+// passage. A second registration can move a different row under the link.
+it("keeps both obstruction findings when registration changes the covered row", () => {
+  const rows = [["East Station", 80], ["River District", 260], ["7", 496], ["2", 600], ["West Station", 700]];
+  const expected = rows.map(([text]) => text).join("\n");
+  const evidence = { text: expected, width: 300, height: 400, layout: { mode: 3,
+    lines: rows.map(([, y]) => ({ x: .65, y: y / 800, width: .15, height: .015 })) } };
+  const read = dy => rows.map(([text, y], lineId) => word(text, box(390, y + dy, 90, 12), { lineId }));
+  const result = comparePageReading(expected, { words: read(-16), originalReading: read(0), codes: [code()], corners },
+    dimensions, evidence, options);
+  expect(result.navigationOverlaps).toEqual(["2", "7"].map(text => ({ expected: text, observed: text, boxes: [panel] })));
+  expect(createReviewItems(result).map(item => item.difference.expected)).toEqual(["2", "7"]);
+});
+
+it("keeps a first-pass addition with its own panel when two links cover the same signed line", () => {
+  const f = fixture(box(100, 510, 360, 16));
+  const extra = word("VOID", box(425, 545, 30, 12));
+  const result = compare(f, { codes: [code(100, 500, false), code(400, 500, false)], originalReading: [...f.words, extra] });
+  const items = createReviewItems(result).filter(item => item.reason === "QRed mark overlaps text");
+  expect(items).toHaveLength(2);
+  expect(items[0].difference.boxes).toEqual([{ x0: expect.closeTo(66), y0: 492, x1: expect.closeTo(206), y1: 596 }]);
+  expect(items[0].readings).toBeUndefined();
+  expect(items[1].difference.boxes).toEqual([panel]);
+  expect(items[1].readings).toEqual([{ label: "First reading", text: "VOID" }, { label: "Current reading", text: "" }]);
+});
+
+// A panel warning already shows the contained markings. Keep the full
+// group separately reviewable if even one caption word is outside it.
+it.each([
+  ["one pixel outside", box(365, 580, 39, 14)],
+  ["empty width", box(380, 580, 0, 14)],
+  ["empty height", box(380, 580, 38, 0)],
+])("retains a caption with its first word %s", (_kind, bounds) => {
+  const f = fixture(), words = caption();
+  words[0].bbox = bounds;
+  const result = compare(f, { words: [...f.words, ...words] });
+  expect(result.navigationOverlaps).toEqual([{ expected: "7", observed: "7 at qred.org", boxes: [panel] }]);
+  expect(result.markings).toEqual([{ observed: "Verify at qred.org", boxes: words.map(item => item.bbox) }]);
+  expect(createReviewItems(result).some(item => item.reason === "QRed marking")).toBe(true);
+});
+
+function measuredCode(unitX, unitY = unitX, topTilt = 0) {
+  const bounds = box(408, 508, 21 * unitX, 21 * unitY);
+  const navigation = code(400, 500, false);
+  const [tl, tr, br, bl] = polygon(bounds);
+  tl.y -= topTilt / 2;
+  tr.y += topTilt / 2;
+  navigation.symbol.location = { topLeftCorner: tl, topRightCorner: tr, bottomRightCorner: br, bottomLeftCorner: bl };
+  return { ...navigation, ...bounds, y0: tl.y };
+}
+
+// Exact pixel proof refines finder estimates. An unrelated proof must not
+// enlarge the warning beyond the decoded symbol. These are controlled
+// inputs to the comparison layer, independent of pixel proof generation.
+it.each([[1, 0], [0, 1]])("accepts up to one module of proof displacement along (%i, %i)", (dx, dy) => {
+  const navigation = measuredCode(2), { layout } = fixture();
+  const findings = shift => navigationPanelOverlaps(layout, [{ ...navigation,
+    confirmedNavigationInk: box(400 + dx * shift, 500 + dy * shift, 58, 58) }], dimensions, options);
+  const [accepted] = findings(2);
+  expect(accepted.boxes[0].x0).toBeCloseTo(400 + dx * 2 - 17 * 58 / 36);
+  expect(accepted.boxes[0].y0).toBeCloseTo(500 + dy * 2 - 4 * 58 / 36);
+  expect(findings(3)).toEqual([{ expected: "7", boxes: [box(408, 508, 42, 42)] }]);
+});
+
+// Estimate backing only for a nearly upright decoded V1 link. When the
+// estimate fails (including rotation or a clipped quiet zone), warn only
+// on the decoded symbol. Do not assume the surrounding backing is clear.
+it.each([
+  ["module size", measuredCode(1), measuredCode(.99)],
+  ["aspect", measuredCode(2, 2.19), measuredCode(2, 2.21)],
+  ["top tilt", measuredCode(2, 2, 2), measuredCode(2, 2, 2.1)],
+])("limits the backing estimate by %s while preserving symbol overlap", (_kind, inside, outside) => {
+  const backing = fixture(box(398, 514, 6, 8)), symbol = fixture(box(414, 514, 6, 8));
+  const check = (f, link) => navigationPanelOverlaps(f.layout, [link], dimensions, options);
+  expect(check(backing, inside)).toHaveLength(1);
+  expect(check(backing, outside)).toEqual([]);
+  const { x0, x1, y0, y1 } = outside;
+  expect(check(symbol, outside)).toEqual([{ expected: "7", boxes: [{ x0, x1, y0, y1 }] }]);
 });

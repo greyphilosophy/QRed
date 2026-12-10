@@ -21,9 +21,6 @@ function decodedCorners(code, dimensions) {
   return points;
 }
 
-// This is only a conservative obstruction warning, never proof of who placed
-// a code or an exemption for text inside its panel. Use the current compact
-// panel's printed proportions only around a decoded, nearly upright V1 link.
 function panelBounds(code, dimensions, points) {
   const [tl, tr, br, bl] = points;
   const unitX = (tr.x - tl.x + br.x - bl.x) / 42, unitY = (bl.y - tl.y + br.y - tr.y) / 42;
@@ -34,8 +31,6 @@ function panelBounds(code, dimensions, points) {
     x1: (tr.x + br.x) / 2 + unitX * 4, y1: (bl.y + br.y) / 2 + unitY * 4 };
   if (code.confirmedNavigationInk) {
     const proof = code.confirmedNavigationInk;
-    // The exact pixel proof has better edges than optical finder estimates.
-    // Reject malformed or unrelated proof geometry instead of expanding it.
     if (!validBox(proof, dimensions) || ["x0", "x1"].some(key => Math.abs(proof[key] - tile[key]) > unitX)
         || ["y0", "y1"].some(key => Math.abs(proof[key] - tile[key]) > unitY)) return null;
     tile = proof;
@@ -44,9 +39,6 @@ function panelBounds(code, dimensions, points) {
   const scaleX = (tile.x1 - tile.x0) / ENTRY_QR_SIZE, scaleY = (tile.y1 - tile.y0) / ENTRY_QR_SIZE;
   const x0 = tile.x0 - (ENTRY_PANEL_WIDTH - ENTRY_QR_SIZE) / 2 * scaleX;
   const y0 = tile.y0 - (ENTRY_PANEL_HEIGHT - ENTRY_QR_BOTTOM - ENTRY_QR_SIZE) * scaleY;
-  // A copied panel can run off the page while its QR still decodes. Its
-  // visible backing can obstruct a signed row; this clipped warning makes
-  // no claim that the panel is complete, authentic or clear of source ink.
   const panel = { x0: Math.max(0, x0), y0: Math.max(0, y0),
     x1: Math.min(dimensions.width, x0 + ENTRY_PANEL_WIDTH * scaleX),
     y1: Math.min(dimensions.height, y0 + ENTRY_PANEL_HEIGHT * scaleY) };
@@ -74,9 +66,6 @@ function intersectsLine(polygon, region) {
 }
 
 // Only a reliable authenticated mode-3 registration is supplied by the caller.
-// Check every decoded navigation link, including duplicates: pixel accounting
-// may decline those, but they can still obstruct signed text. No visual
-// thumbnail is used to infer that any original area was empty.
 // The worker supplies at most eight codes plus one caption-located fallback;
 // signedPhotoLayout permits at most 4,000 rows, bounding this to 36,000 small
 // polygon checks. No pixels, OCR retries or new scanner searches are involved.
@@ -88,9 +77,6 @@ export function navigationPanelOverlaps(layout, codes, dimensions, { pageNumber 
     const corners = decodedCorners(code, dimensions);
     if (!corners) continue;
     const panel = panelBounds(code, dimensions, corners);
-    // Rotation or a clipped quiet zone can prevent the full panel estimate.
-    // The actually decoded on-page symbol can still cover signed text. Warn
-    // for that polygon alone; do not invent surrounding backing or clear ink.
     const region = panel ? boxPolygon(panel) : corners;
     const bounds = panel || { x0: Math.min(...corners.map(p => p.x)), y0: Math.min(...corners.map(p => p.y)),
       x1: Math.max(...corners.map(p => p.x)), y1: Math.max(...corners.map(p => p.y)) };
