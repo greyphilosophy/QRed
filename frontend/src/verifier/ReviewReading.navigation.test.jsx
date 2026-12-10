@@ -39,12 +39,13 @@ it("shows the authenticated passage and both panel readings with the shared revi
   expect(page.page).toEqual({ content: signed, status: "VALID", signature_valid: true });
 });
 
-it("uses an artwork-specific question while preserving ordered decision values across findings", () => {
+it("asks about originality for artwork and extra text while preserving ordered decision values across findings", () => {
   const box = { x0: 20, y0: 30, x1: 120, y1: 50 };
   const changed = { differences: [{ expected: "Amount 7 units", observed: "Amount 9 units", boxes: [box] }] };
   const artwork = { differences: [{ expected: "", observed: "Crest", review: "artwork", boxes: [box] }] };
   const originalArtwork = { differences: [], originalComparison: { words: [], ...artwork } };
   const extra = { differences: [{ expected: "", observed: "Extra", boxes: [box] }] };
+  const addedNumber = { differences: [{ expected: "", observed: "7", review: "number", boxes: [box] }] };
   const unreadInk = { differences: [], inkInspection: { regions: [{ bbox: box }], complete: true } };
   const wholePageInspection = { differences: [] };
   const firstReading = { differences: [{ expected: "Amount 7 units", observed: "Amount 9 units", review: "firstReading", boxes: [box] }] };
@@ -52,6 +53,7 @@ it("uses an artwork-specific question while preserving ordered decision values a
   const cases = [
     changed,
     extra,
+    addedNumber,
     { differences: [{ expected: "Amount 7 units", observed: "", boxes: [box] }] },
     unreadInk,
     wholePageInspection,
@@ -67,7 +69,7 @@ it("uses an artwork-specific question while preserving ordered decision values a
   const onDecision = vi.fn();
   const values = ["matches", "differs", "unsure"];
   const view = render(<ol />);
-  // Artwork labels can describe originality, but their order and decision
+  // Artwork and extra text labels describe originality, but their order and decision
   // values must retain the same meaning when moving back to text comparison.
   for (const scenario of cases) {
     const comparison = { status: "uncertain", words: [], ...scenario };
@@ -81,8 +83,10 @@ it("uses an artwork-specific question while preserving ordered decision values a
       <RecognitionDetails item={items[0]} index={0} total={items.length} /></>;
     view.rerender(makeReading());
     const isArtwork = scenario === artwork || scenario === originalArtwork;
-    const question = isArtwork ? "Does this look like part of the original document?" : "Is there an actual difference in the text?";
-    const labels = isArtwork ? ["Looks original", "Looks added", "Can't tell"] : ["No difference", "Difference found", "Can't tell"];
+    const isExtra = scenario === extra || scenario === addedNumber;
+    const originality = isArtwork || isExtra || items[0].difference.review === "sourceConsistent";
+    const question = originality ? "Does this look like part of the original document?" : "Is there an actual difference in the text?";
+    const labels = originality ? ["Looks original", "Looks added", "Can't tell"] : ["No difference", "Difference found", "Can't tell"];
     const card = view.container.querySelector(".review-reading"), details = view.container.querySelector(".review-machine-reading");
     expect(card.querySelector(".review-machine-reading")).toBeNull();
     if (scenario !== unreadInk && scenario !== wholePageInspection) {
@@ -98,9 +102,11 @@ it("uses an artwork-specific question while preserving ordered decision values a
     expect(buttons.map(button => button.textContent)).toEqual(labels);
     expect(buttons.map(button => button.className)).toEqual(values.map(value => `review-choice ${value}`));
     expect(screen.getByRole("status").textContent).toBe("No decision recorded.");
-    if (isArtwork) {
-      expect(within(card).getByText("Unclear text or marks")).toBeTruthy();
-      expect(screen.getByText("QRed is unsure about this area.")).toBeTruthy();
+    if (originality) {
+      if (isArtwork) {
+        expect(within(card).getByText("Unclear text or marks")).toBeTruthy();
+        expect(screen.getByText("QRed is unsure about this area.")).toBeTruthy();
+      }
       expect(screen.queryByText(/Count unexpected marks as differences, too/)).toBeNull();
       expect(screen.queryByRole("group", { name: "Is there an actual difference in the text?" })).toBeNull();
     } else {
@@ -127,11 +133,17 @@ it("uses an artwork-specific question while preserving ordered decision values a
       expect(details.textContent.match(/Crest/g)).toHaveLength(1);
     }
     if (items[0].difference.review === "sourceConsistent") {
+      expect(card.textContent).toContain("Possible extra text");
+      expect(card.textContent).toContain("QRed read the same marks here before sealing");
       expect(details.textContent).toContain("Before sealing: Crest (65/100)");
       expect(details.textContent).toContain("Now: Crest (65/100)");
     }
-    if (scenario === extra) {
-      expect(screen.getByText("(no corresponding text in the seal)", { selector: ".review-sealed-text .review-text" })).toBeTruthy();
+    if (isExtra) {
+      expect(within(card).getByText("Possible extra text")).toBeTruthy();
+      expect(card.textContent).toContain("Logos and graphics");
+      expect(card.textContent).not.toContain("Sealed text:");
+      expect(view.container.textContent).not.toContain("no corresponding text");
+      expect(details.textContent).toContain("Photo reading: " + scenario.differences[0].observed);
     }
     for (const [index, label] of labels.entries()) {
       fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
@@ -160,4 +172,35 @@ it("retains sealing-time OCR details when no current or alternate reading was av
   expect(within(details).getByRole("heading", { name: "Reading 2 of 3" })).toBeTruthy();
   expect(details.textContent).toContain("Before sealing, OCR read this line as Harbor crest.");
   expect(details.textContent).not.toContain("Photo reading:");
+});
+
+// An ambiguous caption must stay reviewable even after the link decodes.
+// The reference shown here is the standard label, never authenticated prose.
+it("distinguishes a QR marking from a caption and keeps the observed spelling in recognition details", () => {
+  const box = { x0: 30, y0: 10, x1: 70, y1: 50 };
+  const comparison = { status: "uncertain", words: [], differences: [], markings: [
+    { observed: "ru", boxes: [box] },
+    { observed: "Verify at gred.org", boxes: [{ x0: 10, y0: 60, x1: 95, y1: 70 }], navigationCaption: true },
+  ] };
+  const items = createReviewItems(comparison), onDecision = vi.fn();
+  const page = { page: { content: "Statement", signature_valid: true }, comparison,
+    url: "blob:statement", width: 600, height: 800 };
+  const reading = index => <><ol><ReviewReading page={page} item={items[index]} onDecision={onDecision} /></ol>
+    <RecognitionDetails item={items[index]} index={index} total={items.length} /></>;
+  const view = render(reading(0));
+  expect(screen.getByRole("group", { name: "Does this look like part of the QRed marking?" })).toBeTruthy();
+  expect(view.container.textContent).not.toContain("Verify at");
+  fireEvent.click(screen.getByRole("button", { name: "Looks added" }));
+  expect(onDecision).toHaveBeenCalledWith("differs", expect.anything());
+  view.rerender(reading(1));
+  const card = view.container.querySelector(".review-reading");
+  expect(card.textContent).toContain("Standard caption");
+  expect(card.textContent).toContain("Verify at qred.org");
+  expect(card.textContent).not.toContain("gred.org");
+  expect(card.textContent).not.toContain("Sealed text:");
+  expect(view.container.querySelector(".review-machine-reading").textContent).toContain("Photo reading: Verify at gred.org");
+  expect(within(card).getByRole("group", { name: "Is the wording in the photo different?" })).toBeTruthy();
+  fireEvent.click(within(card).getByRole("button", { name: "Can't tell" }));
+  expect(onDecision).toHaveBeenLastCalledWith("unsure", expect.anything());
+  expect(comparison.status).toBe("uncertain");
 });

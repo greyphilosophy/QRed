@@ -8,7 +8,15 @@ export async function recoverPhotoCaptions(canvas, words, codes,
     { pageNumber, prepareImage, signal });
   const candidates = captionLineCandidates(words, codes).filter(line =>
     !navigation || !line.indices.some(i => navigation.line.indices.includes(i)));
-  if (navigation) candidates.unshift(navigation.line);
+  if (navigation) {
+    candidates.unshift(navigation.line);
+    // The optical link is evidence for a *reviewable* marking even when
+    // independent recognition leaves the adjacent URL ambiguous.
+    if (!codes.includes(navigation.code)) codes = [...codes, navigation.code];
+    const indices = navigation.line.indices;
+    if (isPrintedCaption(indices.map(i => words[i])))
+      words = words.map((word, i) => indices.includes(i) ? { ...word, navigationCaption: true } : word);
+  }
   if (candidates.length) {
     const removed = new Set(), replacements = new Map();
     await setParameters({ tessedit_pageseg_mode: "7" });
@@ -74,7 +82,6 @@ export async function recoverPhotoCaptions(canvas, words, codes,
               word.confirmedNavigationCaption = true;
               word.bbox = words[line.indices[j]].bbox;
             });
-            if (!codes.includes(navigation.code)) codes = [...codes, navigation.code];
           }
           if (replaced.length) {
             replaced.forEach(i => removed.add(i));

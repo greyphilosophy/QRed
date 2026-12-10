@@ -5,17 +5,19 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createEntryQrSymbol, ENTRY_URL } from "../pdf/navigationQr.js";
 import { locateNavigationCaption, navigationCaptionRetryScale } from "./photoNavigationCaption.js";
 import { preparePhotoReadingPixels } from "./photoReadingPixels.js";
-import { isPrintedCaption } from "./photoReading.js";
+import { comparePageReading, isPrintedCaption } from "./photoReading.js";
+import { recoverPhotoCaptions } from "./photoCaptionRecovery.js";
 
 const word = (text, x0, x1, y0 = 244) => ({ text, confidence: 95, bbox: { x0, x1, y0, y1: y0 + 20 } });
 const words = () => [word("Verity", 196, 257), word("at", 265, 281, 246), word("qred.org", 288, 378, 248)];
 const digest = canvas => createHash("sha256").update(canvas.getContext("2d")
   .getImageData(0, 0, canvas.width, canvas.height).data).digest("hex");
 
-function photograph(symbol = createEntryQrSymbol()) {
+function photograph(symbol = createEntryQrSymbol(), spread = false) {
   const canvas = createCanvas(600, 600), context = canvas.getContext("2d");
   context.fillStyle = "#c8c8c8"; context.fillRect(0, 0, 600, 600);
   if (symbol) {
+    if (spread) { context.fillStyle = "#777"; context.fillRect(245, 140, 84, 84); }
     context.fillStyle = "#393939";
     for (let row = 0; row < symbol.modules.size; row++) for (let col = 0; col < symbol.modules.size; col++)
       if (symbol.modules.get(row, col)) context.fillRect(245 + col * 4, 140 + row * 4, 4, 4);
@@ -158,4 +160,53 @@ it.each([
 ])("does not spend a navigation retry on $name", ({ caption }) => {
   expect(navigationCaptionRetryScale(caption, { kind: "navigation", symbol: { data: ENTRY_URL, version: 1 } },
     { width: 138, height: 31 })).toBe(0);
+});
+
+// Simulated dot spread leaves gray over the light modules. At the first
+// threshold the entire symbol is a dark block. The second must decode the
+// actual QR and map it back to the page before any caption can be identified.
+it.each([true, false])("checks the real link once more after the first crop misses a blurred QR (QRed link: %s)", async valid => {
+  const canvas = photograph(valid ? createEntryQrSymbol() : QRCode.create("EXAMPLE.ORG"), true), before = digest(canvas);
+  const adapter = preparation();
+  const found = await locateNavigationCaption(canvas, words(), [], {
+    pageNumber: 1, signal: new AbortController().signal, prepareImage: adapter.prepareImage,
+  });
+  expect(adapter.prepareImage).toHaveBeenCalledTimes(2);
+  expect(adapter.observed[0]).toEqual([]);
+  if (valid) {
+    expect(found?.code.symbol).toMatchObject({ data: ENTRY_URL, version: 1 });
+    expect(found.code.x0).toBeCloseTo(245, 4);
+    expect(found.code.y0).toBeCloseTo(140, 4);
+  } else expect(found).toBeNull();
+  expect(adapter.copies.every(copy => copy.width === 0 && copy.height === 0)).toBe(true);
+  expect(digest(canvas)).toBe(before);
+});
+
+// A lookalike address near a real navigation QR still needs inspection.
+// A confident conflict must not be reread away through the extra search.
+it.each([41, 85])("keeps a gred.org observation at confidence %i and preserves a neighboring digit", async confidence => {
+  const canvas = photograph(createEntryQrSymbol(), true), adapter = preparation();
+  const caption = [word("Verify", 196, 257), word("at", 265, 281), { ...word("gred.org", 288, 378), confidence }];
+  const input = [word("Friday", 15, 80, 20), ...caption, word("2", 381, 390)], before = structuredClone(input);
+  const recognize = vi.fn(async () => [
+    word("Verify", 16, 138, 16), word("at", 154, 186, 16), word(confidence < 85 ? "gred.org" : "qred.org", 200, 380, 16),
+  ]);
+  const result = await recoverPhotoCaptions(canvas, input, [], {
+    pageNumber: 1, signal: new AbortController().signal, prepareImage: adapter.prepareImage,
+    recognize, setParameters: vi.fn(), restoreParameters: vi.fn(),
+  });
+  expect(input).toEqual(before);
+  expect(result.words.some(w => w.confirmedNavigationCaption)).toBe(false);
+  const comparison = comparePageReading("Friday", result, canvas, undefined, { pageNumber: 1 });
+  expect(comparison.status).toBe("differences");
+  if (confidence < 85) {
+    expect(result.codes[0].symbol.data).toBe(ENTRY_URL);
+    expect(comparison.markings).toEqual([{ observed: "Verify at gred.org",
+      boxes: caption.map(w => w.bbox), navigationCaption: true }]);
+    expect(comparison.differences.map(d => d.observed)).toEqual(["2"]);
+  } else {
+    expect(adapter.prepareImage).toHaveBeenCalledOnce();
+    expect(recognize).not.toHaveBeenCalled();
+    expect(comparison.differences.map(d => d.observed)).toEqual(["Verify at gred.org 2"]);
+  }
 });
