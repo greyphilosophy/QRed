@@ -614,31 +614,79 @@ it("shares photographed paper geometry with the aligned inspector and honors an 
   } finally { locate.mockRestore(); }
 }, 20000);
 
-// A logo can hide a whole finder. Use the two visible ones to locate the
-// version fields and search for independent alignment evidence. A missing
-// version or an unsupported fit must stop the retry before reading payloads.
-function coveredFinderPhoto({ modules }, hide, damage) {
+function finderPhoto(size, background, levelAt) {
   const width = 1350, height = 1750, data = new Uint8ClampedArray(width * height * 4).fill(255);
   const [region] = pageWatermarkRegions(1);
-  const { size } = modules;
-  const marker = (row, col) => row < 7 && col < 7 ? 0 : row < 7 && col >= size - 7 ? 1 :
-    row >= size - 7 && col < 7 ? 2 : -1;
-  const field = (r, c) => r < 6 && c >= size - 11 && c < size - 8;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const col = Math.floor((x / width - region.x) / region.width * size);
     const row = Math.floor((y / height - region.y) / region.height * size);
-    let level = 206;
-    if (row >= 0 && row < size && col >= 0 && col < size) {
-      const finder = marker(row, col), version = field(row, col) || field(col, row);
-      if (finder === hide || (damage === "second finder" && finder === 1)) level = 42;
-      else if (!(damage === "version" && version) && !(damage === "grid" && !version && finder === -1)
-        && modules.get(row, col)) level -= 9;
-    }
+    const level = row >= 0 && row < size && col >= 0 && col < size ? levelAt(row, col) : background;
     const index = (y * width + x) * 4;
     data[index] = data[index + 1] = data[index + 2] = level;
   }
   return createRectifiedSealScanner({ width, height, data }, {
     pageMapping: (u, v) => ({ x: u * width, y: v * height }), regions: [region],
+  });
+}
+
+// Dense page content can form a stronger finder triple than the damaged
+// QR corners. Search each corner independently so a mid-page match cannot
+// redirect version reading or stand in for missing corner evidence.
+it.each([
+  ["damaged corners alone", false, true],
+  ["damaged corners and stronger interior finders", true, true],
+  ["interior finders alone", true, false],
+])("checks the printed QR with %s", async (_, decoys, corners) => {
+  const { symbol: { modules }, seal } = await signedPrintSymbol();
+  const { size } = modules;
+  const interior = [[40, 40], [40, 94], [94, 40]];
+  const scan = finderPhoto(size, 255, (row, col) => {
+    if (decoys) {
+      for (const [r, c] of interior) {
+        if (row >= r && row < r + 7 && col >= c && col < c + 7)
+          return modules.get(row - r, col - c) ? 195 : 240;
+      }
+    }
+    const top = row < 7 && (col < 7 || col >= size - 7);
+    const bottom = row >= size - 7 && col < 7;
+    // Erase one row in each real finder or remove all three completely.
+    if ((top && (!corners || row === 1)) || (bottom && (!corners || row === size - 6))) return 240;
+    return modules.get(row, col) ? 195 : 240;
+  });
+  const read = vi.spyOn(versionField, "readRectifiedQrVersion");
+  try {
+    const result = scan({ searchRadius: 12 });
+    if (!corners) {
+      expect(result).toBeNull();
+      expect(scan.assessment().reason).toBe("no-grid");
+      expect(read).not.toHaveBeenCalled();
+      return;
+    }
+    expect(read).toHaveBeenCalledOnce();
+    const [, side, found] = read.mock.calls[0];
+    const [tl, tr, bl] = found;
+    expect(Math.max(tl.x, tl.y, side - tr.x, tr.y, bl.x, side - bl.y)).toBeLessThan(side / 4);
+    expect(read.mock.results[0].value).toBe(31);
+    expect(result?.seal).toBe(seal);
+    await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({
+      status: "VALID", signature_valid: true,
+    });
+  } finally { read.mockRestore(); }
+}, 15_000);
+
+// A logo can hide a whole finder. Use the two visible ones to locate the
+// version fields and search for independent alignment evidence. A missing
+// version or an unsupported fit must stop the retry before reading payloads.
+function coveredFinderPhoto({ modules }, hide, damage) {
+  const { size } = modules;
+  const marker = (row, col) => row < 7 && col < 7 ? 0 : row < 7 && col >= size - 7 ? 1 :
+    row >= size - 7 && col < 7 ? 2 : -1;
+  const field = (r, c) => r < 6 && c >= size - 11 && c < size - 8;
+  return finderPhoto(size, 206, (row, col) => {
+    const finder = marker(row, col), version = field(row, col) || field(col, row);
+    if (finder === hide || (damage === "second finder" && finder === 1)) return 42;
+    if ((damage === "version" && version) || (damage === "grid" && !version && finder === -1)) return 206;
+    return modules.get(row, col) ? 197 : 206;
   });
 }
 

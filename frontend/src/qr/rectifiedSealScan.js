@@ -39,8 +39,6 @@ function rectifiedImage(image, mapping, region) {
   return { data, width: SIDE, height: SIDE, toPhoto };
 }
 
-// Seek each finder independently near the page corners. Dense text can give
-// a general-purpose QR locator a better-scoring false triple in mid-page.
 function findCorners(gray, minDeviation = 5) {
   const score = (cx, cy, pitch) => {
     let sum = 0, square = 0, pattern = 0, cross = 0, count = 0;
