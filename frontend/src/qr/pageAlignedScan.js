@@ -52,11 +52,7 @@ function scalePageMapping(mapping, scale) {
     (u, v) => mapping(.5 + (u - .5) * scale, .5 + (v - .5) * scale);
 }
 
-// Find the locally illuminated *paper*, not an absolute RGB white value.
-// A printed sheet can be 130 gray in shadow and 220 gray under bright light.
-// Twenty-five samples within each of 32x32 page-coordinate tiles estimate
-// the exposed paper signal, rejecting colored glyphs. This is computed only
-// once per page-aligned scan, even for a four-quadrant watermark.
+// Estimate exposed paper from 25 samples per tile on a 32 × 32 page grid.
 export function paperBrightnessMap(image, mapping) {
   const count = 32, values = new Float32Array(count * count);
   for (let row = 0; row < count; row++) for (let col = 0; col < count; col++) {
@@ -162,9 +158,6 @@ function scoreVersion(image, mapping, region, version) {
     }
   }
   if (observed < 36) return 0;
-  // Finder geometry alone is ambiguous for dense v35–v40 symbols because
-  // several nearby versions produce almost identical endpoint patterns.
-  // Timing stripes provide a version-specific interior pitch reference.
   let timingHits = 0, timingSeen = 0;
   for (let position = 11; position < size - 11; position += 2) {
     for (const [row, col] of [[6, position], [position, 6]]) {

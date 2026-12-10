@@ -150,6 +150,46 @@ it("finds mildly tinted paper on a patterned desk with two dark corners", () => 
   });
 });
 
+// On dense symbols, nearby versions can fit the same three finders. With
+// both version fields covered, either timing stripe must break that tie
+// before the scanner spends its limited alignment retries on the wrong grid.
+it.each([35, 40])("ranks dense v%i by either visible timing stripe", version => {
+  const { modules } = QRCode.create("Fictional timing pattern control", { version, errorCorrectionLevel: "L" });
+  const { size } = modules;
+  const width = size * 4, height = size * 6;
+  const region = { x: 0, y: 0, width: 1, height: 1 };
+  const mapping = (u, v) => ({ x: u * width, y: v * height });
+  const field = (row, col) => row < 6 && col >= size - 11 && col < size - 8;
+  const timing = (row, col) => row === 6 && col >= 11 && col < size - 11;
+  function rank(visible) {
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const row = Math.floor(y / 6), col = Math.floor(x / 4);
+      const covered = field(row, col) || field(col, row) ||
+        (visible !== "row" && timing(row, col)) || (visible !== "column" && timing(col, row));
+      const offset = (y * width + x) * 4;
+      // A shadow across the middle of the page makes bare paper darker
+      // than ink at the corners. Read timing against the local paper level.
+      const distance = Math.abs(x / width + y / height - .5);
+      const paper = Math.round(130 + 90 * Math.min(1, Math.max(0, (distance - .29) * 7)));
+      const gray = modules.get(row, col) ? Math.round(.84 * paper) : paper;
+      data[offset] = data[offset + 1] = data[offset + 2] = covered ? 25 : gray;
+    }
+    const image = { data, width, height, paperAt: paperBrightnessMap({ data, width, height }, mapping) };
+    expect(versionPatternMatches(image, mapping, region, version)).toBe(false);
+    return chooseVersions(image, mapping, region);
+  }
+
+  const hidden = rank("neither");
+  const tied = hidden.filter(candidate => candidate.score === hidden[0].score);
+  expect(tied.map(candidate => candidate.version)).toEqual(expect.arrayContaining([version - 1, version]));
+  for (const stripe of ["row", "column"]) {
+    const [first, second] = rank(stripe);
+    expect(first.version, stripe).toBe(version);
+    expect(first.score, stripe).toBeGreaterThan(second.score);
+  }
+});
+
 // Slight camera roll can move coarse finder/timing samples across ink
 // edges and favor a neighboring size. Let either public BCH version
 // field support the ranking BEFORE the bounded alignment retries. This
@@ -281,6 +321,7 @@ it("estimates only covered paper tiles with nearby measured evidence, without pr
   // Only the two covered columns within reach of each edge can be estimated.
   expect([at(10), at(11), at(15), at(16)]).toEqual([130, 130, 220, 220]);
   expect([at(12), at(13), at(14)]).toEqual([35, 35, 35]);
+  // Bright colored glyphs must not raise the local paper estimate in shadow.
   expect(at(5, 5)).toBe(130);
   expect(paperAt.coveredTiles).toBe(4 * 32 + 1);
   expect(data).toEqual(original);

@@ -44,6 +44,14 @@ it("reuses completed full-page evidence and prepares quadrants only when request
   expect(scanner.scan({ maxAttempts: 0 })).toEqual([]);
   const quadrantReads = tracked.reads();
   expect(quadrantReads).toBeGreaterThan(fullPageReads);
+
+  // Rebuilding the paper brightness map when adding quadrants would
+  // sample the same pixels twice. Compare against preparing both layouts
+  // together so this stays independent of the number of probes per tile.
+  const direct = countReads(page);
+  expect(createPageAlignedScanner(direct.image).scan({ maxAttempts: 0 })).toEqual([]);
+  expect(quadrantReads).toBeLessThanOrEqual(direct.reads());
+
   expect(scanner.scan({ maxAttempts: 0 })).toEqual([]);
   expect(tracked.reads()).toBe(quadrantReads);
   expect(jsQR).not.toHaveBeenCalled();
