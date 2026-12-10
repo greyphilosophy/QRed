@@ -527,7 +527,7 @@
     "frontend/src/verifier/photoLineSpacing.test.js": {"features":["ocr","review","verification"],"levels":["unit"],"resources":["node"]},
     "frontend/src/verifier/photoNavigationCaption.test.js": {"features":["navigation","ocr","verification"],"levels":["unit"],"resources":["native-canvas","node"]},
     "frontend/src/verifier/photoNavigationCaptionController.test.js": {"features":["navigation","ocr","verification"],"levels":["integration"],"resources":["native-canvas","node"]},
-    "frontend/src/verifier/photoNavigationInk.test.js": {"features":["navigation","ocr","verification"],"levels":["integration","unit"],"resources":["native-canvas","node","ocr-model","pdf-raster"]},
+    "frontend/src/verifier/photoNavigationInk.test.js": {"features":["navigation","ocr","review","verification","watermark"],"levels":["integration","unit"],"resources":["native-canvas","node","ocr-model","pdf-raster"]},
     "frontend/src/verifier/photoNavigationOverlap.test.js": {"features":["navigation","ocr","verification"],"levels":["unit"],"resources":["node"]},
     "frontend/src/verifier/photoOcr.blackBanner.test.js": {"features":["ocr","review","verification"],"levels":["acceptance","integration"],"resources":["native-canvas","node","ocr-model"]},
     "frontend/src/verifier/photoOcr.dateTable.test.js": {"features":["ocr","review","verification"],"levels":["acceptance","integration"],"resources":["native-canvas","node","ocr-model"]},
