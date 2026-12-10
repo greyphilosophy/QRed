@@ -4,24 +4,19 @@ These generous CI limits catch the former 10–16s capture and 6–8s UI stalls.
 They are not a phone benchmark or a guarantee for difficult printed pages.
 """
 import json
-import os
 import time
 
 import pytest
 from playwright.sync_api import expect
 from browser_helpers import continue_to_page_review, start_camera
-from photo_verification_helpers import sealed_text, camera_paper, prepare_reader, TEXT, PUBLIC_KEY
+from photo_verification_helpers import sealed_text, camera_paper, prepare_reader, TEXT, open_capture_page
 
 
 @pytest.mark.parametrize("path", ["/", "/verify.htm"])
 def test_whole_page_capture_and_comparison_stay_responsive(browser, sealed_text, path):
     context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="allow")
-    page = context.new_page()
     try:
-        context.route("**/api/keys/default", lambda route: route.fulfill(json={"public_key": PUBLIC_KEY}))
-        page.goto(os.environ.get("QRED_BASE_URL", "http://localhost:3000") + path, wait_until="networkidle")
-        if path != "/":
-            page.locator("#publicKeyFileInput").set_input_files({"name": "key.txt", "mimeType": "text/plain", "buffer": PUBLIC_KEY.encode()})
+        page = open_capture_page(context, path)
         # Measure the per-page work separately from downloading/starting OCR.
         prepare_reader(page)
         camera_paper(page, TEXT.replace("Friday", "Monday"), sealed_text[1]["qr"])

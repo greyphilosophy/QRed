@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from playwright.sync_api import expect
-from browser_helpers import choose_layout, start_camera, browse_files, OfflineNetworkGuard, show_file_inputs, prepare_text_for_offline, wait_for_offline_resources, NATIVE_PHOTO_CAMERA_SCRIPT
+from browser_helpers import BASE_URL, choose_layout, start_camera, browse_files, OfflineNetworkGuard, show_file_inputs, prepare_text_for_offline, wait_for_offline_resources, NATIVE_PHOTO_CAMERA_SCRIPT
 
 from fixture_support import ROOT, DEMO_PUBLIC_KEY as PUBLIC_KEY, DEMO_PRIVATE_KEY
 TEXT = "Invoice 1042\nAccount 123456\nApproved total 123.45\nPayment due Friday"
@@ -115,6 +115,20 @@ def review_differences(review):
         if index + 1 < total:
             forward.click()
     return cards
+
+
+def open_capture_page(context, path):
+    context.route("**/api/keys/default", lambda route: route.fulfill(json={"public_key": PUBLIC_KEY}))
+    page = context.new_page()
+    page.goto(BASE_URL + path)
+    label = "Camera" if path == "/" else "Check document"
+    expect(page.get_by_role("button", name=label, exact=True)).to_be_visible()
+    if path != "/":
+        page.locator("#publicKeyFileInput").set_input_files({
+            "name": "key.txt", "mimeType": "text/plain", "buffer": PUBLIC_KEY.encode(),
+        })
+        expect(page.locator("#publicKeyFileStatus")).to_contain_text("Public key opened")
+    return page
 
 
 def prepare_reader(page):
