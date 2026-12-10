@@ -56,10 +56,13 @@ interior is divided into four adjacent rectangles. Before stamping, inspect
 the original document's rendered pages, including text, graphics and annotations.
 If any page has at least 4 square points of visible ink within half an inch
 of an edge, use a **0.5-inch (36-point) border throughout the document**.
-Otherwise retain the default. Every full-page watermark uses the same physical
+Otherwise measure the three finder squares and their separators on the
+original page for each proposed symbol. If any default finder footprint has
+more than 8% visible ink, prefer the 36-point margin when every measured
+alternate footprint stays at or below that threshold. Every full-page watermark uses the same physical
 margin, including on mixed paper sizes and when replanning a subset of pages.
 This bounded choice enlarges narrow-margin documents without reacting to an
-isolated raster speck. Entirely blank or wider-margin documents retain the default. Artwork
+isolated raster speck. Entirely blank documents retain the default. Artwork
 running to the edge never reduces the watermark border below half an inch.
 US Letter therefore uses a 7.0 × 9.5-inch or 7.5 × 10-inch watermark area.
 A4, A3 and US Legal use the same physical clearances, not percentages.
@@ -69,7 +72,9 @@ retain 54-point edge clearance. The optional small navigation QR also keeps
 that clearance. After the full-page watermark passes preflight, the sealer
 looks for a blank area of the original first page and tries a small white-backed
 navigation panel with corner targeting brackets. This panel may cover watermark
-modules, but never original text, artwork or annotations. It retains the link
+data modules. Keep both the panel and the text-only alternative at least
+8 points from each finder and its separator. Keep original text, artwork
+and annotations visible. It retains the link
 QR's four-module quiet zone. The complete combined page must recover every
 exact signed chunk in both clean and softened/shaded renders, and the link
 itself must decode in both conditions. If the QR cannot be placed or fails,
@@ -89,7 +94,14 @@ Automatic and Watermark modes first try this full-page geometry whenever its
 modules meet the minimum printed size. A shaded table heading, logo or broad
 graphic cannot reject it based on an estimated obstruction score alone.
 The stamp is considered viable only after exact-byte preflight on a full-page
-PDF render and a softened/shaded simulation. If either check fails, bounded
+PDF render, a softened/shaded simulation and a low-contrast print simulation.
+The last check adds uneven lighting and deterministic grain. For supported
+paper sizes it also places the page on a contrasting background and applies
+2% shear. The reader must locate the page from pixels. A quadrant layout without navigation can
+retry once with the sheet straight. All parts must come from a single simulation.
+Custom paper sizes retain the PDF bounds for the low-contrast check. The original
+artwork remains in the simulated print, including marks across the QR corners.
+If a required check fails, bounded
 ink, correction-level, and transport retries run before content-avoiding square
 layouts and the existing readable footer or appended-sheet fallback.
 The failed rectangle's footprint must not exclude smaller fallback squares
@@ -205,7 +217,23 @@ errors; unavailable or low-contrast finders cannot calibrate the retry.
 This only identifies the grid: full transport recovery and the normal
 cryptographic verification remain required.
 
-The rectified single-seal path first retains its fixed ink/foreground
+When a logo hides a corner, a bounded search averages exposed pixels near
+the finders. Two strong finders can predict the third corner for the search.
+A readable version field, consistent pitch and at least 80% agreement among
+alignment marks must support the grid before it can supply a payload.
+
+On that grid the reader measures local edge displacement and samples the
+original photo again. It estimates nearby ink, paper, texture and stroke
+coverage. If only some error-correction blocks pass parity, their corrected
+bits provide labels for a small deterministic ensemble of decision trees.
+This one-photo calibration re-ranks observations in the missing blocks for
+one more parity-checked pass. A well-supported conventional grid can also
+use this retry after its normal sampling passes fail. Calibration stays in
+memory for that candidate, uses no OCR or expected document content, and
+runs under the original scan deadline. The verifier still checks the complete
+payload, digest and signatures. The original photo remains intact for OCR.
+
+The ordinary rectified single-seal path first retains its fixed ink/foreground
 thresholds. If those fail, it makes bounded local-contrast retries on the same
 measured grid and cached 25-pixel module observations. A 17-by-17-module
 neighborhood estimates separate ink and paper levels after discarding dark

@@ -258,7 +258,8 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
   if (rendered.watermarkLayout?.[0] && !rendered.watermarkLayout[0].entry) {
     const prior = plannedWatermarkLayout[0];
     for (const textOnly of policies[0].sheets ? [false] : [false, true]) {
-      const entry = await findEntryForWatermark(file, prior.boxes, { pageAligned: prior.pageAligned, textOnly, ...progress });
+      const entry = await findEntryForWatermark(file, prior.boxes, { pageAligned: prior.pageAligned, textOnly,
+        seals: watermarkRecords[0].seals, errorCorrectionLevel: prior.errorCorrectionLevel, ...progress });
       if (!entry) continue;
       plannedWatermarkLayout[0] = { ...prior, [textOnly ? "entryText" : "entry"]: entry };
       try {

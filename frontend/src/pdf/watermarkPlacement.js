@@ -7,13 +7,14 @@ const MAX_ANALYSIS_EDGE = 384;
 const MARGIN = DEFAULT_WATERMARK_MARGIN_POINTS;
 const GAP = 12;
 const ENTRY_GAP = 8;
+const MAX_FINDER_INK = 0.08;
 export const MIN_WATERMARK_MODULE_SIZE = 1.5;
 
 // Inspect the original visible raster, including text, images and annotations.
 // A narrow-margin page already risks printer scaling at that edge, so allow a
 // larger centered watermark, but never put its modules within half an inch
 // of the paper. Require 4 square points of ink, not an isolated raster speck.
-// Blank pages and pages with wider margins retain the 0.75-inch default.
+// This edge measurement is independent of the signed symbol geometry.
 export function watermarkMarginForPage({ data, width, height, bounds }) {
   const scaleX = width / bounds.width, scaleY = height / bounds.height;
   const bandX = Math.ceil(MIN_WATERMARK_MARGIN_POINTS * scaleX);
@@ -30,6 +31,59 @@ export function watermarkMarginForPage({ data, width, height, bounds }) {
     }
   }
   return DEFAULT_WATERMARK_MARGIN_POINTS;
+}
+
+export function alignedWatermarkBoxes(count, bounds, marginPoints) {
+  return pageWatermarkRegions(count, bounds, { marginPoints }).map(region => ({
+    x: bounds.x + region.x * bounds.width,
+    y: bounds.y + (1 - region.y - region.height) * bounds.height,
+    width: region.width * bounds.width,
+    height: region.height * bounds.height,
+  }));
+}
+
+// Each page-aligned symbol uses independent X/Y pitch and no internal quiet
+// zone. Include the one-module separator around each seven-module finder.
+export function alignedFinderBoxes(boxes, moduleCounts) {
+  return boxes.flatMap((box, index) => {
+    const width = 8 * box.width / moduleCounts[index], height = 8 * box.height / moduleCounts[index];
+    const top = box.y + box.height - height, right = box.x + box.width - width;
+    return [{ x: box.x, y: top, width, height }, { x: right, y: top, width, height },
+      { x: box.x, y: box.y, width, height }];
+  });
+}
+
+function finderObstructed({ data, width, height, bounds, scale }, box) {
+  const left = Math.max(0, Math.floor((box.x - bounds.x) * scale));
+  const right = Math.min(width, Math.ceil((box.x - bounds.x + box.width) * scale));
+  const top = Math.max(0, Math.floor((bounds.y + bounds.height - box.y - box.height) * scale));
+  const bottom = Math.min(height, Math.ceil((bounds.y + bounds.height - box.y) * scale));
+  const limit = (right - left) * (bottom - top) * MAX_FINDER_INK;
+  let ink = 0;
+  for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+    const i = (y * width + x) * 4;
+    if (data[i + 3] >= 128 && Math.min(data[i], data[i + 1], data[i + 2]) < 245 && ++ink > limit) return true;
+  }
+  return false;
+}
+
+// Prefer the standard margin unless the other supported profile clears
+// obstructed finders across the document. Only the two flags survive a page.
+export function createFinderMarginChoice() {
+  let blocked = false, alternateBlocked = false;
+  return {
+    consider(image, moduleCounts) {
+      if (alternateBlocked || ![1, 4].includes(moduleCounts.length) ||
+          Math.min(image.bounds.width, image.bounds.height) <= 2 * MARGIN) return;
+      const obstructed = margin => {
+        const boxes = alignedWatermarkBoxes(moduleCounts.length, image.bounds, margin);
+        return alignedFinderBoxes(boxes, moduleCounts).some(box => finderObstructed(image, box));
+      };
+      alternateBlocked = obstructed(MIN_WATERMARK_MARGIN_POINTS);
+      blocked ||= !alternateBlocked && obstructed(MARGIN);
+    },
+    get marginPoints() { return blocked && !alternateBlocked ? MIN_WATERMARK_MARGIN_POINTS : MARGIN; },
+  };
 }
 
 function integral(values, width, height) {
@@ -183,7 +237,7 @@ function symbolCost(map, box, moduleCount) {
   // Thin printed text was previously ignored by the broad-graphic risk map.
   // Do not place a finder over enough original ink to make alignment unreliable.
   const finderInk = Math.max(...finderRegions.map(([x, y, w, h]) => region(x, y, w, h, map.ink)));
-  if (finderInk > 0.08) return Infinity;
+  if (finderInk > MAX_FINDER_INK) return Infinity;
   const timing = Math.max(region(12, 10, moduleCount - 16, 1), region(10, 12, 1, moduleCount - 16));
   const alignment = moduleCount > 21 ? region(moduleCount - 6, moduleCount - 6, 7, 7) : 0;
   const quiet = Math.max(region(0, 0, moduleCount + 8, 4), region(0, moduleCount + 4, moduleCount + 8, 4),
@@ -215,14 +269,12 @@ export function planWatermarks(image, symbols, entry = null,
   const { bounds } = image;
   if (preferPageAligned && !entry && !excludeBoxes &&
       (symbols.length === 1 || symbols.length === 4)) {
-    const regions = pageWatermarkRegions(symbols.length, bounds,
-      { marginPoints: marginPoints ?? watermarkMarginForPage(image) });
-    const boxes = regions.map(region => ({
-      x: bounds.x + region.x * bounds.width,
-      y: bounds.y + (1 - region.y - region.height) * bounds.height,
-      width: region.width * bounds.width,
-      height: region.height * bounds.height,
-    }));
+    if (marginPoints == null) {
+      const choice = createFinderMarginChoice();
+      choice.consider(image, symbols.map(symbol => symbol.modules.size));
+      marginPoints = Math.min(choice.marginPoints, watermarkMarginForPage(image));
+    }
+    const boxes = alignedWatermarkBoxes(symbols.length, bounds, marginPoints);
     const legibleModules = boxes.every((box, i) =>
       Math.min(box.width, box.height) / symbols[i].modules.size >= MIN_WATERMARK_MODULE_SIZE);
     if (legibleModules) return boxes;

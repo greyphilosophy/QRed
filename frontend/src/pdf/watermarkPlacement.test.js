@@ -42,6 +42,29 @@ describe("page-aware watermark placement", () => {
     }
   });
 
+  // A small letterhead logo can hide most of a finder while covering well
+  // under 1% of the page. Score each finder, including the inner quadrants.
+  it.each([
+    ["upper left", [symbol], { x: 60, y: 716, width: 16, height: 18 }],
+    ["upper right", [symbol], { x: 538, y: 714, width: 14, height: 16 }],
+    ["lower left", [symbol], { x: 61, y: 58, width: 13, height: 18 }],
+    ["second quadrant", Array(4).fill(quadrantSymbol), { x: 310, y: 722, width: 10, height: 12 }],
+  ])("moves the %s finder to a clear supported margin without shifting the document", (_label, symbols, logo) => {
+    const bounds = { x: 71, y: -37, width: 612, height: 792 };
+    const image = pageWithGraphic(logo, { bounds, shade: 120 });
+    const boxes = planWatermarks(image, symbols);
+    expect(boxes[0].x - bounds.x).toBeCloseTo(36);
+    expect(boxes[0].width).toBeCloseTo(symbols.length === 1 ? 540 : 270);
+    expect(boxes[0].height).toBeCloseTo(symbols.length === 1 ? 720 : 360);
+    expect(planWatermarks(image, symbols, null, { marginPoints: 54 })[0].x - bounds.x).toBeCloseTo(54);
+  });
+
+  it("retains the default when a logo blocks both profiles or only covers data", () => {
+    for (const graphic of [{ x: 40, y: 706, width: 40, height: 45 }, { x: 526, y: 54, width: 32, height: 32 }]) {
+      expect(planWatermarks(pageWithGraphic(graphic), [symbol])[0].x).toBeCloseTo(54);
+    }
+  });
+
   it.each([
     ["left", { x: 32, y: 300, width: 12, height: 60 }],
     ["right", { x: 574, y: 300, width: 12, height: 60 }],

@@ -445,38 +445,81 @@ export function codewordErasureIndexes(unknown, version) {
   return erased;
 }
 
-// Rank individual weak observations inside each parity block.
-function recoverRankedBits(codewords, version, ecLevel, unknown, reliability, shouldContinue, rankedOutliers) {
+// The same parity checks apply to both readings of a photographed symbol.
+function solveRankedBlock(block, indexes, parity, scores, shouldContinue, rankedOutliers) {
+  const ordinary = solveErasures(block, new Set(), parity);
+  if (ordinary) return ordinary;
+  const candidates = [];
+  indexes.forEach((global, position) => {
+    for (let k = 0; k < 8; k++) {
+      const score = scores[global * 8 + k];
+      if (Number.isFinite(score)) candidates.push({ position, mask: 128 >> k, score });
+    }
+  });
+  candidates.sort((a, b) => a.score - b.score);
+  const budgets = new Set([48, 32, 24].map(spare => Math.min(candidates.length, parity * 8 - spare)));
+  for (const count of budgets) {
+    if (count <= 0) continue;
+    if (!shouldContinue()) return null;
+    const missing = candidates.slice(0, count);
+    const fixed = solveBitErasures(block, missing, parity) ||
+      solveBitErasuresWithOutliers(block, missing, parity, rankedOutliers ? candidates : null, shouldContinue);
+    if (fixed) return fixed;
+  }
+  return null;
+}
+
+function recoverRankedBits(codewords, version, ecLevel, bits, unknown, options, shouldContinue) {
+  const { bitReliability, rankedOutliers, calibrate } = options;
   const layout = blockLayout(version, ecLevel);
-  if (!layout || codewords.length < layout.total || reliability.length !== unknown.length) return null;
-  const scores = new Float32Array(codewords.length * 8).fill(Infinity);
-  visitDataBits(version, (bit, index) => { if (bit < scores.length && unknown[index]) scores[bit] = reliability[index]; });
+  if (!layout || codewords.length < layout.total || bitReliability.length !== unknown.length) return null;
+  const scores = new Float32Array(layout.total * 8).fill(Infinity);
+  const modules = calibrate && new Uint16Array(scores.length);
+  visitDataBits(version, (bit, index) => {
+    if (bit >= scores.length) return;
+    if (modules) modules[bit] = index;
+    if (unknown[index]) scores[bit] = bitReliability[index];
+  });
   const { blocks, indexes } = separateBlocks(codewords, layout), corrected = [];
-  const parity = layout.parityPerBlock, equations = parity * 8;
+  const solve = i => solveRankedBlock(blocks[i], indexes[i], layout.parityPerBlock,
+    scores, shouldContinue, rankedOutliers);
+  const missing = [];
   for (let i = 0; i < blocks.length; i++) {
     if (!shouldContinue()) return null;
-    const block = blocks[i];
-    let fixed = solveErasures(block, new Set(), parity);
-    if (!fixed) {
-      const candidates = [];
+    corrected[i] = solve(i);
+    if (!corrected[i]) {
+      if (!calibrate) return null;
+      missing.push(i);
+    }
+  }
+  if (missing.length) {
+    if (missing.length === blocks.length || !shouldContinue()) return null;
+    // Reapply the photographed QR mask by transferring just the parity corrections.
+    const labels = new Int8Array(bits.length).fill(-1);
+    for (let i = 0; i < blocks.length; i++) {
+      if (!corrected[i]) continue;
       indexes[i].forEach((global, position) => {
+        const changes = blocks[i][position] ^ corrected[i][position];
         for (let k = 0; k < 8; k++) {
-          const score = scores[global * 8 + k];
-          if (Number.isFinite(score)) candidates.push({ position, mask: 128 >> k, score });
+          const index = modules[global * 8 + k];
+          labels[index] = bits[index] ^ Number(Boolean(changes & (128 >> k)));
         }
       });
-      candidates.sort((a, b) => a.score - b.score);
-      const budgets = new Set([48, 32, 24].map(spare => Math.min(candidates.length, equations - spare)));
-      for (const count of budgets) {
-        if (count <= 0) continue;
-        if (!shouldContinue()) return null;
-        const missing = candidates.slice(0, count);
-        fixed = solveBitErasures(block, missing, parity) || solveBitErasuresWithOutliers(block, missing, parity, rankedOutliers ? candidates : null, shouldContinue);
-        if (fixed) break;
-      }
     }
-    if (!fixed) return null;
-    corrected.push(fixed);
+    const calibrated = calibrate(labels);
+    if (!calibrated || calibrated.length !== bits.length) return null;
+    for (const i of missing) {
+      if (!shouldContinue()) return null;
+      indexes[i].forEach((global, position) => {
+        for (let k = 0; k < 8; k++) {
+          const bit = global * 8 + k, index = modules[bit];
+          scores[bit] = Math.abs(calibrated[index]);
+          if (bits[index] !== Number(calibrated[index] < 0)) blocks[i][position] ^= 128 >> k;
+        }
+      });
+      corrected[i] = solve(i);
+      if (!corrected[i]) return null;
+    }
   }
   return dataFromBlocks(corrected, layout.sizes);
 }
@@ -490,8 +533,7 @@ export function readErasedQrMatrix(bits, unknown, version, confidence = null, op
     Array.from({ length: size }, (_, col) => Boolean(bits[row * size + col])));
   const { codewords, ecLevelBits } = codewordsFromMatrix(matrix, version);
   if (options.bitReliability) {
-    const dataCodewords = recoverRankedBits(codewords, version, ecLevelBits, unknown, options.bitReliability,
-      shouldContinue, options.rankedOutliers);
+    const dataCodewords = recoverRankedBits(codewords, version, ecLevelBits, bits, unknown, options, shouldContinue);
     return dataCodewords && { dataCodewords };
   }
   const erased = codewordErasureIndexes(unknown, version);

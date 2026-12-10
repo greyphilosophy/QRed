@@ -52,7 +52,7 @@ Contract: [FINAL_PDF_RECEIPTS](docs/FINAL_PDF_RECEIPTS.md).
 
 ### BR-07 — Readable layout
 
-Prefer recoverable pale watermarks, with verified fallbacks or complete document bundles on appended sheets according to the selected layout. Original sheets carry up to four payload codes and appended sheets up to six. Never silently omit required evidence. Digital preflight does not establish physical print reliability.
+Prefer automatic placements that keep the QR corner patterns clear of original artwork. Check page-aligned seals under simulated low contrast before accepting them. Prefer recoverable pale watermarks, with verified fallbacks or complete document bundles on appended sheets according to the selected layout. Original sheets carry up to four payload codes and appended sheets up to six. Never silently omit required evidence. Digital preflight does not establish physical print reliability.
 
 Let an issuer preview the PDF and override the document layout on individual pages. A manually positioned square controls where the code prints. The signed evidence still covers the original page in its document. Treat a detected empty box as a suggestion requiring confirmation. If an explicit placement fails, return the issuer to the affected page with the reason and their choices intact. Let them select an alternative and retry before any download.
 

@@ -1,3 +1,5 @@
+import { photoPageSizes, scanPageAlignedImage } from "../qr/pageAlignedScan.js";
+import { sealingCheckpoint } from "./sealingProgress.js";
 import { scanQrImage } from "../qr/scanQrImage.js";
 import { qredPayloadFromScanResult } from "../qr/qrPayload.js";
 
@@ -108,4 +110,56 @@ export function scanAllSealsFromPage(image, expectedSeals, { entry = null } = {}
     if (!obscureDetectedCode(working, code.location)) return false;
   }
   return false;
+}
+
+// Simulate a skewed shot of the entire printed sheet on a contrasting desk.
+// A 10% gray watermark leaves about 7–9 levels against unevenly lit paper.
+// Retain dark overprint, including any real obstruction of the QR patterns.
+export function simulatePalePrint({ data, width, height, bounds, scale }, { skewed = true, framed = true } = {}) {
+  const skew = framed && skewed ? Math.round(height * .02) : 0, border = framed ? 24 : 0;
+  const cols = width + 2 * border + skew, rows = height + 2 * border;
+  const pixels = new Uint8ClampedArray(cols * rows * 4).fill(52);
+  for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+  const tone = Float32Array.from({ length: 256 }, (_, v) =>
+    v < 190 ? v * .87 / 190 : 1 - .002 * (255 - v));
+  let seed = 1;
+  for (let y = 0; y < height; y++) {
+    const shift = y * skew / Math.max(1, height - 1), left = Math.floor(shift), frac = shift - left;
+    const shade = 212 - 17 * (2 * y / height - 1) ** 2;
+    let out = ((y + border) * cols + border + left) * 4;
+    for (let x = 0; x < width; x++, out += 4) {
+      const i = (y * width + x) * 4, previous = x ? i - 4 : i;
+      const paper = shade - 28 * (2 * x / width - 1) ** 2;
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const grain = (seed >>> 30) - 1.5;
+      for (let c = 0; c < 3; c++) {
+        const value = tone[data[i + c]] * (1 - frac) + tone[data[previous + c]] * frac;
+        pixels[out + c] = value * paper + grain;
+      }
+    }
+  }
+  return { data: pixels, width: cols, height: rows, ...(!framed && { bounds, scale }) };
+}
+
+function hasCameraProfile({ width, height }) {
+  const quad = [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }];
+  return photoPageSizes({}, quad).some(size =>
+    Math.abs(size.width - width) <= 2 && Math.abs(size.height - height) <= 2);
+}
+
+export async function checkPalePrint(image, layout, expected, progress, shouldContinue) {
+  const framed = hasCameraProfile(image.bounds);
+  const fullPageOnly = layout.boxes[0].width > image.bounds.width / 2;
+  const bareQuadrants = !fullPageOnly && !layout.entry && !layout.entryText;
+  let best = [];
+  for (const skewed of framed && bareQuadrants ? [true, false] : [true]) {
+    await sealingCheckpoint(progress);
+    const photo = simulatePalePrint(image, { skewed, framed });
+    const results = scanPageAlignedImage(photo, { shouldContinue, fullPageOnly, maxAttempts: fullPageOnly ? 3 : 12 });
+    progress.signal?.throwIfAborted();
+    const parts = expected.flatMap((seal, part) => results.some(result => result.seal === seal) ? [part] : []);
+    if (parts.length > best.length) best = parts;
+    if (best.length === expected.length) break;
+  }
+  return best;
 }
