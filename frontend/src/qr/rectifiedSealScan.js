@@ -351,8 +351,6 @@ export function prepareCurvedPageScan(image, straightMapping, shouldContinue, { 
   const curved = preparation ? observed.status === "ready" && observed.mapping
     : curvedPaperMapping(image, shouldContinue);
   if (!curved) return null;
-  // When the outlines disagree by a visible fraction of the frame, checking
-  // the measured paper first can avoid spending the budget looking for ordinary QRs.
   const outline = [[0, 0], [.5, 0], [1, 0], [1, .5], [1, 1], [.5, 1], [0, 1], [0, .5]];
   const preferred = !straightMapping || outline.some(([u, v]) => {
     const a = straightMapping(u, v), b = curved(u, v);

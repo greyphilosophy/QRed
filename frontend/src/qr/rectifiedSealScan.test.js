@@ -5,6 +5,7 @@ import { createQRedQrData } from "../qredQr.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
 import { shadowedPrint } from "./testSupport/shadowedPrint.js";
 import { scanRectifiedSeal, createRectifiedSealScanner, prepareCurvedPageScan } from "./rectifiedSealScan.js";
+import { promotedPhotoMethods } from "./photoScanPlan.js";
 import { createPhotoScanPreparation } from "./photoScanPreparation.js";
 import { pageWatermarkRegions } from "./watermarkLayout.js";
 import * as versionField from "./rectifiedQrVersion.js";
@@ -156,6 +157,23 @@ it.each([true, false])("checks a bent QR with two obscured finders (corner mark 
     fit.mockRestore();
   }
 }, 15_000);
+
+// When the measured outlines disagree by more than 2.5% of the frame,
+// promote the curved scan before ordinary QR attempts consume its budget.
+// A slight bow alone should not change the order.
+it.each([[0, false], [.008, false], [.018, true]])(
+  "prioritizes curved recovery from measured outline differences (bow %s)", async (bow, preferred) => {
+    const { symbol, seal } = await signedPrintSymbol();
+    const image = shadowedPrint(symbol, 8, { bow });
+    const preparation = createPhotoScanPreparation(image);
+    const paper = preparation.paper();
+    expect(paper.status).toBe("ready");
+    const curved = prepareCurvedPageScan(image, paper.mapping, () => true, { preparation });
+    expect(curved?.preferred).toBe(preferred);
+    expect(promotedPhotoMethods({ curved }).map(method => method.stage))
+      .toEqual(preferred ? ["curved-page"] : []);
+    if (preferred) expect(curved.scan({ searchRadius: 12 })?.seal).toBe(seal);
+  }, 20_000);
 
 it("authenticates a bowed warm-lit print against a ridged background from pixels alone", async () => {
   const { symbol, seal } = await signedPrintSymbol();
