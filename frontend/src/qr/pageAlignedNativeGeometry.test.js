@@ -32,6 +32,16 @@ const digest = data => createHash("sha256").update(data).digest("hex");
 const corners = [{ x: 60, y: 60 }, { x: 1283, y: 60 },
   { x: 1283, y: 1643 }, { x: 60, y: 1643 }];
 
+function observeFirstPixel(pixels, onRead) {
+  // Inherit every other channel directly from the real raster. A Proxy would
+  // intercept millions of unrelated reads. Freeze the view so writes cannot
+  // shadow the pixels checked by the digest.
+  return Object.freeze(Object.create(pixels, {
+    length: { value: pixels.length },
+    0: { get() { onRead(); return pixels[0]; } },
+  }));
+}
+
 function blankPhoto() {
   const width = 1344, height = 1704;
   const data = new Uint8ClampedArray(width * height * 4).fill(51);
@@ -143,12 +153,7 @@ it("checkpoints a fourth distinct payload recovered on the native paper grid", (
   const raw = { width, height, data: pixels }, before = digest(pixels);
   expect(locatePaper(raw, { nativeResolution: true })).toEqual(corners);
   let nativeReads = 0, suppressed = 0;
-  const source = { ...raw, data: new Proxy(pixels, {
-    get(target, property) {
-      if (property === "0") nativeReads++;
-      return Reflect.get(target, property, target);
-    },
-  }) };
+  const source = { ...raw, data: observeFirstPixel(pixels, () => nativeReads++) };
   const preparation = { source, paper: () => ({ status: "ready", image: source, quad }) };
   jsQR.mockImplementation((...args) => {
     const found = actualJsQR(...args);
@@ -219,12 +224,7 @@ it.each([false, true])("reuses native edge measurements only after completion (n
   if (noBorder) expect(locatePaper(raw, { nativeResolution: true })).toBeNull();
   else expect(locatePaper(raw, { nativeResolution: true })).toEqual(corners);
   let nativeReads = 0;
-  const source = { ...raw, data: new Proxy(pixels, {
-    get(target, property) {
-      if (property === "0") nativeReads++;
-      return Reflect.get(target, property, target);
-    },
-  }) };
+  const source = { ...raw, data: observeFirstPixel(pixels, () => nativeReads++) };
   // Keep the same already-measured coarse outline for each retry. The
   // completed-negative fixture obscures only the four native corner probes,
   // not the page's earlier measured layout or its signed QR observations.
