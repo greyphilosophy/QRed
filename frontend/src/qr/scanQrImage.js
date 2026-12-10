@@ -1,6 +1,6 @@
 import jsQR from "jsqr";
 import { maskQrCode } from "./maskQrCode.js";
-import { qredPayloadFromScanResult, isQRedEntryLink, isQRedSealText } from "./qrPayload.js";
+import { qredPayloadFromScanResult, isQRedEntryLink, isQRedSealText, isVcQrText } from "./qrPayload.js";
 import { filterWatermark, normalizeWatermarkLuminance } from "./watermarkFilter.js";
 import { scanModuleAwareQr } from "./moduleAwareScan.js";
 import { scanPageAlignedImage } from "./pageAlignedScan.js";
@@ -111,10 +111,13 @@ function scanAttempts(width, height, tryRescaling = true, tryWatermark = true, i
   return attempts;
 }
 
+function hasCorners(code) {
+  return ["topLeftCorner", "topRightCorner", "bottomLeftCorner", "bottomRightCorner"]
+    .every(name => Number.isFinite(code.location?.[name]?.x) && Number.isFinite(code.location?.[name]?.y));
+}
+
 function locatedEntry(code) {
-  return isQRedEntryLink(code?.data) &&
-    ["topLeftCorner", "topRightCorner", "bottomLeftCorner", "bottomRightCorner"]
-      .every(name => Number.isFinite(code.location?.[name]?.x) && Number.isFinite(code.location?.[name]?.y));
+  return isQRedEntryLink(code?.data) && hasCorners(code);
 }
 
 function usableResult(code) {
@@ -184,11 +187,11 @@ export function scanWatermarkPreview(data, width, height) {
  */
 export function scanQrImage(data, width, height, { tryRescaling = true, tryWatermark = true,
   maxAttempts = Infinity, maxScanPixels = MAX_SCAN_PIXELS, fastResize = false, shouldContinue = () => true,
-  onStage } = {}) {
+  onStage, onCredential } = {}) {
   if (!isValidImage(data, width, height)) return null;
   if (!Number.isInteger(maxScanPixels) || maxScanPixels < 1) throw new Error("Invalid QR scan pixel budget.");
   maxScanPixels = Math.min(MAX_SCAN_PIXELS, maxScanPixels);
-  let entryLink = null;
+  let fallback = null;
   let entryToSkip = null;
   let preparedWatermark = null;
   let attempts = 0;
@@ -208,15 +211,18 @@ export function scanQrImage(data, width, height, { tryRescaling = true, tryWater
     if (prepared.radius && !preparedWatermark) preparedWatermark = prepared;
     const code = decodePrepared(prepared, width, height, false, shouldContinue);
     attempts++;
-    if (usableResult(code)) return code;
-    if (isQRedEntryLink(code?.data)) entryLink ??= code;
-    if (!entryToSkip && locatedEntry(code)) {
+    const credential = onCredential && isVcQrText(code?.data);
+    if (credential) onCredential(code.data);
+    const checkAdjacent = credential && !entryToSkip && hasCorners(code);
+    if (!checkAdjacent && usableResult(code)) return code;
+    if (checkAdjacent || isQRedEntryLink(code?.data)) fallback ??= code;
+    if (checkAdjacent || (!entryToSkip && locatedEntry(code))) {
       if (!shouldContinue()) break;
       entryToSkip = code;
       preparedWatermark = prepared.radius && Number.isFinite(maxAttempts)
         ? prepareAtSize(data, width, height, size, entryToSkip, fastResize) : null;
-      // Retry this scale once for ordinary footer seals. A bounded watermark
-      // preflight keeps its filtered/module-aware slots, with the link masked.
+      // Reuse the ordinary retry to look behind the first navigation or VC code.
+      // Bounded watermark preflight keeps its filtered/module-aware slots.
       if (!tryWatermark || !Number.isFinite(maxAttempts)) sizes.splice(index + 1, 0, size);
     }
   }
@@ -224,9 +230,9 @@ export function scanQrImage(data, width, height, { tryRescaling = true, tryWater
     onStage?.("qr-modules");
     const code = decodePrepared(preparedWatermark, width, height, true, shouldContinue);
     if (usableResult(code)) return code;
-    if (isQRedEntryLink(code?.data)) entryLink ??= code;
+    if (isQRedEntryLink(code?.data)) fallback ??= code;
   }
-  return entryLink;
+  return fallback;
 }
 
 /** One scan attempt per live frame. Prefer the strategy that found a new QRed

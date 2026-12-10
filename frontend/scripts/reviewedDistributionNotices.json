@@ -207,5 +207,185 @@
         "sha256": "aca087d5c608c0bac12db2fc9e7b5743d4ac99ed43bb00be5a8719703c12139f"
       }
     ]
+  },
+  {
+    "location": "node_modules/@digitalbazaar/cborld",
+    "name": "@digitalbazaar/cborld",
+    "version": "8.1.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "6620e60fde4c888f80b519997a4c482d8c8059772eece811ff082d65db265cf4"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/@digitalbazaar/credentials-context",
+    "name": "@digitalbazaar/credentials-context",
+    "version": "3.2.0",
+    "files": [
+      {
+        "file": "LICENSE.md",
+        "sha256": "145f006adb9d622aa611c32034fbcc4b5550a57576f8d0b2ec2b2578a3e43646"
+      },
+      {
+        "file": "NOTICE-QRED.txt",
+        "sha256": "bf4356a49d205752f2b95d607035bdc3bd2b8dff85ad4b9d02ef18b3a84143c3"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/@digitalbazaar/ecdsa-multikey",
+    "name": "@digitalbazaar/ecdsa-multikey",
+    "version": "1.8.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "8c93db717cc2fe78b1e081d067aca24f73cf9ecf42934d9c4f8ba8d26b29a939"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/@digitalbazaar/ecdsa-rdfc-2019-cryptosuite",
+    "name": "@digitalbazaar/ecdsa-rdfc-2019-cryptosuite",
+    "version": "1.3.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "8c93db717cc2fe78b1e081d067aca24f73cf9ecf42934d9c4f8ba8d26b29a939"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/base58-universal",
+    "name": "base58-universal",
+    "version": "2.0.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "0210dfa3a0a18e7ce54eb4aa7d3911519ad6ab28cd8d94ecc67c66a01c1cac44"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/base64url-universal",
+    "name": "base64url-universal",
+    "version": "2.0.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "d8a948325e57734edf6c4ebe767420bc8dd309557a58c2d6e0fef2219bc89fd7"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/canonicalize",
+    "name": "canonicalize",
+    "version": "2.1.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/cborg",
+    "name": "cborg",
+    "version": "5.1.11",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "94e3a3edf851c77dced2210dd5c95819a1a7c676f6766c88be8c171ffe09c04b"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/js-base64",
+    "name": "js-base64",
+    "version": "3.9.8",
+    "files": [
+      {
+        "file": "LICENSE.md",
+        "sha256": "fcf06aacb36ee29237110d6b3a9fbd6296e85ad4324263abf5f8a5cfb5706c81"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/jsonld",
+    "name": "jsonld",
+    "version": "9.0.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "0707101bd4a2fc564788b1ba03c53615e35388dad33879663db263e724a6bd4a"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/lru-cache",
+    "name": "lru-cache",
+    "version": "6.0.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/rdf-canonize",
+    "name": "rdf-canonize",
+    "version": "5.0.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "ce809f30d8416b87c46a5affa6e5f8cdad868df31045986ea510bed856b397aa"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/setimmediate",
+    "name": "setimmediate",
+    "version": "1.0.5",
+    "files": [
+      {
+        "file": "LICENSE.txt",
+        "sha256": "c4b4ad3a5746f1f5249a6dd90396ec519264e1bb02e01e48a6522c48a3a97cb4"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/uuid",
+    "name": "uuid",
+    "version": "14.0.3",
+    "files": [
+      {
+        "file": "LICENSE.md",
+        "sha256": "beaa6b04fb82e41dd2ad679e19e27953afb5999b1abbb455b6564e78ebfeb332"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/varint",
+    "name": "varint",
+    "version": "6.0.0",
+    "files": [
+      {
+        "file": "NOTICE-QRED.txt",
+        "sha256": "f0eefcbe8b5261ecb7c87e1ea9baff929eee09ea351f66029b4d46f8743f6f35"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/yallist",
+    "name": "yallist",
+    "version": "4.0.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
+      }
+    ]
   }
 ]

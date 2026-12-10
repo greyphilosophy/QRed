@@ -1,9 +1,8 @@
 // Shared Node-only fixture support. Never import into production application code.
 import { readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
-export const fixturesRoot = fileURLToPath(new URL("../../../tests/fixtures/", import.meta.url));
+export const fixturesRoot = resolve(import.meta.dirname, "../../../tests/fixtures") + sep;
 export function fixturePath(...parts) {
   const path = resolve(fixturesRoot, ...parts);
   const rel = relative(fixturesRoot, path);

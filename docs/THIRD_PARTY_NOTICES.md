@@ -2,9 +2,9 @@
 
 The default frontend build (both Workers and Pages build commands) now emits
 `THIRD-PARTY-NOTICES.txt` into the static build directory. The reviewed manifest
-in `frontend/scripts/reviewedDistributionNotices.json` pins the 19 package locations
-observed in the validated main browser and Pages Worker bundle reports, with
-exact versions, root notice filenames and SHA-256 values. Source: [npm notice
+in `frontend/scripts/reviewedDistributionNotices.json` pins exact versions,
+root notice filenames and SHA-256 values. The first 19 package locations
+come from the validated main browser and Pages Worker bundle reports. See [npm notice
 evidence](https://github.com/greyphilosophy/QRed/actions/runs/47684709730/artifacts/16001399210)
 and [schema 2 bundle evidence](https://github.com/greyphilosophy/QRed/actions/runs/47716973896/artifacts/16016126525).
 The build copies the full installed upstream notice bytes, retaining copyright
@@ -13,6 +13,35 @@ any changed package version, notice file list or bytes before updating the
 manifest. CI compares the actual output with the expected bytes and checks
 that every package identified by the validated bundle reports is covered.
 No QRed license terms are changed.
+
+## Birth credential verification
+
+The production browser build identified 16 additional package locations
+for CBOR-LD, W3C credential contexts, JSON-LD processing, RDF canonicalization,
+ECDSA proof verification and their bundled dependencies. During review
+all 16 npm archives matched their lockfile SHA-512 values. Each supplied
+root notice matched its installed copy byte for byte.
+The build retains the complete installed root licenses,
+including the base-x terms within `base58-universal` and the Apache 2.0 text
+within `canonicalize`. Two notice-only patches supplement these files.
+
+- [credentials-context 3.2.0](../frontend/patches/@digitalbazaar+credentials-context+3.2.0.patch)
+  retains the package's original BSD notice and adds the full
+  [W3C Software and Document License](https://www.w3.org/copyright/software-license-2023/)
+  referenced by the package for its context data.
+- [varint 6.0.0](../frontend/patches/varint+6.0.0.patch) preserves the author
+  and MIT declaration from the [release manifest](https://github.com/chrisdickinson/varint/blob/7fc8829334c20c4c0e246e3b473c1eb1c03ebbf9/package.json)
+  alongside the standard MIT permission and disclaimer. The release and npm
+  archive have no standalone license file. The supplemental notice identifies
+  its origin and makes no additional copyright claim.
+
+Both patches add only `NOTICE-QRED.txt` to the respective package root.
+The npm evidence workflow skips install scripts, so its raw inventory still
+flags the missing upstream varint file. Production builds apply the patches
+and verify both supplements and the consolidated output against the reviewed
+hashes. Review the source terms again when changing either dependency.
+
+## Scope of the inventory
 
 This is an incremental publication, not a complete compliance inventory.
 Existing component notices under `ocr/v1/` and `pdfjs/<version>/` remain intact.
@@ -124,8 +153,9 @@ It retrieves the consolidated notice and all reviewed component notice files,
 including English model package metadata, over the same HTTPS origin, requires
 HTTP 200 and the original path, and compares raw response bytes by SHA-256.
 A missing notice, stale text, HTML fallback, or different redirect destination
-fails the probe. The consolidated hash is pinned from [#324's validated output](https://github.com/greyphilosophy/QRed/actions/runs/47792050079/artifacts/16047352472)
-and checked against both actual build outputs as well as the live response.
+fails the probe. The consolidated hash was first pinned from [#324's validated output](https://github.com/greyphilosophy/QRed/actions/runs/47792050079/artifacts/16047352472).
+The current hash includes the credential reader notices. The checks cover
+both actual build outputs and the live response.
 Component hashes are shared with the existing build manifest. No binary models
 or other runtime assets are downloaded by this probe. Review the consolidated
 hash whenever reviewed upstream notice contents change. For an exact release

@@ -12,4 +12,17 @@ The W3C [notice and license](NOTICE.txt) apply to these sample materials.
 From `frontend/`, run `npm test -- src/verifier/w3cBirthCertificate.test.js`.
 All inputs and the English OCR model are local. The test enlarges a known date region and, on a second in-memory copy only, replaces the final year digit with a nearby digit from the same image. The fixture stays unchanged. QRed reads the original and changed pixels before the test loads the expected date. The test checks the comparison and review highlighting.
 
-This is a digital crop, with known coordinates and scale. Automatic field location, physical camera capture, interpretation of CBOR-LD, issuer trust, signature and status verification are outside these tests. Matching the printed date alone cannot establish authenticity.
+This is a digital crop, with known coordinates and scale. Automatic field location, physical camera capture, interpretation of CBOR-LD, issuer trust, signature and status verification are outside the original crop and transport tests. Matching the printed date alone cannot establish authenticity.
+
+## Signed QR checks
+
+The separate verifier tests in `frontend/src/vc/` read the original GIF and
+verify its own Data Integrity proof with both contexts bundled locally.
+The unsigned JSON tab supplies no data to that verifier. Example 1 displays
+different proof values in the binary and QR tabs. The QR text and the GIF
+agree. The fictional hospital has no independent trust entry. The original
+illustration and the standalone symbol remain separate test inputs.
+
+Run `npm test -- src/vc src/verifier/w3cScanning.test.js` in `frontend/`.
+The [mobile browser test](../../test_vc_birth_credential.py) also checks
+an altered QR after offline preparation. No physical scan is implied.

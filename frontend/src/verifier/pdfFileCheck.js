@@ -2,6 +2,7 @@ import { inspectFinalPdfReceipt, verifyFinalPdfReceipt } from "../pdf/finalPdfRe
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
 import { verifySealCollection } from "../sealCollection.js";
 import { pdfScanSummary, scanPdfSeals } from "./scanPdf.js";
+import { withPdfPageCanvas } from "./pdfPagePhoto.js";
 
 const idle = () => ({ busy: false, status: "", receiptStatus: null, proof: null, uploadId: null });
 
@@ -9,7 +10,7 @@ const idle = () => ({ busy: false, status: "", receiptStatus: null, proof: null,
 // ordered page records; none of its captures reach the OCR queue before the
 // file proof has settled. The callers own their ordinary photo collection.
 export function createPdfFileCheck({ getPublicKey = () => "", verifyPage = verifyQRedSeals,
-  onBegin = () => {}, onComplete = () => {}, scan = scanPdfSeals,
+  onBegin = () => {}, onComplete = () => {}, onCredential, scan = scanPdfSeals,
   inspect = inspectFinalPdfReceipt, verifyReceipt = verifyFinalPdfReceipt } = {}) {
   const listeners = new Set();
   let state = idle(), source = null, generation = 0, disposed = false;
@@ -89,15 +90,33 @@ export function createPdfFileCheck({ getPublicKey = () => "", verifyPage = verif
           }
           item.abort.signal.throwIfAborted();
         }
+        let credential, ambiguous = false;
         item.summary = await scan(item.candidate.fallbackFile, {
           signal: item.abort.signal,
           onProgress: ({ pageNumber, pageCount }) => {
             if (current(item)) publish({ status: `Reading seals on PDF page ${pageNumber} of ${pageCount}…` });
           },
           onSeal: keep,
+          onCredential: onCredential && !item.candidate.receiptPresent ? (text, image) => {
+            if (!credential) credential = { text, image };
+            else if (credential.text !== text) ambiguous = true;
+          } : undefined,
           onOriginalPage: (seal, image, options) => keep(seal, image, { ...options, originalPage: true }),
         });
         if (!current(item)) return;
+        if (credential && !item.seals.size && item.summary.pageCount === 1 && !item.summary.failedPages.length) {
+          if (ambiguous) {
+            release();
+            publish({ ...idle(), status: "Multiple credentials found. Scan one QR code at a time." });
+            return;
+          }
+          await withPdfPageCanvas(credential.image, frame => {
+            release();
+            publish(idle());
+            return onCredential(credential.text, frame);
+          });
+          return;
+        }
         item.scanned = true;
         await finish(item);
       } catch (error) {

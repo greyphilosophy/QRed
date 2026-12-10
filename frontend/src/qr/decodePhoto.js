@@ -8,7 +8,7 @@ import { createPhotoScanPreparation } from "./photoScanPreparation.js";
 import { assessPageLayout, promotedPhotoMethods } from "./photoScanPlan.js";
 import { scanDecisionDiagnostic, scanStageDiagnostic } from "./photoScanDiagnostics.js";
 import { pageScanQualityFeedback } from "./pageCaptureQuality.js";
-import { isQRedEntryLink, isQRedSealText, qredPayloadFromScanResult } from "./qrPayload.js";
+import { isQRedEntryLink, isQRedSealText, isVcQrText, qredPayloadFromScanResult } from "./qrPayload.js";
 import { decodeSeal, qredTextFromPhotoScanResult, qredPayloadFromPhotoScanResult,
   qredTextFromScanResult } from "../qredVerifier.js";
 
@@ -21,11 +21,20 @@ export function qrScanAction(data, width, height, code, { returnPayload = false 
   return text && !isQRedEntryLink(text) ? { status: "found", text } : { status: "continue" };
 }
 
+function credentialAction(credentials) {
+  if (credentials.size > 1) return { status: "feedback", message: "Multiple credentials found. Frame one QR code at a time." };
+  return credentials.size ? { status: "found", text: credentials.values().next().value } : null;
+}
+
 export function qrFrameAction(image, code, options = {}) {
   const { data, width, height } = image;
   if (code?.codes) {
     const texts = code.codes.map(result => qrScanAction(data, width, height, result, options))
       .filter(action => action.status === "found").map(action => action.text);
+    if (options.returnPayload && texts.some(isVcQrText)) {
+      const seals = texts.filter(text => decodeSeal(text));
+      return seals.length ? { status: "found-multiple", texts: seals } : credentialAction(new Set(texts.filter(isVcQrText)));
+    }
     return texts.length ? { status: "found-multiple", texts } : { status: "continue" };
   }
   return qrScanAction(data, width, height, code, options);
@@ -138,14 +147,17 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
       message: "Move closer to one large seal, keep the whole QR and its white border visible, and avoid glare." };
   }
   if (returnPayload) {
+    const credentials = new Set();
+    const onCredential = text => credentials.add(text);
+    const credentialOnly = () => !partials.size && !rejected.size && credentialAction(credentials);
     const sheetDeadline = started + Math.min(3000, maxDurationMs / 8);
     const sheetContinue = () => performance.now() < sheetDeadline;
     const regions = footerQrRegions(image, { shouldContinue: sheetContinue, maxAreaFraction: .8 });
     if (regions.length && sheetContinue()) {
       reportDecision("footer", "promising", "dark-regions");
-      const earlyFooter = attempt("footer", () => scanFooterSeals(image, { regions, shouldContinue: sheetContinue, onSeal: keepPartial }));
+      const earlyFooter = attempt("footer", () => scanFooterSeals(image, { regions, shouldContinue: sheetContinue, onSeal: keepPartial, onCredential }));
       for (const code of earlyFooter) keepPartial(qredPayloadFromScanResult(code));
-      reportOutcome("footer", earlyFooter.length > 0, performance.now() >= sheetDeadline);
+      reportOutcome("footer", earlyFooter.length > 0 || credentials.size > 0, performance.now() >= sheetDeadline);
       if ([...partials].some(seal => decodeSeal(seal).seal_sheet)) {
         if (!sheetContinue() && shouldContinue()) attempt("footer", () => scanFooterSeals(image, { regions, shouldContinue, onSeal: keepPartial }));
         return { status: "found-multiple", texts: [...partials] };
@@ -242,10 +254,10 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
       ordinaryAttempted = true;
       const ordinaryDeadline = Math.min(deadline, performance.now() + maxDurationMs / 4);
       const ordinary = attempt("ordinary-qr", () => scanQrImage(data, width, height,
-        { tryRescaling: false, tryWatermark: false, maxAttempts: 2, maxScanPixels: 1_500_000, fastResize: true,
+        { tryRescaling: false, tryWatermark: false, maxAttempts: 2, maxScanPixels: 1_500_000, fastResize: true, onCredential,
           shouldContinue: () => performance.now() < ordinaryDeadline }));
       const payload = qredPayloadFromScanResult(ordinary);
-      reportOutcome("ordinary-qr", Boolean(decodeSeal(payload)), performance.now() >= ordinaryDeadline);
+      reportOutcome("ordinary-qr", Boolean(decodeSeal(payload)) || credentials.size > 0, performance.now() >= ordinaryDeadline);
       if (canReturnSingle(payload)) return { status: "found", text: payload };
       keepPartial(payload);
       return originalCollectionAction();
@@ -259,6 +271,9 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
         : method.stage === "watermark-regions" ? tryRegional(true) : tryOrdinary();
       if (action && (yield* acceptAction(action))) return action;
     }
+
+    const earlyCredential = credentialOnly();
+    if (earlyCredential && layout.decision === "unavailable" && !regionsEvidence.regions.length) return earlyCredential;
 
     const fastDeadline = started + maxDurationMs / 2;
     const fastAttempted = shouldContinue() && performance.now() < fastDeadline;
@@ -297,7 +312,7 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
     // Isolate adjacent dark footer symbols before the expensive watermark
     // fallback. Whole-frame finder triples can span two different symbols.
     const footerAttempted = shouldContinue();
-    const footer = footerAttempted ? attempt("footer", () => scanFooterSeals(image, { shouldContinue, onSeal: keepPartial })) : [];
+    const footer = footerAttempted ? attempt("footer", () => scanFooterSeals(image, { shouldContinue, onSeal: keepPartial, onCredential })) : [];
     const footerTexts = footer.map(qredPayloadFromScanResult).filter(text => decodeSeal(text));
     for (const text of footerTexts) keepPartial(text);
     if (footerAttempted) reportOutcome("footer", footerTexts.length > 0, !shouldContinue());
@@ -353,6 +368,8 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
       if (yield* acceptAction(action)) return action;
       if (!retryMultipart || !shouldContinue()) break;
     }
+    const credential = credentialOnly();
+    if (credential) return credential;
   }
   const code = shouldContinue() ? attempt("general-qr", () => scanQrImage(data, width, height,
     { shouldContinue, ...(onStage ? { onStage: reportStage } : {}) })) : null;

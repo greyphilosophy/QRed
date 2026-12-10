@@ -38,6 +38,52 @@ A matching exact saved PDF may use the authenticated receipt path described in [
 
 Shared page helpers sit below QR recovery: `qr/watermarkLayout.js` defines watermark margins and page regions, and `qr/paperGeometry.js` detects paper edges and maps page coordinates into image coordinates. PDF placement, OCR layout and camera preparation import these helpers directly. `qr/pageAlignedScan.js` owns QR sampling and recovery and retains its existing helper exports for callers using that entry point.
 
+### Birth certificate QR
+
+The main app recognizes the [30 November 2026 W3C barcode draft, Example 1](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/#birth-certificate-0).
+This is a read-only implementation of a narrow profile. The standalone
+`verifier.html` continues to check QRed seals. The main camera and selected
+photo paths pass intact QR text to `SealVerification.jsx`. The PDF path
+can hand off one distinct credential from a single-page file without a QRed
+receipt, recovered QRed seals or failed pages. Frame one code at a time.
+A scan cannot guarantee discovery of every adjacent symbol.
+
+- `vc/credentialBarcode.js` decodes up to 4,296 characters of `VC1-R` Base45
+  with spaces preserved. It accepts CBOR-LD 1.0 registry 1, requires one
+  bounded numeric-key map with the two exact contexts, and requires byte-for-byte
+  re-encoding. Unsupported or ambiguous encodings fail closed.
+- The loader serves only [Credentials v2](https://www.w3.org/ns/credentials/v2)
+  from the pinned credentials-context package and [vital-records v1rc1](https://w3id.org/vital-records/v1rc1)
+  from the local mapping in `vc/vitalRecords.js`. The latter implements the
+  [NAPHSIS vocabulary](https://naphsis.github.io/verifiable-credentials/contexts/v1rc1.jsonld)
+  using namespace and datatype groups. The upstream JSON had SHA-256
+  `498f387024170f208719ff600cef6594535c8aac115a4831fad8c69abce811c6`.
+  The tests pin both parsed mappings. Credential URLs never trigger a lookup.
+- `vc/birthProfile.js` accepts the short-form BirthCertificateCredential
+  with an HTTPS issuer, UTC timestamps, one newborn, optional postal address
+  and up to two parents. Unknown fields, status extensions and additional
+  proofs are unsupported. `vc/verify.js` verifies one `ecdsa-rdfc-2019`
+  assertion using the bare P-256 `did:key` in the proof, Digital Bazaar's
+  RDF canonicalization and proof implementation, and Web Crypto. The signature
+  covers the credential including undisplayed values such as birth time.
+- Issuer authorization requires an exact `issuer` and `keyId` pair on the
+  same entry in `vc/trustedBirthIssuers.json`. This build ships an empty
+  list. A deployment would need to approve each pair independently for
+  birth records and distribute key rotations with the app. Future-dated and
+  expired records cannot receive an authorized result. The local clock is
+  used. There is no revocation check or online issuer registry.
+- `vc/BirthCredential.jsx` records manual observations in memory. Optional
+  `vc/BirthDateCheck.jsx` reads a selected image region at two bounded
+  scales without giving OCR the credential data. It retains disagreements.
+  This checks selected fields only and produces no QRed seal, signed page
+  reference, account identity or exact-file result.
+
+The [fixture notes](../tests/fixtures/w3c-birth-certificate/README.md) distinguish the
+standalone QR from the low-resolution illustration. The browser test
+`tests/test_vc_birth_credential.py` uses the real standalone QR and a
+synthetic date image. Physical printing and device capture require separate
+validation.
+
 ### Optional account attestation
 
 `frontend/worker/` implements Google/Microsoft/Amazon account attestations. The browser handles the PDF and page evidence; the Worker receives constrained commitments, not full pages, document text, or photos. Private-key signing works without the Worker.
