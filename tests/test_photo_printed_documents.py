@@ -7,6 +7,7 @@ import subprocess
 import pytest
 from playwright.sync_api import expect
 from browser_helpers import continue_to_page_review, choose_layout, show_file_inputs
+from sealing_ocr_helpers import _at_field, _review_cards
 from photo_verification_helpers import (
     PUBLIC_KEY,
     ROOT,
@@ -66,11 +67,18 @@ def test_real_stamped_pages_separate_markings_and_detect_edits(browser, tmp_path
                     page.drawText('Monday',{x:left,y:offset+520,size:24,font,color:rgb(0,0,0)});
                   }
                   const ink = variant === 'changed' ? 0 : .7;
-                  page.drawText('Paid',{x:60,y:offset+430,size:24,font,color:rgb(ink,ink,ink)});
+                  const x = 60, y = offset + 430, size = 24;
+                  page.drawText('Paid',{x,y,size,font,color:rgb(ink,ink,ink)});
                   fs.writeFileSync(target,await pdf.save());
+                  console.log(JSON.stringify({
+                    ...page.getSize(),
+                    field: [x, page.getHeight() - y - size, font.widthOfTextAtSize('Paid', size), size]
+                  }));
                 """
-                subprocess.run(["node", "--input-type=module", "-e", mutation, str(stamped), str(opened), variant],
-                               cwd=ROOT / "frontend", check=True, capture_output=True)
+                result = subprocess.run(
+                    ["node", "--input-type=module", "-e", mutation, str(stamped), str(opened), variant],
+                    cwd=ROOT / "frontend", check=True, capture_output=True)
+                paid = json.loads(result.stdout)
             page.goto(base, wait_until="networkidle")
             show_file_inputs(page)
             page.get_by_label("Open PDF to verify", exact=True).set_input_files(opened)
@@ -100,6 +108,12 @@ def test_real_stamped_pages_separate_markings_and_detect_edits(browser, tmp_path
                 # A contrast fallback must never turn an unreadable light addition
                 # into an unqualified agreement. It needs explicit visual review.
                 expect(review.locator(".review-progress")).to_contain_text("reviewed")
+                # A stamp reading alone can trigger review. Require a marker at
+                # the faint ink even when OCR cannot transcribe it exactly.
+                cards = _review_cards(review)
+                assert any(_at_field(box, paid["field"], paid["width"], paid["height"])
+                           for card in cards for box in card["locations"]), (
+                    f"No review marker at faint Paid: {paid}, cards={cards}")
             page.screenshot(path=str(tmp_path / (layout + "-" + variant.replace(" ", "-") + ".png")), full_page=True)
     finally:
         context.close()
