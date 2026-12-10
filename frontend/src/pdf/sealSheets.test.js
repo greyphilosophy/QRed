@@ -136,10 +136,45 @@ it("preserves original pages, forms and annotations and reads a whole sheet befo
   expect(summary).toMatchObject({ originalPages: [1, 2], missingPages: [], failedPages: [], sealCount: sheetSeals.length });
 }, 120_000);
 
-it("watermarks by default and adds sheets only for overflow", async () => {
+// The signing time changes the QR modules. On this same page, one pattern
+// passes preflight with navigation and another needs the instruction on a
+// backup sheet. Keep the readable watermark in both cases.
+async function sealFridayPage(timestamp) {
   const pdf = await PDFDocument.create();
   pdf.addPage(PageSizes.Letter).drawText("Pay on Friday", { x: 60, y: 705, size: 14 });
-  const allFit = await sealPdfInBrowser({ ...keys, file: await asFile(pdf) });
+  const file = await asFile(pdf);
+  vi.setSystemTime(new Date(timestamp));
+  try {
+    return { pdf, result: await sealPdfInBrowser({ ...keys, file }) };
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+it("retains a readable watermark and supplies missing navigation on a signed sheet", async () => {
+  const { result } = await sealFridayPage("2026-12-10T19:05:50.000Z");
+  const [layout] = result.watermarkLayout;
+  expect(layout).toBeTruthy();
+  expect(layout.entry).toBeUndefined();
+  expect(layout.entryText).toBeUndefined();
+  expect(result.sheetCount).toBe(1);
+  expect(result.sheetPages).toEqual([1]);
+  const original = await scanPdfPage(await imageOf(result.blob, 1));
+  expect(original.seals).toEqual(result.pageSealStrings[0]);
+  await expect(verifyQRedSeals(original.seals, keys.publicKey))
+    .resolves.toMatchObject({ status: "VALID", signature_valid: true });
+  const sheet = await imageOf(result.blob, 2);
+  expect(jsQR(sheet.data.slice(0, sheet.width * 320 * 4), sheet.width, 320)?.data).toBe(ENTRY_URL);
+  const { seals } = await scanPdfPage(sheet, { pageAligned: false });
+  expect(seals).toEqual(result.sheetSeals);
+  const verified = await verifySealCollection(seals, keys.publicKey);
+  expect(verified).toMatchObject([{ status: "VALID", signature_valid: true, page_number: 1, page_count: 1, seal_sheet: true }]);
+  expect(verified[0].content).toContain("Pay on Friday");
+}, 60_000);
+
+it("watermarks by default and adds sheets only for overflow", async () => {
+  const { pdf, result: allFit } = await sealFridayPage("2026-12-10T19:05:50.217Z");
+  expect(allFit.watermarkLayout[0].entry).toBeTruthy();
   expect(allFit.sheetCount).toBe(0);
   expect((await PDFDocument.load(await allFit.blob.arrayBuffer())).getPageCount()).toBe(1);
   pdf.addPage(PageSizes.Letter).drawCircle({ x: 80, y: 80, size: 40 });

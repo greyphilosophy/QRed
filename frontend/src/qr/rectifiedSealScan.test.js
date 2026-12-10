@@ -5,6 +5,7 @@ import { createQRedQrData } from "../qredQr.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
 import { shadowedPrint } from "./testSupport/shadowedPrint.js";
 import { scanRectifiedSeal, createRectifiedSealScanner, prepareCurvedPageScan } from "./rectifiedSealScan.js";
+import { promotedPhotoMethods } from "./photoScanPlan.js";
 import { createPhotoScanPreparation } from "./photoScanPreparation.js";
 import { pageWatermarkRegions } from "./watermarkLayout.js";
 import * as versionField from "./rectifiedQrVersion.js";
@@ -73,6 +74,49 @@ it.each([
   }
 }, 15_000);
 
+// When alignment extrapolation drifts by more than half a module on bowed
+// paper, sample the observed finders first. A noisy finder can itself be
+// displaced, so keep the alignment-only map available within the same fit.
+it.each([
+  ["bowed paper", .008, false],
+  ["a displaced finder", 0, true],
+])("recovers from the first grid fit with %s", async (_, bow, displaced) => {
+  const { symbol, seal } = await signedPrintSymbol();
+  const { modules } = symbol;
+  // Move only the top-left finder one module right, leaving the payload intact.
+  const image = shadowedPrint(displaced ? { modules: {
+    size: modules.size,
+    get(row, col) {
+      if (row < 7 && col < 8) return col > 0 && modules.get(row, col - 1);
+      return modules.get(row, col);
+    },
+  } } : symbol, 8, { bow });
+  const fit = vi.spyOn(alignment, "refineQrModuleGrid");
+  const samples = vi.spyOn(moduleSamples, "collectModuleSamples");
+  try {
+    const scan = createRectifiedSealScanner(image, { regions: pageWatermarkRegions(1) });
+    const result = scan({ searchRadius: 12 });
+    expect(fit).toHaveBeenCalledOnce();
+    const { finderModuleMap, moduleMap } = fit.mock.results[0].value;
+    expect(finderModuleMap).toBeTypeOf("function");
+    expect(finderModuleMap).not.toBe(moduleMap);
+    const maps = samples.mock.calls.map(call => call[3]);
+    expect(maps[0]).toBe(finderModuleMap);
+    if (displaced) {
+      expect(maps.at(-1)).toBe(moduleMap);
+    } else {
+      expect(maps).toHaveLength(1);
+    }
+    expect(result?.seal).toBe(seal);
+    await expect(verifyQRedSeals([result.seal], publicKey)).resolves.toMatchObject({
+      status: "VALID", signature_valid: true,
+    });
+  } finally {
+    samples.mockRestore();
+    fit.mockRestore();
+  }
+}, 20_000);
+
 // A bowed sheet can move real alignment marks outside the affine fit. With
 // two partly covered finders, use the measured bend only when the version,
 // finder spacing and independently observed alignment marks support it.
@@ -113,6 +157,23 @@ it.each([true, false])("checks a bent QR with two obscured finders (corner mark 
     fit.mockRestore();
   }
 }, 15_000);
+
+// When the measured outlines disagree by more than 2.5% of the frame,
+// promote the curved scan before ordinary QR attempts consume its budget.
+// A slight bow alone should not change the order.
+it.each([[0, false], [.008, false], [.018, true]])(
+  "prioritizes curved recovery from measured outline differences (bow %s)", async (bow, preferred) => {
+    const { symbol, seal } = await signedPrintSymbol();
+    const image = shadowedPrint(symbol, 8, { bow });
+    const preparation = createPhotoScanPreparation(image);
+    const paper = preparation.paper();
+    expect(paper.status).toBe("ready");
+    const curved = prepareCurvedPageScan(image, paper.mapping, () => true, { preparation });
+    expect(curved?.preferred).toBe(preferred);
+    expect(promotedPhotoMethods({ curved }).map(method => method.stage))
+      .toEqual(preferred ? ["curved-page"] : []);
+    if (preferred) expect(curved.scan({ searchRadius: 12 })?.seal).toBe(seal);
+  }, 20_000);
 
 it("authenticates a bowed warm-lit print against a ridged background from pixels alone", async () => {
   const { symbol, seal } = await signedPrintSymbol();
