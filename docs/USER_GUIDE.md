@@ -67,7 +67,9 @@ Check reported fallbacks and output dimensions before printing.
 
 Print at **100% / Actual size**. Pale watermarks start at 10% black; a verified
 retry can use 13%. Dense content, scaling, lighting and photocopying affect
-readability. Digital preflight is not proof of physical print reliability.
+readability. Automatic placement looks for clear QR corners and checks a
+simulated faint print. Test a physical copy before distributing a batch.
+If dark artwork still makes scanning unreliable, choose **Separate seal pages**.
 See [watermark recovery](WATERMARK_DECODING.md),
 [readability requirements](WATERMARK_READABILITY_REQUIREMENTS.md) and
 [document bundles](DOCUMENT_BUNDLES_V5.md).
@@ -149,6 +151,8 @@ flash or the phone-camera fallback when supported. Automatic capture waits
 for sharp framing; **Capture now** overrides readiness, not verification.
 The same retained photo supplies seal recovery and comparison. Still-photo
 recovery has a 60-second budget with cancellation; OCR runs separately.
+QRed can retry a faint seal using the parts it already read from this photo.
+Check flagged text even when the signature is valid.
 See [scanner acceptance](SCANNER_ACCEPTANCE.md).
 
 After a failed scan, **Save scan photo** exports the original photo and

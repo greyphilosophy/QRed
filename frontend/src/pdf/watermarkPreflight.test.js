@@ -3,7 +3,8 @@ import QRCode from "qrcode";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { encodeChunk, qrPayloadBytes, sealString } from "../sealFormat.js";
 import { scanQrImage } from "../qr/scanQrImage.js";
-import { simulatePrintPhoto, scanAllSealsFromPage, scanFramedSealFromPage } from "./watermarkPreflight.js";
+import { locatePaper, pageHomography } from "../qr/paperGeometry.js";
+import { simulatePalePrint, simulatePrintPhoto, scanAllSealsFromPage, scanFramedSealFromPage } from "./watermarkPreflight.js";
 
 vi.mock("../qr/scanQrImage.js", { spy: true });
 
@@ -23,6 +24,36 @@ const photo = () => ({ width: 20, height: 20, data: new Uint8ClampedArray(20 * 2
 beforeEach(() => vi.resetAllMocks());
 
 describe("watermark preflight with rendered QR pixels", () => {
+  it("simulates faint ink, dark overprint, varying light and skew without exposing PDF geometry", () => {
+    const width = 400, height = 500, data = new Uint8ClampedArray(width * height * 4).fill(255);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width / 2; x++) {
+      const offset = (y * width + x) * 4;
+      data.fill(y < 50 && x < 50 ? 0 : 230, offset, offset + 3);
+    }
+    const image = { data, width, height, scale: 2, bounds: { x: 0, y: 0, width: 200, height: 250 } };
+    const clean = data.slice(), shot = simulatePalePrint(image);
+    expect(Object.keys(shot).sort()).toEqual(["data", "height", "width"]);
+    const quad = locatePaper(shot), map = pageHomography(quad);
+    expect(quad[3].x - quad[0].x).toBeGreaterThan(5);
+    const patch = (u, v) => {
+      const { x, y } = map(u, v);
+      const values = [];
+      for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++)
+        values.push(shot.data[4 * ((Math.round(y) + dy) * shot.width + Math.round(x) + dx)]);
+      return { mean: values.reduce((a, b) => a + b) / values.length, range: Math.max(...values) - Math.min(...values) };
+    };
+    const light = patch(.6, .5), contrast = light.mean - patch(.4, .5).mean;
+    expect(contrast).toBeGreaterThan(6);
+    expect(contrast).toBeLessThan(12);
+    expect(light.range).toBeGreaterThanOrEqual(3);
+    expect(light.mean - patch(.95, .05).mean).toBeGreaterThan(25);
+    expect(patch(.05, .05).mean).toBeLessThan(5);
+    const custom = simulatePalePrint(image, { framed: false });
+    expect(custom).toMatchObject({ width, height, bounds: image.bounds, scale: image.scale });
+    expect(custom.data[(250 * width + 240) * 4] - custom.data[(250 * width + 160) * 4]).toBeLessThan(15);
+    expect(data.every((value, index) => value === clean[index])).toBe(true);
+  });
+
   it("discovers the printed bytes and rejects a different chunk at the same index", async () => {
     const png = await QRCode.toBuffer([{ data: qrPayloadBytes(first), mode: "byte" }], { scale: 5 });
     const { data, width, height } = PNG.sync.read(png);

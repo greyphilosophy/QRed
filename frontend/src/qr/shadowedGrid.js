@@ -25,7 +25,7 @@ export function smoothGrid(values, width, sigma, radius = Math.ceil(3 * sigma)) 
   return out;
 }
 
-export function sampleGrid(image, map, size, shouldContinue) {
+export function sampleGrid(image, map, size, shouldContinue, { smooth = true } = {}) {
   const width = size * SAMPLES, values = new Float32Array(width * width);
   const { data } = image;
   const gray = i => (77 * data[i] + 150 * data[i + 1] + 29 * data[i + 2]) / 256;
@@ -40,7 +40,7 @@ export function sampleGrid(image, map, size, shouldContinue) {
         b * ((1 - a) * gray(j) + a * gray(j + 4));
     }
   }
-  return smoothGrid(values, width, .65, 2);
+  return smooth ? smoothGrid(values, width, .65, 2) : values;
 }
 
 function locateMark(pixels, width, col, row, radius) {

@@ -1,7 +1,8 @@
 import { PDFDocument, rgb } from "pdf-lib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQRedSeals } from "../qredSealer.js";
-import { analyzePdfWatermarkPage, planPdfWatermarks } from "./watermark.js";
+import { createQRedQrSymbol } from "../qredQr.js";
+import { analyzePdfWatermarkPage, findEntryForWatermark, findEntryPlacement, planPdfWatermarks } from "./watermark.js";
 import { createWatermarkPlanningContext } from "./watermarkPlanning.js";
 import { summarizeWatermarkObstruction } from "./watermarkObstruction.js";
 import { renderPdfPage, withPdfDocument } from "./readPdfText.js";
@@ -118,6 +119,39 @@ describe("per-sealing original-page planning context", () => {
     expect(retried[1].boxes[0].x).toBe(36);
     expect(renderedPages()).toEqual([2]);
     expect(planningContext.getAnalysis(0)).toBeUndefined();
+  });
+
+  it("considers every page's finders when choosing a single document margin for subset retries", async () => {
+    const pageRecords = await records(2);
+    const size = createQRedQrSymbol(pageRecords[1].seals[0]).modules.size;
+    const logo = { x: 36 + 8 * 540 / size + 1, y: 738 - 8 * 684 / size,
+      width: 12, height: 8 * 684 / size };
+    const file = await source([null, logo]), planningContext = createWatermarkPlanningContext(file);
+    // The conflicting logo is on the page not yet being stamped.
+    const [first] = await planPdfWatermarks(file, pageRecords, [0], { planningContext });
+    const [, second] = await planPdfWatermarks(file, pageRecords, [1], { planningContext });
+    expect([first.boxes[0].x, second.boxes[0].x]).toEqual([36, 36]);
+    expect(renderedPages()).toEqual([1, 2, 1, 2]);
+    // A conflict on the proposed alternate must veto the switch for both pages.
+    const conflict = await source([{ x: 37, y: 660, width: 16, height: 94 }, logo]);
+    const layouts = await planPdfWatermarks(conflict, pageRecords);
+    expect(layouts.map(layout => layout.boxes[0].x)).toEqual([54, 54]);
+  });
+
+  it("keeps both navigation variants clear of a signed finder even when the paper under it is blank", async () => {
+    const file = await source([{ x: 54, y: 58, width: 504, height: 4 }]), [record] = await records(1);
+    const [layout] = await planPdfWatermarks(file, [record], [0], { errorCorrectionLevel: "H" });
+    expect(layout.pageAligned).toBe(true);
+    const size = createQRedQrSymbol(record.seals[0], { errorCorrectionLevel: "H" }).modules.size;
+    const box = layout.boxes[0], finderLeft = box.x + box.width * (1 - 8 / size);
+    const image = await withPdfDocument(file, pdf => renderPdfPage(pdf, 1));
+    for (const textOnly of [false, true]) {
+      const unprotected = findEntryPlacement(image, { textOnly });
+      expect(unprotected.x + unprotected.width).toBeGreaterThan(finderLeft);
+      const entry = await findEntryForWatermark(file, layout.boxes, { ...layout, seals: record.seals, textOnly });
+      expect(entry.y).toBe(unprotected.y);
+      expect(entry.x + entry.width + 8).toBeLessThanOrEqual(finderLeft);
+    }
   });
 
   it("shares compact maps in both directions between analysis and legacy placement", async () => {
