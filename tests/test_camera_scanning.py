@@ -118,9 +118,12 @@ class TestCameraFrameScanning:
         expect(page.locator(".verification-result pre")).to_contain_text("Approved total: $123.45")
 
 
-class TestContinuousSealScanning:
-    @pytest.mark.parametrize("route", ["/", "/verifier.html"], ids=["homepage", "standalone"])
-    def test_collects_out_of_order_pieces_and_pages_without_restarting_camera(self, page: Page, tmp_path, route):
+@pytest.fixture(scope="module")
+def delivery_frames(browser, tmp_path_factory):
+    """Share only the serialized footer images. Each route gets a fresh camera and verifier."""
+    tmp_path = tmp_path_factory.mktemp("delivery")
+    with browser.new_context() as issuer:
+        page = issuer.new_page()
         source = tmp_path / "two-page-delivery.pdf"
         pdf = rl_canvas.Canvas(str(source), pagesize=letter)
         draw_dense_records_page(pdf)
@@ -137,6 +140,12 @@ class TestContinuousSealScanning:
                             "-W", "2750", "-H", "2750", "-png", stamped, str(target)],
                            check=True, capture_output=True)
             frames.append("data:image/png;base64," + base64.b64encode(target.with_suffix(".png").read_bytes()).decode("ascii"))
+        return json.dumps(frames)
+
+
+class TestContinuousSealScanning:
+    @pytest.mark.parametrize("route", ["/", "/verifier.html"], ids=["homepage", "standalone"])
+    def test_collects_out_of_order_pieces_and_pages_without_restarting_camera(self, page: Page, delivery_frames, route):
         page.add_init_script("(" + NATIVE_PHOTO_CAMERA_SCRIPT + ")()")
         page.add_init_script("""
         (() => {
@@ -171,7 +180,7 @@ class TestContinuousSealScanning:
                 },
             }});
         })();
-        """.replace("FRAMES", json.dumps(frames)))
+        """.replace("FRAMES", delivery_frames))
         base_url = os.environ.get("QRED_BASE_URL", "http://localhost:3000")
         page.goto(base_url + route, wait_until="networkidle")
         start_camera(page)
