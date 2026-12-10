@@ -21,9 +21,6 @@ function cropPixels(canvas, box) {
   return { data: context.getImageData(x, y, width, height).data, x, y, width, height };
 }
 
-// Find an actual flat fill, without thresholding faint strokes away. This is
-// deliberately limited to near-uniform digital regions; textured photographs
-// retain the normal OCR/inspection behavior.
 function dominantDarkColor(image) {
   const { data, width, height } = image, colors = new Map();
   let largest = 0, color;
@@ -37,10 +34,6 @@ function dominantDarkColor(image) {
   return largest >= width * height * .8 ? color : null;
 }
 
-// A page reader can call a wide black banner "~~" and assign it a box that
-// clips the real white lettering. That box blocks an ordinary line retry.
-// Follow the connected fill to its actual bounds and reread ALL original
-// pixels there. No signed wording determines the crop or the reading.
 export function solidFillRetries(canvas, words, maxPixels = MAX_REGION_PIXELS * 2) {
   const candidates = [];
   let attempts = 0, inspected = 0;
@@ -140,9 +133,6 @@ export function uniformPunctuationArtifacts(canvas, before, after,
     const insideReading = (x, y) => after.some(({ bbox: b }) => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1);
     const glyphFringe = (x, y, offset) => {
       const value = image.data[offset];
-      // OCR bounds round inward through antialiasing. Attribute at most one
-      // dim grayscale edge pixel to a directly adjacent bright glyph already
-      // inside a confidently read box; never expand a blanket exclusion band.
       if (color.some(value => value !== 0) || value > 127 ||
         image.data[offset + 1] !== value || image.data[offset + 2] !== value || image.data[offset + 3] !== 255) return false;
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
