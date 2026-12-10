@@ -104,12 +104,17 @@ it("retries initialization after a failed load", async () => {
   expect(factory).toHaveBeenCalledTimes(2);
   reader.dispose();
 });
+// Contrast filtering can lose pale writing. Read the original first and
+// label a fallback so it cannot pass for an unassisted original reading.
 it("labels the contrast fallback and releases its pixels after recognition", async () => {
   const engine = worker();
   engine.recognize.mockResolvedValueOnce({ data: { blocks: [] } });
   const copy = { width: 100, height: 200 };
   const reader = createPhotoOcrReader(() => Promise.resolve(engine), () => ({ canvas: copy, codes: [] }));
-  const result = await reader.read({ width: 100, height: 200 });
+  const source = { width: 100, height: 200 };
+  const result = await reader.read(source);
+  expect(engine.recognize.mock.calls[0][0]).toBe(source);
+  expect(engine.recognize.mock.calls[1][0]).toBe(copy);
   expect(result.contrastAssisted).toBe(true);
   expect(result.words[0].text).toBe("Read");
   expect(engine.recognize).toHaveBeenCalledTimes(2);

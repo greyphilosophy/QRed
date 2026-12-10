@@ -1,13 +1,16 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as masking from "../qr/maskQrCode.js";
 import { scanQrImage } from "../qr/scanQrImage.js";
 import { preparePhotoReadingPixels } from "./photoReadingPixels.js";
 
 vi.mock("../qr/scanQrImage.js", () => ({ scanQrImage: vi.fn(() => null) }));
-beforeEach(() => scanQrImage.mockReset().mockReturnValue(null));
+afterEach(() => vi.restoreAllMocks());
+beforeEach(() => { scanQrImage.mockReset().mockReturnValue(null); });
 const frame = () => ({ width: 200, height: 200, data: new Uint8ClampedArray(200 * 200 * 4).fill(100) });
 const location = { topLeftCorner: { x: 20, y: 20 }, topRightCorner: { x: 60, y: 20 },
   bottomLeftCorner: { x: 20, y: 60 }, bottomRightCorner: { x: 60, y: 60 } };
 
+// Locate the paper before contrast processing removes its faint colored edges.
 it("locates warm, shadowed paper before making the contrast copy", () => {
   const width = 800, height = 1000, data = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -32,6 +35,7 @@ it("locates warm, shadowed paper before making the contrast copy", () => {
   }
 });
 
+// Classifying printed markings must not repeat multi-scale seal recovery on every OCR page.
 it("only removes pale ink in the contrast copy and bounds a no-code search to one attempt", () => {
   const image = frame(); image.data.set([224, 224, 224, 255], 0);
   const { image: prepared, codes } = preparePhotoReadingPixels(image);
@@ -61,4 +65,26 @@ it("does not classify arbitrary QR content or a page-sized watermark as a small 
   const large = Object.fromEntries(Object.entries(location).map(([key, p]) => [key, { x: p.x * 3, y: p.y * 3 }]));
   scanQrImage.mockReturnValueOnce({ data: "QRED.ORG", location: large });
   expect(preparePhotoReadingPixels(frame()).codes).toEqual([]);
+});
+
+// A failed mask or a later decoder error must not retain a second full
+// page of private pixels or clear the contrast image in its place.
+it.each(["no progress", "decoder error", "limit"])("clears the search copy on %s", outcome => {
+  const image = frame(), mask = vi.spyOn(masking, "maskQrCode");
+  if (outcome === "decoder error") {
+    scanQrImage.mockReturnValueOnce({ data: "EXAMPLE.ORG", location })
+      .mockImplementationOnce(() => { throw new Error("decoder error"); });
+    expect(() => preparePhotoReadingPixels(image)).toThrow("decoder error");
+  } else {
+    for (let i = 0; i < 9; i++) scanQrImage.mockReturnValueOnce({ data: "EXAMPLE.ORG", location });
+    if (outcome === "limit") mask.mockReturnValue(true);
+    expect(preparePhotoReadingPixels(image).codes).toEqual([]);
+  }
+  // A second identical mask makes no progress. Even continuing progress
+  // must stop after eight native passes.
+  expect(scanQrImage).toHaveBeenCalledTimes(outcome === "limit" ? 8 : 2);
+  const search = mask.mock.calls[0][0];
+  expect(search).toHaveLength(image.data.length);
+  expect(search.every(value => value === 0)).toBe(true);
+  expect(image.data.every(value => value === 100)).toBe(true);
 });

@@ -11,14 +11,15 @@ export async function preparePhotoReading(source, { signal } = {}) {
   signal?.throwIfAborted();
   const pixels = source.getContext("2d").getImageData(0, 0, source.width, source.height);
   const { image, codes, corners } = await preparePhotoReadingInWorker(pixels, { signal });
-  const canvas = document.createElement("canvas");
-  canvas.width = image.width; canvas.height = image.height;
+  let canvas;
   try {
+    canvas = document.createElement("canvas");
+    canvas.width = image.width; canvas.height = image.height;
     if (signal?.aborted) throw new DOMException("Reading cancelled", "AbortError");
     canvas.getContext("2d", { willReadFrequently: true }).putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
     return { canvas, codes, corners };
   } catch (error) {
-    canvas.width = canvas.height = 0;
+    if (canvas) canvas.width = canvas.height = 0;
     throw error;
   } finally { image.data.fill(0); }
 }

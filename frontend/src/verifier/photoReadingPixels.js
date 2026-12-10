@@ -6,12 +6,7 @@ import { locatePaper } from "../qr/paperGeometry.js";
 import { estimatePaperColor } from "../qr/paperColor.js";
 import { normalizeWatermarkLuminance } from "../qr/watermarkFilter.js";
 
-// Runs in the photo worker on a transferred working copy, never the retained
-// photograph. The contrast copy can lose pale writing; its reading is always
-// qualified, and recognition of the original is preserved separately.
 export function preparePhotoReadingPixels({ data, width, height }) {
-  // Measure geometry before the contrast copy removes pale ink and colour.
-  // This is a bounded edge search, not another seal-recovery attempt.
   const source = { data, width, height };
   const corners = locatePaper({ ...source, paperColor: estimatePaperColor(source) });
   const normalized = corners ? normalizeWatermarkLuminance(data, width, height) : null;
@@ -28,8 +23,6 @@ export function preparePhotoReadingPixels({ data, width, height }) {
   let search = data;
   try {
     for (let count = 0; count < 8; count++) {
-      // Classification of small printed markings needs one native-scale pass,
-      // not the multi-scale payload-recovery search on every OCR page.
       const code = scanQrImage(search, width, height,
         { tryRescaling: false, tryWatermark: false, maxAttempts: 1 });
       if (!code) break;
@@ -44,8 +37,6 @@ export function preparePhotoReadingPixels({ data, width, height }) {
         codes.push(navigation ? { ...box, kind: "navigation", symbol: {
           data: code.data, version: code.version, location: code.location,
         } } : box);
-      // Mask only the search copy. OCR must still see ink underneath or beside
-      // a copied stamp, including when somebody is using it to cover words.
       if (search === data) search = new Uint8ClampedArray(data);
       if (!maskQrCode(search, width, height, code)) break;
     }
