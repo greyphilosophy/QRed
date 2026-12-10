@@ -53,6 +53,21 @@ test("CI retains named partitions and invokes the shared selection plan", () => 
   for (const name of Object.keys(plan.e2e)) assert.deepEqual(ciArgs("e2e", [name]).args, plan.e2e[name]);
 });
 
+test("frontend shards without Poppler setup have no Poppler suites", () => {
+  const poppler = new Set(selectSuites({ resource: "poppler" }).vitest);
+  const needsPoppler = file => poppler.has("frontend/" + file);
+  const job = name => workflow.split("  " + name + ":\n")[1].split(/\n  [\w-]+:\n/)[0];
+  assert.doesNotMatch(job("frontend-fast-tests"), /poppler-utils/);
+  assert.deepEqual(fastFiles().filter(needsPoppler), []);
+  const withoutPoppler = Object.entries(plan.heavy)
+    .filter(([, args]) => !heavyFiles(args).some(needsPoppler))
+    .map(([name]) => `matrix.shard != '${name}'`);
+  const heavy = job("frontend-heavy-tests");
+  assert.match(heavy, /apt-get install -y poppler-utils/);
+  const condition = heavy.match(/Install PDF rasterizer for regression tests\n +if: (.+)/)?.[1];
+  assert.equal(condition, withoutPoppler.join(" && "));
+});
+
 // Test paths must be complete inventoried paths, not arbitrary CLI fragments.
 test("the plan references inventoried files and keeps filters fail-closed", () => {
   assert.equal(validateExecutionPlan(), true);

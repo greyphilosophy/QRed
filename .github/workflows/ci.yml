@@ -166,14 +166,6 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
-      - name: Install PDF rasterizer for regressions
-        run: |
-          if ! command -v pdftoppm >/dev/null; then
-            sudo apt-get install -y poppler-utils || {
-              sudo apt-get update
-              sudo apt-get install -y poppler-utils
-            }
-          fi
       - name: Test fast frontend files in isolated shard
         working-directory: frontend
         run: npm run test:fast -- --shard=${{ matrix.shard }}/2
@@ -379,6 +371,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Install PDF rasterizer for regression tests
+        if: matrix.shard != 'high-res-photo' && matrix.shard != 'seal-sheets'
         run: |
           if ! command -v pdftoppm >/dev/null; then
             sudo apt-get install -y poppler-utils || {
