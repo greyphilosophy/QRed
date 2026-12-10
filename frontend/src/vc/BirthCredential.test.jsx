@@ -145,3 +145,15 @@ it.each(["pagehide", "photo", "new scan"])("ignores a signature result completed
   if (action === "new scan") expect(result.current.credential.state).toBe("unsupported");
   else expect(result.current.credential).toBeNull();
 });
+
+it("withholds fields and issuer trust when the local list lacks the requested web key", async () => {
+  const { result } = renderHook(useSealVerification);
+  vi.spyOn(verifier, "verifyBirthCredential").mockResolvedValueOnce({
+    proofValid: null, keyId: "did:web:records.example#one", issuer: "did:web:records.example",
+  });
+  await act(async () => result.current.addSeal(text));
+  render(<SealVerification verification={result.current} />);
+  expect(screen.getByRole("alert").textContent).toContain("Signature unchecked");
+  expect(screen.queryByText("Issuer recognized")).toBeNull();
+  expect(screen.queryByText("Signed fields")).toBeNull();
+});

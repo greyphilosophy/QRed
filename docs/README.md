@@ -42,6 +42,7 @@ accuracy or actual test outcomes.
 ### Architecture
 
 - [docs/ARCHITECTURE.md](ARCHITECTURE.md) — architecture
+- [docs/NAPHSIS.md](NAPHSIS.md) — Digital Issuance Framework compatibility and operational gaps
 
 ### Protocol
 
@@ -51,6 +52,7 @@ accuracy or actual test outcomes.
 - [docs/GZIP_SEALS.md](GZIP_SEALS.md) — gzip seals
 - [docs/PAGE_REFERENCES.md](PAGE_REFERENCES.md) — page references
 - [docs/SCAN_PHOTO_METADATA.md](SCAN_PHOTO_METADATA.md) — scan photo metadata
+- [docs/TRUSTED_ISSUERS.md](TRUSTED_ISSUERS.md) — Signed issuer registry protocol and threat model
 - [docs/WATERMARK_DECODING.md](WATERMARK_DECODING.md) — watermark decoding
 - [docs/WATERMARK_READABILITY_REQUIREMENTS.md](WATERMARK_READABILITY_REQUIREMENTS.md) — watermark readability requirements
 
@@ -59,6 +61,7 @@ accuracy or actual test outcomes.
 - [docs/ACCOUNT_ATTESTATION.md](ACCOUNT_ATTESTATION.md) — account attestation
 - [docs/GOOGLE_ATTESTATION.md](GOOGLE_ATTESTATION.md) — google attestation
 - [docs/LICENSING_AND_COMPATIBILITY.md](LICENSING_AND_COMPATIBILITY.md) — licensing and compatibility
+- [docs/REGISTRY_ADMIN.md](REGISTRY_ADMIN.md) — Registry administration, deployment and key recovery
 
 ### Development
 

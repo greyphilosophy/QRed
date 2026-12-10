@@ -34,6 +34,8 @@ For each authenticated account, emphasize the full email address alongside the d
 
 For a supported W3C birth certificate QR, show the signature check, the claimed issuer, independent authorization and status availability separately. Display credential fields for comparison only after a successful signature check. Keep these results outside QRed seal collections and exact-file verification. See the [supported profile](docs/ARCHITECTURE.md#birth-certificate-qr).
 
+A configured [trusted issuer registry](docs/TRUSTED_ISSUERS.md) must authenticate complete signed snapshots against independently installed authority keys, resist rollback and retain the last authenticated version offline. Refresh independently of scans. Require a current list, explicit credential-type approval and an exact authorized issuer and signing key before reporting current authority. Distinguish suspension, revocation, retirement and stale, expired or unavailable evidence. Keep the default trust set empty. Support independent administration, review, rotation and historical audit outside the verifier.
+
 Contract: [COMPACT_SEALS_V3](docs/COMPACT_SEALS_V3.md).
 
 ### BR-05 — Independent comparison

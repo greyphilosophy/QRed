@@ -42,6 +42,7 @@
 <tbody>
 <tr><td>Open QRed website</td><td>Normal HTTPS requests for site, code, fonts/model resources, and related hosting metadata</td><td>Files not yet chosen; locally selected documents</td></tr>
 <tr><td>Local-key sealing</td><td>No server-side signing request required once application resources are available</td><td>Private key, PDF bytes, extracted text, sealing and output</td></tr>
+<tr><td>Birth certificate issuer list (when configured)</td><td>At startup and hourly, download the entire public signed list. The app pins its authority independently.</td><td>Signature checks, issuer and key lookup, and comparison of signed fields with visible print. Individual certificate status remains unavailable.</td></tr>
 <tr><td>Verify a saved/printed seal</td><td>May operate offline once required resources and trust anchors are loaded; connected mode may fetch site resources and the default public key</td><td>Page photos, recognized text, recovered seal evidence, comparison</td></tr>
 <tr><td>Account sign-in</td><td>OAuth redirect, short-lived state/PKCE information, identity tokens or profiles according to provider; QRed Worker processes provider identity</td><td>Original PDF and document text</td></tr>
 <tr><td>Account-backed attestation</td><td>Deterministic SHA-256 page commitments, finished-file fingerprint, byte length, original/final page counts, and bounded account/session metadata sent to the QRed Worker; page and final-file signatures returned</td><td>Original document, filename, raw document root and final PDF bytes</td></tr>

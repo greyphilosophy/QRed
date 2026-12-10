@@ -44,7 +44,10 @@ For a [W3C short-form birth certificate QR](docs/USER_GUIDE.md#check-a-birth-cer
 include the full page in the scan. If the signature passes, QRed reads
 the page on your device and flags differences from the signed fields for
 review. This experimental reader ships with no approved birth certificate
-issuers and cannot check revocation.
+issuers. A deployment can use a [signed issuer list](docs/TRUSTED_ISSUERS.md)
+for offline authorization. Individual certificate revocation remains unavailable.
+See [registry administration](docs/REGISTRY_ADMIN.md) and the
+[NAPHSIS compatibility assessment](docs/NAPHSIS.md).
 
 See the [user guide](docs/USER_GUIDE.md) for layouts, keys, capture,
 offline preparation and review.

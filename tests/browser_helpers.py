@@ -114,12 +114,13 @@ class OfflineNetworkGuard:
     Install before creating a page. Routing disables ordinary HTTP caching;
     service-worker cache reads remain available. WebSockets never connect.
     """
-    def __init__(self, context, base_url=BASE_URL):
+    def __init__(self, context, base_url=BASE_URL, *, build=None):
         self.context = context
         self.preparing = True
         self.attempts = []
         self.origin = urlsplit(base_url)
-        build = Path(__file__).resolve().parents[1] / "frontend" / "build"
+        if build is None:
+            build = Path(__file__).resolve().parents[1] / "frontend" / "build"
         assert (build / "index.html").is_file(), "Build the production frontend before this test"
         self.public_paths = {"/" + path.relative_to(build).as_posix() for path in build.rglob("*") if path.is_file()}
         self.public_paths.update({"/", "/api/keys/default"})

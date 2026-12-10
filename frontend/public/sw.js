@@ -37,7 +37,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
 
   // API calls: bypass SW entirely — verifier fetches /api/keys/* fresh
-  if (isApiRequest(url)) return;
+  if (isApiRequest(url) || url.pathname === "/registry/issuers.jws") return;
 
   // Navigations / HTML: network-first, cache fallback
   if (isNavigationRequest(request) || url.pathname.endsWith(".html") || url.pathname.endsWith(".htm")) {

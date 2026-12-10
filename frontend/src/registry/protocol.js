@@ -1,0 +1,153 @@
+import { decode as fromBase58 } from "base58-universal";
+import { base64url, compactVerify, importJWK } from "jose";
+
+export const MAX_BYTES = 2 * 1024 * 1024;
+const token = value => typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(value);
+const label = value => typeof value === "string" && value.length <= 160 && value.trim() === value &&
+  !!value && !/[\p{Cc}\p{Bidi_Control}\p{Cs}\uFFFD]/u.test(value);
+
+function check(ok, what) {
+  if (!ok) throw Error("Invalid registry " + what);
+}
+
+function fields(obj, names) {
+  check(obj && Object.getPrototypeOf(obj) === Object.prototype && Object.keys(obj).length === names.length &&
+    names.every(key => Object.hasOwn(obj, key)), "fields");
+}
+
+function timestamp(value) {
+  check(typeof value === "string" && /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z$/.test(value),
+    "UTC timestamp");
+  const ms = Date.parse(value);
+  check(Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value.slice(0, 10), "calendar date");
+  return ms;
+}
+
+function domainName(name) {
+  return typeof name === "string" && name.length <= 253 && /\.[a-z]{2,63}$/.test(name) &&
+    name.split(".").every(part => !part.startsWith("xn--") && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part));
+}
+
+export function isWebDid(id) {
+  if (typeof id !== "string" || id.length > 256 || !id.startsWith("did:web:")) return false;
+  const [domain, ...path] = id.slice(8).split(":");
+  return domainName(domain) && path.length <= 8 && path.every(token);
+}
+
+export function isWebMethod(id) {
+  if (typeof id !== "string" || id.length > 256) return false;
+  const [controller, fragment, extra] = id.split("#");
+  return extra === undefined && isWebDid(controller) && token(fragment);
+}
+
+function validId(id, domain) {
+  if (isWebDid(id)) return id.split(":")[2] === domain;
+  if (typeof id !== "string" || id.length > 256 || !id.startsWith("https://") || !URL.canParse(id)) return false;
+  const url = new URL(id);
+  return !url.username && !url.password && !url.port && !/[?#]/.test(id) &&
+    url.hostname === domain && (url.href === id || url.origin === id);
+}
+
+function checkKey(key, issuer) {
+  fields(key, ["id", "publicKeyMultibase", "effectiveAt", "expiresAt", "state"]);
+  check(timestamp(key.effectiveAt) < timestamp(key.expiresAt), "key dates");
+  check(["active", "retired", "revoked"].includes(key.state), "key state");
+  const { id, publicKeyMultibase: material } = key;
+  check(typeof material === "string" && /^z[1-9A-HJ-NP-Za-km-z]{48}$/.test(material), "multibase");
+  const bytes = fromBase58(material.slice(1));
+  check(bytes.length === 35 && bytes[0] === 0x80 && bytes[1] === 0x24 && [2, 3].includes(bytes[2]), "P-256 key");
+  if (isWebMethod(id)) {
+    const controller = id.split("#")[0];
+    check(controller.split(":")[2] === issuer.domain && (!isWebDid(issuer.id) || controller === issuer.id), "controller");
+  } else check(id === "did:key:" + material, "key ID");
+}
+
+export function validateIssuer(issuer) {
+  fields(issuer, ["id", "organization", "domain", "jurisdiction", "credentialTypes", "effectiveAt", "expiresAt", "state", "keys"]);
+  const { id, organization, jurisdiction, domain, state, credentialTypes: types, keys } = issuer;
+  check(domainName(domain) && validId(id, domain), "issuer ID or domain");
+  check(label(organization) && label(jurisdiction), "organization or jurisdiction");
+  check(Array.isArray(types) && types.length > 0 && types.length <= 64 &&
+    types.every(token) && new Set(types).size === types.length, "credential types");
+  check(["active", "suspended", "revoked"].includes(state), "issuer state");
+  check(timestamp(issuer.effectiveAt) < timestamp(issuer.expiresAt), "issuer dates");
+  check(Array.isArray(keys) && keys.length > 0 && keys.length <= 64, "keys");
+  for (const key of keys) checkKey(key, issuer);
+  check(new Set(keys.map(k => k.id)).size === keys.length &&
+    new Set(keys.map(k => k.publicKeyMultibase)).size === keys.length, "duplicate key");
+  return issuer;
+}
+
+export function validateSnapshot(snapshot) {
+  fields(snapshot, ["schema", "authority", "version", "issuedAt", "refreshAfter", "expiresAt", "issuers"]);
+  const { schema, authority, version, issuers } = snapshot;
+  check(schema === 1 && token(authority) && Number.isSafeInteger(version) && version > 0, "identity");
+  const start = timestamp(snapshot.issuedAt), refresh = timestamp(snapshot.refreshAfter), end = timestamp(snapshot.expiresAt);
+  check(start < refresh && refresh < end && end - start <= 31 * 86400000, "snapshot dates");
+  check(Array.isArray(issuers) && issuers.length <= 4096, "issuer count");
+  const ids = new Set(), methods = new Map();
+  for (const issuer of issuers) {
+    validateIssuer(issuer);
+    check(!ids.has(issuer.id), "duplicate issuer");
+    ids.add(issuer.id);
+    for (const { id, publicKeyMultibase } of issuer.keys) {
+      check(!methods.has(id) || methods.get(id) === publicKeyMultibase, "conflicting key ID");
+      methods.set(id, publicKeyMultibase);
+    }
+  }
+  return snapshot;
+}
+
+function canonicalBytes(part) {
+  const bytes = base64url.decode(part);
+  check(base64url.encode(bytes) === part, "base64url");
+  return bytes;
+}
+
+export function validateConfig(config) {
+  fields(config, ["authority", "minimumVersion", "anchors"]);
+  const { authority, minimumVersion, anchors } = config;
+  check(token(authority) && Number.isSafeInteger(minimumVersion) && minimumVersion > 0, "pinned identity");
+  check(Array.isArray(anchors) && anchors.length > 0 && anchors.length <= 8, "anchors");
+  for (const anchor of anchors) {
+    fields(anchor, ["kid", "jwk"]);
+    const { kid, jwk } = anchor;
+    fields(jwk, ["kty", "crv", "x", "y"]);
+    check(token(kid) && jwk.kty === "EC" && jwk.crv === "P-256" &&
+      [jwk.x, jwk.y].every(n => typeof n === "string" && n.length === 43 && canonicalBytes(n).length === 32), "pin");
+  }
+  check(new Set(anchors.map(a => a.kid)).size === anchors.length, "duplicate pin ID");
+  return config;
+}
+
+function readJson(bytes) {
+  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  const obj = JSON.parse(text);
+  check(JSON.stringify(obj) === text, "JSON encoding");
+  return obj;
+}
+
+export async function authenticateRegistry(jws, config, now = Date.now()) {
+  validateConfig(config);
+  check(typeof jws === "string" && jws.length <= MAX_BYTES && /^[\w-]{1,512}\.[\w-]+\.[\w-]{86}$/.test(jws), "envelope");
+  const [header, body, signature] = jws.split(".");
+  const params = readJson(canonicalBytes(header));
+  fields(params, ["alg", "typ", "kid"]);
+  check(params.alg === "ES256" && params.typ === "qred-issuer-registry+jws", "signature profile");
+  const pin = config.anchors.find(anchor => anchor.kid === params.kid);
+  check(pin, "signing key");
+  canonicalBytes(signature);
+  const publicKey = await importJWK(pin.jwk, "ES256");
+  const { payload } = await compactVerify(jws, publicKey, { algorithms: ["ES256"] });
+  check(base64url.encode(payload) === body, "payload encoding");
+  const snapshot = validateSnapshot(readJson(payload));
+  check(snapshot.authority === config.authority && snapshot.version >= config.minimumVersion, "authority or version");
+  check(Date.parse(snapshot.issuedAt) <= now, "future issue date");
+  return snapshot;
+}
+
+export function freshness(snapshot, now = Date.now()) {
+  if (!snapshot || !(now >= Date.parse(snapshot.issuedAt))) return "unavailable";
+  if (now >= Date.parse(snapshot.expiresAt)) return "expired";
+  return now < Date.parse(snapshot.refreshAfter) ? "current" : "stale";
+}

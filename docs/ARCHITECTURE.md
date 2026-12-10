@@ -60,18 +60,20 @@ A scan cannot guarantee discovery of every adjacent symbol.
   `498f387024170f208719ff600cef6594535c8aac115a4831fad8c69abce811c6`.
   The tests pin both parsed mappings. Credential URLs never trigger a lookup.
 - `vc/birthProfile.js` accepts the short-form BirthCertificateCredential
-  with an HTTPS issuer, UTC timestamps, one newborn, optional postal address
+  with an HTTPS or constrained web DID issuer, UTC timestamps, one newborn, optional postal address
   and up to two parents. Unknown fields, status extensions and additional
   proofs are unsupported. `vc/verify.js` verifies one `ecdsa-rdfc-2019`
-  assertion using the bare P-256 `did:key` in the proof, Digital Bazaar's
+  assertion using an embedded P-256 `did:key` or a locally listed `did:web` method, Digital Bazaar's
   RDF canonicalization and proof implementation, and Web Crypto. The signature
   covers the credential including undisplayed values such as birth time.
-- Issuer authorization requires an exact `issuer` and `keyId` pair on the
-  same entry in `vc/trustedBirthIssuers.json`. This build ships an empty
-  list. A deployment would need to approve each pair independently for
-  birth records and distribute key rotations with the app. Future-dated and
-  expired records cannot receive an authorized result. The local clock is
-  used. There is no revocation check or online issuer registry.
+- The main app starts [signed issuer list](TRUSTED_ISSUERS.md)
+  synchronization independently of scans. `registry/protocol.js` checks
+  the ES256 signature against an operator's independently installed pins and
+  validates the schema. `registry/sync.js` reauthenticates the cached list
+  and enforces monotonic updates. No authority is configured by default.
+  `vc/authorization.js` evaluates exact issuer, key, type, state and dates.
+  `vc/IssuerStatus.jsx` updates the review when time or the list changes.
+  Individual certificate revocation checking remains unavailable.
 - After proof verification, `vc/birthPageOcr.js` reads the retained camera
   frame, photo or rendered PDF page locally with bounded resources. OCR
   receives pixels independently of the signed fields and PDF text layer.
@@ -112,6 +114,7 @@ Physical printing and device capture require separate validation.
 | Exact-file receipt checks | [FINAL_PDF_RECEIPTS.md](FINAL_PDF_RECEIPTS.md) |
 | Optical recovery and print acceptance | [WATERMARK_DECODING.md](WATERMARK_DECODING.md), [WATERMARK_READABILITY_REQUIREMENTS.md](WATERMARK_READABILITY_REQUIREMENTS.md) |
 | Independent sealing-time/verification OCR | [SEALING_OCR_ACCEPTANCE.md](SEALING_OCR_ACCEPTANCE.md) |
+| Public issuer list and independent authority | [TRUSTED_ISSUERS.md](TRUSTED_ISSUERS.md), [REGISTRY_ADMIN.md](REGISTRY_ADMIN.md) |
 | Cryptographic/account trust and privacy | [ACCOUNT_ATTESTATION.md](ACCOUNT_ATTESTATION.md), [LICENSING_AND_COMPATIBILITY.md](LICENSING_AND_COMPATIBILITY.md) |
 
 **Important retired design:** ordinary QRed payloads now use QR binary byte segments. A separate navigation QR opens qred.org; readable fallback instructions are permitted. Hidden data after a QR terminator or URL-in-padding is *not* part of the current carrier. Rectangular pale watermark geometry remains experimental independently of binary QR message formatting.

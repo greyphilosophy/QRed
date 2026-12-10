@@ -32,7 +32,7 @@ export function useBirthCredential() {
       if (id !== revision.current) return;
       setCredential(result.proofValid === true
         ? { id, state: "signed", result, frame: file }
-        : { id, state: "invalid" });
+        : result.proofValid === null ? { id, state: "missing-key", result } : { id, state: "invalid" });
     } catch {
       if (id === revision.current) setCredential({ id, state: "unsupported" });
     }

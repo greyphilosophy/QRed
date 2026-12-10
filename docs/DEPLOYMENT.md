@@ -8,6 +8,14 @@ npm run build:pages
 The build outputs static assets to `frontend/build/` and bundles the Worker into `frontend/build/_worker.js`. This is the Pages-compatible build; it does not deploy anything. See the Workers and Pages options below.
 
 
+## Optional trusted issuer list
+
+The default release includes no registry pins or issuers. For an independently
+operated registry, follow the [administrator guide](REGISTRY_ADMIN.md).
+Only a reviewed public pin belongs in a verifier build. Distribute the signed
+list on the same origin under `/registry/issuers.jws`. Keep all administrative
+data and signing secrets outside both the application and the Worker.
+
 ## Production deployment for qred.org
 
 The repository's two checked-in Wrangler configurations target **Cloudflare Workers with static assets**, not Pages. GitHub's Cloudflare integration also reports Workers branch previews. This is repository and preview evidence, not confirmation of the active production dashboard settings or deployed revision. The production verifier is expected at `https://qred.org/verify.htm`.

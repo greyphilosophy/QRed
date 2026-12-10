@@ -146,12 +146,17 @@ one clear QR code. Or choose **File** for a photo or single-page PDF.
 If the code is too small to read, try **Individual seal** for a close-up.
 With only the QR in view, you will need to compare the paper yourself.
 
-1. Read the signature result. A match means the data was signed with the key
-   corresponding to the public key in the QR. Anyone can create their own key.
-2. Check the claimed issuer independently. **Issuer authority unconfirmed**
-   means QRed has no applicable authorization for that issuer and key. The
-   default list is empty. Revocation status is unavailable. A valid signature
-   alone cannot establish that a records office issued the certificate.
+1. Read the signature result. QRed can use a key inside the QR or one from
+   the signed issuer list. Anyone can create a key. If the required key is
+   missing, QRed cannot check the signature or show the signed fields.
+2. Check the claimed issuer and its authority to issue birth certificates.
+   A listed organization can still use an unauthorized key or have its
+   authorization suspended or revoked. Check the list's update time.
+   A stale, expired or unavailable list cannot establish current authority.
+   The default app has no approved issuers. Configured apps update at
+   startup and hourly while open. Reconnect and reopen before relying on
+   an out-of-date result. **Revocation status unavailable** refers to the
+   individual certificate. Check with the issuing office if needed.
 3. After the signature passes, QRed automatically reads the page on your
    device. Review starts with the first flagged field. If **Signed QR**
    shows 202**3**-10-05 and **Page reading** shows 202**2**-10-05, for

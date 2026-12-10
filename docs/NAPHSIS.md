@@ -1,0 +1,100 @@
+# NAPHSIS Digital Issuance Framework compatibility
+
+**Assessment date 10 December 2026.** QRed can distribute a signed issuer
+list and check a narrow W3C birth certificate QR profile on a prepared device.
+Production ships with no registry authority or issuers enabled. This assessment
+establishes no NAPHSIS endorsement, certification, service commitment or
+production readiness.
+
+The [official RFI/BPS](https://www.naphsis.org/request-for-information/)
+describes a proposed ecosystem. The [main document, pp. 4–5](https://edge.growthzonecms.com/sites/2304/2026/12/DI-RFI-BPS-1.pdf#page=4)
+assigns participation policy and the trusted site to NAPHSIS. Each jurisdiction
+retains responsibility for issuance and individual credential status. A
+verifier needs evidence for both. A valid signature and a current issuer
+authorization can still accompany a recalled certificate or altered print.
+
+## Governance and portability
+
+[Appendix A, pp. 4–6](https://edge.growthzonecms.com/sites/2304/2026/12/Appendix-A-Technical-Response.pdf#page=4)
+asks how third parties can consume, audit and operate the registry.
+
+| Question | Current capability | Work before adoption |
+| --- | --- | --- |
+| Who approves an issuer? | An independent authority can review records locally, approve explicit credential types, rotate keys and suspend or revoke authorization. The signed record binds an exact identifier to a domain, jurisdiction, organization, dates and public keys. | NAPHSIS would define eligibility, verify statutory authority and key possession out of band, approve changes under separation of duties, publish versioned policy and handle appeals. A domain alone grants no issuance rights. |
+| Who signs the list? | The authority can hold the registry key separately from the app host, sign a versioned ES256 JWS and give the host only public files. Verifiers pin authority keys and a minimum version independently. | Establish hardware custody, key ceremonies, authenticated distribution of pins, emergency replacement and independent retention of historical snapshots, policy and administrative evidence. A local journal alone cannot prove completeness to outsiders. |
+| Can vendors change? | A static HTTPS GET of `/registry/issuers.jws` supplies the full list. [Schema, validation and administration](TRUSTED_ISSUERS.md) describe the QRed-specific JSON payload and signature. A verifier can implement those rules independently. No public verification database is required. | Supply independent conformance vectors, integration assistance, a sandbox and migration rehearsal. Transfer signed history and public configuration, preserve version floors and compare both hosts before cutover. Keep private keys under authority control. Software reuse remains subject to the [license](../LICENSE). |
+| How current is an offline result? | A configured app checks on startup and periodically, independently of scans. Only authenticated updates can replace the local snapshot. The UI distinguishes stale, expired and unavailable information. | Offline clients cannot know the latest published version. Set policy for refresh deadlines, clock integrity, browser storage loss, emergency updates and acceptable exposure between publications. |
+
+## Credential interoperability
+
+[Attachment C](https://edge.growthzonecms.com/sites/2304/2026/12/Attachment-C-Technical-Requirements.pdf)
+and [Attachment D](https://edge.growthzonecms.com/sites/2304/2026/12/Attachment-D-RFI-BPS-for-Digital-Issuance-Framework_Attachment-D_Additional-Operational-Requirements_11.19.26.pdf)
+describe the target profile and operational recommendations.
+
+| Area | Assessment |
+| --- | --- |
+| Identifiers (C pp. 1, 7–8) | QRed supports a constrained `did:web` profile including government `.gov` names. It uses approved public keys from the signed snapshot. Scans never resolve a [DID document](https://w3c-ccg.github.io/did-method-web/) over the network. A NAPHSIS deployment would need to enforce its government-domain profile and validate DID documents, controllers and assertion methods during enrollment and rotation. General DID 1.1 resolution is outside this implementation. Existing HTTPS issuer and `did:key` support remains available. |
+| Data and transport (C pp. 1–5, D pp. 1–4) | The [reader](ARCHITECTURE.md#birth-certificate-qr) checks VC Data Model v2 contexts and a pinned vital-records vocabulary subset using VC1-R, Base45 and CBOR-LD registry 1. It reads QR codes from camera, images and single-page PDFs. It lacks PDF417, biometric payloads, the full 24-field model and deceased/amended indicators. NAPHSIS would need to host its vocabulary, downloadable verifier and issuance barcode software. D recommends a `.us` verifier site, distinct from jurisdictional `.gov` identifiers. |
+| Proof and disclosure (C pp. 5–8) | The reader checks one P-256 `ecdsa-rdfc-2019` assertion. The registry's ES256 envelope is a separate signature. Neither implements selective disclosure. C p. 6 names `ecdsa-sd-2023` and SD-JWT, while its p. 8 table says `ecdsa-rdfc-2023`. Resolve this discrepancy with NAPHSIS before selecting a profile. [W3C §3.6](https://www.w3.org/TR/vc-di-ecdsa/#ecdsa-sd-2023) describes `ecdsa-sd-2023`. |
+| Lifecycle and wallets (C pp. 2–5, D p. 1) | No wallet is required to read paper. VCALM, OAuth-protected lifecycle APIs, OpenID4VCI, OpenID4VP, wallet choice testing and system-to-system verification APIs remain outside the reader. |
+| Recalls (C p. 7, D pp. 1–2) | Individual status is unavailable. The profile rejects unsupported `credentialStatus` extensions. Suspending an issuer cannot establish that an individual record was voided or amended. QRed cannot implement D's three outcomes, including notice of a newer version, without authenticated jurisdictional evidence. |
+
+A future [W3C Bitstring Status List](https://www.w3.org/TR/vc-bitstring-status-list/)
+adapter should synchronize approved, shared lists independently of presentations.
+Authenticate each list's issuer, purpose, validity and version, bound decompression
+and check the index locally. Missing or stale evidence must remain explicit.
+Jurisdictions would need a separate agreed signal for amendments and recalls.
+A credential-supplied URL must never select a network destination.
+
+**ISO mDoc roadmap (Appendix A pp. 4–5).** Add a parallel verifier for
+CBOR/COSE, issuer certificate chains, signed element digests and device/session
+binding. Introduce versioned trust records for certificate anchors, document
+types and namespaces. Keep the native evidence and map only verified claims
+and distinct trust outcomes to shared review controls. Test cross-format field
+semantics and key migration before enabling that profile. QRed currently lacks
+mDoc verification, NFC/proximity exchange and a common presentation API.
+
+## Privacy and operational security
+
+[Attachment A, Policies rows 2–13](https://edge.growthzonecms.com/sites/2304/2026/12/Attachment-A_Privacy-Requirements-Copy.xlsx)
+covers disclosure, tracking, holder control and access. Appendix A p. 5 also
+asks what leaves the verifier.
+
+| Data | Destination, purpose and retention |
+| --- | --- |
+| Documents, camera frames, QR contents, OCR, signed fields and review decisions | The birth reader processes these on device in the active session. It sends no scan report or issuer callback. Finish & clear releases session state. Users control original files and any saved copies. Browser or OS copies may remain. |
+| Public app resources and signed registry | Offline resources and the public snapshot can persist in browser storage. Clearing site data removes cached trust and local version history. Reprepare before relying on offline checks. |
+| Ordinary connection metadata | App delivery and scheduled registry GETs can expose IP, timing and requested public paths to infrastructure operators. Hosts must specify retention, access and deletion policies. The registry request contains no credential identifiers or status index. |
+
+Paper can be checked without handing over a holder's device. A reusable QR
+still exposes its full contents and can be correlated across verifiers.
+Holder-controlled disclosure, unlinkable presentations, purpose and retention
+notices, correction and deletion procedures, equitable paper access and
+lawful limits on remote recall require further work by issuers and relying parties.
+
+[Attachment B, Policies rows 2–12](https://edge.growthzonecms.com/sites/2304/2026/12/Attachment-B_Security-Requirements-Copy.xlsx)
+covers issuance platform controls. The following remain deployment gaps.
+
+- Define identity proofing under jurisdiction policy. Integrate non-exportable
+  keys in FIPS 140-3 Level 3 hardware and hardware-backed administrator login.
+  A local file signer provides no such assurance.
+- Retain encrypted, immutable, non-linkable audit metadata. Restrict SIEM
+  inputs in line with relying-party policy. Preserve the absence of private
+  verification telemetry. Establish breach reporting deadlines and escalation.
+- Supply complete SBOMs, recurring vulnerability scans, cloud configuration
+  monitoring, immutable backups, annual adversarial exercises and independent
+  penetration tests. Plan a versioned post-quantum transition with measured
+  QR capacity, device costs and downgrade protections. Current P-256
+  verification offers no post-quantum security.
+
+**Hosting and recovery (Appendix A p. 6).** An authority can run an isolated
+static deployment or mirror signed files on Cloudflare. Public caching and
+offline use help during outages. Operating a 24/7 service still requires an
+approved SLA, staffing, dependency ownership, maintenance windows, release
+compatibility tests, outage notices, a status page and metrics for availability
+and publication lag. Define recovery time and recovery point objectives for
+the registry and credential status separately. Rehearse failover and restoration
+from protected history, verify the latest signed version against an independent
+checkpoint and test offline clients reconnecting. Record dates, owners, observed
+recovery times, data loss and corrective actions. No measured recovery targets,
+failover results or security attestations accompany this implementation.

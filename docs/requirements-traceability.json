@@ -7,6 +7,7 @@
       "contract": "docs/BUSINESS_RULES.md",
       "tests": [
         "tests/test_vc_birth_credential.py",
+        "frontend/src/registry/sync.test.js",
         "tests/test_network_privacy.py",
         "tests/test_photo_offline.py",
         "frontend/src/serviceWorkerOffline.test.js"
@@ -37,6 +38,11 @@
       "id": "BR-04",
       "contract": "docs/COMPACT_SEALS_V3.md",
       "tests": [
+        "frontend/src/registry/admin.test.js",
+        "frontend/src/registry/protocol.test.js",
+        "frontend/src/registry/sync.test.js",
+        "frontend/src/vc/IssuerStatus.test.jsx",
+        "tests/test_vc_birth_credential.py",
         "frontend/src/vc/verify.test.js",
         "frontend/src/vc/BirthCredential.test.jsx",
         "frontend/src/qredVerifier.test.js",

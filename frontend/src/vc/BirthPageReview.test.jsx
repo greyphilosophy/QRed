@@ -10,7 +10,7 @@ const fields = [
   { id: "gender", label: "Gender", value: "Male" },
 ];
 const renderCard = (id = 1, state = "signed") => <BirthCredential key={id} active
-  credential={{ id, state, result: { fields, issuer: "https://hospital.example/issuer" }, frame: new Blob(["image"]) }} />;
+  credential={{ id, state, result: { proofValid: state === "signed", fields, issuer: "https://hospital.example/issuer" }, frame: new Blob(["image"]) }} />;
 function page(...lines) {
   return { width: 600, height: 900, words: lines.flatMap((line, i) => line.split(" ").map((text, j) => ({
     text, confidence: 96, bbox: { x0: 30 + j * 56, y0: 30 + i * 50, x1: 80 + j * 56, y1: 50 + i * 50 },
