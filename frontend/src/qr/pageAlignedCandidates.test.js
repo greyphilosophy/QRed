@@ -150,6 +150,41 @@ it("finds mildly tinted paper on a patterned desk with two dark corners", () => 
   });
 });
 
+// On dense symbols, nearby versions can fit the same three finders. With
+// both version fields covered, either timing stripe must break that tie
+// before the scanner spends its limited alignment retries on the wrong grid.
+it.each([35, 40])("ranks dense v%i by either visible timing stripe", version => {
+  const { modules } = QRCode.create("Fictional timing pattern control", { version, errorCorrectionLevel: "L" });
+  const { size } = modules;
+  const width = size * 4, height = size * 6;
+  const region = { x: 0, y: 0, width: 1, height: 1 };
+  const mapping = (u, v) => ({ x: u * width, y: v * height });
+  const field = (row, col) => row < 6 && col >= size - 11 && col < size - 8;
+  const timing = (row, col) => row === 6 && col >= 11 && col < size - 11;
+  function rank(visible) {
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const row = Math.floor(y / 6), col = Math.floor(x / 4);
+      const covered = field(row, col) || field(col, row) ||
+        (visible !== "row" && timing(row, col)) || (visible !== "column" && timing(col, row));
+      const offset = (y * width + x) * 4;
+      data[offset] = data[offset + 1] = data[offset + 2] = covered ? 25 : modules.get(row, col) ? 205 : 245;
+    }
+    const image = { data, width, height };
+    expect(versionPatternMatches(image, mapping, region, version)).toBe(false);
+    return chooseVersions(image, mapping, region);
+  }
+
+  const hidden = rank("neither");
+  const tied = hidden.filter(candidate => candidate.score === hidden[0].score);
+  expect(tied.map(candidate => candidate.version)).toEqual(expect.arrayContaining([version - 1, version]));
+  for (const stripe of ["row", "column"]) {
+    const [first, second] = rank(stripe);
+    expect(first.version, stripe).toBe(version);
+    expect(first.score, stripe).toBeGreaterThan(second.score);
+  }
+});
+
 // Slight camera roll can move coarse finder/timing samples across ink
 // edges and favor a neighboring size. Let either public BCH version
 // field support the ranking BEFORE the bounded alignment retries. This

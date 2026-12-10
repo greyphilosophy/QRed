@@ -162,9 +162,6 @@ function scoreVersion(image, mapping, region, version) {
     }
   }
   if (observed < 36) return 0;
-  // Finder geometry alone is ambiguous for dense v35–v40 symbols because
-  // several nearby versions produce almost identical endpoint patterns.
-  // Timing stripes provide a version-specific interior pitch reference.
   let timingHits = 0, timingSeen = 0;
   for (let position = 11; position < size - 11; position += 2) {
     for (const [row, col] of [[6, position], [position, 6]]) {
