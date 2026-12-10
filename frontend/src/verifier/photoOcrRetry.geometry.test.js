@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { planTextRetries } from "./photoOcrRetry.js";
+import { applyTextRetries, planTextRetries } from "./photoOcrRetry.js";
 import { compareLocatedPhotoText } from "./photoTextLayout.js";
 import { comparePageReading } from "./photoReading.js";
 import { createReviewItems } from "./reviewFindings.js";
@@ -68,6 +68,8 @@ it("retains a useful signed-line retry when a broad residual group crosses its e
   expect(slogan.signedText).toBe("Learning today");
 });
 
+// A tall residual mark must not steal a nearby lettering retry when only
+// their empty padding overlaps.
 it("separates empty horizontal padding between a nearby tall mark and ordinary lettering", () => {
   const words = [word("|", [100, 50, 110, 170]), word("W0RKSHOP", [120, 100, 240, 120])];
   const comparison = comparePageReading("WORKSHOP", { words }, page);
@@ -131,4 +133,61 @@ it("does not use a nearby source misreading to excuse a different low-confidence
   expect(finding.sourceReading).toBeUndefined();
   expect(comparison.status).not.toBe("matches");
   expect(createReviewItems(comparison).some(item => item.difference.expected === "2037")).toBe(true);
+});
+
+// A clipped glyph may belong to a neighboring row or column. A retry can
+// replace only complete words, including additions from another engine row.
+it.each([
+  ["x0", [96, 105, 102, 115], -1],
+  ["x1", [198, 105, 204, 115], 1],
+  ["y0", [140, 96, 155, 102], -1],
+  ["y1", [140, 118, 155, 124], 1],
+])("includes an addition exactly at %s but rejects a one-pixel cut", (edge, box, step) => {
+  const words = [word("TotaI", [100, 100, 200, 120]), word("+", box, "addition", 97)];
+  const plan = () => planTextRetries(words, comparePageReading("Total", { words }, page), null, page);
+  const complete = completeCrop(plan(), words, [0, 1]);
+  expect(complete).toBeDefined();
+  expect(complete.bbox[edge]).toBe(words[1].bbox[edge]);
+  words[1].bbox[edge] += step;
+  expect(plan().some(candidate => candidate.indices.includes(0))).toBe(false);
+});
+
+// Separate only empty padding. The plus extends beyond the signed box
+// away from the second field, so trimming to the two signed boxes alone
+// would cut through it. Neither retry may lose ink to the other.
+it.each([
+  ["rows", [100, 100, 240, 120], [105, 118, 112, 124], [190, 125, 300, 145]],
+  ["columns", [100, 100, 180, 125], [178, 101, 184, 108], [185, 115, 270, 135]],
+])("protects the entire signed area and added ink between adjacent %s", (_kind, first, mark, second) => {
+  // A disputed number gets priority. Exercise both orders of insertion.
+  for (const firstIsNumber of [false, true]) {
+    const lines = [line(firstIsNumber ? "2037" : "Total", first), line(firstIsNumber ? "Total" : "2037", second)];
+    const words = [word(firstIsNumber ? "2032" : "TotaI", [110, 104, 166, 116]), word("+", mark, "addition", 97),
+      word(firstIsNumber ? "TotaI" : "2032", [200, 126, 245, 134], "second")];
+    const comparison = compareLocatedPhotoText(lines.map(item => item.text).join("\n"), words, page, lines);
+    const plans = planTextRetries(words, comparison, lines, page);
+    const a = completeCrop(plans, words, [0, 1]), b = completeCrop(plans, words, [2]);
+    expect(a).toBeDefined();
+    expect(b).toBeDefined();
+    expect(plans[0]).toBe(firstIsNumber ? a : b);
+    expect(encloses(a.bbox, lines[0].bbox)).toBe(true);
+    expect(encloses(b.bbox, lines[1].bbox)).toBe(true);
+    expect(intersects(a.bbox, b.bbox)).toBe(false);
+  }
+});
+
+// A clearer reading agreeing with the reference can omit a mark at the
+// edge. Keep both observations and the complete crop for human review.
+it("keeps a missing plus in review when a closer reading corrects the label", () => {
+  const words = [word("TotaI", [100, 100, 200, 120]), word("+", [198, 105, 204, 115], "addition", 97)];
+  const [candidate] = planTextRetries(words, comparePageReading("Total", { words }, page), null, page);
+  const closer = [{ ...words[0], text: "Total", confidence: 99 }];
+  const result = applyTextRetries(words, [{ candidate, words: closer }]);
+  expect(result.words).toEqual(closer);
+  const comparison = comparePageReading("Total", result, page);
+  expect(comparison.status).toBe("uncertain");
+  expect(createReviewItems(comparison)).toMatchObject([{
+    reason: "Conflicting readings", difference: { boxes: [candidate.bbox] },
+    readings: [{ text: "TotaI +" }, { text: "Total" }],
+  }]);
 });
