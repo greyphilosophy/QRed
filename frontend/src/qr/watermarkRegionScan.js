@@ -65,8 +65,6 @@ export function paleWatermarkRegions(source, { shouldContinue = () => true } = {
 }
 
 function readPatch(image, box, shouldContinue) {
-  // Candidate discovery uses a preview; decoding keeps the source detail up
-  // to the existing 2.5 MP watermark limit, with geometry mapped back below.
   const scale = Math.max(1, Math.ceil(Math.sqrt(box.width * box.height / 2_500_000)));
   const width = Math.ceil(box.width / scale), height = Math.ceil(box.height / scale);
   const data = new Uint8ClampedArray(width * height * 4);
