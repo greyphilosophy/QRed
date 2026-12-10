@@ -146,6 +146,8 @@ def save_scanner_ocr_evidence(page, directory, failure):
 def printed_workflow_page(browser, tmp_path_factory):
     """Use a freshly stamped, full-size production PDF, not an enlarged QR."""
     output = tmp_path_factory.mktemp("scanner-workflow")
+    artifact_root = os.environ.get("QRED_SCANNER_ARTIFACT_DIR")
+    fixture_output = Path(artifact_root) / "fixture" if artifact_root else None
     source = io.BytesIO()
     pdf = canvas.Canvas(source, pagesize=(612, 792))
     pdf.setFont("Helvetica", 14)
@@ -167,8 +169,7 @@ def printed_workflow_page(browser, tmp_path_factory):
         }, output / "stamped.pdf")
         assert result["total_seals"] == 1
         expect(page.locator("#stamp-result")).not_to_contain_text("Clear footer added")
-        if os.environ.get("QRED_SCANNER_ARTIFACT_DIR"):
-            fixture_output = Path(os.environ["QRED_SCANNER_ARTIFACT_DIR"]) / "fixture"
+        if fixture_output:
             fixture_output.mkdir(parents=True, exist_ok=True)
             (fixture_output / "source.pdf").write_bytes(source.getvalue())
             (fixture_output / "sealed.pdf").write_bytes(stamped.read_bytes())
@@ -177,6 +178,10 @@ def printed_workflow_page(browser, tmp_path_factory):
         context.close()
     subprocess.run(["pdftoppm", "-singlefile", "-png", "-r", "240", str(stamped),
                     str(output / "printed")], check=True, capture_output=True)
+    # Poppler builds can rasterize the same sealed PDF differently. Keep the
+    # exact input to camera_frames before any simulated camera degradation.
+    if fixture_output:
+        (fixture_output / "printed.png").write_bytes((output / "printed.png").read_bytes())
     with Image.open(output / "printed.png") as image:
         assert image.size == (2040, 2640), "The test must use the whole original Letter page"
         return image.convert("RGB")
