@@ -41,10 +41,12 @@ async function assertReadableFonts(page, pageNumber) {
   }
 }
 
-export async function withPdfDocument(file, read) {
+export async function createPdfLoadingTask(file, signal) {
   const assetBase = await pdfAssetBase();
-  const task = getDocument({
-    data: new Uint8Array(await file.arrayBuffer()),
+  const data = new Uint8Array(await file.arrayBuffer());
+  signal?.throwIfAborted();
+  return getDocument({
+    data,
     cMapUrl: `${assetBase}cmaps/`,
     cMapPacked: true,
     standardFontDataUrl: `${assetBase}standard_fonts/`,
@@ -58,6 +60,10 @@ export async function withPdfDocument(file, read) {
     isEvalSupported: false,
     stopAtErrors: true,
   });
+}
+
+export async function withPdfDocument(file, read) {
+  const task = await createPdfLoadingTask(file);
   try {
     const pdf = await task.promise;
     if (!pdf.numPages) throw new Error("The PDF has no pages");
@@ -114,7 +120,7 @@ export async function extractPdfPageTexts(file) {
 
 // Read one page at a time so a long PDF does not retain all its full-size
 // rasters. The consumer keeps only its compact signed evidence.
-export async function readPdfPagesWithEvidence(file, consume, { signal, onProgress, captureBaseline = true } = {}) {
+export async function readPdfPagesWithEvidence(file, consume, { signal, onProgress, captureBaseline = true, preparedPage } = {}) {
   const reader = createSourceOcr();
   try {
     return await withPdfDocument(file, async pdf => {
@@ -123,6 +129,11 @@ export async function readPdfPagesWithEvidence(file, consume, { signal, onProgre
       const result = [];
       for (let number = 1; number <= pdf.numPages; number++) {
         await sealingCheckpoint({ signal, onProgress }, "reading", number, pdf.numPages);
+        const existing = preparedPage?.(number, pdf.numPages);
+        if (existing) {
+          result.push(existing);
+          continue;
+        }
         const page = await pdf.getPage(number);
         if ((await page.getAnnotations()).some(annotation => annotation.annotationType === AnnotationType.WIDGET)) throw new Error(formError);
         await assertReadableFonts(page, number);
@@ -170,7 +181,8 @@ export async function readPdfPagesWithEvidence(file, consume, { signal, onProgre
             await sealingCheckpoint({ signal, onProgress }, "recognizing", number, pdf.numPages);
             const words = await reader.read(page, pdf.canvasFactory, signal);
             readings = addSourceReadings(text, validLines, words);
-            const ocrBaseline = captureBaseline && await reader.readBaseline(page, pdf.canvasFactory, readings, signal,
+            const capture = typeof captureBaseline === "function" ? captureBaseline(number) : captureBaseline;
+            const ocrBaseline = capture && await reader.readBaseline(page, pdf.canvasFactory, readings, signal,
               () => sealingCheckpoint({ signal, onProgress }, "rechecking", number, pdf.numPages));
             if (ocrBaseline) readings.ocrBaseline = ocrBaseline;
           } catch (error) {

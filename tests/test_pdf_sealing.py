@@ -258,3 +258,54 @@ class TestExistingSealCompatibility:
             page, seal_result2, seal_result2.get('document_id', ''), DEMO_PUBLIC_KEY
         )
         assert verified, "Re-sealed PDF should still verify"
+
+
+def test_edit_page_layout_repair_overlap_and_retry(page: Page, tmp_path):
+    """Sealing must stop on a misplaced QR and keep the other page's footer."""
+    from browser_helpers import BASE_URL
+
+    source = tmp_path / "fictional-packet.pdf"
+    document = rl_canvas.Canvas(str(source), pagesize=letter)
+    document.drawString(72, 715, "Fictional delivery record 011")
+    document.showPage()
+    document.drawString(72, 715, "Fictional receipt 012")
+    document.rect(285, 120, 240, 240)
+    document.showPage()
+    document.save()
+    page.set_viewport_size({"width": 380, "height": 844})
+    page.goto(BASE_URL)
+    page.get_by_role("button", name="Seal PDF", exact=True).click()
+    page.get_by_role("button", name="Private key (offline)", exact=True).click()
+    page.get_by_label("Private Key", exact=True).fill(DEMO_PRIVATE_KEY)
+    page.get_by_label("Open PDF", exact=True).set_input_files(source)
+    page.get_by_role("button", name="Edit page layouts").click()
+    layout = page.get_by_role("combobox", name="Seal on this page")
+    layout.select_option("legal-footer")
+    page.get_by_role("button", name="Next page").click()
+    page.get_by_role("button", name="Use box", exact=True).click()
+    expect(layout).to_have_value("visible")
+    left = page.get_by_label("Left (pt)")
+    top = page.get_by_label("Top (pt)")
+    saved_left, saved_top = left.input_value(), top.input_value()
+    left.fill("36")
+    top.fill("36")
+    page.get_by_role("button", name="Apply layouts").click()
+    downloads = []
+    page.on("download", lambda item: downloads.append(item))
+    page.get_by_role("button", name="Seal and save PDF").click()
+    expect(page.get_by_text("Page 2 failed to seal")).to_be_visible(timeout=60000)
+    expect(page.get_by_role("alert")).to_contain_text("overlap")
+    assert downloads == []
+    expect(left).to_have_value("36")
+    page.get_by_role("button", name="Previous page").click()
+    expect(layout).to_have_value("legal-footer")
+    page.get_by_role("button", name="Next page").click()
+    left.fill(saved_left)
+    top.fill(saved_top)
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    with page.expect_download(timeout=60000) as saved:
+        page.get_by_role("button", name="Retry", exact=True).click()
+    expect(page.locator("#stamp-result")).to_contain_text("footer added to page(s) 1")
+    data = Path(saved.value.path()).read_bytes()
+    assert data.startswith(b"%PDF-") and b"%QRED-FINAL-PDF-1 " in data
+    assert len(downloads) == 1

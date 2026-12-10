@@ -35,8 +35,10 @@ describe("sealing final PDF receipt", () => {
     expect((await PDFDocument.load(await proof.verifiedFile.arrayBuffer())).getPageCount()).toBe(3);
   }, 30_000);
 
-  it("completes prepared account output with the same session after rendering the final sheet count", async () => {
-    const prepared = await prepareAccountPdfSeal({ file: await sourceFile(), pageScalingStrategy: "seal-sheets" });
+  it.each([false, true])("completes prepared account output with the same session after rendering the final sheet count (custom page %s)", async custom => {
+    const pageLayouts = custom ? { 2: { mode: "legal-footer" } } : {};
+    const prepared = await prepareAccountPdfSeal({ file: await sourceFile(), pageScalingStrategy: "seal-sheets", pageLayouts });
+    if (custom) pageLayouts[2].mode = "seal-sheets";
     const keyId = await computeKeyId(publicKey), issued = [];
     const metadata = { key_id: keyId, timestamp: "2026-11-02T22:28:38.060Z", identity: {
       provider: "google", name_source: "google", email: "issuer@example.test", name: "Example Signer", subject: "public-receipt-fixture" } };
@@ -54,6 +56,7 @@ describe("sealing final PDF receipt", () => {
       return { ...metadata, signature: encodeBase64Url(signature) };
     });
     const result = await prepared.finish(attestations, { signFinalPdf });
+    expect(result.footerPages).toEqual(custom ? [2] : []);
     expect(signFinalPdf).toHaveBeenCalledOnce();
     const authorities = { [keyId]: publicKey };
     const pages = await verifySealCollection(result.pageSealStrings.flat(), "", (seals, key) => verifyQRedSeals(seals, key, authorities));

@@ -4,7 +4,8 @@ import { beginAccountSignIn, finishAccountSignIn, accountSealingAvailable } from
 import { AUTH_PROVIDERS } from "../authProviders.js";
 import { ACCOUNT_SESSION_SECONDS } from "../accountAuthLimits.js";
 
-export function usePreparedAccountSeal({ active, file, pageScalingStrategy, offline, attempt, bootstrapUrl, onStart }) {
+export function usePreparedAccountSeal({ active, file, pageScalingStrategy, pageLayouts, preparationCache,
+  offline, attempt, bootstrapUrl, onStart, onPageProblems }) {
   const [prepared, setPrepared] = useState(null);
   const [preparing, setPreparing] = useState(false);
   const [progress, setProgress] = useState(null);
@@ -20,6 +21,7 @@ export function usePreparedAccountSeal({ active, file, pageScalingStrategy, offl
       setPrepared(null);
       setPreparing(false);
       setProgress(null);
+      setError(null);
       return;
     }
     let current = true;
@@ -42,7 +44,8 @@ export function usePreparedAccountSeal({ active, file, pageScalingStrategy, offl
       const enabled = Object.keys(AUTH_PROVIDERS).filter(id => config[id] === true);
       if (!enabled.length) throw new Error("No account sign-in providers are enabled");
       const preparedPdf = await prepareAccountPdfSeal({
-        file, bootstrapUrl, encodingStrategy: "automatic", pageScalingStrategy, signal: controller.signal,
+        file, bootstrapUrl, encodingStrategy: "automatic", pageScalingStrategy, pageLayouts, preparationCache,
+        signal: controller.signal,
         onProgress: update => {
           if (current && !controller.signal.aborted && !attempt.current) setProgress(update);
         },
@@ -63,7 +66,7 @@ export function usePreparedAccountSeal({ active, file, pageScalingStrategy, offl
         const failed = results.find(result => result.status === "rejected");
         throw failed?.reason || new Error("Account sign-in preparation failed");
       }
-      const value = { file, pageScalingStrategy, prepared: preparedPdf, sessions };
+      const value = { file, pageScalingStrategy, pageLayouts, prepared: preparedPdf, sessions };
       preparedRef.current = value;
       setPrepared(value);
       setPreparing(false);
@@ -81,7 +84,10 @@ export function usePreparedAccountSeal({ active, file, pageScalingStrategy, offl
         setPrepared(null);
         setPreparing(false);
         setProgress(null);
-        setError(error);
+        if (error.pageProblems?.length && onPageProblems) {
+          setPaused(true);
+          onPageProblems(error.pageProblems);
+        } else setError(error);
       }
     });
     return () => {
@@ -94,11 +100,14 @@ export function usePreparedAccountSeal({ active, file, pageScalingStrategy, offl
         void finishAccountSignIn(session.provider, session);
       }
     };
-  }, [active, attempt, file, pageScalingStrategy, offline, retry, paused, bootstrapUrl, onStart]);
+  }, [active, attempt, file, pageScalingStrategy, pageLayouts, preparationCache, offline, retry, paused,
+    bootstrapUrl, onStart, onPageProblems]);
 
+  const matches = active && !offline && !paused && prepared?.file === file &&
+    prepared?.pageScalingStrategy === pageScalingStrategy && prepared?.pageLayouts === pageLayouts;
   return {
-    prepared, preparing, progress, error, paused,
-    getPrepared: () => preparedRef.current,
+    prepared: matches ? prepared : null, preparing, progress, error, paused,
+    getPrepared: () => matches ? preparedRef.current : null,
     pause: () => setPaused(true),
     resume: () => setPaused(false),
     retry: () => setRetry(value => value + 1),

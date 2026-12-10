@@ -14,8 +14,9 @@ and checking work offline once required resources and trust keys are available.
 ### Seal a PDF
 
 1. Open QRed and choose **Seal PDF**.
-2. Choose a PDF and layout. Watermarks with appended seal sheets when needed
-   are the default; separate seal sheets and other layouts are available.
+2. Choose a PDF. The default adds watermarks and extra seal sheets as needed.
+   Optionally [edit individual pages](docs/USER_GUIDE.md#edit-individual-pages)
+   to change the layout or position a QR code.
 3. Choose a local private key or a configured Google, Microsoft or Amazon
    account. Save the private key securely and share only its public key.
 4. Save the sealed PDF. New outputs include a final-file receipt.

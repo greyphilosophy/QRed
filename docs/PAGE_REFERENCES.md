@@ -42,7 +42,12 @@ detected page boundary retains precedence.
 
 The planner measures the compressed or plaintext size of the page text, legacy
 OCR readings and the full line boxes needed to locate those readings.
-On layouts with seal sheets, the planner reserves room for an eligible format-2 or compact format-3 baseline. The default hybrid layout keeps readable original-page watermarks (up to four codes); if any page needs an appendix, it appends a compressed bundle containing every original page's signed record. Separate seal sheets put that complete bundle on extra pages without marking originals. Original-page-only layouts report an error if required records exceed the four-code limit. See [QRED5 bundles](DOCUMENT_BUNDLES_V5.md).
+Each page has its own budget. A manually placed square holds one code.
+A footer or auto-positioned watermark can carry up to four. Pages using
+seal sheets have a larger budget and reserve space for an eligible format-2
+or compact format-3 baseline. If the document includes an appendix, its
+[QRED5 bundle](DOCUMENT_BUNDLES_V5.md) carries every original page's signed
+record, including pages with codes of their own.
 
 On text pages without recorded misreadings, spare capacity can carry full line
 boxes (8 bytes per nonblank line), finer line starts (2 bytes), or 16×16
@@ -186,12 +191,19 @@ is omitted.
 
 ## Placement and verification
 
-**Watermark with appended overflow** is the default layout. Readable watermark
+The page editor controls the printed carrier. Each page still contributes
+one record to the document root, including when the issuer places a code on
+only one part of the page. Choosing a different layout can change the space
+available for optional evidence. Resolve overrides before planning evidence,
+then compute the root and sign the complete ordered set. A manual square must
+hold one complete record. A placement error leaves the document unfinished.
+
+**Watermarks** is the default layout. Readable watermark
 pieces stay on each original text page. If any piece needs an appendix (including
 image-only and blank pages), appended sheets carry a jointly compressed bundle
-of all signed page records. See [document bundles](DOCUMENT_BUNDLES_V5.md). **Automatic** and
-**Pale watermark (experimental)** use a per-page footer fallback. Explicit
-footer modes skip watermark placement.
+of all signed page records. See [document bundles](DOCUMENT_BUNDLES_V5.md).
+**Watermarks with footer fallback** uses a per-page footer when needed.
+Explicit footer modes skip watermark placement.
 Text pages with embedded logos or pictures can use watermarks if the rendered
 seals are recoverable. The original visible crop is rendered once for placement
 analysis. A bounded obstruction map distinguishes broad dark regions and gray
@@ -213,17 +225,18 @@ cannot promise to find every usable placement. Only the chosen layout is drawn
 and checked for exact payload recovery. Its geometry is retained if other pages
 need to be rebuilt with footers; fallback never starts another placement search.
 
-Image-only/blank pages use a clear footer in Automatic and watermark modes. A
+In **Watermarks with footer fallback**, image-only/blank pages use a clear footer. A
 failed watermark placement or rendered scan falls back on that page too. The PDF
 is rebuilt from the original, so failed watermark ink is not retained. Letter pages
 expand to legal size; other pages shrink to leave room. Crops and rotations are
-preserved visually. Fallback changes placement only, so it does not need another
-Google receipt. No QR-placement geometry or automatic photo alignment is encoded
+preserved visually. This automatic fallback retains the same signed records.
+User edits after failure start a new signing attempt. No QR-placement geometry or automatic photo alignment is encoded
 in this format.
 
-An intact seal can be moved into a blank area on the original page without
-re-signing. Stored positions describe the original page content, not the QR's
-printed location. A rendered-PDF regression test moves the stamped code to two
+An intact seal moved to another blank area on the original page can still
+authenticate the page evidence. The [final-file receipt](FINAL_PDF_RECEIPTS.md)
+detects changes to the issued PDF bytes. Stored positions describe original
+page content. A rendered-PDF regression test moves the stamped code to two
 different blank areas on text, image-only, and blank pages, checks that no content
 pixels changed, and rescans the whole page to recover the same signed reference.
 This does not detect covered content: a valid signature alone cannot establish

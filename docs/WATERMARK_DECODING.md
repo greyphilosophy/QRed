@@ -18,7 +18,29 @@ Photo scans can mask a detected navigation code in a bounded working copy;
 live scans use at most one subsequent fresh frame for that retry and then discard
 the old link position. Original evidence pixels remain unchanged.
 
-## Encoding and placement
+## Manual squares in the page editor
+
+For a manual square, the issuer sets the top-left position and side length
+on the displayed page. Convert these point coordinates to the original PDF
+crop and rotation for drawing and preflight. A square contains one complete
+signed record and includes the four-module quiet zone on each side. For an
+`N`-module symbol, its side must measure at least `(N + 8) × 0.9` points for
+a visible QR or `(N + 8) × 1.5` points for a pale watermark.
+
+Check the entire visible QR footprint for white space on the rendered
+original, even for a suggested box. A pale square uses multiply blending
+over the original. When the first page uses a manual square and no seal
+sheet will carry the instructions, automatically place the navigation QR
+and caption in blank space away from the square. If the panel cannot fit
+or the link cannot be recovered, return the first page for editing.
+
+Recover the exact signed bytes from both the rendered
+square and its simulated print, then check that a page scan or a wider
+framing around the square can locate the code. The editor preview cannot
+establish readability. If the requested placement fails, return the page
+for editing. Never reposition the square automatically.
+
+## Automatic encoding and placement
 
 The sealer retains standard QRed compressed payload bytes and signatures.
 When a signed page fits in one QR it uses that QR, choosing the smallest

@@ -397,6 +397,8 @@ describe("App PDF signing keys", () => {
       "Download started: report.qred-sealed.pdf",
       "OCR was unavailable on page(s) 2. Their seals use the PDF text or visual reference. Load the English reader and seal again to include image lettering.",
       "Appended 2 seal sheets containing the whole document. Scan their large codes in any order, then photograph the 3 original pages.",
+      // A mixed packet can contain both a footer and a backup sheet.
+      "Clear footer added to page(s) 1 to keep seals readable.",
       "Flattened 3 form field(s). Check the values in your sealed copy.",
     ].join("\n"));
     expect(URL.createObjectURL).toHaveBeenCalledExactlyOnceWith(result.blob);

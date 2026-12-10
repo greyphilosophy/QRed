@@ -210,7 +210,11 @@ export async function stampWatermarks(pdf, layouts, pageSealResults, progress = 
         Boolean(layouts[index].pageAligned));
     });
   }
-  const entry = layouts[0]?.entry;
+  await stampNavigation(pdf, layouts[0]);
+}
+
+export async function stampNavigation(pdf, layout) {
+  const entry = layout?.entry;
   if (entry) {
     const page = pdf.getPage(0);
     // The box was checked against the original page: its white backing never
@@ -223,7 +227,7 @@ export async function stampWatermarks(pdf, layouts, pageSealResults, progress = 
       { x: entry.x + (entry.width - ENTRY_QR_SIZE) / 2, y: entry.y + ENTRY_QR_BOTTOM,
         width: ENTRY_QR_SIZE, height: ENTRY_QR_SIZE }, 0);
   }
-  const captionBox = entry ?? layouts[0]?.entryText;
+  const captionBox = entry ?? layout?.entryText;
   if (captionBox) {
     const page = pdf.getPage(0);
     const font = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -236,7 +240,7 @@ export async function stampWatermarks(pdf, layouts, pageSealResults, progress = 
   }
 }
 
-function crop(image, box) {
+export function crop(image, box) {
   const x = Math.max(0, Math.floor((box.x - image.bounds.x) * image.scale));
   const y = Math.max(0, Math.floor((image.bounds.y + image.bounds.height - box.y - box.height) * image.scale));
   const width = Math.min(image.width - x, Math.ceil(box.width * image.scale));
@@ -247,6 +251,16 @@ function crop(image, box) {
     data.set(image.data.subarray(offset, offset + width * 4), row * width * 4);
   }
   return { data, width, height };
+}
+
+export async function readableEntry(image, entry, progress) {
+  const qr = crop(image, entry);
+  for (const sample of [qr, simulatePrintPhoto(qr)]) {
+    await sealingCheckpoint(progress);
+    if (scanQrImage(sample.data, sample.width, sample.height,
+      { tryWatermark: false, shouldContinue: () => !progress.signal?.aborted })?.data !== ENTRY_URL) return false;
+  }
+  return true;
 }
 
 // Preflight each watermark against exact-payload decoding, mild simulated
@@ -267,17 +281,8 @@ export async function checkWatermarks(bytes, layouts, pageSealResults, { onFailu
       if (!layouts[index]) continue;
       await sealingCheckpoint(progress, "checking", index + 1, layouts.length);
       const image = await renderPdfPage(pdf, index + 1);
-      if (layouts[index].entry) {
-        const qr = crop(image, layouts[index].entry);
-        const photo = simulatePrintPhoto(qr);
-        for (const sample of [qr, photo]) {
-          await sealingCheckpoint(progress);
-          if (scanQrImage(sample.data, sample.width, sample.height,
-            { tryWatermark: false, shouldContinue })?.data !== ENTRY_URL) {
-            fail(index, "The small verification-link QR could not be read.");
-            break;
-          }
-        }
+      if (layouts[index].entry && !await readableEntry(image, layouts[index].entry, progress)) {
+        fail(index, "The small verification-link QR could not be read.");
       }
       if (layouts[index].pageAligned) {
         const expected = pageSealResults[index].seals;

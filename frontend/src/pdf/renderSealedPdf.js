@@ -1,14 +1,15 @@
 import { planPdfWatermarks, stampWatermarks, checkWatermarks, findEntryForWatermark } from "./watermark.js";
 import { tryStrongerWatermark } from "./adaptiveWatermark.js";
-import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { MAX_PDF_SEALS } from "../sealBudget.js";
 import { createDocumentBundle } from "../documentBundle.js";
-import { createQRedQrSymbol, qredQrPngDataUrl } from "../qredQr.js";
-import { DEFAULT_PAGE_LAYOUT, resolvePageScalingStrategy, applyPageScaling, visiblePageGeometry } from "./pageScaling.js";
-import { FOOTER_CAPTION, FOOTER_CAPTION_SIZE, MIN_FOOTER_MODULE_POINTS, planFooterLayout } from "./qrLayout.js";
-import { createEntryQrSymbol } from "./navigationQr.js";
-import { drawQrSymbol } from "./qrDrawing.js";
-import { appendSealSheets, usesSealSheets, usesWatermarks } from "./sealSheets.js";
+import { qredQrPngDataUrl } from "../qredQr.js";
+import { DEFAULT_PAGE_LAYOUT } from "./pageScaling.js";
+import { resolveLayouts } from "./pageLayouts.js";
+import { PageLayoutError } from "./pageLayoutError.js";
+import { placeFooter } from "./footerPlacement.js";
+import { renderManualPages } from "./renderManualPages.js";
+import { appendSealSheets } from "./sealSheets.js";
 import { sealingCheckpoint } from "./sealingProgress.js";
 import { createWatermarkPlanningContext } from "./watermarkPlanning.js";
 
@@ -71,35 +72,37 @@ export async function qrPngBytes(value) {
 }
 
 // Placement only: no keys, signing callbacks, or mutable evidence plans.
-export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pageScalingStrategy = DEFAULT_PAGE_LAYOUT, signal, onProgress }) {
+export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pageScalingStrategy = DEFAULT_PAGE_LAYOUT, pageLayouts, signal, onProgress }) {
   const progress = { signal, onProgress };
   const originalRecords = pageSealResults;
   // Retain every original signed record. Only an independently readable
   // transport replaces this per-call copy; callers' signing results stay immutable.
   pageSealResults = pageSealResults.slice();
   await sealingCheckpoint(progress, "placing");
-  const sheets = usesSealSheets(pageScalingStrategy);
-  if (pageScalingStrategy === "seal-sheets") {
+  const policies = resolveLayouts(pageSealResults.length, pageScalingStrategy, pageLayouts);
+  const problems = new Map();
+  const sheets = policies.some(policy => policy.sheets);
+  if (policies.every(policy => policy.mode === "seal-sheets")) {
     return finishWithSheets(await file.arrayBuffer(), pageSealResults, pageSealResults.map(() => []), null, progress);
   }
-  const tryWatermarks = usesWatermarks(pageScalingStrategy);
+  const tryWatermarks = policies.some(policy => policy.watermark);
   if (tryWatermarks) progress.planningContext = createWatermarkPlanningContext(file);
-  const watermarkRecords = pageSealResults.map(record => ({ ...record,
-    seals: sheets ? record.seals.slice(0, MAX_PDF_SEALS) : record.seals }));
+  const watermarkRecords = pageSealResults.map((record, index) => ({ ...record,
+    seals: policies[index].sheets ? record.seals.slice(0, MAX_PDF_SEALS) : record.seals }));
   const recovered = new Map();
   // A logo or embedded graphic does not make a text page unsuitable for a
   // watermark. Placement and rendered recovery determine which seals fit.
   // Image-only and blank pages go straight to the selected fallback.
   const fallbackPages = tryWatermarks
-    ? pagesWithText.flatMap((hasText, index) => !hasText ? [index + 1] : []) : [];
+    ? pagesWithText.flatMap((hasText, index) => !hasText && policies[index].watermark ? [index + 1] : []) : [];
   // Only short reason labels are retained; never collect PDF text or scan data.
   const fallbackReasons = {};
   for (let index = 0; index < pagesWithText.length; index++) {
-    if (!pagesWithText[index] && tryWatermarks) fallbackReasons[index + 1] = "This page has no extractable text.";
+    if (!pagesWithText[index] && policies[index].watermark) fallbackReasons[index + 1] = "This page has no extractable text.";
   }
   let plannedWatermarkLayout = null;
   if (tryWatermarks) {
-    const watermarkPages = pagesWithText.map((_, index) => index).filter(index => !fallbackPages.includes(index + 1));
+    const watermarkPages = pagesWithText.map((_, index) => index).filter(index => policies[index].watermark && pagesWithText[index]);
     if (watermarkPages.length) {
       plannedWatermarkLayout = await planPdfWatermarks(file, watermarkRecords, watermarkPages, progress);
       for (const index of watermarkPages) if (!plannedWatermarkLayout[index]) {
@@ -111,48 +114,23 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
   async function renderAttempt() {
     signal?.throwIfAborted();
     const pdf = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
-    const font = sheets ? null : await pdf.embedFont(StandardFonts.Helvetica);
+    const font = policies.some(policy => policy.footer) ? await pdf.embedFont(StandardFonts.Helvetica) : null;
     const pages = pdf.getPages();
     if (pages.length !== pageSealResults.length) throw new Error("PDF page count changed while sealing");
 
-    const PANEL_PADDING = 10;
     const watermarkLayout = plannedWatermarkLayout?.map((layout, index) => fallbackPages.includes(index + 1) ? null : layout) ?? null;
     if (watermarkLayout?.some(Boolean)) {
       await stampWatermarks(pdf, watermarkLayout, watermarkRecords, progress);
     }
     for (let pageIndex = pageSealResults.length - 1; pageIndex >= 0; pageIndex -= 1) {
-      if (sheets || watermarkLayout?.[pageIndex]) continue;
+      if (!policies[pageIndex].footer || watermarkLayout?.[pageIndex]) continue;
       await sealingCheckpoint(progress, "placing", pageIndex + 1, pageSealResults.length);
-      let page = pdf.getPage(pageIndex);
-      const qrValues = pageSealResults[pageIndex].seals;
-      const qrSymbols = qrValues.map(value => createQRedQrSymbol(value));
-      const { width, height } = visiblePageGeometry(page);
-      const resolvedPageScalingStrategy = resolvePageScalingStrategy(tryWatermarks ? "automatic" : pageScalingStrategy, width, height);
-      const layout = planFooterLayout(width, qrSymbols.length, {
-        legal: resolvedPageScalingStrategy === "legal-footer", navigation: pageIndex === 0,
-      });
-      // Four dense v40 symbols can fit mathematically in a three-inch footer
-      // while becoming too small to photograph. Never silently emit such a
-      // fallback if the original-page 2x2 watermarks failed their preflight.
-      const minModulePoints = Math.min(...qrSymbols.map(symbol =>
-        layout.qrSize / (symbol.modules.size + 8)));
-      if (minModulePoints < MIN_FOOTER_MODULE_POINTS) {
-        throw new Error(`PDF page ${pageIndex + 1} has too many dense QR seals for a readable footer. Choose a layout with appended seal sheets.`);
+      try {
+        await placeFooter(pdf, pageIndex, pageSealResults[pageIndex], policies[pageIndex], font);
+      } catch (error) {
+        signal?.throwIfAborted();
+        problems.set(pageIndex + 1, error.message);
       }
-      const { footerMargin, footerHeight } = layout;
-      page = await applyPageScaling(pdf, pageIndex, page, resolvedPageScalingStrategy, footerHeight);
-      page.drawRectangle({ x: footerMargin, y: footerMargin, width: layout.panelWidth, height: layout.panelHeight, color: rgb(1, 1, 1), opacity: 0.94 });
-      page.drawText(FOOTER_CAPTION, { ...layout.caption, size: FOOTER_CAPTION_SIZE, font, color: rgb(0.05, 0.12, 0.22) });
-      if (layout.entry) drawQrSymbol(page, createEntryQrSymbol(), layout.entry, 0);
-      qrSymbols.forEach((symbol, index) => {
-        const column = index % layout.columns;
-        const row = Math.floor(index / layout.columns);
-        const x = footerMargin + (layout.qrOffsetX ?? PANEL_PADDING) + (column * (layout.qrSize + layout.gap));
-        const y = footerMargin + (layout.qrOffsetY ?? PANEL_PADDING) + ((layout.rows - row - 1) * (layout.qrSize + layout.gap));
-        const box = { x, y, width: layout.qrSize, height: layout.qrSize };
-        page.drawRectangle({ ...box, color: rgb(1, 1, 1) });
-        drawQrSymbol(page, symbol, box, 0);
-      });
     }
 
     await sealingCheckpoint(progress, "saving");
@@ -166,7 +144,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
         onFailure: (index, reason) => { failureReasons[index + 1] = reason; },
         onPartial: (index, parts, layout) => {
           survivingParts.set(index, parts);
-          if (sheets && parts.length > (recovered.get(index)?.parts.length || 0)) recovered.set(index, { parts, layout });
+          if (policies[index].sheets && parts.length > (recovered.get(index)?.parts.length || 0)) recovered.set(index, { parts, layout });
         },
       });
     }
@@ -279,7 +257,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
   // smaller text-only instruction before extending the original page.
   if (rendered.watermarkLayout?.[0] && !rendered.watermarkLayout[0].entry) {
     const prior = plannedWatermarkLayout[0];
-    for (const textOnly of sheets ? [false] : [false, true]) {
+    for (const textOnly of policies[0].sheets ? [false] : [false, true]) {
       const entry = await findEntryForWatermark(file, prior.boxes, { pageAligned: prior.pageAligned, textOnly, ...progress });
       if (!entry) continue;
       plannedWatermarkLayout[0] = { ...prior, [textOnly ? "entryText" : "entry"]: entry };
@@ -292,7 +270,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       }
       plannedWatermarkLayout[0] = prior;
     }
-    if (!sheets && !rendered.watermarkLayout[0].entry && !rendered.watermarkLayout[0].entryText) {
+    if (policies[0].footer && !rendered.watermarkLayout[0].entry && !rendered.watermarkLayout[0].entryText) {
       // The instruction is mandatory. If even text cannot fit safely, use
       // the standard footer, which reserves space for the same caption.
       fallbackPages.push(1);
@@ -302,13 +280,16 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
       if (rendered.failed.length) throw new Error("The sealed PDF could not retain readable verification instructions and watermarks.");
     }
   }
+  for (const number of fallbackPages) {
+    if (policies[number - 1].strict) problems.set(number, fallbackReasons[number]);
+  }
+  const onPageParts = watermarkRecords.map(({ seals }, index) =>
+    !policies[index].sheets || rendered.watermarkLayout?.[index] ? seals.map((_, part) => part) : []);
   if (sheets) {
-    const onPageParts = watermarkRecords.map(({ seals }, index) =>
-      rendered.watermarkLayout?.[index] ? seals.map((_, part) => part) : []);
     let restored = false;
     for (const number of [...fallbackPages]) {
       const index = number - 1;
-      if (!pagesWithText[index] || pageSealResults[index].seals.length < 2) continue;
+      if (!policies[index].sheets || !pagesWithText[index] || pageSealResults[index].seals.length < 2) continue;
       const partial = await partialWatermark(file, watermarkRecords, index, recovered.get(index), progress);
       if (!partial) continue;
       onPageParts[index] = partial.parts;
@@ -319,12 +300,23 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     }
     if (restored) {
       rendered = await renderAttempt();
-      if (rendered.failed.length) throw new Error("The final partial watermarks could not be verified.");
+      for (const index of rendered.failed) problems.set(index + 1, rendered.failureReasons[index + 1] ?? "The partial watermark could not be verified.");
     }
-    return finishWithSheets(rendered.sealedBytes, pageSealResults, onPageParts, rendered.watermarkLayout, progress);
   }
-  const { sealedBytes, watermarkLayout } = rendered;
-  fallbackPages.sort((a, b) => a - b);
-  return { blob: new Blob([sealedBytes], { type: "application/pdf" }), watermarkLayout,
-    pageSealStrings: pageSealResults.map(record => record.seals), footerPages: fallbackPages, footerReasons: fallbackReasons };
+  const needsBackup = pageSealResults.some(({ seals }, index) => onPageParts[index].length < seals.length);
+  const first = rendered.watermarkLayout?.[0];
+  if (policies[0]?.strict && first && !first.entry && !first.entryText && !needsBackup) {
+    problems.set(1, "No space for the verification instruction. Choose a footer or separate seal pages.");
+  }
+  let { sealedBytes, watermarkLayout } = rendered;
+  if (policies.some(policy => policy.manual)) {
+    sealedBytes = await renderManualPages({ file, sealedBytes, pageSealResults, policies, problems, needsBackup, progress });
+  }
+  if (problems.size) throw new PageLayoutError(Array.from(problems, ([pageNumber, reason]) => ({ pageNumber, reason })));
+  const footerPages = policies.flatMap((policy, index) => policy.footer && !watermarkLayout?.[index] ? [index + 1] : []);
+  const footerReasons = Object.fromEntries(footerPages.filter(number => fallbackReasons[number]).map(number => [number, fallbackReasons[number]]));
+  const result = sheets ? await finishWithSheets(sealedBytes, pageSealResults, onPageParts, watermarkLayout, progress)
+    : { blob: new Blob([sealedBytes], { type: "application/pdf" }), watermarkLayout,
+      pageSealStrings: pageSealResults.map(record => record.seals) };
+  return { ...result, footerPages, footerReasons };
 }

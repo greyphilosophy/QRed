@@ -4,6 +4,7 @@ import { encodedBodyCandidates, selectBodyEncoding } from "../sealCompression.js
 import { chunkHeaderBytes, MAX_CHUNKS, sealEnvelopeOverhead, utf8 } from "../sealFormat.js";
 import { evidenceBodyBudget, MAX_PDF_SEALS, recordCapacity, recordQrCount } from "../sealBudget.js";
 import { qredPayloadCapacity } from "../qredQr.js";
+import { PageLayoutError } from "./pageLayoutError.js";
 import { isLetterSizedPage } from "./pageScaling.js";
 import { MIN_FOOTER_MODULE_POINTS, planFooterLayout } from "./qrLayout.js";
 export { evidenceBodyBudget } from "../sealBudget.js";
@@ -78,7 +79,7 @@ export async function planPageEvidence(page, { attested = false, multiple = fals
     return withoutBaseline();
   if (baseLength + minimumHeader > capacity) {
     const remedy = maxPageSeals < MAX_CHUNKS ? "Choose a layout with appended seal sheets." : "Split this page's content.";
-    throw new Error(`PDF page ${page.pageNumber || 1} exceeds the ${maxPageSeals}-QR limit. ${remedy}`);
+    throw new PageLayoutError([{ pageNumber: page.pageNumber || 1, reason: `This page exceeds the ${maxPageSeals}-QR limit. ${remedy}` }]);
   }
   const budgetOptions = { attested, multiple, maxPageSeals };
   let budget = evidenceBodyBudget(baseLength, budgetOptions);
