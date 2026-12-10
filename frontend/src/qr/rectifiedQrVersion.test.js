@@ -59,6 +59,9 @@ it("requires printed BCH evidence instead of guessing the grid size from the cor
   expect(readRectifiedQrVersion(gray, side, corners)).toBeUndefined();
 });
 
+// The version comes from public BCH-protected QR structure, independently
+// of any document text. A damaged fixed-threshold read can match the wrong
+// size within three bits. Prefer a closer match from local finder contrast.
 it("prefers a clean locally measured version word over a one-bit match to the wrong size", () => {
   const { gray, side, corners, map, size } = printedVersion(31, {
     ink: 185, paper: 225, finders: true, accuratePitch: true, shear: 0,

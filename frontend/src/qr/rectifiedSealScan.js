@@ -146,8 +146,6 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
       x: tl.x + (u * size - 3.5) * (tr.x - tl.x) / (size - 7) + (v * size - 3.5) * (bl.x - tl.x) / (size - 7),
       y: tl.y + (u * size - 3.5) * (tr.y - tl.y) / (size - 7) + (v * size - 3.5) * (bl.y - tl.y) / (size - 7),
     });
-    // A partly covered third finder still needs consistent module spacing
-    // and a BCH-readable version before it can propose a grid.
     if (strong < 3 && corners.some(p => Math.abs(p.pitch * size / (SIDE * INTERIOR) - 1) > .15)) {
       prepared.set(region, null); return null;
     }
