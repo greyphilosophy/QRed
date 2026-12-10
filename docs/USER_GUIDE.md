@@ -193,9 +193,14 @@ QRed can retry a faint seal using the parts it already read from this photo.
 Check flagged text even when the signature is valid.
 See [scanner acceptance](SCANNER_ACCEPTANCE.md).
 
-After a failed scan, **Save scan photo** exports the original photo and
-capture metadata as a ZIP. Reopen it with the file picker. It may contain
-sensitive images; share intentionally. See [scan metadata](SCAN_PHOTO_METADATA.md).
+If a scan fails in **Camera**, tap **Dismiss** to clear the message and
+keep the camera open. Tap **Capture now** when you’re ready to retry.
+**Close** exits the camera.
+
+If you want a copy of the failed photo, choose **Save scan photo** before
+dismissing the message. When available, this saves the original photo and
+capture metadata as a ZIP. Reopen it with the file picker. The ZIP may
+contain sensitive images. See [scan metadata](SCAN_PHOTO_METADATA.md).
 
 ### Review results
 

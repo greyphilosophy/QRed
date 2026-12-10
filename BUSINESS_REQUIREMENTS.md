@@ -76,7 +76,7 @@ Contract: [ACCOUNT_ATTESTATION](docs/ACCOUNT_ATTESTATION.md).
 
 ### BR-10 — Bounded workflows
 
-Bound scanner, decompression and OCR resources; support cancellation, retakes and cleanup. Explain incomplete, uncertain and unauthenticated outcomes. Do not persist document evidence in browser storage or promise forensic erasure.
+Bound scanner, decompression and OCR resources; support cancellation, retakes and cleanup. Let users dismiss failed scans in the main camera without closing it or triggering another capture. Explain incomplete, uncertain and unauthenticated outcomes. Do not persist document evidence in browser storage or promise forensic erasure.
 
 Contract: [SCANNER_ACCEPTANCE](docs/SCANNER_ACCEPTANCE.md).
 
