@@ -52,13 +52,22 @@ The successful run [47565163217](https://github.com/greyphilosophy/QRed/actions/
 ## Browser module organization
 
 The former deployment and photo modules are now split by responsibility.
-The deployment-document shard owns the PDF sealing, rendered-QR upload and
-camera scanning files. The catch-all retains key management, static endpoints
-and new unassigned files. Photo-intensive owns the freshly sealed document
-photo module; network-privacy owns the guided-review case; photo-other runs
-the accuracy, offline and remaining review cases. The actual pytest collection
-coverage guard still checks that every parameterized node is assigned once.
-No runner names or required gates change.
+The browser job names are stable. The selection plan groups complete modules
+with shorter jobs to balance elapsed time while keeping shared fixtures together.
+
+| Job | Browser coverage |
+| --- | --- |
+| `deployment-document` | PDF sealing and rendered QR uploads |
+| `pdf-home` | Home PDF loading and camera scanning |
+| `pdf-standalone` | Standalone PDF loading and both watermark exact-file routes |
+| `exact-pdf-browser` | Both seal-sheet exact-file routes |
+| `auth-and-corrupt` | Stateless accounts, corrupt PDFs and photo OCR accuracy |
+| `photo-intensive` | Freshly sealed document photos |
+| `network-privacy` | Network privacy and guided photo review |
+| `photo-other` | Offline photos and remaining review cases |
+
+The catch-all retains key management, static endpoints and new unassigned
+files. The collection guard checks every parameterized case across all jobs.
 
 ## Inventory-backed guard execution
 
