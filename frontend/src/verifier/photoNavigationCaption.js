@@ -59,7 +59,7 @@ export async function locateNavigationCaption(canvas, words, codes, { pageNumber
       Math.abs(line.x0 + line.x1 - code.x0 - code.x1) <= size * .4 &&
       width >= size * 1.6 && width <= size * 2.8 && line.y1 - line.y0 < size * .4;
   };
-  if (found.length) return found.length === 1 && centeredBelow(found[0]) ? { line, code: found[0] } : null;
+  if (found.length) return decoded && centeredBelow(found[0]) ? { line, code: found[0] } : null;
   const left = Math.max(0, Math.floor(line.x0 - width * .25)), top = Math.max(0, Math.floor(line.y0 - width));
   const right = Math.min(canvas.width, Math.ceil(line.x1 + width * .25));
   const height = Math.floor(line.y0) - top, cropWidth = right - left;
@@ -70,9 +70,10 @@ export async function locateNavigationCaption(canvas, words, codes, { pageNumber
     const context = crop.getContext("2d", { willReadFrequently: true });
     context.drawImage(canvas, left, top, cropWidth, height, 0, 0, cropWidth, height);
     const image = context.getImageData(0, 0, cropWidth, height), histogram = new Uint32Array(256);
+    const levels = new Uint8Array(cropWidth * height);
     for (let i = 0; i < image.data.length; i += 4) {
       const gray = Math.round((image.data[i] + image.data[i + 1] + image.data[i + 2]) / 3);
-      histogram[gray]++; image.data[i] = gray;
+      histogram[gray]++; levels[i / 4] = gray;
     }
     // Dark QR modules occupy only part of this crop. The median samples paper.
     let count = 0, dark, paper;
@@ -82,25 +83,35 @@ export async function locateNavigationCaption(canvas, words, codes, { pageNumber
       if (count >= cropWidth * height * .55) { paper = gray; break; }
     }
     if (paper - dark < 20) return null;
-    const threshold = (dark + paper) / 2;
-    for (let i = 0; i < image.data.length; i += 4)
-      image.data[i] = image.data[i + 1] = image.data[i + 2] = image.data[i] < threshold ? 0 : 255;
-    context.putImageData(image, 0, 0);
-    const result = await prepareImage(crop, { signal });
-    try {
+    // A second, darker cutoff separates blurred modules when the midpoint
+    // merges them. Both attempts use the same measured grayscale crop.
+    const decode = async fraction => {
       signal.throwIfAborted();
-      const links = result.codes.filter(code => code.kind === "navigation");
-      if (links.length !== 1) return null;
-      const link = links[0], code = { kind: "navigation", x0: left + link.x0, y0: top + link.y0,
-        x1: left + link.x1, y1: top + link.y1 };
-      // Keep only the symbol actually decoded from this crop. Later pixel
-      // accounting needs its original-page geometry, not a guessed QR based
-      // on the caption. Translate every measured corner/finder together.
-      if (link.symbol) code.symbol = { ...link.symbol,
-        location: Object.fromEntries(Object.entries(link.symbol.location ?? {}).map(([key, point]) => [key,
-          Number.isFinite(point?.x) && Number.isFinite(point?.y)
-            ? { ...point, x: left + point.x, y: top + point.y } : point])) };
-      return centeredBelow(code) ? { line, code } : null;
-    } finally { result.canvas.width = result.canvas.height = 0; }
+      const threshold = dark + (paper - dark) * fraction;
+      for (let i = 0; i < image.data.length; i += 4)
+        image.data[i] = image.data[i + 1] = image.data[i + 2] = levels[i / 4] < threshold ? 0 : 255;
+      context.putImageData(image, 0, 0);
+      const result = await prepareImage(crop, { signal });
+      try {
+        signal.throwIfAborted();
+        return result.codes;
+      } finally { result.canvas.width = result.canvas.height = 0; }
+    };
+    let detected = await decode(.5);
+    if (!detected.length) {
+      const url = words[line.indices[2]];
+      if (url.text !== "qred.org" && !(url.confidence >= 0 && url.confidence < OCR_REVIEW_THRESHOLD)) return null;
+      detected = await decode(.4);
+    }
+    const links = detected.filter(code => code.kind === "navigation");
+    if (links.length !== 1 || links[0].symbol?.data !== ENTRY_URL || links[0].symbol.version !== 1) return null;
+    const link = links[0], code = { kind: "navigation", x0: left + link.x0, y0: top + link.y0,
+      x1: left + link.x1, y1: top + link.y1 };
+    // Translate all measured corners and finders into page coordinates.
+    code.symbol = { ...link.symbol,
+      location: Object.fromEntries(Object.entries(link.symbol.location ?? {}).map(([key, point]) => [key,
+        Number.isFinite(point?.x) && Number.isFinite(point?.y)
+          ? { ...point, x: left + point.x, y: top + point.y } : point])) };
+    return centeredBelow(code) ? { line, code } : null;
   } finally { crop.width = crop.height = 0; }
 }

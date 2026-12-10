@@ -1,7 +1,7 @@
 // Review decisions describe a person's observations. They never change an OCR
 // result, signature verdict, or the signed reference, and are never persisted.
 export const REVIEW_DECISIONS = { matches: "No difference", differs: "Difference found", unsure: "Can't tell" };
-export const ARTWORK_REVIEW_DECISIONS = { matches: "Looks original", differs: "Looks added", unsure: "Can't tell" };
+export const ORIGINALITY_DECISIONS = { matches: "Looks original", differs: "Looks added", unsure: "Can't tell" };
 
 export function findingBoxes(difference, comparison) {
   return difference.boxes || (difference.wordIndices || []).flatMap(index => {
@@ -51,10 +51,40 @@ function reason(d) {
   return "Text to check";
 }
 
+// An OCR line may span separate columns. Partition only complete, located
+// word sequences, using a gap of four word heights at the capture's scale.
+function separateExtras(difference, byIndex) {
+  if (difference.expected || !difference.observed || (difference.wordIndices?.length ?? 0) < 2 ||
+      difference.boxes || difference.sourceReading || difference.observations)
+    return [difference];
+  const words = difference.wordIndices.map(i => byIndex.get(i));
+  if (words.some(w => !w?.bbox || !w.text) || words.map(w => w.text).join(" ") !== difference.observed)
+    return [difference];
+  const groups = [];
+  let bounds, height;
+  for (const word of words) {
+    const b = word.bbox;
+    if (!bounds || Math.max(b.x0 - bounds.x1, bounds.x0 - b.x1, b.y0 - bounds.y1, bounds.y0 - b.y1)
+        > 4 * Math.max(height, b.y1 - b.y0)) {
+      groups.push([]);
+      bounds = { ...b };
+      height = b.y1 - b.y0;
+    } else {
+      bounds.x0 = Math.min(bounds.x0, b.x0); bounds.y0 = Math.min(bounds.y0, b.y0);
+      bounds.x1 = Math.max(bounds.x1, b.x1); bounds.y1 = Math.max(bounds.y1, b.y1);
+      height = Math.max(height, b.y1 - b.y0);
+    }
+    groups.at(-1).push(word);
+  }
+  return groups.length === 1 ? [difference] : groups.map(group => ({ ...difference,
+    observed: group.map(w => w.text).join(" "), wordIndices: group.map(w => w.sourceIndex),
+    boxes: group.map(w => w.bbox) }));
+}
+
 // Table rules can produce a very wide OCR box and several weak, overlapping
 // "words" on that same engine line. Layout comparison can split them across
 // signed columns. Keep all their text and boxes together for one decision.
-function groupOverlappingExtras(source) {
+function groupReviewDifferences(source) {
   const differences = source.differences || [], byIndex = new Map((source.words || []).map(w => [w.sourceIndex, w]));
   const lines = new Map(), merged = new Map(), used = new Set();
   for (const difference of differences) {
@@ -82,7 +112,7 @@ function groupOverlappingExtras(source) {
     merged.set(overlapping[0].difference, combined);
     overlapping.slice(1).forEach(g => used.add(g.difference));
   }
-  return differences.filter(d => !used.has(d)).map(d => merged.get(d) || d);
+  return differences.filter(d => !used.has(d)).flatMap(d => merged.get(d) || separateExtras(d, byIndex));
 }
 
 export function createReviewItems(comparison) {
@@ -112,7 +142,7 @@ export function createReviewItems(comparison) {
   }
   function addComparison(source, prefix) {
     const covered = new Set();
-    for (const [index, d] of groupOverlappingExtras(source).entries()) {
+    for (const [index, d] of groupReviewDifferences(source).entries()) {
       (d.wordIndices || []).forEach(i => covered.add(i));
       add(`${prefix}-${index}`, d, source, { source: prefix,
         ...(d.review === "sourceConsistent" ? { inspection: true, showSignedText: Boolean(d.expected),
@@ -122,7 +152,8 @@ export function createReviewItems(comparison) {
           ] } : d.review === "missingObservation" ? { inspection: true,
           readings: [{ label: "Before sealing", text: d.sourceReading }, { label: "Now", text: "Not read" }] } : {}),
         notes: d.review === "sourceConsistent"
-          ? ["OCR read the same characters in the same place before sealing. The image could not be confirmed pixel for pixel; check the wording here."]
+          ? [d.expected ? "OCR read the same characters in the same place before sealing. The image could not be confirmed pixel for pixel; check the wording here."
+            : "QRed read the same marks here before sealing. Check the photo for any added text."]
           : d.review === "missingObservation"
             ? ["OCR saw a mark here before sealing. Check whether it is still visible."]
           : prefix === "original" ? ["The first reading found this. Check the original photo; contrast enhancement can hide pale marks."] : [],
@@ -155,11 +186,16 @@ export function createReviewItems(comparison) {
       notes: ["The two readings disagree. Compare the original photo with the signed reference."],
     });
   }
-  for (const [index, marking] of (comparison.markings || []).entries()) {
-    add(`marking-${index}`, marking, comparison, { reason: "QRed marking", inspection: true,
-      notes: ["This reading is beside a QRed code. It is not authenticated document text; inspect the original marking."],
-    });
+  function addMarkings(source, original = false) {
+    for (const [index, marking] of (source.markings || []).entries()) {
+      add(`${original ? "original-" : ""}marking-${index}`, marking, source, {
+        reason: "QRed marking", inspection: true, marking: true,
+        notes: original ? ["The first reading found this marking. Check the original photo for faint additions."] : [],
+      });
+    }
   }
+  addMarkings(comparison);
+  if (comparison.originalComparison) addMarkings(comparison.originalComparison, true);
   for (const [index, overlap] of (comparison.navigationOverlaps || []).entries()) {
     const { readings, ...difference } = overlap;
     add(`navigation-overlap-${index}`, difference, comparison, { reason: "QRed mark overlaps text", inspection: true,

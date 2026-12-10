@@ -56,6 +56,10 @@
         "frontend/src/vc/BirthDateCheck.test.jsx",
         "frontend/src/verifier/sealingOcr.acceptance.test.js",
         "frontend/src/verifier/ocrBaselineComparison.test.js",
+        "frontend/src/verifier/reviewFindings.test.js",
+        "frontend/src/verifier/ReviewReading.navigation.test.jsx",
+        "frontend/src/verifier/photoNavigationCaption.test.js",
+        "frontend/src/verifier/photoNavigationCaptionController.test.js",
         "frontend/src/verifier/PhotoTextVerification.test.jsx",
         "tests/test_sealing_ocr_acceptance.py",
         "tests/test_photo_review_workflow.py"

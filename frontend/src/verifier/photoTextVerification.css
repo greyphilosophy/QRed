@@ -31,6 +31,7 @@
 .difference-visuals.with-reference { align-items: start; margin-top: 0; }
 .with-reference .difference-detail { grid-column: 1 / -1; }
 .review-sealed-text { min-width: 0; align-self: center; }
+.review-sealed-text .review-wording .photo-note { margin: .25rem 0 0; line-height: 1.4; }
 .review-sealed-text .review-wording > strong { display: block; margin-bottom: .3rem; }
 .photo-check .review-decisions .review-choice { margin: 0; }
 .review-options { margin-top: .65rem; border-top: 1px solid #cbd5e1; }

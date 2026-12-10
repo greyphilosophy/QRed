@@ -216,12 +216,25 @@ additional text. Text comparisons use **No difference**
 when the original document agrees with the sealed text (including when OCR
 invented text); **Difference found** for actual added, changed or missing
 text or unexpected marks; and **Can’t tell** if you cannot decide.
-For unclear lettering over artwork, QRed asks **Does this look like part of
-the original document?** Choose **Looks original**, **Looks added**, or
+
+**Possible extra text** means QRed read something in the photo that it could
+not match to the sealed text. A logo or graphic can look like words. Distant
+highlights get separate close-ups and answers when QRed can locate the words
+individually. Check the highlighted area in each close-up.
+
+For possible extra text and unclear lettering over artwork, QRed asks
+**Does this look like part of the original document?** Choose **Looks original**, **Looks added**, or
 **Can’t tell**. The choices retain their left-to-right order and green, red,
 and neutral outlines. In the review summary, **Looks original** counts under
 **No difference**, and **Looks added** counts under **Difference found**.
 These are visual observations, not changes to the seal authentication result.
+
+**QRed marking** asks you to inspect a code or the caption beside it. If
+QRed shows **Standard caption**, compare “Verify at qred.org” with the
+printed words, letter by letter. The standard caption is a printing guide.
+It is separate from the signed document text. Choose **Can’t tell** if
+you cannot read it. You can enlarge the close-up and turn off the highlight.
+
 Original OCR observations can resolve ambiguity only after independent
 recognition. Signed wording is never a recognition hint.
 
