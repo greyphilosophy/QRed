@@ -8,9 +8,7 @@ function grayAt(image, x, y) {
   return image.data[at + 3] === 255 && image.data[at + 1] === value && image.data[at + 2] === value ? value : null;
 }
 
-// Finder estimates can be a pixel out. Measure the top finder's actual seven-
-// module edge, including its antialias coverage. This only proposes geometry;
-// every original pixel must subsequently match the reconstructed symbol.
+// Measure the top finder's seven-module edge including antialias coverage.
 function measuredGrid(image, left, top, corner, estimatedUnit) {
   const y = Math.round(corner.y + estimatedUnit * .5) - top;
   let first = Math.round(corner.x + estimatedUnit * 3.5) - left, last = first;
@@ -28,9 +26,7 @@ function measuredGrid(image, left, top, corner, estimatedUnit) {
   return { x, y: y0, size };
 }
 
-// Use the same bounded compound vector path and decimal coordinates that QRed
-// prints. A different rasterizer, photograph, rotation or subpixel placement
-// may decline this proof; none is made approximately equal to our template.
+// Reproduce the printed compound vector path and decimal coordinates.
 function drawTemplate(canvas, size) {
   canvas.width = canvas.height = size;
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -80,8 +76,6 @@ export function confirmNavigationInk(canvas, codes, { pageNumber, signal } = {})
   const template = document.createElement("canvas");
   try {
     const pixels = drawTemplate(template, grid.size);
-    // Only three integer row positions are considered. Finding a match never
-    // changes pixels or expands the OCR word area that can be accounted for.
     for (const offset of [0, -1, 1]) {
       signal?.throwIfAborted();
       const y = grid.y + offset;
