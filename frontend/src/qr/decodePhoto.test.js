@@ -263,6 +263,60 @@ it("uses strong page-pattern evidence for a direct read before inspecting other 
   expect(scanRectifiedSeal).not.toHaveBeenCalled();
 });
 
+// Strong full-page patterns justify trying alignment after a direct miss.
+// Early compact discovery can preempt that attempt, but deferral must still
+// let the regional reader discover patches if alignment misses too.
+it.each([true, false])("defers compact discovery after a promising direct miss (alignment succeeds: %s)", async aligned => {
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  inspectPageAligned.mockReturnValue({ status: "ready", candidateCount: 1, bestScore: .85 });
+  paleWatermarkRegions.mockReturnValue([{ x: 30, y: 40, width: 160, height: 160 }]);
+  if (aligned) scanRectifiedSeal.mockReturnValueOnce({ seal: single });
+  scanWatermarkRegions.mockReturnValue([{ seal: single }]);
+
+  const result = decodePhoto(image, { returnPayload: true });
+  expect(result).toEqual({ status: "found", text: single });
+  expect(scanPageAlignedPreview).toHaveBeenCalledOnce();
+  expect(scanPageAlignedPreview).toHaveBeenCalledBefore(scanRectifiedSeal);
+  expect(scanRectifiedSeal).toHaveBeenCalledOnce();
+  expect(scanRectifiedSeal).toHaveBeenCalledWith(image, expect.objectContaining({ searchRadius: 12 }));
+  expect(paleWatermarkRegions).not.toHaveBeenCalled();
+  if (aligned) expect(scanWatermarkRegions).not.toHaveBeenCalled();
+  else {
+    expect(scanWatermarkRegions).toHaveBeenCalledOnce();
+    expect(scanRectifiedSeal).toHaveBeenCalledBefore(scanWatermarkRegions);
+    expect(scanWatermarkRegions.mock.calls[0][1]).not.toHaveProperty("regions");
+  }
+  await expect(verifyQRedSeals([result.text], publicKey)).resolves.toMatchObject({ status: "VALID" });
+});
+
+// A chunk already read from a dark crop changes the priority. Deferring
+// discovery here would discard the chance to reuse measured patches when
+// searching for the remaining chunks ahead of other layout guesses.
+it("measures and reuses compact regions first despite strong page patterns when a footer chunk survives", async () => {
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  footerQrRegions.mockReturnValue([{ x: 10, y: 170, width: 60, height: 60 }]);
+  scanFooterSeals.mockReturnValueOnce([code(multiple[0])]);
+  inspectPageAligned.mockReturnValue({ status: "ready", candidateCount: 1, bestScore: .85 });
+  prepareCurvedPageScan.mockReturnValue({ preferred: true, scan: scanCurvedPageSeal });
+  const patches = [{ x: 30, y: 40, width: 160, height: 160 }];
+  paleWatermarkRegions.mockReturnValue(patches);
+  scanWatermarkRegions.mockReturnValue(multiple.slice(1).map(seal => ({ seal })));
+  const onProgress = vi.fn();
+
+  const result = decodePhoto(image, { returnPayload: true, onProgress });
+  expect(onProgress.mock.calls[0][0]).toEqual({ status: "found-multiple", texts: [multiple[0]] });
+  expect(scanFooterSeals).toHaveBeenCalledBefore(scanPageAlignedPreview);
+  expect(scanPageAlignedPreview).toHaveBeenCalledBefore(paleWatermarkRegions);
+  expect(paleWatermarkRegions).toHaveBeenCalledOnce();
+  expect(paleWatermarkRegions).toHaveBeenCalledBefore(scanWatermarkRegions);
+  expect(scanWatermarkRegions).toHaveBeenCalledOnce();
+  expect(scanWatermarkRegions.mock.calls[0][1].regions).toBe(patches);
+  expect(scanCurvedPageSeal).not.toHaveBeenCalled();
+  expect(scanRectifiedSeal).not.toHaveBeenCalled();
+  expect(result).toEqual({ status: "found-multiple", texts: multiple });
+  await expect(verifyQRedSeals(result.texts, publicKey)).resolves.toMatchObject({ status: "VALID" });
+});
+
 it("prioritizes a measured compact region before whole-page alignment and still authenticates its bytes", async () => {
   inspectPageAligned.mockReturnValue({ status: "ready", candidateCount: 0, bestScore: 0 });
   paleWatermarkRegions.mockReturnValue([{ x: 30, y: 40, width: 160, height: 160 }]);
@@ -278,6 +332,9 @@ it("prioritizes a measured compact region before whole-page alignment and still 
     .resolves.toMatchObject({ status: "INVALID" });
 });
 
+// Retry an interrupted promoted scan in its later slot. Repeating a
+// completed miss with identical settings spends time needed for wider
+// or deeper recovery. The same rule applies to the curved reader below.
 it("does not repeat a completed promoted region miss and keeps the deeper page fallback", () => {
   inspectPageAligned.mockReturnValue({ status: "ready", candidateCount: 0, bestScore: 0 });
   paleWatermarkRegions.mockReturnValue([{ x: 30, y: 40, width: 160, height: 160 }]);
@@ -311,6 +368,8 @@ it("retries an interrupted promoted region pass and retains the chunk it already
   expect(onProgress).toHaveBeenCalledTimes(4);
 });
 
+// An interrupted discovery must leave the reader free to search again.
+// Passing an empty list would mark the search complete and suppress recovery.
 it.each([false, true])("only reuses an empty compact-region discovery if it completed (interrupted: %s)", interrupted => {
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now);
@@ -578,6 +637,10 @@ it("caps a promoted curved pass and retries an interrupted pass after other layo
   expect(scanPageAlignedImage).not.toHaveBeenCalled();
 });
 
+// Only a complete single-code preview can skip the expensive search.
+// Navigation links and ordinary QR text must not hide a watermark, and
+// one chunk must not stop four-code recovery. The verifier still has
+// to authenticate the recovered bytes.
 it("returns a complete preview seal after a quick page miss and still requires signature verification", async () => {
   scanWatermarkPreview.mockReturnValue(code(single));
   const action = decodePhoto(image, { returnPayload: true });
@@ -910,6 +973,9 @@ it("timestamps the specific final fallback before the worker starts it", () => {
   ]);
 });
 
+// Bound the ordinary preflight. A 12 MP jsQR miss can exhaust the watchdog
+// before footer isolation or wider recovery. Limit the quick read while
+// keeping the original pixels available for dense codes in later passes.
 it.each([[8000, 1300, 3300], [4000, 500, 1500]])(
   "leaves wider recovery reachable after the ordinary preflight allowance (%s ms overall)",
   (maxDurationMs, ordinaryStart, ordinaryEnd) => {
