@@ -21,9 +21,6 @@ function cropPixels(canvas, box) {
   return { data: context.getImageData(x, y, width, height).data, x, y, width, height };
 }
 
-// Find an actual flat fill, without thresholding faint strokes away. This is
-// deliberately limited to near-uniform digital regions; textured photographs
-// retain the normal OCR/inspection behavior.
 function dominantDarkColor(image) {
   const { data, width, height } = image, colors = new Map();
   let largest = 0, color;
@@ -37,10 +34,6 @@ function dominantDarkColor(image) {
   return largest >= width * height * .8 ? color : null;
 }
 
-// A page reader can call a wide black banner "~~" and assign it a box that
-// clips the real white lettering. That box blocks an ordinary line retry.
-// Follow the connected fill to its actual bounds and reread ALL original
-// pixels there. No signed wording determines the crop or the reading.
 export function solidFillRetries(canvas, words, maxPixels = MAX_REGION_PIXELS * 2) {
   const candidates = [];
   let attempts = 0, inspected = 0;

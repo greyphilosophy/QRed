@@ -21,6 +21,84 @@ function fixture(fill = "black") {
   return { canvas, context, before, after };
 }
 
+// The page reader can call a wide banner "~~" and clip its white lettering.
+// Recover the entire connected fill from the observed pixels alone, with
+// room around the lettering. Signed wording must never determine this crop.
+function bannerSample({ x = 20, y = 30, width = 120, height = 20, fill = "black" } = {}) {
+  const canvas = createCanvas(160, 80), context = canvas.getContext("2d");
+  context.fillStyle = "white";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = fill;
+  context.fillRect(x, y, width, height);
+  const word = { text: "~~", confidence: 12, bbox: { x0: 50, x1: 100, y0: 35, y1: 45 } };
+  return { canvas, context, word, plan: budget => solidFillRetries(canvas, [word], budget) };
+}
+
+it("starts on the measured fill and excludes diagonal contact from the inversion bounds", () => {
+  const { context, plan } = bannerSample();
+  context.fillRect(19, 29, 1, 1);
+  // The OCR box begins inside a white hole, with no black neighbor.
+  context.fillStyle = "white";
+  context.fillRect(49, 34, 3, 3);
+  expect(plan()).toMatchObject([{
+    bbox: { x0: 16, x1: 144, y0: 26, y1: 54 },
+    solidFill: { x0: 20, x1: 140, y0: 30, y1: 50 },
+  }]);
+  // A solid sample alone cannot justify inverting a sparse surrounding area.
+  context.fillRect(105, 31, 34, 18);
+  expect(plan()).toEqual([]);
+});
+
+it("rejects fills clipped by the page or either edge of the vertical search window", () => {
+  for (const bounds of [{ x: 0, width: 140 }, { width: 140 }, { y: 25, height: 25 }, { height: 25 }])
+    expect(bannerSample(bounds).plan(), JSON.stringify(bounds)).toEqual([]);
+});
+
+it("requires both the observed box and the connected fill to be four times as wide as tall", () => {
+  const { word, plan } = bannerSample({ x: 24, width: 80 });
+  word.bbox.x1 = 90;
+  expect(plan()).toHaveLength(1);
+  word.bbox.x1--;
+  expect(plan()).toEqual([]);
+  expect(bannerSample({ x: 25, width: 79 }).plan()).toEqual([]);
+});
+
+// A dark texture can contain real faint strokes. Count only identical opaque
+// colors so that thresholding cannot turn them into a uniform digital fill.
+it.each(["white", "rgb(0,1,0)", "transparent"])("checks the exact 80% fill boundary with %s pixels", fill => {
+  const { context, plan } = bannerSample();
+  const mark = (x, width, height) => {
+    if (fill === "transparent") context.clearRect(x, 35, width, height);
+    else { context.fillStyle = fill; context.fillRect(x, 35, width, height); }
+  };
+  mark(65, 10, 10);
+  expect(plan()).toHaveLength(1);
+  mark(75, 1, 1);
+  expect(plan()).toEqual([]);
+});
+
+it("limits even a uniform fill by its brightest channel", () => {
+  expect(bannerSample({ fill: "rgb(0,0,32)" }).plan()).toHaveLength(1);
+  expect(bannerSample({ fill: "rgb(0,0,33)" }).plan()).toEqual([]);
+});
+
+it("charges the sample and search region before reading and stops after two misses", () => {
+  const { canvas, context, word, plan } = bannerSample();
+  const read = context.getImageData.bind(context), sizes = [];
+  context.getImageData = (x, y, w, h) => { sizes.push(w * h); return read(x, y, w, h); };
+  expect(plan(499)).toEqual([]);
+  expect(sizes).toEqual([]);
+  expect(plan(5299)).toEqual([]);
+  expect(sizes).toEqual([500]);
+  sizes.length = 0;
+  expect(plan(5300)).toHaveLength(1);
+  expect(sizes).toEqual([500, 4800]);
+  sizes.length = 0;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  expect(solidFillRetries(canvas, [word, word, word])).toEqual([]);
+  expect(sizes).toEqual([500, 500]);
+});
+
 it("retries the whole connected inverse banner without clipping any original reading", () => {
   const f = fixture(), pixels = f.canvas.toBuffer("image/png");
   const plans = solidFillRetries(f.canvas, f.before);

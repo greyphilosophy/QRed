@@ -36,6 +36,8 @@ async function withReader(run, cornersForImage) {
   finally { reader.dispose(); vi.unstubAllGlobals(); }
 }
 
+// A clipped punctuation box can block ordinary line recovery. Reread all
+// original banner pixels without hints so an edit can contradict the seal.
 it.each(["normal", "tall"])("reads the %s white banner and flags changed status text and digits with real offline OCR", async kind => {
   await withReader(async reader => {
     const verified = await verifyQRedSeals(bannerReference.seals, bannerReference.publicKey);
