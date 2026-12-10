@@ -49,6 +49,8 @@ it.each([
     // PDF bounds. This catches the integration risk of changing the layout.
     const photo = decodePhoto({ data: image.data, width: image.width, height: image.height },
       { returnPayload: true, maxDurationMs: 30_000 });
+    // On six-code sheets, losing diagonal connections can split the ink
+    // clusters within a symbol and leave the photo missing signed records.
     expect(photo.texts?.sort()).toEqual(expected);
     // Force a partial first pass on a six-code sheet. The real fallback must
     // recover the remaining two instead of treating four as a complete sheet.

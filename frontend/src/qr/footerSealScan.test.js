@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { createQRedSeals } from "../qredSealer.js";
 import { createQRedQrSymbol } from "../qredQr.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
 import { qredPayloadFromScanResult } from "./qrPayload.js";
+import * as qrReader from "./scanQrImage.js";
 import { decodePhoto } from "./decodePhoto.js";
 import { footerQrRegions, scanFooterSeals } from "./footerSealScan.js";
 
@@ -18,21 +19,82 @@ beforeAll(async () => {
   expect(seals).toHaveLength(4);
   const symbols = seals.map(createQRedQrSymbol), pitch = 3;
   const cell = Math.max(...symbols.map(symbol => symbol.modules.size)) * pitch + 80;
-  const width = cell * 2 + 100, height = cell * 2 + 100;
-  const data = new Uint8ClampedArray(width * height * 4).fill(255);
+  image = blankImage(cell * 2 + 100, cell * 2 + 100);
   symbols.forEach(({ modules }, index) => {
-    const left = 50 + index % 2 * cell, top = 50 + Math.floor(index / 2) * cell;
-    for (let row = 0; row < modules.size; row++) for (let col = 0; col < modules.size; col++) {
-      if (!modules.get(row, col)) continue;
-      for (let dy = 0; dy < pitch; dy++) for (let dx = 0; dx < pitch; dx++) {
-        const i = ((top + row * pitch + dy) * width + left + col * pitch + dx) * 4;
-        data[i] = data[i + 1] = data[i + 2] = 20;
-      }
-    }
+    drawSymbol(image, modules, pitch, 50 + index % 2 * cell, 50 + Math.floor(index / 2) * cell);
   });
-  image = { data, width, height };
 });
 
+function blankImage(width, height) {
+  return { width, height, data: new Uint8ClampedArray(width * height * 4).fill(255) };
+}
+
+function drawSymbol({ data, width }, modules, pitch, left, top) {
+  for (let row = 0; row < modules.size; row++) for (let col = 0; col < modules.size; col++) {
+    if (!modules.get(row, col)) continue;
+    for (let dy = 0; dy < pitch; dy++) for (let dx = 0; dx < pitch; dx++) {
+      const i = ((top + row * pitch + dy) * width + left + col * pitch + dx) * 4;
+      data[i] = data[i + 1] = data[i + 2] = 20;
+    }
+  }
+}
+
+// A coarse discovery cell can bridge the four-module white gap on a dense
+// sheet and merge neighbors into one rejected region.
+it("separates six dark regions with only four modules of white between them", () => {
+  const { modules } = createQRedQrSymbol(seals[0]);
+  const pitch = 2, side = pitch * modules.size, stride = side + 4 * pitch;
+  const sheet = blankImage(1200, 1680);
+  const origins = Array.from({ length: 6 }, (_, index) => ({
+    x: 60 + index % 2 * stride, y: 60 + Math.floor(index / 2) * stride,
+  }));
+  for (const { x, y } of origins) drawSymbol(sheet, modules, pitch, x, y);
+
+  const regions = footerQrRegions(sheet);
+  expect(regions).toHaveLength(6);
+  for (const { x, y } of origins) {
+    expect(regions.some(box => Math.abs(box.x + box.width / 2 - (x + side / 2)) < 4 * pitch
+      && Math.abs(box.y + box.height / 2 - (y + side / 2)) < 4 * pitch)).toBe(true);
+  }
+});
+
+// Even on a 48 MP photo, bound the decoder's working crop. Keep the
+// original pixels for discovery and evidence. A successful decode can
+// still point at the wrong place if either scale or crop origin is lost.
+it("bounds oversized crops and reports a repeated seal once in photo coordinates", () => {
+  const photo = blankImage(1800, 1800);
+  const box = { x: 97, y: 173, width: 1601, height: 1603 };
+  const { modules } = createQRedQrSymbol(seals[0]);
+  const pitch = 6, left = box.x + 120, top = box.y + 80, side = pitch * modules.size;
+  drawSymbol(photo, modules, pitch, left, top);
+  const hash = () => createHash("sha256").update(photo.data).digest("hex");
+  const before = hash(), checkpoints = [];
+  const reader = vi.spyOn(qrReader, "scanQrImage");
+  try {
+    const codes = scanFooterSeals(photo, { regions: [box, box], onSeal: seal => checkpoints.push(seal) });
+    expect(codes.map(qredPayloadFromScanResult)).toEqual([seals[0]]);
+    expect(checkpoints).toEqual([seals[0]]);
+    expect(hash()).toBe(before);
+    expect(reader).toHaveBeenCalled();
+    for (const [pixels, width, height] of reader.mock.calls) {
+      expect(width * height).toBeLessThanOrEqual(2_500_000);
+      expect(pixels.length).toBe(width * height * 4);
+    }
+    const { topLeftCorner, topRightCorner, bottomLeftCorner, bottomRightCorner } = codes[0].location;
+    for (const [point, x, y] of [
+      [topLeftCorner, left, top], [topRightCorner, left + side, top],
+      [bottomLeftCorner, left, top + side], [bottomRightCorner, left + side, top + side],
+    ]) {
+      expect(Math.abs(point.x - x)).toBeLessThan(pitch);
+      expect(Math.abs(point.y - y)).toBeLessThan(pitch);
+    }
+  } finally {
+    reader.mockRestore();
+  }
+});
+
+// Whole-frame finder triples can span neighboring symbols. Isolate the
+// candidates first, then parse and verify the recovered payloads separately.
 it("isolates adjacent symbols, preserves original pixels and requires normal signatures", async () => {
   const hash = () => createHash("sha256").update(image.data).digest("hex");
   const before = hash();

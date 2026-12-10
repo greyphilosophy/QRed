@@ -1,15 +1,8 @@
-// Locate compact regions of dark print before QR decoding. Adjacent footer
-// codes can confuse a whole-frame finder triple. This is only an optical
-// candidate generator; payload parsing and signatures remain authoritative.
 import { scanQrImage } from "./scanQrImage.js";
 import { qredPayloadFromScanResult } from "./qrPayload.js";
 
 export function footerQrRegions(image, { shouldContinue = () => true, maxAreaFraction = .45 } = {}) {
   const { data, width, height } = image;
-  // Six dense codes can share a single four-module white gap. A coarse cell
-  // can straddle that gap and join neighboring codes into one rejected region.
-  // Keep cells narrower than the gap; diagonal connectivity below still joins
-  // the smaller ink clusters inside an individual QR.
   const step = Math.max(2, Math.ceil(Math.max(width, height) / 480));
   const cols = Math.ceil(width / step), rows = Math.ceil(height / step);
   const occupied = new Uint8Array(cols * rows);
@@ -56,8 +49,6 @@ export function scanFooterSeals(image, { shouldContinue = () => true, onSeal, re
   const codes = [], found = new Set();
   for (const box of regions ?? footerQrRegions(image, { shouldContinue })) {
     if (!shouldContinue()) break;
-    // Keep the working crop bounded even for a 48 MP upload. Candidate
-    // detection and retained evidence always use the original photograph.
     const scale = Math.max(1, Math.ceil(Math.sqrt(box.width * box.height / 2_500_000)));
     const width = Math.ceil(box.width / scale), height = Math.ceil(box.height / scale);
     const data = new Uint8ClampedArray(width * height * 4);
