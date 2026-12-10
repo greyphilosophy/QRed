@@ -1,10 +1,5 @@
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname } from "node:path";
-import { createWorker } from "tesseract.js";
-import { createPhotoOcrReader } from "./photoOcr.js";
-import { preparePhotoReadingPixels } from "./photoReadingPixels.js";
-import { adaptCanvasOcrWorker } from "./testSupport/sealingOcrTrace.js";
+import { offlineReader } from "./testSupport/offlineReader.js";
 import { createCanvas, ImageData, Path2D } from "@napi-rs/canvas";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { PNG } from "pngjs";
@@ -245,19 +240,6 @@ it("declines malformed, oversized, duplicate or undecoded symbols without unboun
   expect(() => confirmNavigationInk(canvas, [code], { ...options, signal })).toThrow(signal.reason);
   expect(read).not.toHaveBeenCalled();
 });
-
-function offlineReader() {
-  vi.stubGlobal("ImageData", ImageData);
-  const langPath = dirname(createRequire(import.meta.url).resolve("@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz"));
-  return createPhotoOcrReader(async (language, mode) =>
-    adaptCanvasOcrWorker(await createWorker(language, mode, { langPath, cacheMethod: "none" })), source => {
-    const copy = source.getContext("2d").getImageData(0, 0, source.width, source.height);
-    const { image, codes, corners } = preparePhotoReadingPixels(copy);
-    const canvas = createCanvas(image.width, image.height);
-    canvas.getContext("2d").putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
-    return { canvas, codes, corners };
-  });
-}
 
 // A page-wide threshold can turn pale watermark modules into letters.
 // This strip has only paper and watermark, with no printed words.
