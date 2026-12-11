@@ -57,7 +57,7 @@ with shorter jobs to balance elapsed time while keeping shared fixtures together
 
 | Job | Browser coverage |
 | --- | --- |
-| `deployment-document` | PDF sealing and rendered QR uploads |
+| `deployment-document` | Key management, PDF sealing and rendered QR uploads |
 | `pdf-home` | Home PDF loading and camera scanning |
 | `pdf-standalone` | Standalone PDF loading and both watermark exact-file routes |
 | `exact-pdf-browser` | Both seal-sheet exact-file routes |
@@ -66,8 +66,10 @@ with shorter jobs to balance elapsed time while keeping shared fixtures together
 | `network-privacy` | Network privacy and guided photo review |
 | `photo-other` | Offline photos and remaining review cases |
 
-The catch-all retains key management, static endpoints and new unassigned
-files. The collection guard checks every parameterized case across all jobs.
+Key management renders signed PDFs with Poppler, which the document job
+already installs. The catch-all retains static endpoints and new unassigned
+files. The collection guard checks every parameterized case across all jobs
+and verifies Poppler setup against the collected files’ inventory entries.
 
 ## Inventory-backed guard execution
 
