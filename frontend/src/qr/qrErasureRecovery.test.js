@@ -367,6 +367,26 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
       binaryData: bytePayloadFromCodewords(fixed.dataCodewords, version) })).toBe(qr.seal);
   });
 
+  // Offset 0 becomes a known erasure on the retry with 32 spare checks.
+  // With offset 420, two different pairs satisfy every remaining check.
+  // Accepting the first or last match can silently return the wrong bytes.
+  // Moving that error one bit gives the decoder a unique repair.
+  it.each([
+    { offsets: [0, 144, 420], unique: false },
+    { offsets: [0, 181, 420], unique: false },
+    { offsets: [0, 144, 421], unique: true },
+  ])("requires a unique ranked pair at offsets $offsets", ({ offsets, unique }) => {
+    const { qr, decode } = rankedOutlierFixture(offsets);
+    expect(decode(false)).toBeNull();
+    const result = decode(true);
+    if (unique) {
+      const expected = createQRedQrData(qr.seal, { errorCorrectionLevel: "L" }).bytes;
+      expect(Array.from(result?.dataCodewords ?? [])).toEqual(Array.from(expected));
+    } else {
+      expect(result).toBeNull();
+    }
+  });
+
   // A 32-bit lookup can match a different pair or triple. Confirm every
   // residual equation before counting a match. A false pair suppresses
   // the triple search and a false triple makes the real one look ambiguous.

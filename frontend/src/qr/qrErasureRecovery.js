@@ -326,7 +326,7 @@ function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = n
   }
   if (!outliers && ranked && residual.length >= 32) {
     // Index 32 parity checks for a complementary column. Search pairs with
-    // at least one low-confidence observation, rejecting multiple matches.
+    // at least one low-confidence observation.
     const signatureRows = residual.slice(0, 32);
     const signature = col => signatureRows.reduce((v, row, b) => v | (Number(bitAt(row, col)) << b), 0);
     const target = signature(total), signatures = new Int32Array(total), bySignature = new Map();
