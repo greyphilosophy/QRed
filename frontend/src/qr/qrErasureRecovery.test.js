@@ -143,16 +143,68 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
     expect(checks).toBeGreaterThan(1);
   });
 
-  // Different regions can require different correction methods. Preserve
-  // the already-corrected first block when the second needs the optional
-  // deep retry for unmarked errors.
-  it("combines bit-erasure and ordinary byte correction across different parity blocks", () => {
+  function twoBlockCodewords() {
     // Version 7/L has two equal blocks. Even/odd interleaved bytes identify
     // the blocks throughout both data and parity, independently of recovery.
     const symbol = QRCode.create("Independent parity-block correction", { version: 7, errorCorrectionLevel: "L" });
     const matrix = Array.from({ length: symbol.modules.size }, (_, row) =>
       Array.from({ length: symbol.modules.size }, (_, col) => Boolean(symbol.modules.get(row, col))));
-    const { codewords } = codewordsFromMatrix(matrix, 7);
+    return codewordsFromMatrix(matrix, 7).codewords;
+  }
+
+  // Each 7/L block has 160 parity bits. Locating an unexpected error needs
+  // at least 16 spare checks, even if a guess with fewer happens to work.
+  // Known erasures alone can still be repaired below that threshold.
+  it.each([15, 16, 17])("bounds the unmarked bit search with %i spare checks", spare => {
+    const codewords = twoBlockCodewords();
+    const expected = recoverErasedDataCodewords(codewords, 7, 1);
+    expect(expected).not.toBeNull();
+    const masks = new Uint8Array(codewords.length), damaged = codewords.slice();
+    for (let bit = 0; bit < 160 - spare; bit++) {
+      masks[2 * Math.floor(bit / 8)] |= 1 << (bit % 8);
+    }
+    for (let i = 0; i < masks.length; i++) damaged[i] ^= masks[i];
+    const recover = () => recoverBitErasedDataCodewords(damaged, 7, 1, masks, { allowSingleBitError: true });
+    expect(recover()).toEqual(expected);
+
+    damaged[40] ^= 1; // Another first-block bit outside the known erasures.
+    expect(recoverErasedDataCodewords(damaged, 7, 1)).toBeNull();
+    expect(recoverBitErasedDataCodewords(damaged, 7, 1, masks)).toBeNull();
+    if (spare < 16) expect(recover()).toBeNull();
+    else expect(recover()).toEqual(expected);
+  });
+
+  // Erasing six bits in each of 24 first-block bytes leaves 16 checks.
+  // Two possible unmarked errors (byte 76 bit 2 and byte 114 bit 3,
+  // interleaved, counting from zero) now have identical residual syndromes.
+  // Choosing the first or last match can silently return different data.
+  it.each([
+    [50, 1, true],
+    [76, 4, false],
+    [114, 8, false],
+  ])("requires a unique unmarked bit correction at byte %i mask %i", (byte, mask, unique) => {
+    const codewords = twoBlockCodewords();
+    const expected = recoverErasedDataCodewords(codewords, 7, 1);
+    expect(expected).not.toBeNull();
+    const masks = new Uint8Array(codewords.length), damaged = codewords.slice();
+    for (let i = 0; i < 48; i += 2) {
+      masks[i] = 0x3f;
+      damaged[i] ^= masks[i];
+    }
+    expect(recoverBitErasedDataCodewords(damaged, 7, 1, masks)).toEqual(expected);
+    damaged[byte] ^= mask;
+    expect(recoverErasedDataCodewords(damaged, 7, 1)).toBeNull();
+    expect(recoverBitErasedDataCodewords(damaged, 7, 1, masks)).toBeNull();
+    const result = recoverBitErasedDataCodewords(damaged, 7, 1, masks, { allowSingleBitError: true });
+    if (unique) expect(result).toEqual(expected);
+    else expect(result).toBeNull();
+  });
+
+  // Different regions can require different correction methods. Preserve
+  // the already-corrected first block when the second needs the optional
+  // deep retry for unmarked errors.
+  it("combines bit-erasure and ordinary byte correction across different parity blocks", () => {
+    const codewords = twoBlockCodewords();
     const expected = recoverErasedDataCodewords(codewords, 7, 1);
     const masks = new Uint8Array(codewords.length), damaged = codewords.slice();
     for (let i = 0; i < codewords.length; i += 2) {

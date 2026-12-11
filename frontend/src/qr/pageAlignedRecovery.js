@@ -95,7 +95,7 @@ export function sampleRefinedQrMatrix(image, moduleMap, version, { foregroundRob
 }
 
 // QR versions >=7 encode the 6-bit version in two copies of an 18-bit
-// BCH-protected field. Wrong grid dimensions fail before RS or signature work.
+// BCH-protected field.
 function versionDistance(bits, version) {
   const size = 17 + 4 * version, encoded = encodedVersion(version);
   let topRight = 0, bottomLeft = 0;

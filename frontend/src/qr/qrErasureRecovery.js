@@ -268,8 +268,6 @@ function solveBitErasures(block, erasedBits, parityBytes) {
 function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = null, shouldContinue = () => true) {
   if (!shouldContinue()) return null;
   const count = erasedBits.length, equations = parityBytes * 8;
-  // Keep spare parity constraints for locating the unexpected error. The
-  // ordinary erasure-only solver handles consistent systems separately.
   if (!count || equations - count < 16) return null;
   const erasedMasks = new Uint8Array(block.length);
   for (const { position, mask } of erasedBits) erasedMasks[position] |= mask;
