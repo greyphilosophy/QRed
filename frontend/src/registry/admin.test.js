@@ -98,7 +98,8 @@ it("requires explicit authority rotation and keeps private material out of the j
   const result = cli("keygen", second, "second");
   expect(result.status, result.stderr).toBe(0);
   const replacement = JSON.parse(result.stdout);
-  expect(replacement.jwk).not.toHaveProperty("d");
+  expect(Object.keys(replacement.jwk).sort()).toEqual(["alg", "kty", "pub"]);
+  expect(replacement.jwk.alg).toBe("ML-DSA-65");
   if (platform !== "win32") expect(statSync(second).mode & 0o777).toBe(0o600);
   const secret = readFileSync(second, "utf8").split("\n")[1];
   expect(cli("keygen", second, "overwrite").status).toBe(1);
@@ -141,4 +142,24 @@ it("refuses invalid points, substitution under an existing method and reactivati
   await run("update", json({ ...issuer, keys: [{ ...issuer.keys[0], state: "revoked" }] }));
   await approve();
   await expect(run("update", json(issuer))).rejects.toThrow(/historical/);
+});
+
+it("migrates an existing ES256 journal, preserves signed history and refuses a downgrade", async () => {
+  journal = path("legacy-journal");
+  const legacyKey = path("legacy.pem");
+  const legacy = await administer("keygen", legacyKey, "legacy", "ES256");
+  await run("init", authority, json(legacy), "25");
+  await run("sign", legacyKey);
+  await run("authority", json(pin));
+  await expect(run("export", path("stale.jws"))).rejects.toThrow(/fresh/);
+  await expect(run("sign", legacyKey)).rejects.toThrow(/Wrong authority/);
+  await run("sign", key);
+  const file = path("migrated.jws");
+  await run("export", file);
+  expect(await verify(file)).toMatchObject({ version: 26 });
+  await expect(verify(file, legacy)).rejects.toThrow();
+  const other = await administer("keygen", path("old-alg.pem"), "different", "ES256");
+  await expect(run("authority", json(other))).rejects.toThrow(/downgrade/);
+  expect(await run("audit", "25")).toMatchObject({ version: 25 });
+  expect(await run("audit", "26")).toMatchObject({ version: 26 });
 });

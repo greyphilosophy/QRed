@@ -508,5 +508,27 @@
         "sha256": "d1c15dc8470e037b82da06a95b1a91558414a83625549c47dc3997a9985efa17"
       }
     ]
+  },
+  {
+    "location": "node_modules/@noble/post-quantum",
+    "name": "@noble/post-quantum",
+    "version": "0.8.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "0dea4b70b40ca57e3cfe30186e3dbd245147fe4d83ac566e92e70203aac59034"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/@noble/curves",
+    "name": "@noble/curves",
+    "version": "2.5.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec"
+      }
+    ]
   }
 ]

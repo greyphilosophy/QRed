@@ -1,4 +1,5 @@
 import { decode as fromBase58 } from "base58-universal";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { base64url, compactVerify, importJWK } from "jose";
 
 export const MAX_BYTES = 2 * 1024 * 1024;
@@ -104,6 +105,16 @@ function canonicalBytes(part) {
   return bytes;
 }
 
+export const PQ_ALGORITHM = "ML-DSA-65";
+
+export function registryAlgorithm(pin) {
+  return pin.jwk.kty === "AKP" ? PQ_ALGORITHM : "ES256";
+}
+
+export function signatureSize(pin) {
+  return registryAlgorithm(pin) === PQ_ALGORITHM ? ml_dsa65.lengths.signature : 64;
+}
+
 export function validateConfig(config) {
   fields(config, ["authority", "minimumVersion", "anchors"]);
   const { authority, minimumVersion, anchors } = config;
@@ -112,11 +123,19 @@ export function validateConfig(config) {
   for (const anchor of anchors) {
     fields(anchor, ["kid", "jwk"]);
     const { kid, jwk } = anchor;
+    check(token(kid), "pin ID");
+    if (jwk?.kty === "AKP") {
+      fields(jwk, ["kty", "alg", "pub"]);
+      check(jwk.alg === PQ_ALGORITHM && typeof jwk.pub === "string" && jwk.pub.length === 2603 &&
+        canonicalBytes(jwk.pub).length === ml_dsa65.lengths.publicKey, "ML-DSA-65 pin");
+      continue;
+    }
     fields(jwk, ["kty", "crv", "x", "y"]);
-    check(token(kid) && jwk.kty === "EC" && jwk.crv === "P-256" &&
+    check(jwk.kty === "EC" && jwk.crv === "P-256" &&
       [jwk.x, jwk.y].every(n => typeof n === "string" && n.length === 43 && canonicalBytes(n).length === 32), "pin");
   }
   check(new Set(anchors.map(a => a.kid)).size === anchors.length, "duplicate pin ID");
+  check(anchors.every(pin => registryAlgorithm(pin) === registryAlgorithm(anchors[0])), "mixed authority algorithms");
   return config;
 }
 
@@ -129,17 +148,24 @@ function readJson(bytes) {
 
 export async function authenticateRegistry(jws, config, now = Date.now()) {
   validateConfig(config);
-  check(typeof jws === "string" && jws.length <= MAX_BYTES && /^[\w-]{1,512}\.[\w-]+\.[\w-]{86}$/.test(jws), "envelope");
+  check(typeof jws === "string" && jws.length <= MAX_BYTES && /^[\w-]{1,512}\.[\w-]+\.[\w-]{1,4412}$/.test(jws), "envelope");
   const [header, body, signature] = jws.split(".");
   const params = readJson(canonicalBytes(header));
   fields(params, ["alg", "typ", "kid"]);
-  check(params.alg === "ES256" && params.typ === "qred-issuer-registry+jws", "signature profile");
+  check(params.typ === "qred-issuer-registry+jws", "signature profile");
   const pin = config.anchors.find(anchor => anchor.kid === params.kid);
   check(pin, "signing key");
-  canonicalBytes(signature);
-  const publicKey = await importJWK(pin.jwk, "ES256");
-  const { payload } = await compactVerify(jws, publicKey, { algorithms: ["ES256"] });
-  check(base64url.encode(payload) === body, "payload encoding");
+  check(params.alg === registryAlgorithm(pin), "pinned signature algorithm");
+  check(signature.length === Math.ceil(signatureSize(pin) * 4 / 3), "signature length");
+  const signatureBytes = canonicalBytes(signature);
+  const payload = canonicalBytes(body);
+  if (params.alg === PQ_ALGORITHM) {
+    const input = new TextEncoder().encode(header + "." + body);
+    check(ml_dsa65.verify(signatureBytes, input, base64url.decode(pin.jwk.pub)), "ML-DSA-65 signature");
+  } else {
+    const publicKey = await importJWK(pin.jwk, "ES256");
+    await compactVerify(jws, publicKey, { algorithms: ["ES256"] });
+  }
   const snapshot = validateSnapshot(readJson(payload));
   check(snapshot.authority === config.authority && snapshot.version >= config.minimumVersion, "authority or version");
   check(Date.parse(snapshot.issuedAt) <= now, "future issue date");

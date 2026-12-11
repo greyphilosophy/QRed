@@ -1,5 +1,7 @@
 """Offline checks of the actual W3C QR, synthetic print and an altered credential."""
+import base64
 import io
+import json
 import subprocess
 from datetime import datetime, timezone
 from functools import partial
@@ -269,6 +271,8 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
         with page.expect_response(origin + "/registry/issuers.jws") as sync:
             page.goto(origin, wait_until="networkidle")
         assert sync.value.ok and sync.value.body() == (site / "registry/issuers.jws").read_bytes()
+        header = sync.value.body().split(b".", 1)[0]
+        assert json.loads(base64.urlsafe_b64decode(header + b"=="))["alg"] == "ML-DSA-65"
         wait_for_offline_resources(page)
         page.reload(wait_until="networkidle")
         prepare_text_for_offline(page)

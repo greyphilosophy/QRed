@@ -7,7 +7,7 @@ const authority = "example", key = "qred.registry.v1." + authority;
 const hour = 3600000, now = Date.parse("2026-12-10T12:00:00Z");
 const date = hours => new Date(now + hours * hour).toISOString();
 const signer = () => generateKeyPairSync("ec", { namedCurve: "P-256" });
-const original = signer(), replacement = signer();
+const original = signer(), replacement = signer(), pq = generateKeyPairSync("ml-dsa-65");
 const config = ({ publicKey }) => ({
   authority, minimumVersion: 1, anchors: [{ kid: "test", jwk: publicKey.export({ format: "jwk" }) }],
 });
@@ -15,8 +15,9 @@ const config = ({ publicKey }) => ({
 function signed(version, overrides = {}, pair = original) {
   const payload = { schema: 1, authority, version, issuedAt: date(-1), refreshAfter: date(2),
     expiresAt: date(4), issuers: [], ...overrides };
+  const alg = pair.publicKey.asymmetricKeyType === "ml-dsa-65" ? "ML-DSA-65" : "ES256";
   return new CompactSign(new TextEncoder().encode(JSON.stringify(payload)))
-    .setProtectedHeader({ alg: "ES256", typ: "qred-issuer-registry+jws", kid: "test" }).sign(pair.privateKey);
+    .setProtectedHeader({ alg, typ: "qred-issuer-registry+jws", kid: "test" }).sign(pair.privateKey);
 }
 
 const cleanup = [];
@@ -127,20 +128,27 @@ it("rejects rollback, conflicting versions, invalid signing times, forgeries and
 
 // The active anchor can change while an older signed snapshot is in
 // storage. Preserve its version floor without trusting its contents.
-it("reauthenticates stored bytes with the installed pins and keeps the floor through anchor rotation", async () => {
-  fetch.mockResolvedValueOnce(new Response(await signed(9)));
-  const first = await tab();
-  await vi.waitFor(() => expect(first.getRegistrySnapshot()?.version).toBe(9));
-  first.stop();
-  fetch.mockResolvedValueOnce(new Response(await signed(8, {}, replacement)));
-  const rotated = await tab(config(replacement));
-  await vi.waitFor(() => expect(navigator.locks.request).toHaveBeenCalledTimes(2));
-  expect(rotated.getRegistrySnapshot()).toBeNull();
-  expect(localStorage.setItem).toHaveBeenCalledOnce();
-  fetch.mockResolvedValueOnce(new Response(await signed(10, {}, replacement)));
-  await rotated.refresh();
-  expect(rotated.getRegistrySnapshot().version).toBe(10);
-});
+it.each([["ES256", replacement], ["ML-DSA-65", pq]])(
+  "reauthenticates cached bytes and keeps the version floor when rotating to a new %s key", async (_alg, next) => {
+    fetch.mockResolvedValueOnce(new Response(await signed(9)));
+    const first = await tab();
+    await vi.waitFor(() => expect(first.getRegistrySnapshot()?.version).toBe(9));
+    first.stop();
+    fetch.mockResolvedValueOnce(new Response(await signed(8, {}, next)));
+    const rotated = await tab(config(next));
+    await vi.waitFor(() => expect(navigator.locks.request).toHaveBeenCalledTimes(2));
+    expect(rotated.getRegistrySnapshot()).toBeNull();
+    expect(localStorage.setItem).toHaveBeenCalledOnce();
+    fetch.mockResolvedValueOnce(new Response(await signed(10, {}, next)));
+    await rotated.refresh();
+    expect(rotated.getRegistrySnapshot().version).toBe(10);
+    // The previous signer with the same kid and a higher version cannot overwrite the migrated cache.
+    const stored = localStorage.getItem(key);
+    fetch.mockResolvedValueOnce(new Response(await signed(11)));
+    await rotated.refresh();
+    expect(localStorage.getItem(key)).toBe(stored);
+    expect(rotated.getRegistrySnapshot().version).toBe(10);
+  });
 
 // A slow response in a second tab must compare against the latest
 // durable version inside the lock, even before its storage event arrives.

@@ -4,13 +4,15 @@ Use the [registry protocol](TRUSTED_ISSUERS.md) and the [local CLI](../frontend/
 on an authority-controlled workstation. The host receives public snapshots.
 The authority sets issuer policy, controls signing keys and independently
 communicates public pins and version floors to verifier distributors. QRed's
-default build has no ES256 registry trust anchors. Its [bundled account
+default build has no registry signing pins. Its [bundled account
 entry](TRUSTED_ISSUERS.md#bundled-account-issuers) uses the existing
 Ed25519 pin and is managed with the verifier release.
 
 ## Set up an isolated authority
 
-Run Node 24 in `frontend/` after `npm ci`. Use a reviewed release, encrypted
+Use the release pinned in [`.node-version`](../.node-version) and run
+`npm ci` in `frontend/`. This Node release labels its ML-DSA Web Crypto
+API experimental. Run the CLI on a reviewed installation with encrypted
 storage, a reliable UTC clock and a private filesystem with hard links. Keep
 the journal, backup media and keys outside every checkout and web root.
 The CLI checks the QRed path and Git ancestors and requires owner-only POSIX
@@ -28,7 +30,7 @@ reg keygen "$base/a.pem" authority-a > "$base/a-public.json"
 reg init "$dir" fictional-county "$base/a-public.json"
 ```
 
-`keygen` exclusively creates an unencrypted P-256 PKCS#8 PEM and prints the
+`keygen` exclusively creates an unencrypted ML-DSA-65 PKCS#8 PEM and prints the
 public `{kid, jwk}` pin. Protect the PEM as a signing secret. This reference
 CLI has no hardware-backed signing or administrator authentication. Operators
 must implement access controls and independent approvals outside the CLI.
@@ -148,13 +150,30 @@ in immutable storage. A local writer could truncate or rewrite the journal
 and recompute hashes. The CLI provides no external transparency log.
 Replay cost grows with history.
 
-**Scheduled key rotation.** Generate a new key with a new ID and distribute
+**Rotation within one algorithm.** Generate a new key with a new ID and distribute
 both public pins in a reviewed verifier update before switching. After
 confirming adoption run `reg authority "$dir" "$base/b-public.json"` with
 the new pin, sign with the matching new PEM and publish the next version.
 Verify synchronization, then remove the old pin from new builds and raise
 the version floor. Retain old public pins for archival checks. Retire or
 destroy old private keys under the authority's custody policy.
+
+**Migrating an ES256 registry.** Continue the existing journal and authority ID.
+Generate a new ML-DSA-65 key with `reg keygen` and a fresh key ID. Prepare a
+verifier release containing just the reviewed ML-DSA-65 pins, with its minimum
+version set to the first planned ML-DSA-65 snapshot. Prepare the snapshot with
+`reg authority`, `sign` and `export` as above. Publish the signed bytes and
+verifier together. A client that updates the verifier first shows trust as
+unavailable until it obtains the new snapshot. Test a successful synchronization
+before disconnecting. Older releases can use their last authenticated ES256
+copy within its signed lifetime.
+
+Keep old public pins and signed snapshots for historical audit. The CLI replays
+each journal event with its original authority and prevents rotation back to
+ES256 after migration. Before cutover, a legacy operator can request another
+P-256 key explicitly with `reg keygen KEY.pem KID ES256`. Signature migration
+changes neither the credential keys listed in the snapshot nor the proofs
+already printed on documents.
 
 **Loss or compromise.** Stop publishing, isolate affected systems, notify
 distributors and compare the last verified history against external

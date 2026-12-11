@@ -14,7 +14,7 @@ const outDir = resolve(process.argv[2]);
 if (outDir.startsWith(frontend + "/")) throw Error("Expected an isolated test directory");
 await mkdir(outDir);
 
-const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const { publicKey, privateKey } = generateKeyPairSync("ml-dsa-65");
 const authority = "utopia-board", kid = "disposable";
 const pin = { authority, minimumVersion: 1, anchors: [{ kid, jwk: publicKey.export({ format: "jwk" }) }] };
 const publicKeyMultibase = "zDnaecXrk39P2eHA5XS373bZ4uDdKmahSmfckK2UnCx7dsYZR";
@@ -29,7 +29,7 @@ const snapshot = {
   }],
 };
 const signed = await new CompactSign(Buffer.from(JSON.stringify(snapshot)))
-  .setProtectedHeader({ alg: "ES256", typ: "qred-issuer-registry+jws", kid }).sign(privateKey);
+  .setProtectedHeader({ alg: "ML-DSA-65", typ: "qred-issuer-registry+jws", kid }).sign(privateKey);
 
 await build({
   root: frontend, logLevel: "error", build: { outDir, emptyOutDir: false },
