@@ -152,16 +152,20 @@ class OfflineNetworkGuard:
     def check_instrumentation(self, page):
         self.assert_quiet()
         self.preparing = False
+        origin = f"{self.origin.scheme}://{self.origin.netloc}"
+        socket_probe = f"WebSocket {origin.replace('http', 'ws', 1)}/__privacy_socket_probe__"
         page.evaluate("() => fetch('/__privacy_page_probe__', {method: 'POST'}).catch(() => {})")
         self.context.service_workers[0].evaluate("() => fetch('/__privacy_worker_probe__').catch(() => {})")
         page.evaluate("() => { new WebSocket(location.origin.replace(/^http/, 'ws') + '/__privacy_socket_probe__'); }")
         for _ in range(50):
-            if any('__privacy_socket_probe__' in request for request in self.attempts):
+            if socket_probe in self.attempts:
                 break
             page.wait_for_timeout(100)
-        for probe in ['__privacy_page_probe__', '__privacy_worker_probe__', '__privacy_socket_probe__']:
-            assert any(probe in request for request in self.attempts), f"Guard missed {probe}"
-        self.attempts.clear()
+        # Clearing the whole log would hide unrelated traffic during the probes.
+        for probe in [f"POST {origin}/__privacy_page_probe__", f"GET {origin}/__privacy_worker_probe__", socket_probe]:
+            assert probe in self.attempts, f"Guard missed {probe}"
+            self.attempts.remove(probe)
+        assert not self.attempts, f"Unexpected requests during guard check: {len(self.attempts)}"
 
 
 def stamp_and_save(page, source, destination=None):
