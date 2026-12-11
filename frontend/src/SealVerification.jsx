@@ -181,28 +181,27 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     onActivity?.();
   }
 
+  function readPairedFiles(event) {
+    const files = Array.from(event.currentTarget.files || []);
+    event.currentTarget.value = "";
+    if (!files.length) return;
+    const saved = files.find(isMdocFile), paper = files.find(isPaperFile);
+    if (files.length !== 2 || !saved || !paper || saved === paper) {
+      setNotice("Choose one mdoc together with one page photo or PDF.");
+      return;
+    }
+    startFileActivity();
+    return verification.openMdoc(saved, paper);
+  }
+
   function readSelectedFile(event) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
-    if (input.files.length > 1) {
-      const files = [...input.files], saved = files.find(isMdocFile), paper = files.find(isPaperFile);
-      input.value = "";
-      if (files.length !== 2 || !saved || !paper || saved === paper) {
-        setNotice("Choose one document, or one mdoc together with one page photo or PDF.");
-        return;
-      }
-      startFileActivity();
-      return verification.openMdoc(saved, paper);
-    }
     if (isMdocFile(file)) {
       input.value = "";
       startFileActivity();
       return verification.openMdoc(file);
-    }
-    if (mdoc?.state === "verified" && isPaperFile(file)) {
-      input.value = "";
-      return verification.attachPaper(file);
     }
     if (isPaperPdf(file)) {
       input.value = "";
@@ -284,7 +283,10 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     </details>
     <label htmlFor="qr-image">Choose QR image</label>
     <input id="qr-image" type="file" accept="image/*" onChange={readImage} />
-    <input id="qr-scan-file" type="file" multiple aria-label="Browse for a PDF, photo, scan ZIP or mdoc" hidden onChange={readSelectedFile} />
+    <input id="qr-scan-file" type="file" aria-label="Browse for a PDF, photo, scan ZIP or mdoc" hidden onChange={readSelectedFile} />
+    <label htmlFor="mdoc-paper-files">Open an mdoc and paper together</label>
+    <input id="mdoc-paper-files" type="file" multiple accept=".mdoc,.cbor,.pdf,application/cbor,application/pdf,image/jpeg,image/png,image/webp"
+      onChange={readPairedFiles} />
     <PdfSealInput check={verification.pdfFileCheck} session={verification.session} controlsRef={pdfControls} onActivity={startFileActivity}
       onStateChange={setPdfState} hideStatus />
     </details>

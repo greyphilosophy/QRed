@@ -75,7 +75,10 @@ def test_compare_separate_paper_and_mdoc_offline(browser):
         photo = {"name": "original.png", "mimeType": "image/png", "buffer": png.getvalue()}
         with page.expect_file_chooser() as picker:
             browse_files(page)
-        picker.value.set_files([photo, mdoc])
+        picker.value.set_files([])
+        paired = page.get_by_label("Open an mdoc and paper together")
+        expect(paired).to_be_visible()
+        paired.set_input_files([photo, mdoc])
         result = page.get_by_role("region", name="ISO mdoc check")
         expect(result.get_by_role("region", name="Review summary")).to_contain_text(
             "4 of 4 fields matched by OCR", timeout=60000)
@@ -113,7 +116,8 @@ def test_compare_separate_paper_and_mdoc_offline(browser):
         page.get_by_role("button", name="Finish & clear", exact=True).click()
         with page.expect_file_chooser() as picker:
             browse_files(page)
-        picker.value.set_files([{**mdoc, "buffer": example.replace(b"Doe", b"Poe")}, photo])
+        picker.value.set_files([])
+        paired.set_input_files([{**mdoc, "buffer": example.replace(b"Doe", b"Poe")}, photo])
         expect(result.get_by_role("alert")).to_be_visible()
         expect(result.get_by_role("region", name="Compare with paper")).to_have_count(0)
         page.wait_for_load_state("networkidle")

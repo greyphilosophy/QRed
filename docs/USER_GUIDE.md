@@ -154,7 +154,8 @@ A copied file gives the same issuer signature result as the original. Holder
 possession and revocation status remain unchecked in a file import.
 
 To compare paper, choose **Photograph paper** or **Choose page photo or PDF**.
-You can also select the mdoc and a JPEG, PNG, WebP or PDF together under **File**.
+Under **Open a document file**, choose **Open an mdoc and paper together**
+to select the mdoc and a JPEG, PNG, WebP or PDF in one step.
 If you opened an unsealed page first, choose **Compare this paper with an mdoc**.
 Review one PDF page at a time. Check the signed value beside the independent
 page reading, inspect flagged fields and record your decisions. A field can
