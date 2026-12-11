@@ -174,6 +174,32 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
     else expect(recover()).toEqual(expected);
   });
 
+  // Erasing six bits in each of 24 first-block bytes leaves 16 checks.
+  // Two possible unmarked errors (byte 76 bit 2 and byte 114 bit 3,
+  // interleaved, counting from zero) now have identical residual syndromes.
+  // Choosing the first or last match can silently return different data.
+  it.each([
+    [50, 1, true],
+    [76, 4, false],
+    [114, 8, false],
+  ])("requires a unique unmarked bit correction at byte %i mask %i", (byte, mask, unique) => {
+    const codewords = twoBlockCodewords();
+    const expected = recoverErasedDataCodewords(codewords, 7, 1);
+    expect(expected).not.toBeNull();
+    const masks = new Uint8Array(codewords.length), damaged = codewords.slice();
+    for (let i = 0; i < 48; i += 2) {
+      masks[i] = 0x3f;
+      damaged[i] ^= masks[i];
+    }
+    expect(recoverBitErasedDataCodewords(damaged, 7, 1, masks)).toEqual(expected);
+    damaged[byte] ^= mask;
+    expect(recoverErasedDataCodewords(damaged, 7, 1)).toBeNull();
+    expect(recoverBitErasedDataCodewords(damaged, 7, 1, masks)).toBeNull();
+    const result = recoverBitErasedDataCodewords(damaged, 7, 1, masks, { allowSingleBitError: true });
+    if (unique) expect(result).toEqual(expected);
+    else expect(result).toBeNull();
+  });
+
   // Different regions can require different correction methods. Preserve
   // the already-corrected first block when the second needs the optional
   // deep retry for unmarked errors.
