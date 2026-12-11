@@ -187,8 +187,6 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
       reportOutcome("page-aligned-preview", predicted.length > 0, performance.now() >= end);
       return predicted.length ? originalCollectionAction() : null;
     };
-    // Unknown inspection keeps the established early probe. Completed weak
-    // evidence defers it; the deep/quadrant fallback remains independent.
     if (layout.decision === "promising" || inspected.status === "interrupted") {
       const action = tryPagePreview(layoutDeadline);
       if (action && (yield* acceptAction(action))) return action;
