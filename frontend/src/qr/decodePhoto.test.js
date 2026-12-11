@@ -269,20 +269,25 @@ it.each([
 
 // Weak full-page evidence defers the direct read. Its short allowance must
 // still leave time for deep recovery of a four-part page.
-it("preserves the deep four-part attempt after a measured weak grid misses its deferred preview", () => {
+it.each([
+  [8000, 1000, 1400],  // Fraction of the overall budget.
+  [60000, 1000, 2500], // Absolute preview cap.
+  [8000, 7800, 8000],  // Overall deadline arrives first.
+])("bounds a deferred weak-grid preview within %i ms starting at %i ms", (budget, start, end) => {
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   inspectPageAligned.mockReturnValue({ status: "ready", candidateCount: 1, bestScore: .84 });
-  scanRectifiedSeal.mockImplementationOnce(() => {
-    now = 1000;
+  scanCurvedPageSeal.mockImplementationOnce(() => {
+    now = start;
     return null;
   });
   scanPageAlignedPreview.mockImplementation((_image, { shouldContinue }) => {
     expect(scanRectifiedSeal).toHaveBeenCalledOnce();
     expect(shouldContinue()).toBe(true);
-    now = 1399;
+    expect(now).toBe(start);
+    now = end - 1;
     expect(shouldContinue()).toBe(true);
-    now = 1400;
+    now = end;
     expect(shouldContinue()).toBe(false);
     return [];
   });
@@ -291,10 +296,11 @@ it("preserves the deep four-part attempt after a measured weak grid misses its d
     expect(shouldContinue()).toBe(true);
     return multiple.map(seal => ({ seal }));
   });
-  expect(decodePhoto(image, { returnPayload: true, maxDurationMs: 8000 }))
-    .toEqual({ status: "found-multiple", texts: multiple });
+  const result = decodePhoto(image, { returnPayload: true, maxDurationMs: budget });
+  if (end < budget) expect(result).toEqual({ status: "found-multiple", texts: multiple });
+  else expect(result.status).toBe("feedback");
   expect(scanPageAlignedPreview).toHaveBeenCalledOnce();
-  expect(scanPageAlignedImage).toHaveBeenCalledOnce();
+  expect(scanPageAlignedImage).toHaveBeenCalledTimes(end < budget ? 1 : 0);
 });
 
 it("uses strong page-pattern evidence for a direct read before inspecting other layouts", () => {
