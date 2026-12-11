@@ -534,8 +534,6 @@ export function createPageAlignedScanner(source, { preparation, acceptPayload = 
         regions: fullPageOnly ? [] : entry.regions, versions,
         score: versions.length ? Math.max(...versions.map(refinementScore)) : 0 };
     }));
-    // Rank public evidence before matrix sampling. The attempt allowance is
-    // still shared by every format and orientation in this scan call.
     hypotheses.sort((a, b) => Math.max(b.singleVersions[0]?.score ?? 0, b.score) -
       Math.max(a.singleVersions[0]?.score ?? 0, a.score));
     const budget = { remaining: maxAttempts, shouldContinue, acceptPayload }, singles = [], quadrants = [];
