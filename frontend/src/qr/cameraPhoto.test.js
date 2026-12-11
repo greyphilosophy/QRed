@@ -56,23 +56,32 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-it("retains the successful shutter's reported settings before the light is turned off", async () => {
+// Snapshot each request immediately before the shutter, including a retry
+// without optional dimensions. Settings can change during the exposure and
+// again when the light shuts off. A later save must describe the successful request.
+it.each([false, true])("retains the successful shutter's reported settings (retry: %s)", async retry => {
   const reported = { zoom: 1, torch: true, width: 1920, height: 1080, deviceId: "private" };
   const liveTrack = { ...track, getSettings: () => reported };
   const original = new Blob(["native"]);
-  camera.takePhoto.mockImplementationOnce(async () => {
+  if (retry) camera.takePhoto.mockImplementationOnce(async () => {
     reported.zoom = 1.5;
     throw new DOMException("Unsupported dimensions", "OverconstrainedError");
-  }).mockImplementationOnce(async () => original);
+  });
+  camera.takePhoto.mockImplementationOnce(async () => {
+    reported.zoom = 2;
+    return original;
+  });
   const onPhotoBlob = vi.fn();
   await captureCameraPhoto({ srcObject: { getVideoTracks: () => [liveTrack] } }, canvas, {
     onPhotoBlob, onPhotoTaken: () => { reported.torch = false; reported.zoom = 3; },
     captureContext: { trigger: "automatic", previewWidth: 1920, previewHeight: 1080, guideState: "ready" },
   });
+  expect(camera.takePhoto).toHaveBeenCalledTimes(retry ? 2 : 1);
   expect(onPhotoBlob).toHaveBeenCalledWith(original);
   const saved = getScanPhotoMetadata(original);
   expect(saved.capture).toMatchObject({ trigger: "automatic", preview: { width: 1920, height: 1080 }, guideState: "ready",
-    trackSettings: { zoom: 1.5, torch: true }, photoSettings: { imageWidth: null, imageHeight: null, fillLightMode: "off" } });
+    trackSettings: { zoom: retry ? 1.5 : 1, torch: true },
+    photoSettings: { imageWidth: retry ? null : 4000, imageHeight: retry ? null : 3000, fillLightMode: "off" } });
   expect(saved.image.decodedSize).toEqual({ width: 4000, height: 3000 });
   expect(saved.processing.decoderInput).toEqual({ width: 4000, height: 3000 });
   expect(JSON.stringify(saved)).not.toContain("private");
