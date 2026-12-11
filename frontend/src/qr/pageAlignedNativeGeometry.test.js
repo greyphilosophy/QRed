@@ -453,3 +453,14 @@ it("shares the exact matrix allowance across coarse and native recovery", () => 
   expect(expired.matrices).toHaveLength(coarseAttempts);
   expect(recoverRefinedQrRegion).not.toHaveBeenCalled();
 }, 90000);
+
+// Spending a matrix attempt on a weaker orientation leaves too few to read all four seals.
+it("ranks the upside-down quadrants before using four matrix attempts", () => {
+  const data = fourCodes.data.slice();
+  new Uint32Array(data.buffer).reverse();
+  const onSeal = vi.fn();
+  const result = scanPageAlignedImage({ ...fourCodes, data }, { maxAttempts: 4, onSeal });
+  expect(result.map(found => found.seal)).toEqual(seals);
+  expect(onSeal.mock.calls.flat()).toEqual(seals);
+  expect(jsQR).toHaveBeenCalledTimes(4);
+});

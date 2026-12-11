@@ -12,6 +12,7 @@ vi.mock("jsqr", () => ({ default: vi.fn(() => null) }));
 vi.mock("./qrErasureRecovery.js", () => ({ readErasedQrMatrix: vi.fn(() => null) }));
 vi.mock("./pageAlignedRecovery.js", () => ({ recoverRefinedQrRegion: vi.fn(() => null) }));
 
+const actualJsQR = (await vi.importActual("jsqr")).default;
 const actualRead = (await vi.importActual("./qrErasureRecovery.js")).readErasedQrMatrix;
 let photo, tall;
 beforeAll(async () => {
@@ -37,6 +38,26 @@ it("shares two preview attempts across the ranked page and version hypotheses", 
   jsQR.mockClear();
   expect(scanPageAlignedImage(photo, { fullPageOnly: true, maxAttempts: 3 })).toEqual([]);
   expect(jsQR).toHaveBeenCalledTimes(3);
+});
+
+// Spend the shared matrix allowance on the strongest public QR pattern.
+// On an upside-down page the first enumerated orientation can lose the
+// seal. A rejected payload must also leave every later hypothesis subject
+// to the same allowance.
+it.each([true, false])("ranks the upside-down page before its single attempt (accept: %s)", accept => {
+  const data = photo.data.slice();
+  // Rotate 180 degrees while keeping the four channels of each pixel together.
+  new Uint32Array(data.buffer).reverse();
+  jsQR.mockImplementation(actualJsQR);
+  readErasedQrMatrix.mockImplementation(actualRead);
+  const acceptPayload = vi.fn(() => accept), onSeal = vi.fn();
+  const found = scanPageAlignedImage({ ...photo, data }, {
+    fullPageOnly: true, maxAttempts: 1, acceptPayload, onSeal,
+  });
+  expect(jsQR).toHaveBeenCalledTimes(1);
+  expect(acceptPayload).toHaveBeenCalledWith(bannerReference.seals[0]);
+  expect(found.map(item => item.seal)).toEqual(accept ? bannerReference.seals : []);
+  expect(onSeal.mock.calls).toEqual(accept ? [[bannerReference.seals[0]]] : []);
 });
 
 it("stops before erasure recovery or another candidate when the caller cancels", () => {
