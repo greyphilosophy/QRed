@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 from reportlab.pdfgen import canvas
 
@@ -374,8 +375,13 @@ def test_full_printed_page_guidance_capture_and_verification(browser, workflow_f
             expect(guide).to_contain_text(advice, timeout=10000)
             before = page.evaluate("__documentScanRequests.filter(request => request.live).length")
             page.wait_for_timeout(800)
-            page.wait_for_function("before => __documentScanRequests.filter(request => request.live).length >= before + 5", arg=before)
-            assert page.evaluate("__syntheticStillRequests.length") == 0
+            try:
+                page.wait_for_function("""before => __syntheticStillRequests.length > 0 ||
+                    __documentScanRequests.filter(request => request.live).length >= before + 5""", arg=before)
+            except PlaywrightTimeoutError as error:
+                after = page.evaluate("__documentScanRequests.filter(request => request.live).length")
+                raise AssertionError(f"{mode} preview received {after - before}/5 additional live scan requests") from error
+            assert page.evaluate("__syntheticStillRequests.length") == 0, f"Camera took a still during the {mode} preview"
             expect(page.locator('.page-check-list button, [aria-label="Signer information"]')).to_have_count(0)
 
         started = time.monotonic()
