@@ -146,7 +146,10 @@ issuer-signed data (`IssuerSigned`) or a saved response containing one document
 (`DeviceResponse`). It checks the signature, dates and disclosed fields locally.
 A saved file can contain sensitive information, including a portrait.
 
-Open **Disclosed fields** to read the values. Check the issuer trust result
+Open **Disclosed fields** to read the values. If the issuer disclosed a portrait,
+QRed checks its bytes against the digest covered by the issuer's signature.
+The review shows the portrait's byte count. It does not display the image,
+compare faces or check liveness. Check the issuer trust result
 alongside them. Anyone can create a signing certificate. QRed recognizes an issuer only when the issuing authority, document
 type and disclosed namespaces match that deployment's trust configuration.
 The standard release ships with an empty list. The check uses your device clock.

@@ -82,7 +82,30 @@ and check the index locally. Missing or stale evidence must remain explicit.
 Jurisdictions would need a separate agreed signal for amendments and recalls.
 A credential-supplied URL must never select a network destination.
 
-**ISO mdoc (Appendix A pp. 4–5).** The [mdoc reader](ARCHITECTURE.md#iso-mdoc)
+### Can the printed barcode include a biometric image?
+
+Yes, as an extension. The proposed pilot excludes biometric images. The W3C birth
+certificate profile that QRed reads has no biometric field. The W3C driver's
+license PDF417 profile lets the issuer select which of 22 AAMVA fields the
+signature covers. A portrait is outside that set.
+
+Attachment D (p. 2) describes a biometric that the **requestor** may
+voluntarily provide. For a birth certificate, the requestor may be a different
+person from the child. To support Barcode Question 5 in Appendix A, the issuer
+and verifier would need to agree on an image encoding and a credential field
+that binds the image to the identified requestor under the issuer's signature.
+They would also need to demonstrate that the complete signed credential fits
+the chosen barcode and scans reliably from paper at the intended print size.
+Anyone able to read that printed barcode could copy the embedded image.
+
+QRed already checks a disclosed portrait in an [ISO mdoc](ARCHITECTURE.md#iso-mdoc)
+against the issuer-signed digest and shows its byte count. Displaying it for
+human comparison would require a review UI change. Automated comparison with
+a selfie and liveness detection would each require implementation and testing.
+
+### ISO mdoc (Appendix A pp. 4–5)
+
+The [mdoc reader](ARCHITECTURE.md#iso-mdoc)
 verifies issuer signatures, validity dates and individually disclosed elements
 from a saved credential. A deployment can scope its issuing authority
 certificates to document types and namespaces. These certificates travel with
