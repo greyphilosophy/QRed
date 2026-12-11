@@ -387,5 +387,60 @@
         "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
       }
     ]
+  },
+  {
+    "location": "node_modules/@noble/hashes",
+    "name": "@noble/hashes",
+    "version": "2.5.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/@peculiar/utils",
+    "name": "@peculiar/utils",
+    "version": "4.1.1",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "ce2ae0f0066d1be56ab4ec851cc611805bb95cdc8dd858b301e22ee54b351d43"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/asn1js",
+    "name": "asn1js",
+    "version": "4.1.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebe5d98519d0dfcbcb80e20b22a56e7321e8557cd14355760434bbd4c1f4f683"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/bytestreamjs",
+    "name": "bytestreamjs",
+    "version": "3.0.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "f0fd6a4bf9bf46cfcea2005f800305fbb72cd0152b3c269cf496388258ee08f9"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/pkijs",
+    "name": "pkijs",
+    "version": "4.0.1",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "d27a2aa238102924ea75da808f79253484347d824b9b7b077837e4232f9493f5"
+      }
+    ]
   }
 ]

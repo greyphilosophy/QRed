@@ -45,6 +45,14 @@
       ]
     },
     {
+      "id": "iso-mdoc",
+      "directory": "tests/fixtures/iso-mdoc",
+      "documentation": "tests/fixtures/iso-mdoc/README.md",
+      "purpose": "Verify issuer-signed mdoc elements against an independently encoded response",
+      "provenance": "Published ISO/IEC 18013-5 Annex D example from Multipaz",
+      "generators": []
+    },
+    {
       "id": "ocr-empty-crop",
       "directory": "tests/fixtures/ocr-empty-crop",
       "documentation": "tests/fixtures/ocr-empty-crop/README.md",

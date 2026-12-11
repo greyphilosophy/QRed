@@ -92,7 +92,7 @@ def main():
                       .some(url => /\\/assets\\/photoScan\\.worker-.*\\.js$/.test(url))""")
                     context.set_offline(True)
                     if route == "/":
-                        page.get_by_text("Open an existing PDF or image", exact=True).click()
+                        page.get_by_text("Open a document file", exact=True).click()
                     collection_started = time.monotonic()
                     for photo in args.photos:
                         before = page.evaluate("photoEvents.length")

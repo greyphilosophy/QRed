@@ -198,7 +198,7 @@ def show_seal_details(page):
 
 def show_file_inputs(page):
     show_check(page)
-    summary = page.get_by_text("Open an existing PDF or image", exact=True)
+    summary = page.get_by_text("Open a document file", exact=True)
     if summary.count() and summary.locator("..").get_attribute("open") is None:
         summary.click()
 

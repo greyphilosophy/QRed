@@ -115,6 +115,7 @@ accuracy or actual test outcomes.
 - [tests/fixtures/black-banner/README.md](../tests/fixtures/black-banner/README.md) — readme — tests/fixtures/black-banner
 - [tests/fixtures/compact-qr/README.md](../tests/fixtures/compact-qr/README.md) — readme — tests/fixtures/compact-qr
 - [tests/fixtures/content-aware-watermark/README.md](../tests/fixtures/content-aware-watermark/README.md) — readme — tests/fixtures/content-aware-watermark
+- [tests/fixtures/iso-mdoc/README.md](../tests/fixtures/iso-mdoc/README.md) — Provenance and validity window of the ISO mdoc interoperability vector
 - [tests/fixtures/ocr-empty-crop/README.md](../tests/fixtures/ocr-empty-crop/README.md) — readme — tests/fixtures/ocr-empty-crop
 - [tests/fixtures/ocr-reading-order/README.md](../tests/fixtures/ocr-reading-order/README.md) — readme — tests/fixtures/ocr-reading-order
 - [tests/fixtures/qr-scans/README.md](../tests/fixtures/qr-scans/README.md) — readme — tests/fixtures/qr-scans

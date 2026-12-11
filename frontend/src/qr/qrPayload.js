@@ -12,6 +12,10 @@ export function isQRedSealText(text) {
   return typeof text === "string" && /^(?:[^#]*#)?QRED[345]:/.test(text);
 }
 
+export function isMdocEngagement(text) {
+  return typeof text === "string" && /^mdoc:[A-Za-z0-9_-]+$/i.test(text);
+}
+
 export function isVcQrText(text) {
   return typeof text === "string" && text.startsWith("VC1-R") && !isQRedSealText(text);
 }

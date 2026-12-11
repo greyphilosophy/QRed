@@ -4,6 +4,7 @@ import { PdfSealForm } from "./PdfSealForm.jsx";
 import { SealVerification, useSealVerification } from "./SealVerification.jsx";
 import { AboutQRed } from "./AboutQRed.jsx";
 import { ExampleWalkthrough } from "./ExampleWalkthrough.jsx";
+import { supportsMdocWallet } from "./mdoc/wallet.js";
 import { AppIcon, QRedMark } from "./AppIcon.jsx";
 import { isMobileDevice, useAppNavigation } from "./appNavigation.js";
 import "./verification.css";
@@ -64,6 +65,10 @@ function App() {
     else cameraWasScanning.current = false;
   }, [route, verification.scanning]);
 
+  useEffect(() => {
+    if (route !== "check" && verification.mdoc?.fromWallet && verification.mdoc.state === "checking") verification.clear();
+  }, [route, verification.mdoc, verification.clear]);
+
   function choosePhoto(browseFiles = true) {
     navigate("check");
     const picker = document.getElementById(browseFiles ? "qr-scan-file" : "qr-image");
@@ -71,6 +76,11 @@ function App() {
     if (details) details.open = true;
     // Keep the native picker within the user's click, including on mobile.
     picker?.click();
+  }
+
+  function requestWallet() {
+    navigate("check");
+    void verification.openMdoc();
   }
 
   function finishCheck() {
@@ -115,6 +125,7 @@ function App() {
             <button type="button" className="qred-method qred-method-primary" onClick={() => navigate("camera")}><AppIcon name="camera" /><span>Camera</span></button>
             <button type="button" className="qred-method" onClick={() => choosePhoto(true)}><AppIcon name="file" /><span>File</span></button>
           </div>
+          {supportsMdocWallet() && <button type="button" className="qred-resume" onClick={requestWallet}>Check age 18+ with wallet</button>}
           {mobile && <p className="qred-mobile-security">Use airplane mode for extra security</p>}
           {hasCheck && <button type="button" className="qred-resume" onClick={() => navigate("check")}>Return to document check</button>}
         </section>

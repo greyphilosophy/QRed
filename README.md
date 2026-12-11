@@ -49,6 +49,13 @@ for offline authorization. Individual certificate revocation remains unavailable
 See [registry administration](docs/REGISTRY_ADMIN.md) and the
 [NAPHSIS compatibility assessment](docs/NAPHSIS.md).
 
+For an [ISO mdoc file](docs/USER_GUIDE.md#check-an-iso-mdoc-file), choose **File**.
+QRed checks the issuer signature, validity dates and disclosed data elements
+on the device. The issuer trust result depends on the issuing authority
+certificates configured for that deployment. Supported browsers also offer a
+[wallet age check](docs/USER_GUIDE.md#check-age-18-with-a-wallet) that requests
+the signed 18+ claim and verifies device possession for that request.
+
 See the [user guide](docs/USER_GUIDE.md) for layouts, keys, capture,
 offline preparation and review.
 

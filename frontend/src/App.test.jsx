@@ -153,7 +153,7 @@ describe("App PDF signing keys", () => {
 
   it("does not offer a return after cancelling the File picker", async () => {
     render(<App />);
-    const input = screen.getByLabelText("Browse for a PDF, photo or scan ZIP");
+    const input = screen.getByLabelText("Browse for a PDF, photo, scan ZIP or mdoc");
     const open = vi.spyOn(input, "click");
     fireEvent.click(screen.getByRole("button", { name: "File", exact: true }));
     expect(open).toHaveBeenCalledOnce();
@@ -240,7 +240,7 @@ describe("App PDF signing keys", () => {
     vi.mocked(scanPdfSeals).mockImplementation((_file, options) => new Promise(resolve => { pending = { ...options, resolve }; }));
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "File", exact: true }));
-    fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
+    fireEvent.change(screen.getByLabelText("Browse for a PDF, photo, scan ZIP or mdoc"), {
       target: { files: [new NodeFile(["%PDF-1.4"], "real-check.pdf", { type: "application/pdf" })] },
     });
     await waitFor(() => expect(pending).toBeTruthy());

@@ -130,7 +130,7 @@ fictional; none of these synthetic image cases constitutes a physical trial.
 
 ## Shared fixture support
 
-See the [fixture catalog and policy](../tests/fixtures/README.md) for all twelve
+See the [fixture catalog and policy](../tests/fixtures/README.md) for all
 fixture families and generation entry points. Browser tests use shared fixture
 paths, demonstration identity, PDF/photo generation and OCR evidence helpers
 rather than imports from other test modules. The repository guard verifies
