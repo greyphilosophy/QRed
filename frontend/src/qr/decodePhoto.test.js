@@ -267,6 +267,36 @@ it.each([
   expect(scanRectifiedSeal).toHaveBeenCalledOnce();
 });
 
+// Weak full-page evidence defers the direct read. Its short allowance must
+// still leave time for deep recovery of a four-part page.
+it("preserves the deep four-part attempt after a measured weak grid misses its deferred preview", () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  inspectPageAligned.mockReturnValue({ status: "ready", candidateCount: 1, bestScore: .84 });
+  scanRectifiedSeal.mockImplementationOnce(() => {
+    now = 1000;
+    return null;
+  });
+  scanPageAlignedPreview.mockImplementation((_image, { shouldContinue }) => {
+    expect(scanRectifiedSeal).toHaveBeenCalledOnce();
+    expect(shouldContinue()).toBe(true);
+    now = 1399;
+    expect(shouldContinue()).toBe(true);
+    now = 1400;
+    expect(shouldContinue()).toBe(false);
+    return [];
+  });
+  scanPageAlignedImage.mockImplementation((_image, { deep, shouldContinue }) => {
+    expect(deep).toBe(true);
+    expect(shouldContinue()).toBe(true);
+    return multiple.map(seal => ({ seal }));
+  });
+  expect(decodePhoto(image, { returnPayload: true, maxDurationMs: 8000 }))
+    .toEqual({ status: "found-multiple", texts: multiple });
+  expect(scanPageAlignedPreview).toHaveBeenCalledOnce();
+  expect(scanPageAlignedImage).toHaveBeenCalledOnce();
+});
+
 it("uses strong page-pattern evidence for a direct read before inspecting other layouts", () => {
   inspectPageAligned.mockReturnValue({ status: "ready", candidateCount: 1, bestScore: .92, bestVersion: 31 });
   scanPageAlignedPreview.mockReturnValue([{ seal: single }]);
@@ -461,6 +491,7 @@ it("promotes a preferred measured curve before straight alignment when direct-gr
   expect(scanQrImage).not.toHaveBeenCalled();
 });
 
+// An interrupted inspection can still use the early probe while time remains.
 it("returns a complete seal from its predictable page position before wider searches, with normal authentication", async () => {
   scanPageAlignedPreview.mockReturnValue([{ seal: single }]);
   const stages = [];
