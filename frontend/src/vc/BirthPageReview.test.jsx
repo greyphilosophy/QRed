@@ -63,7 +63,7 @@ it("opens a complete OCR match at the summary with issuer uncertainty intact and
   expect(summary.textContent).toContain("3 of 3 fields matched by OCR");
   expect(summary.textContent).not.toMatch(/0 of 0|fields reviewed|authenticated|verified/i);
   expect(screen.getByText("Issuer authority unconfirmed")).toBeTruthy();
-  expect(screen.getByText("Signature matches the key in this QR code.")).toBeTruthy();
+  expect(screen.getByText("Signature matches the key in this barcode.")).toBeTruthy();
   expect(screen.getByText("Revocation status unavailable")).toBeTruthy();
   expect(view.container.querySelector(".review-reading, .review-totals, .photo-stage")).toBeNull();
   expect(screen.queryByText("Check printed birth date")).toBeNull();

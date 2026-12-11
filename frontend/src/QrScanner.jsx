@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
 import { scanQrImage } from "./qr/scanQrImage.js";
-import { isMdocEngagement, isVcQrText } from "./qr/qrPayload.js";
+import { isMdocEngagement, isCredentialText } from "./qr/qrPayload.js";
 import { decodeSeal } from "./qredVerifier.js";
 import { decodePhoto, qrFrameAction } from "./qr/decodePhoto.js";
 import { captureCameraFrame, startCameraCaptureCoordinator } from "./qr/cameraCaptureCoordinator.js";
@@ -53,7 +53,7 @@ export function QrScanner({ onOpenPdfStampTool, pdfStampToolOpen = false, onSeal
   useEffect(() => { onScanningChange?.(mode === "scanning"); }, [mode, onScanningChange]);
   const handleScan = useCallback((text, frame) => {
     onSealDetected?.(text, frame);
-    if (collectSeals && (isVcQrText(text) || isMdocEngagement(text))) {
+    if (collectSeals && (isCredentialText(text) || isMdocEngagement(text))) {
       reviewRequested.current = true;
       setMode("result");
       onReview?.();

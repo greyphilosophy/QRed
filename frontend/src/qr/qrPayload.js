@@ -20,6 +20,14 @@ export function isVcQrText(text) {
   return typeof text === "string" && text.startsWith("VC1-R") && !isQRedSealText(text);
 }
 
+export function isLicenseBarcode(text) {
+  return typeof text === "string" && text.length <= 4096 && text.startsWith("@\n\x1e\rANSI ");
+}
+
+export function isCredentialText(text) {
+  return isVcQrText(text) || isLicenseBarcode(text);
+}
+
 export function bytePayloadFromCodewords(data, version) {
   if (!data?.length || !Number.isInteger(version) || version < 1 || version > 40) return null;
   let offset = 0;

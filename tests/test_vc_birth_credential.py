@@ -114,7 +114,7 @@ def _signed_credential(page, file, *, timeout=20000):
 
 
 def _assert_unconfirmed_issuer(result, *, timeout=5000):
-    expect(result.get_by_text("Signature matches the key in this QR code.")).to_be_visible(timeout=timeout)
+    expect(result.get_by_text("Signature matches the key in this barcode.")).to_be_visible(timeout=timeout)
     expect(result.get_by_text("Issuer authority unconfirmed")).to_be_visible()
     expect(result.get_by_text("Revocation status unavailable")).to_be_visible()
     expect(result.get_by_text("https://hospital.example/issuer", exact=True)).to_be_visible()
@@ -151,8 +151,8 @@ def test_birth_credential_checks_the_signature_without_trusting_the_issuer(offli
     expect(page.locator(".verification-result")).to_have_count(0)
 
 
-def _certificate(source, year, *, pdf):
-    image = Image.new("RGB", (900, 1200), "white")
+def _certificate(source, year, *, pdf, stacked=False):
+    image = Image.new("RGB", (1200 if stacked else 900, 1200), "white")
     draw = ImageDraw.Draw(image)
     label = ImageFont.truetype("DejaVuSans.ttf", 26)
     value = ImageFont.truetype("DejaVuSans.ttf", 34)
@@ -167,14 +167,14 @@ def _certificate(source, year, *, pdf):
         draw.text((48, y), caption, font=label, fill="black")
         draw.text((48, y + 34), text, font=value, fill="black")
     with Image.open(source) as qr:
-        image.paste(qr.resize((372, 372), Image.Resampling.NEAREST), (480, 750))
+        image.paste(qr if stacked else qr.resize((372, 372), Image.Resampling.NEAREST), (480, 750))
     data = io.BytesIO()
     if pdf:
-        page = Canvas(data, pagesize=(450, 600), invariant=True)
+        page = Canvas(data, pagesize=(image.width / 2, 600), invariant=True)
         # The covered text still says 2023. Only the visible page pixels
         # reveal the edit, so trusting the PDF text layer must fail this test.
         page.drawString(24, 500, "Date of birth: 2023-10-05")
-        page.drawImage(ImageReader(image), 0, 0, width=450, height=600)
+        page.drawImage(ImageReader(image), 0, 0, width=image.width / 2, height=600)
         page.save()
         return {"name": "certificate.pdf", "mimeType": "application/pdf", "buffer": data.getvalue()}
     image.save(data, format="PNG")
@@ -288,7 +288,7 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
             expect(result.get_by_text("Issuer recognized", exact=True)).to_be_visible(timeout=20000)
             expect(result.get_by_text("Utopia Hospital")).to_be_visible()
             expect(result.get_by_text("Authorized to issue birth certificates.")).to_be_visible()
-            expect(result.get_by_text("Signature matches the key in this QR code.")).to_be_visible()
+            expect(result.get_by_text("Signature matches the key in this barcode.")).to_be_visible()
             expect(result.get_by_text("Revocation status unavailable")).to_be_visible()
             updated = result.get_by_text("Issuer list updated")
             expect(updated).to_contain_text("current")
@@ -311,3 +311,35 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
             guard.assert_quiet()
     finally:
         context.close()
+
+
+def test_pdf417_birth_certificate_uses_existing_review_offline(offline_page):
+    source = fixture_path("w3c-pdf417", "birth.png")
+    result = _signed_credential(offline_page, _certificate(source, 2022, pdf=True, stacked=True))
+    reading = result.locator(".review-reading")
+    expect(reading).to_contain_text("2023-10-05", timeout=30000)
+    expect(reading).to_contain_text("2022-10-05")
+
+
+def test_pdf417_license_separates_coverage_and_compares_card_front_offline(offline_page):
+    result = _open_file(offline_page, fixture_path("w3c-pdf417", "license.png"))
+    expect(result.get_by_role("heading", name="Driver’s license credential")).to_be_visible(timeout=30000)
+    expect(result).to_contain_text("3 of 25 license fields are signed.")
+    expect(result.get_by_text("Given name (DAC) · Signed")).to_be_visible()
+    outside = result.locator("details").filter(has_text="Outside signature coverage")
+    outside.locator("summary").click()
+    expect(outside).to_contain_text("Date of birth (DBB)")
+    expect(outside).to_contain_text("04191988")
+    front = Image.new("RGB", (850, 380), "white")
+    draw = ImageDraw.Draw(front)
+    font = ImageFont.truetype("DejaVuSans.ttf", 32)
+    for i, line in enumerate(["Given name: JANE", "Family name: SMITH", "License number: F987654321"]):
+        draw.text((40, 30 + i * 100), line, fill="black", font=font)
+    image = io.BytesIO()
+    front.save(image, format="PNG")
+    result.get_by_label("Paper document to compare").set_input_files({
+        "name": "front.png", "mimeType": "image/png", "buffer": image.getvalue()})
+    reading = result.locator(".review-reading")
+    expect(reading).to_contain_text("JANE", timeout=30000)
+    expect(reading).to_contain_text("JOHN")
+    expect(reading).not_to_contain_text("04191988")

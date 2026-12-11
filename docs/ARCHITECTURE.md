@@ -38,6 +38,12 @@ A matching exact saved PDF may use the authenticated receipt path described in [
 
 Shared page helpers sit below QR recovery: `qr/watermarkLayout.js` defines watermark margins and page regions, and `qr/paperGeometry.js` detects paper edges and maps page coordinates into image coordinates. PDF placement, OCR layout and camera preparation import these helpers directly. `qr/pageAlignedScan.js` owns QR sampling and recovery and retains its existing helper exports for callers using that entry point.
 
+### W3C PDF417 barcodes
+
+The main camera, selected-photo and single-page PDF paths recognize PDF417 on-device. The optical reader uses ZXing on a bounded luminance copy in both orientations. A PDF417 containing the existing birth certificate’s exact `VC1-R` text uses the same proof and OCR review as QR. This is a carrier extension of the birth profile.
+
+The separate [W3C AAMVA license profile](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/#aamva-driver-license-and-identification-documents) supports an ASCII AAMVA DL/ID payload with the example's ZZ/ZZA field, CBOR-LD 1.0 registry 100, Credentials v2 and VC Barcodes v1, optionally the Utopia v2 context. The context mappings and compression table are local. The reader accepts one P-256 `ecdsa-xi-2023` assertion with an issuer-controlled `did:key` or a locally listed `did:web` method. It hashes the selected fields in AAMVA element-ID order with their exact values and line feeds. Only a verified proof releases fields. Unsigned fields have a separate disclosure and never enter signed-field OCR or its totals. A reviewer can add the card front. An ordinary license without a supported embedded credential yields no authenticated values. Registries authorize the specific subject type; individual status remains unavailable. The published example has a four-character short final ZZ directory length; the reader also accepts that bounded registry-100 framing. [Fixtures and scope](../tests/fixtures/w3c-pdf417/README.md).
+
 ### Birth certificate QR
 
 The main app recognizes the [30 November 2026 W3C barcode draft, Example 1](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/#birth-certificate-0).

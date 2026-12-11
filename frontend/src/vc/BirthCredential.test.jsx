@@ -52,7 +52,7 @@ it("keeps issuer authority and revocation separate from a valid signature and th
   await act(async () => result.current.addSeal(text));
   act(() => result.current.setScanning(false));
   view.rerender(<SealVerification verification={result.current} />);
-  expect(screen.getByText("Signature matches the key in this QR code.")).toBeTruthy();
+  expect(screen.getByText("Signature matches the key in this barcode.")).toBeTruthy();
   expect(screen.getByText("Issuer authority unconfirmed")).toBeTruthy();
   expect(screen.getByText("Revocation status unavailable")).toBeTruthy();
   expect(screen.getByText("Check printed birth date")).toBeTruthy();

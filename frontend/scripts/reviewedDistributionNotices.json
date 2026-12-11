@@ -442,5 +442,71 @@
         "sha256": "d27a2aa238102924ea75da808f79253484347d824b9b7b077837e4232f9493f5"
       }
     ]
+  },
+  {
+    "location": "node_modules/@zxing/library",
+    "name": "@zxing/library",
+    "version": "0.23.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "849b3ff4527ff587eecc78736b5685bbba7a44b071f3b944da914e832292f6c0"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/@digitalbazaar/ecdsa-xi-2023-cryptosuite",
+    "name": "@digitalbazaar/ecdsa-xi-2023-cryptosuite",
+    "version": "1.2.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "9945f079416db089dfcd7c8b8c0b7e0690cb5aa0d5b3d95cbc3942de5ece8d50"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/@digitalbazaar/di-sd-primitives",
+    "name": "@digitalbazaar/di-sd-primitives",
+    "version": "3.3.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "77aa23ab1bd9069e3683314c998253f36ebde80a7678f68f7e5d1e3fe72e93fe"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/klona",
+    "name": "klona",
+    "version": "2.0.6",
+    "files": [
+      {
+        "file": "license",
+        "sha256": "9a9edad7baae52622bddf3c15b2ef8a33d2c89f2d25408ad13e8a7481c6b0c97"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/ts-custom-error",
+    "name": "ts-custom-error",
+    "version": "3.3.1",
+    "files": [
+      {
+        "file": "LICENSE",
+        "sha256": "659b010fe62ce794cf25e1e36c2d739db17ea10a159f9a46ba2293e1f26d31c7"
+      }
+    ]
+  },
+  {
+    "location": "node_modules/@zxing/text-encoding",
+    "name": "@zxing/text-encoding",
+    "version": "0.9.0",
+    "files": [
+      {
+        "file": "LICENSE.md",
+        "sha256": "d1c15dc8470e037b82da06a95b1a91558414a83625549c47dc3997a9985efa17"
+      }
+    ]
   }
 ]

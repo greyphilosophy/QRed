@@ -442,6 +442,12 @@
       "purpose": "Sources and limits for the W3C birth certificate OCR and barcode fixtures"
     },
     {
+      "path": "tests/fixtures/w3c-pdf417/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "Provenance of the digital W3C license and birth certificate PDF417 fixtures"
+    },
+    {
       "path": "tests/fixtures/watermark-ecc/README.md",
       "category": "support",
       "status": "support",

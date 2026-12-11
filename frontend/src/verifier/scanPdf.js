@@ -1,3 +1,4 @@
+import { pdf417Credentials } from "../qr/pdf417.js";
 import { loadPdfTools } from "../pdf/loadPdfTools.js";
 import { maskQrCode } from "../qr/maskQrCode.js";
 import { scanQrImage } from "../qr/scanQrImage.js";
@@ -149,6 +150,9 @@ export async function scanPdfPage(image, { onSeal = () => {}, onCredential, sign
   // bounded copy; collected seals still retain the ORIGINAL page photograph.
   const legacyStarted = onTiming ? performance.now() : null;
   try {
+  if (onCredential && !seals.size) {
+    for (const text of pdf417Credentials(image, () => !signal?.aborted)) onCredential(text);
+  }
   const legacy = boundedLegacyRaster(image);
   // Most legacy misses never locate a code, so avoid cloning the entire page
   // until the first recovered QR must be masked in a mutable working buffer.
