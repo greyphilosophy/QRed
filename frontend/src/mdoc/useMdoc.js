@@ -17,7 +17,7 @@ export function useMdoc() {
   }, []);
   useEffect(() => () => current.current?.abort(), []);
 
-  const checkMdoc = useCallback(async (file) => {
+  const checkMdoc = useCallback(async (file, paper = null) => {
     current.current?.abort();
     const check = new AbortController();
     current.current = check;
@@ -37,7 +37,7 @@ export function useMdoc() {
         if (check.signal.aborted) return;
         result = await verifyMdoc(bytes);
       }
-      if (!check.signal.aborted) setMdoc({ state: "verified", result, fromWallet, checkedAt: new Date().toISOString() });
+      if (!check.signal.aborted) setMdoc({ state: "verified", result, fromWallet, paper, paperRevision: 0, checkedAt: new Date().toISOString() });
     } catch (error) {
       if (check.signal.aborted) return;
       const code = error?.code;
@@ -47,5 +47,9 @@ export function useMdoc() {
       if (current.current === check) current.current = null;
     }
   }, []);
-  return { mdoc, clearMdoc, checkMdoc };
+  const attachPaper = useCallback(paper => {
+    setMdoc(previous => previous?.state === "verified"
+      ? { ...previous, paper, paperRevision: previous.paperRevision + 1 } : previous);
+  }, []);
+  return { mdoc, clearMdoc, checkMdoc, attachPaper };
 }

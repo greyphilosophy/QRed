@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { BirthPageReview } from "./BirthPageReview.jsx";
+import { CredentialPageReview } from "../verifier/CredentialPageReview.jsx";
 import { IssuerStatus } from "./IssuerStatus.jsx";
 import "./birthCredential.css";
 
@@ -23,6 +23,6 @@ export function BirthCredential({ credential: { state, result, frame }, active, 
     {state === "checking" && <p role="status">Checking the QR signature on this device…</p>}
     {errors[state] && <p role="alert">{errors[state]}</p>}
     {(state === "signed" || state === "missing-key") && <IssuerStatus result={result} />}
-    {state === "signed" && <BirthPageReview fields={result.fields} frame={frame} active={active} onFinish={onFinish} />}
+    {state === "signed" && <CredentialPageReview fields={result.fields} frame={frame} active={active} onFinish={onFinish} />}
   </section>;
 }

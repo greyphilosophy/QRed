@@ -27,20 +27,20 @@ function labelOf(words) {
   return Object.keys(labels).find(role => labels[role].test(text));
 }
 
-function parseLine(words) {
+function parseLine(words, identify) {
   for (let n = Math.min(5, words.length); n > 0; n--) {
     const label = words.slice(0, n), last = label.at(-1);
     const colon = last.text.indexOf(":");
     const attached = colon > 0 && colon < last.text.length - 1;
     if (attached) label[n - 1] = { ...last, text: last.text.slice(0, colon) };
-    const role = labelOf(label);
+    const role = identify(label);
     if (!role) continue;
     if (role === "addressLocality" && !attached && words[1]?.text.endsWith(",")) break;
     const value = words.slice(n);
     if (attached) value.unshift({ ...last, text: last.text.slice(colon + 1) });
     return { role, words: value, label };
   }
-  const suffix = labelOf(words.slice(-1));
+  const suffix = identify(words.slice(-1));
   if (suffix === "mother" || suffix === "father") return { role: suffix, words: words.slice(0, -1) };
   return { words };
 }
@@ -64,14 +64,14 @@ function nearbyLabel(word, headings) {
   return role;
 }
 
-function valueRows({ words, width, height }) {
+export function valueRows({ words, width, height }, identify = labelOf) {
   if (words.length > MAX_PHOTO_TOKENS || words.reduce((n, word) => n + word.text.length, 0) > 60000)
     throw new RangeError("Too much text on this page.");
   const lines = splitOcrLine(words).filter(line => line.every(({ bbox }) =>
-    validObservedBox(bbox) && bbox.x1 <= width && bbox.y1 <= height)).map(parseLine);
+    validObservedBox(bbox) && bbox.x1 <= width && bbox.y1 <= height)).map(line => parseLine(line, identify));
   const headings = lines.filter(line => !line.words.length);
   return lines.map(({ role, words }) => ({
-    role: role || nearbyLabel(words[0], headings), words,
+    role: role || (words.length ? nearbyLabel(words[0], headings) : undefined), words,
   }));
 }
 
@@ -154,7 +154,7 @@ function values(field, rows, reserved) {
   return matches.length ? matches : guesses;
 }
 
-function compare(field, candidates) {
+export function compareField(field, candidates) {
   if (!candidates.length) return { ...field, status: "missing", observed: "", boxes: [] };
   const expected = field.value.normalize("NFC");
   const selected = candidates.find(c => c.observed !== expected) || candidates[0];
@@ -171,7 +171,7 @@ export function matchBirthFields(fields, page) {
     const candidates = field.id === "birthDate" ? dates(field, rows) : values(field, rows, reserved);
     if (candidates.length === 1 && !candidates[0].uncertain)
       candidates[0].words.forEach(word => reserved.add(word));
-    results.set(field.id, compare(field, candidates));
+    results.set(field.id, compareField(field, candidates));
   }
   return fields.map(field => results.get(field.id));
 }

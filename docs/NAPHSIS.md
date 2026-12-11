@@ -55,6 +55,8 @@ flowchart TD
   Wallet --> Device["Device and session check"]
   Device --> Review
   Release -->|Scoped IACA pins| Mdoc
+  Paper["Optional separate page"] --> OCR
+  Mdoc -->|Disclosed printable fields| Compare
   Mdoc --> Review
   Status["Future cached status lists"] -.-> Review
 ```
@@ -85,7 +87,10 @@ verifies issuer signatures, validity dates and individually disclosed elements
 from a saved credential. A deployment can scope its issuing authority
 certificates to document types and namespaces. These certificates travel with
 the verifier release. The v1 registry has no mdoc trust records. A file import
-cannot establish holder possession. The browser wallet path can verify a device-bound mobile driving licence age
+cannot establish holder possession. A recipient can pair the credential with
+a page photo or PDF and compare disclosed printable fields through the same
+local review interface as a W3C barcode. An agreement describes only the
+fields compared and cannot establish a link between the two records. The browser wallet path can verify a device-bound mobile driving licence age
 claim through OpenID4VP. Proximity exchange (NFC or Bluetooth) and presentations
 of vital records from wallets remain outside this profile. A NAPHSIS deployment
 still needs an agreed

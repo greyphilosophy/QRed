@@ -1,10 +1,13 @@
 """Exercise the real file picker, issuer signature and signed-element digests offline."""
 import base64
+import io
 from datetime import datetime, timezone
 
+from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import expect
+from reportlab.pdfgen.canvas import Canvas
 
-from browser_helpers import BASE_URL, OfflineNetworkGuard, browse_files, wait_for_offline_resources
+from browser_helpers import BASE_URL, OfflineNetworkGuard, browse_files, prepare_text_for_offline, wait_for_offline_resources
 from fixture_support import fixture_path
 
 
@@ -40,6 +43,83 @@ def test_import_and_clear_iso_mdoc_offline(browser):
         expect(result.get_by_role("alert")).to_be_visible()
         expect(result).not_to_contain_text("Poe")
         expect(result).not_to_contain_text("Issuer signature verified")
+        page.wait_for_load_state("networkidle")
+        guard.assert_quiet()
+    finally:
+        context.close()
+
+
+def test_compare_separate_paper_and_mdoc_offline(browser):
+    example = base64.b64decode(fixture_path("iso-mdoc", "annex-d-response.b64").read_bytes())
+    mdoc = {"name": "presentation.mdoc", "mimeType": "application/cbor", "buffer": example}
+    context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True)
+    try:
+        guard = OfflineNetworkGuard(context)
+        page = context.new_page()
+        page.clock.set_fixed_time(datetime(2021, 1, 1, tzinfo=timezone.utc))
+        page.goto(BASE_URL, wait_until="networkidle")
+        prepare_text_for_offline(page)
+        wait_for_offline_resources(page, pdf=True, photo=True)
+        page.get_by_role("button", name="QRed home").click()
+        guard.block()
+        page_image = Image.new("RGB", (1100, 800), "white")
+        draw = ImageDraw.Draw(page_image)
+        font = ImageFont.truetype("DejaVuSans.ttf", 40)
+        def lines(year):
+            return ["Surname: Doe", "Date of issue: " + year + "-10-20",
+                    "Expiry date: 2024-10-20", "Document number: 123456789"]
+        for index, line in enumerate(lines("2019")):
+            draw.text((70, 80 + index * 130), line, font=font, fill="black")
+        png = io.BytesIO()
+        page_image.save(png, format="PNG")
+        photo = {"name": "original.png", "mimeType": "image/png", "buffer": png.getvalue()}
+        with page.expect_file_chooser() as picker:
+            browse_files(page)
+        picker.value.set_files([])
+        paired = page.get_by_label("Open an mdoc and paper together")
+        expect(paired).to_be_visible()
+        paired.set_input_files([photo, mdoc])
+        result = page.get_by_role("region", name="ISO mdoc check")
+        expect(result.get_by_role("region", name="Review summary")).to_contain_text(
+            "4 of 4 fields matched by OCR", timeout=60000)
+        expect(result).to_contain_text("2 disclosed fields have no printed text value")
+        expect(result).to_contain_text("Issuer authority unknown")
+
+        pdf = io.BytesIO()
+        document = Canvas(pdf, pagesize=(540, 720))
+        for year in ["2018", "2019"]:
+            document.setFont("Helvetica", 20)
+            for index, line in enumerate(lines(year)):
+                document.drawString(38, 620 - index * 100, line)
+            document.showPage()
+        document.save()
+        with page.expect_file_chooser() as picker:
+            result.get_by_role("button", name="Replace page photo or PDF").click()
+        picker.value.set_files({"name": "pages.pdf", "mimeType": "application/pdf", "buffer": pdf.getvalue()})
+        expect(result.locator(".review-reading mark")).to_have_text(["9", "8"], timeout=60000)
+        expect(result.locator(".birth-observed")).to_contain_text("2018-10-20")
+        result.get_by_role("button", name="Difference found", exact=True).click()
+        expect(result).to_contain_text("1 of 1 fields reviewed · 1 different")
+        result.get_by_role("button", name="Next PDF page").click()
+        expect(result.get_by_role("region", name="Review summary")).to_contain_text(
+            "4 of 4 fields matched by OCR", timeout=60000)
+        result.get_by_role("button", name="Remove paper").click()
+        expect(result).to_contain_text("Printed fields have not been checked")
+        expect(result.get_by_role("region", name="Review summary")).to_have_count(0)
+        page.get_by_role("button", name="Finish & clear", exact=True).click()
+        with page.expect_file_chooser() as picker:
+            browse_files(page)
+        picker.value.set_files(photo)
+        page.get_by_label("Compare this paper with an mdoc").set_input_files(mdoc)
+        expect(result.get_by_role("region", name="Review summary")).to_contain_text(
+            "4 of 4 fields matched by OCR", timeout=60000)
+        page.get_by_role("button", name="Finish & clear", exact=True).click()
+        with page.expect_file_chooser() as picker:
+            browse_files(page)
+        picker.value.set_files([])
+        paired.set_input_files([{**mdoc, "buffer": example.replace(b"Doe", b"Poe")}, photo])
+        expect(result.get_by_role("alert")).to_be_visible()
+        expect(result.get_by_role("region", name="Compare with paper")).to_have_count(0)
         page.wait_for_load_state("networkidle")
         guard.assert_quiet()
     finally:

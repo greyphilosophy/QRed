@@ -64,6 +64,8 @@
       "id": "BR-05",
       "contract": "docs/SEALING_OCR_ACCEPTANCE.md",
       "tests": [
+        "tests/test_iso_mdoc.py",
+        "frontend/src/mdoc/paperFields.test.js",
         "frontend/src/vc/birthDateReading.test.js",
         "frontend/src/vc/BirthDateCheck.test.jsx",
         "frontend/src/vc/birthPageOcr.test.js",

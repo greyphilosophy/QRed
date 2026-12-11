@@ -66,7 +66,7 @@ export function createPdfFileCheck({ getPublicKey = () => "", verifyPage = verif
       // These calls precede the first await and every scan callback. In
       // particular, a replacement PDF with no QR codes clears the old result.
       publish({ ...idle(), uploadId: item.id, busy: true, receiptStatus: "pending", status: "Opening PDF on this device…" });
-      onBegin({ uploadId: item.id, reason: "upload" });
+      onBegin({ uploadId: item.id, reason: "upload", file });
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (!current(item)) return;

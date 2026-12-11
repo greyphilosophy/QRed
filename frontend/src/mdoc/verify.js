@@ -134,6 +134,8 @@ async function disclosedFields(spaces, table, algorithm) {
       const data = item.get("elementValue");
       const field = { namespace, identifier, value: fieldValue(data) };
       if (typeof data === "boolean") field.typedValue = data;
+      if (!(data instanceof Tagged || typeof data === "boolean" || typeof data === "number" ||
+          (typeof data === "string" && data.trim()))) field.comparable = false;
       fields.push(field);
     }
   }
