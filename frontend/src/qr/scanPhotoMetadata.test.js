@@ -70,6 +70,24 @@ it("round-trips JPEG XMP without changing decoded pixels or EXIF and does not ac
   expect(await readScanPhotoXmp(again.photo)).toEqual(saved.metadata);
 });
 
+// A valid JPEG can contain a truncated TIFF header or an unknown byte order.
+// Keep the native segment and pixels, and leave orientation unknown so a bad
+// optional field cannot prevent saving the scan metadata or invent a rotation.
+it.each([
+  ["missing byte order", exif.slice(4, 10)],
+  ["partial directory offset", exif.slice(4, 17)],
+  ["unknown byte order", new Uint8Array([...exif.slice(4, 10), 0, 0, ...exif.slice(12)])],
+])("preserves a JPEG with incomplete or unrecognized EXIF (%s)", async (_, payload) => {
+  const native = segment(225, payload), original = photo(native);
+  const saved = await writeScanPhotoXmp(original, metadata());
+  expect(saved.embedded).toBe(true);
+  expect(saved.metadata.image.exifOrientation).toBeNull();
+  const encoded = await bytes(saved.photo);
+  expect(encoded.subarray(2, 2 + native.length)).toEqual(native);
+  expect(jpeg.decode(encoded)).toEqual(jpeg.decode(await bytes(original)));
+  expect(await readScanPhotoXmp(saved.photo)).toEqual(saved.metadata);
+});
+
 it("merges existing XMP while preserving unrelated native properties", async () => {
   const original = photo(xmp('<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:description>Camera &amp; original</dc:description></rdf:Description></rdf:RDF></x:xmpmeta>'));
   const saved = await writeScanPhotoXmp(original, metadata());
@@ -94,6 +112,34 @@ it("uses sidecar-only metadata for compound JPEGs or malformed/oversized native 
   }
 });
 
+// MPF, HDR, motion photos and unknown trailers can contain offsets into
+// appended data. Editing the JPEG could invalidate them. Save the original
+// bytes and put capture settings in the ZIP sidecar. Keep each signal separate
+// so a second guard cannot hide a missing one.
+it.each([
+  ["MPF", segment(226, new TextEncoder().encode("MPF\0offsets"))],
+  ...["camera:MotionPhoto", "camera:MicroVideo", "camera:GainMap", "Container:Directory"].map(tag => [
+    tag, xmp(`<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+      <rdf:Description xmlns:camera="urn:fictional:camera" xmlns:Container="urn:fictional:container">
+        <${tag}>1</${tag}>
+      </rdf:Description>
+    </rdf:RDF>`),
+  ]),
+  ["trailer ending in FF 00", null, [255, 0]],
+  ["trailer ending in 00 D9", null, [0, 217]],
+])("keeps the original %s JPEG intact through archive save and reopen", async (_, header, trailer) => {
+  const original = header ? photo(header) : new Blob([photo(), new Uint8Array(trailer)], { type: "image/jpeg" });
+  rememberScanMetadata(original, metadata());
+  const archive = await createScanPhotoArchive(original);
+  const { entries } = await unzip(archive);
+  const manifest = await entries["qred-scan.json"].json();
+  expect(manifest.photos[0]).toMatchObject({ name: "exposure-01.jpg", embeddedXmp: false,
+    metadata: { capture: { trackSettings: { zoom: 1.5 } } } });
+  const restored = await readScanPhotoZip(archive);
+  expect(await bytes(restored)).toEqual(await bytes(original));
+  expect(getScanPhotoMetadata(restored)).toEqual(manifest.photos[0].metadata);
+});
+
 it("saves matching JPEG and JSON metadata and restores it from a new ZIP", async () => {
   const original = photo(exif);
   rememberScanMetadata(original, metadata());
@@ -116,6 +162,23 @@ it("retains non-JPEG bytes exactly and restores their metadata from the sidecar"
   const restored = await readScanPhotoZip(archive);
   expect(await bytes(restored)).toEqual(await bytes(original));
   expect(getScanPhotoMetadata(restored)).toEqual(captured);
+});
+
+// Optional metadata must never prevent opening the photo or describe another
+// exposure. Require exactly one matching filename in the sibling manifest,
+// even when the capture was repacked and both lists are out of shutter order.
+it.each([false, true])("selects only unique scan metadata in a nested stack (duplicate: %s)", async duplicate => {
+  const first = metadata(), second = metadata();
+  second.capture.trackSettings.zoom = 2;
+  const photos = [{ name: "exposure-02.jpg", metadata: second }, { name: "exposure-01.jpg", metadata: first }];
+  if (duplicate) photos.push({ name: "exposure-01.jpg", metadata: second });
+  const manifest = JSON.stringify({ schema: "qred-scan-archive", version: 1, photos });
+  const original = photo(exif);
+  const restored = await readScanPhotoZip(await zip([
+    ["scan/exposure-02.jpg", photo()], ["scan/qred-scan.json", manifest], ["scan/exposure-01.jpg", original],
+  ]));
+  expect(await bytes(restored)).toEqual(await bytes(original));
+  expect(getScanPhotoMetadata(restored)).toEqual(duplicate ? null : first);
 });
 
 it.each(["malformed", "oversized", "wrong-photo", "wrong-version", "wrong-folder", "duplicate"])(

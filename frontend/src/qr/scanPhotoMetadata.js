@@ -32,8 +32,6 @@ function photoSettings(value) {
     redEyeReduction: typeof value?.redEyeReduction === "boolean" ? value.redEyeReduction : null };
 }
 
-// Snapshot immediately before each shutter request, including an optional-size
-// retry. A later save or torch shutdown must not change these reported values.
 export function snapshotPhotoSettings(track, requested) {
   let reported;
   try { reported = track.getSettings?.(); } catch { /* Optional metadata only. */ }
