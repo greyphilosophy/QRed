@@ -7,11 +7,42 @@ without giving it a signing key. Anyone can retrieve the same file without
 identifying a document, signer or verifier account. No database or account
 attestation Worker is involved.
 
-The upstream build has **no installed registry authority**. It issues no
-registry requests and recognizes no issuers. An operator must authorize
-real issuers independently before enabling trust. An empty signed list is
-also valid. These choices have different meanings for a reader who sees an
-unknown issuer. See the [NAPHSIS assessment](NAPHSIS.md).
+The upstream build lists **QRed for account attestations only**. It has no
+installed ES256 registry authority, makes no registry requests and recognizes
+no birth certificate issuers. A configured authority independently approves
+issuers and can also publish an empty signed list. See the
+[NAPHSIS assessment](NAPHSIS.md).
+
+## Bundled account issuers
+
+[Account issuers](../frontend/src/registry/account-issuers.json) names the
+service behind an existing Ed25519 pin. Version 1 lists QRed at
+`https://qred.org` for `QRedAccountAttestation` only. The effective time
+comes from the original public pin commit `35f6a87` in UTC. A null end
+date means the release sets no cutoff. Scope is the QRed account service,
+with no governmental jurisdiction. This identifies who signed an account
+attestation. It conveys no authority over the document's subject matter.
+
+After a native v4 signature verifies, [accountIssuer.js](../frontend/src/registry/accountIssuer.js)
+requires the exact key ID and full public key in both the entry and
+[installation pins](../frontend/src/trustedAuthorities.json). Exactly one
+active issuer and an active key must cover the signed time. V3 local
+signatures and W3C proofs never consult this list. Attestation attribution
+describes a historical signature and makes no claim of live status.
+
+The build publishes the same JSON at `/registry/account-issuers.json` for
+inspection. This copy is unsigned and has no authority as a download.
+Both verifiers use the copy compiled into the trusted release. The ES256
+snapshot parser rejects these records. Changing the public file on a host
+alone cannot add, remove or rename a trusted key.
+
+When rotating, independently confirm the new Ed25519 key, update both
+bundled files, set the prior key's exclusive cutoff, increment the account
+list version and distribute an authenticated release. Keep prior pins for
+historical verification only while trusted. For a compromised authority,
+remove the pin as well as revoking its entry and replace offline copies.
+A name change or state flag alone does not disable native verification.
+See [account setup](ACCOUNT_ATTESTATION.md) for Worker configuration.
 
 ## Distribution and signature
 

@@ -255,10 +255,11 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
         <h3>{result.status === "VALID" ? "Seal authenticated" : result.status}</h3>
         <p>Document: {result.document_id}</p>
         {result.identity && <>
+          {result.account_issuer && <p>Account attestation signed by {result.account_issuer.organization} ({result.account_issuer.domain}).</p>}
           <p>{result.identity_authenticated ? "Account authenticated through " + authProvider(result.identity.provider)?.label : "Unverified identity claim"}: {result.identity.email}. Name: {result.identity.name} ({result.identity.name_source === result.identity.provider ? authProvider(result.identity.provider)?.label + " profile" : "self-declared"}).</p>
           {result.identity.provider !== "google" && <p>Email reported by {authProvider(result.identity.provider)?.label}; QRed did not separately verify control of that mailbox.</p>}
         </>}
-        {result.timestamp && <p>{result.metadata_authenticated ? "Seal time" : "Claimed seal time"} ({result.attestation ? "QRed server clock" : "signer’s clock"}): <time dateTime={result.timestamp}>{result.timestamp}</time></p>}
+        {result.timestamp && <p>{result.metadata_authenticated ? (result.attestation ? "Seal time (attestation server clock)" : "Seal time (signer’s clock)") : "Claimed seal time"}: <time dateTime={result.timestamp}>{result.timestamp}</time></p>}
         {result.key_id && <p>Key ID: {result.key_id}</p>}
         {result.pdf && <p>Page {result.page_number} of {result.page_count}</p>}
         {result.document_root && <p>Document fingerprint: {result.document_root}</p>}

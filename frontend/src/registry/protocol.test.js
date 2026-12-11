@@ -1,6 +1,10 @@
 import { generateKeyPairSync } from "node:crypto";
 import { base64url, CompactSign } from "jose";
 import { expect, it } from "vitest";
+import { computeKeyId } from "../sealSignature.js";
+import trusted from "../trustedAuthorities.json";
+import list from "./account-issuers.json";
+import { accountIssuer } from "./accountIssuer.js";
 import { registryConfig } from "./config.js";
 import { authenticateRegistry, freshness, validateConfig, validateSnapshot } from "./protocol.js";
 
@@ -22,6 +26,43 @@ function sign(payload, header = {}) {
   return new CompactSign(new TextEncoder().encode(payload))
     .setProtectedHeader({ alg: "ES256", typ: "qred-issuer-registry+jws", kid: "board", ...header }).sign(privateKey);
 }
+
+it("lists only QRed for native attestations and binds its name to the full independent pin", async () => {
+  const key_id = "477eb945edeca1a8";
+  const key = trusted[key_id];
+  expect(await computeKeyId(key)).toBe(key_id);
+  const identity = { id: "https://qred.org", organization: "QRed", domain: "qred.org" };
+  expect(list.issuers).toMatchObject([{ ...identity, credentialTypes: ["QRedAccountAttestation"],
+    keys: [{ id: key_id, algorithm: "Ed25519", publicKeyBase64Url: key }] }]);
+  const metadata = { version: "4", key_id, timestamp: list.issuers[0].effectiveAt };
+  expect(accountIssuer(metadata, key)).toEqual(identity);
+  expect(accountIssuer({ ...metadata, version: "3" }, key)).toBeNull();
+  expect(accountIssuer({ ...metadata, timestamp: "2026-10-22T05:04:27Z" }, key)).toBeNull();
+  // A matching short ID or a substitute installation pin must never borrow the organization's name.
+  const other = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
+  expect(accountIssuer(metadata, other)).toBeNull();
+  const issuer = list.issuers[0];
+  const entry = issuer.keys[0];
+  try {
+    entry.publicKeyBase64Url = other;
+    expect(accountIssuer(metadata, key)).toBeNull();
+    expect(accountIssuer(metadata, other)).toBeNull();
+    entry.publicKeyBase64Url = key;
+    entry.state = "revoked";
+    expect(accountIssuer(metadata, key)).toBeNull();
+    entry.state = "active";
+    issuer.state = "suspended";
+    expect(accountIssuer(metadata, key)).toBeNull();
+    issuer.state = "active";
+    issuer.credentialTypes.push("BirthCertificateCredential");
+    expect(accountIssuer(metadata, key)).toBeNull();
+  } finally {
+    entry.publicKeyBase64Url = key;
+    entry.state = issuer.state = "active";
+    issuer.credentialTypes.length = 1;
+  }
+  expect(() => validateSnapshot({ ...sample, issuers: list.issuers })).toThrow();
+});
 
 it("ships no test anchor, binds the signed bytes to independently installed pins, authority and floor", async () => {
   expect(registryConfig).toBeNull();

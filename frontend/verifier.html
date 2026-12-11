@@ -1055,6 +1055,9 @@
 
     function renderResultMetadata(rm, payload) {
       if (payload.identity) {
+        if (payload.account_issuer) {
+          rm.innerHTML += "<div class='meta-item'>Account attestation signed by " + escapeHtml(payload.account_issuer.organization) + " (" + escapeHtml(payload.account_issuer.domain) + ").</div>";
+        }
         var provider = authProvider(payload.identity.provider)?.label || "Unknown provider";
         rm.innerHTML += "<div class='meta-item'><strong>" + (payload.identity_authenticated ? "Account authenticated through " + provider + ":" : "Unverified identity claim:") + "</strong> " + escapeHtml(payload.identity.email) + "</div>";
         rm.innerHTML += "<div class='meta-item'><strong>Name (" + (payload.identity.name_source === payload.identity.provider ? provider + " profile" : "self-declared") + "):</strong> " + escapeHtml(payload.identity.name) + "</div>";
@@ -1069,7 +1072,9 @@
         rm.innerHTML += "<div class='meta-item'><strong>Key ID:</strong> " + escapeHtml(payload.key_id) + "</div>";
       }
       if (payload.timestamp) {
-        rm.innerHTML += "<div class='meta-item'><strong>" + (payload.metadata_authenticated ? "Seal time" : "Claimed seal time") + (payload.attestation ? " (QRed server clock):</strong> " : " (signer’s clock):</strong> ") + escapeHtml(payload.timestamp) + "</div>";
+        var clock = payload.attestation ? "attestation server clock" : "signer’s clock";
+        var label = payload.metadata_authenticated ? "Seal time (" + clock + ")" : "Claimed seal time";
+        rm.innerHTML += "<div class='meta-item'><strong>" + label + ":</strong> " + escapeHtml(payload.timestamp) + "</div>";
       }
       if (payload.pdf) {
         rm.innerHTML += "<div class='meta-item'><strong>Page:</strong> " + payload.page_number + " of " + payload.page_count + "</div>";

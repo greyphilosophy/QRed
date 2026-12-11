@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import "./testSupport/accountPins.js";
 import { webcrypto } from "node:crypto";
 import { Blob as NodeBlob } from "node:buffer";
 import { PDFDocument } from "pdf-lib";
@@ -26,7 +27,7 @@ import { verifySealCollection } from "./sealCollection.js";
 import { signAsync } from "@noble/ed25519";
 import { AUTH_PROVIDERS, authProvider } from "./authProviders.js";
 import { attestationMessage, pageCommitment } from "./attestation.js";
-import { decodeBase64Url, encodeBase64Url, qrPayloadBytes } from "./sealFormat.js";
+import { decodeBase64Url, encodeBase64Url, qrPayloadBytes, sealString } from "./sealFormat.js";
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes=";
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q=";
@@ -163,10 +164,34 @@ it.each(Object.keys(AUTH_PROVIDERS))("shows an authenticated %s identity and ser
   const details = document.getElementById("resultMeta");
   expect(details.textContent).toContain("alice@gmail.com");
   expect(details.textContent).toContain("Account authenticated through " + authProvider(provider).label);
-  expect(details.textContent).toContain("QRed server clock");
+  expect(details.textContent).toContain("attestation server clock");
+  expect(details.textContent).not.toContain("QRed server clock");
+  expect(details.textContent).not.toContain("Account attestation signed by");
   expect(details.textContent).toContain(metadata.identity.name);
   expect(details.querySelector("img")).toBeNull();
   expect(details.textContent.includes("QRed did not separately verify control of that mailbox")).toBe(provider !== "google");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("names the pinned account service only after authenticating the attestation", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  const metadata = { pdf: false, key_id: "da522162396ab2d0", timestamp: "2026-11-03T12:00:00Z",
+    identity: { provider: "google", email: "alice@example.org", subject: "123", name: "Alice", name_source: "google" } };
+  const content = "Account document";
+  const signature = await signAsync(attestationMessage(metadata, await pageCommitment(metadata, content)), decodeBase64Url(privateKey));
+  const { seals } = await createQRedSeals({ content, encodingStrategy: "plaintext",
+    attestation: { ...metadata, public_key: publicKey.replace(/=$/, ""), signature: encodeBase64Url(signature) } });
+  loadStandalone();
+  const details = document.getElementById("resultMeta");
+  const changed = qrPayloadBytes(seals[0]);
+  changed[changed.length - 1] ^= 1;
+  expect((await window.__qredTestVerify([sealString(changed)], "")).status).toBe("INVALID");
+  expect(details.textContent).not.toContain("Account attestation signed by");
+  expect(details.textContent).not.toContain("server clock");
+  document.getElementById("btnNewScan").onclick();
+  expect((await window.__qredTestVerify(seals, "")).status).toBe("VALID");
+  expect(details.textContent).toContain("Account attestation signed by Example Accounts (accounts.example).");
   expect(fetch).not.toHaveBeenCalled();
 });
 

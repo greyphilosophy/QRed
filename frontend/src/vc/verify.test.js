@@ -129,6 +129,14 @@ function setClock() {
   vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
 }
 
+it("does not give a valid birth credential QRed account trust by claiming qred.org", async () => {
+  setClock();
+  const text = await signedBarcode(disposableKey(), "https://qred.org");
+  expect(await verifyBirthCredential(text)).toMatchObject({
+    proofValid: true, recognized: false, issuerTrusted: false, reason: "unavailable",
+  });
+});
+
 it("requires the exact issuer AND key, with valid dates, even for a correctly signed replacement", async () => {
   setClock();
   const signer = disposableKey(), stranger = disposableKey();

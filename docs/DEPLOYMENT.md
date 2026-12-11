@@ -10,7 +10,9 @@ The build outputs static assets to `frontend/build/` and bundles the Worker into
 
 ## Optional trusted issuer list
 
-The default release includes no registry pins or issuers. For an independently
+The build publishes [QRed’s account entry](TRUSTED_ISSUERS.md#bundled-account-issuers)
+at `/registry/account-issuers.json`. No signed-list pins or birth certificate
+issuers are configured by default. For an independently
 operated registry, follow the [administrator guide](REGISTRY_ADMIN.md).
 Only a reviewed public pin belongs in a verifier build. Distribute the signed
 list on the same origin under `/registry/issuers.jws`. Keep all administrative

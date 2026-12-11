@@ -153,7 +153,7 @@ With only the QR in view, you will need to compare the paper yourself.
    A listed organization can still use an unauthorized key or have its
    authorization suspended or revoked. Check the list's update time.
    A stale, expired or unavailable list cannot establish current authority.
-   The default app has no approved issuers. Configured apps update at
+   The default app has no approved birth certificate issuers. Configured apps update at
    startup and hourly while open. Reconnect and reopen before relying on
    an out-of-date result. **Revocation status unavailable** refers to the
    individual certificate. Check with the issuing office if needed.
@@ -214,7 +214,11 @@ contain sensitive images. See [scan metadata](SCAN_PHOTO_METADATA.md).
 ### Review results
 
 Check **Signer information** before page review or directly on an exact PDF
-result. For each account, compare the full email address with one you already
+result. **Account attestation signed by QRed (qred.org)** means QRed
+signed the account details and a fingerprint of the page. You still need
+to check who signed and what the document says.
+
+For each account, compare the full email address with one you already
 trust for the expected signer. A familiar display name can be copied.
 QRed does not independently verify mailbox control for Microsoft or Amazon.
 Even a recognized address cannot establish someone's legal identity or

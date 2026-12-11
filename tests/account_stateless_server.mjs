@@ -53,8 +53,18 @@ async function exchange(url, options) {
     .setNotBefore(now - 300).setExpirationTime(now + 3600).sign(rsa.privateKey);
   return Response.json({ id_token: token });
 }
+const active = { state: "active", effectiveAt: "2020-01-01T00:00:00Z", expiresAt: null };
+const accounts = { profile: "QRedAccountAttestation", version: 1, issuers: [{
+  ...active, id: origin, organization: "Example Accounts", domain: "qred.test", jurisdiction: "Test",
+  credentialTypes: ["QRedAccountAttestation"],
+  keys: [{ ...active, id: keyId, algorithm: "Ed25519", publicKeyBase64Url: trusted[keyId] }],
+}] };
+const pins = { name: "test-account-pins", setup(builder) {
+  builder.onLoad({ filter: /trustedAuthorities\.json$/ }, () => ({ contents: JSON.stringify(trusted), loader: "json" }));
+  builder.onLoad({ filter: /account-issuers\.json$/ }, () => ({ contents: JSON.stringify(accounts), loader: "json" }));
+} };
 // The optional Node PNG renderer is not used by browser sealing/verification.
-const client = await compile({ platform: "browser", external: ["qrcode/lib/renderer/png"], stdin: { resolveDir: frontend, loader: "js", contents: `
+const client = await compile({ platform: "browser", plugins: [pins], external: ["qrcode/lib/renderer/png"], stdin: { resolveDir: frontend, loader: "js", contents: `
   import { beginAccountSignIn, attestPagesWithAccount } from "./src/accountSealing.js";
   import { openAmazonSignInTab } from "./src/amazonSignInTab.js";
   import { createQRedSeals } from "./src/qredSealer.js";
@@ -70,7 +80,7 @@ const client = await compile({ platform: "browser", external: ["qrcode/lib/rende
     content, metadata: { pdf: true, ...(i ? { page_evidence: true } : {}), page_number: i + 1, page_count: 3, document_root: "d4".repeat(32) }
   }));
   let seals, prepared, finalPdf;
-  window.verifyOffline = () => Promise.all(seals.map(seal => verifyQRedSeals(seal.seals, "", trusted)));
+  window.verifyOffline = () => Promise.all(seals.map(seal => verifyQRedSeals(seal.seals, "")));
   window.verifyFileOffline = async (altered = false) => {
     const bytes = new Uint8Array(await finalPdf.arrayBuffer());
     if (altered) bytes[20] ^= 1;
