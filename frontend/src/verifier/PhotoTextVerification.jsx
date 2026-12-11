@@ -6,7 +6,7 @@ import { createPageTextChecks } from "./pageTextChecks.js";
 import { decodeSeal } from "../qredVerifier.js";
 import { photoProcessingMessage } from "./photoStatus.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
-import { createReviewItems, currentReview, reviewCounts, reviewTone, REVIEW_DECISIONS } from "./reviewFindings.js";
+import { checksSealedData, createReviewItems, currentReview, reviewCounts, reviewTone, REVIEW_DECISIONS } from "./reviewFindings.js";
 import { ReadingViewer, ReviewPanel, RecognitionDetails } from "./ReviewReading.jsx";
 import { ImageZoom } from "./ImageZoom.jsx";
 import { ExactPdfVerification } from "./ExactPdfVerification.jsx";
@@ -38,6 +38,19 @@ const reviewPosition = (page, index, summary = false) => page ? {
   pageId: page.id, comparison: page.comparison, captureId: page.captureId, reference: page.reference, index, summary,
 } : null;
 
+function documentReviewOrder(pages, queues, reviews) {
+  const sealed = [], extra = [];
+  for (const page of pages) {
+    const { decisions } = currentReview(reviews[page.id], page);
+    queues.get(page.id).forEach((item, index) => {
+      const fromSeal = checksSealedData(item);
+      const group = fromSeal ? sealed : extra;
+      group.push({ page, index, fromSeal, decision: decisions[item.id] });
+    });
+  }
+  return [...sealed, ...extra];
+}
+
 export function PhotoTextVerification({ session = 0, pdfCheck, ...props }) {
   const receiptHeading = useRef(null);
   if (pdfCheck?.busy) return <section className="photo-check" aria-label="PDF file verification" data-status="pending">
@@ -60,7 +73,7 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
   const [reviews, setReviews] = useState({}), [showSummary, setShowSummary] = useState(false), [viewer, setViewer] = useState(null);
   const [autoAdvance, setAutoAdvance] = useState(true), [reviewDeparture, setReviewDeparture] = useState(null);
   const summaryHeading = useRef(null), focusFinding = useRef(false), autoAdvanced = useRef(false);
-  const selectedByUser = useRef(false), openedPriority = useRef(0), heading = useRef(null), focusPage = useRef(null);
+  const selectedByUser = useRef(false), heading = useRef(null), focusPage = useRef(null);
   const findingHeading = useRef(null), overviewHeading = useRef(null);
   useEffect(() => {
     if (active) return;
@@ -82,6 +95,7 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
   const pdfPreview = usePdfPagePreview(showSigner ? null : page?.pdfFile, page?.pdfPageNumber);
   const previewPage = page?.pdfFile ? { ...page, url: pdfPreview.url } : page;
   const queues = useMemo(() => new Map(pages.map(item => [item.id, createReviewItems(item.comparison)])), [pages]);
+  const order = useMemo(() => documentReviewOrder(pages, queues, reviews), [pages, queues, reviews]);
   const items = queues.get(page?.id) || EMPTY;
   const review = page ? currentReview(reviews[page.id], page) : { index: 0, decisions: {} };
   const activeFinding = Math.min(review.index, Math.max(0, items.length - 1));
@@ -109,15 +123,14 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
     if (!active || selectedByUser.current || scanning || verifying) return;
     const priority = item => item.state === "differences" ? 4 : ["unreadable", "error"].includes(item.state) ? 3
       : item.state === "uncertain" ? (item.comparison?.markings?.length || item.comparison?.contrastAssisted ? 1 : 2) : 0;
-    const issue = [...pages].sort((a, b) => priority(b) - priority(a))[0];
-    if (issue && priority(issue) > openedPriority.current) {
+    const firstSealedPage = pages.find(item => queues.get(item.id).some(checksSealedData));
+    const issue = firstSealedPage || [...pages].sort((a, b) => priority(b) - priority(a))[0];
+    if (issue && issue.id !== selected && (firstSealedPage || priority(issue) ||
+        pages.some(item => (item.url || item.pdfFile) && item.state === "matches"))) {
       focusPage.current = issue.id;
-      openedPriority.current = priority(issue); setSelected(issue.id);
-    } else if (issue && !selected && pages.some(item => (item.url || item.pdfFile) && item.state === "matches")) {
-      // A clean single-page scan also needs to bring the finished result into view.
-      focusPage.current = issue.id; setSelected(issue.id);
+      setSelected(issue.id);
     }
-  }, [active, pages, scanning, verifying, selected]);
+  }, [active, pages, queues, scanning, verifying, selected]);
   useEffect(() => {
     if (!active || showSigner || focusPage.current !== page?.id || !heading.current) return;
     focusPage.current = null;
@@ -208,7 +221,7 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
     if (autoAdvanced.current && event?.detail > 1) return;
     saveReview(page, { decisions: { ...review.decisions, [items[activeFinding].id]: value } });
     if (autoAdvance && value !== undefined) {
-      nextReading();
+      nextReading(nextAfterDecision);
       autoAdvanced.current = true;
     } else autoAdvanced.current = false;
   }
@@ -217,27 +230,30 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
     if (!showSummary) rememberReview(reviewPosition(page, activeFinding, true));
     selectedByUser.current = true; setShowSummary(true); setViewer(null);
   }
-  function openUnreviewed(target, departure = null) {
+  function openUnreviewed(target) {
     const nextItems = queues.get(target.id) || [], saved = currentReview(reviews[target.id], target);
     const pending = nextItems.findIndex(item => !saved.decisions[item.id]);
     const uncertain = nextItems.findIndex(item => saved.decisions[item.id] === "unsure");
     const index = pending >= 0 ? pending : uncertain >= 0 ? uncertain : saved.index;
-    selectPage(target.id, index, departure ? { from: departure, to: reviewPosition(target, index) } : null);
+    selectPage(target.id, index);
   }
-  const orderedOtherPages = page ? [...pages.slice(pages.indexOf(page) + 1), ...pages.slice(0, pages.indexOf(page))] : [];
-  const nextPage = orderedOtherPages.find(item => reviewCounts(queues.get(item.id) || [], currentReview(reviews[item.id], item).decisions).pending);
-  const previousPage = page && pages.slice(0, pages.indexOf(page)).reverse().find(item => queues.get(item.id)?.length);
+  const positionIndex = order.findIndex(step => step.page === page && step.index === activeFinding);
+  const previous = positionIndex > 0 ? order[positionIndex - 1] : null;
+  const following = positionIndex < 0 ? order : [...order.slice(positionIndex + 1), ...order.slice(0, positionIndex)];
+  const available = following.filter(step => step.page === page ? step.index === activeFinding + 1 : !step.decision);
+  const next = available[0];
+  const nextAfterDecision = available.find(step => step.fromSeal) || next;
   const departedReading = reviewDeparture && reviewDeparture.to.pageId === page?.id && reviewDeparture.to.index === activeFinding
     && pageAtPosition(reviewDeparture.to) && pageAtPosition(reviewDeparture.from) ? reviewDeparture.from : null;
   function previousReading() {
     if (departedReading) selectPage(departedReading.pageId, departedReading.index);
-    else if (activeFinding > 0) selectFinding(activeFinding - 1);
-    else if (previousPage) selectPage(previousPage.id, queues.get(previousPage.id).length - 1);
+    else if (previous && previous.page === page) selectFinding(previous.index);
+    else if (previous) selectPage(previous.page.id, previous.index);
     else { rememberReview({ step: "signer" }); setReviewedScope(null); }
   }
-  function nextReading() {
-    if (activeFinding + 1 < items.length) selectFinding(activeFinding + 1);
-    else if (nextPage) openUnreviewed(nextPage, reviewPosition(page, activeFinding));
+  function nextReading(target) {
+    if (target && target.page === page) selectFinding(target.index);
+    else if (target) selectPage(target.page.id, target.index, { from: reviewPosition(page, activeFinding), to: reviewPosition(target.page, target.index) });
     else openSummary();
   }
   function viewFullPage() {
@@ -288,6 +304,7 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
       {!showSigner && showSummary && <ReviewSummary signers={signers} pages={pages} queues={queues} reviews={reviews} headingRef={summaryHeading}
         incomplete={unscanned || scanning || Boolean(collectionProgress?.documentWarning) || results.some(result => result.status !== "VALID" || result.signature_valid !== true)}
         validCount={validPages.length} expectedPages={expectedPages} unauthenticated={unauthenticated}
+        resumePage={(order.find(step => !step.decision) || order.find(step => step.decision === "unsure"))?.page}
         onSelect={openUnreviewed} onFinish={onFinish} addPageActions={addPageActions} />}
       {!showSigner && !showSummary && !page && addPageActions}
       {page && !showSigner && !showSummary && <section className="photo-result" onPointerDown={() => { selectedByUser.current = true; }}
@@ -316,8 +333,9 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
           <ReviewPanel page={previewPage} items={items} index={activeFinding} decisions={review.decisions}
             contentCount={contentDifferences.length} headingRef={findingHeading} onDecision={decide} onEnlarge={enlarge}
             autoAdvance={autoAdvance} onAutoAdvanceChange={value => { autoAdvanced.current = false; setAutoAdvance(value); }}
-            previousLabel={activeFinding === 0 && !previousPage && !departedReading ? "Previous step, signer information" : "Previous reading"}
-            onPrevious={previousReading} onNext={nextReading} nextPage={nextPage} onOverview={viewFullPage} onSummary={openSummary} />
+            phaseLabel={order[positionIndex]?.fromSeal ? "Check the seal against the document" : "Check for extra text or marks"}
+            previousLabel={!previous && !departedReading ? "Previous step, signer information" : "Previous reading"}
+            onPrevious={previousReading} onNext={() => nextReading(next)} nextPage={next && next.page !== page} onOverview={viewFullPage} onSummary={openSummary} />
           {difficultReading && <p className="photo-note reading-caution">Many characters could not be read reliably. Inspect the marked text on the paper; recognition errors can look like changes.</p>}
         </>}
         {addPageActions}
@@ -337,8 +355,8 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
           {["error", "unreadable"].includes(page.state) && <button onClick={() => checks.retry(page.id)}>Read page again</button>}
           {!comparison && <button type="button" onClick={openSummary}>Review summary</button>}
         </div>
-        {comparison && !items.length && <button type="button" onClick={nextPage ? () => openUnreviewed(nextPage) : openSummary}>
-          {nextPage ? "Next page to review" : "Review summary"}</button>}
+        {comparison && !items.length && <button type="button" onClick={() => nextReading(next)}>
+          {next ? "Next page to review" : "Review summary"}</button>}
         {comparison && <p className="photo-note">Text recognition can miss or misread marks. Check important numbers and unmarked areas. Photographs and handwriting need visual review.</p>}
         {items.length > 0 && <RecognitionDetails key={`${page.id}:${page.captureId}:${items[activeFinding].id}`}
           item={items[activeFinding]} index={activeFinding} total={items.length} />}
@@ -383,7 +401,7 @@ export function ReviewTotals({ total }) {
 }
 
 function ReviewSummary({ signers, pages, queues, reviews, headingRef, incomplete, validCount, expectedPages, unauthenticated,
-  onSelect, onFinish, addPageActions }) {
+  resumePage, onSelect, onFinish, addPageActions }) {
   const rows = pages.map(page => ({ page, counts: reviewCounts(queues.get(page.id) || [], currentReview(reviews[page.id], page).decisions) }));
   const total = rows.reduce((all, row) => {
     for (const key of Object.keys(all)) all[key] += row.counts[key];
@@ -397,9 +415,9 @@ function ReviewSummary({ signers, pages, queues, reviews, headingRef, incomplete
   const title = incomplete || unfinished.length || unreviewableFlags ? "Document check incomplete" : total.pending ? "Review in progress"
     : !total.total ? "No flagged readings to review" : total.unsure ? "Review finished with unclear readings"
       : total.differs ? "Review finished — discrepancies recorded" : "All flagged readings reviewed";
-  const next = rows.find(row => row.counts.pending) || rows.find(row => row.counts.unsure) || unfinished[0]
+  const next = resumePage || (unfinished[0]
     || rows.find(row => !row.counts.total && ["differences", "uncertain"].includes(row.page.state))
-    || rows.find(row => row.counts.total);
+    || rows.find(row => row.counts.total))?.page;
   const allClear = outcome === "reviewed";
   return <section className="review-summary" aria-label="Review summary">
     <h3 ref={headingRef} tabIndex={-1}>Review summary</h3>
@@ -417,7 +435,7 @@ function ReviewSummary({ signers, pages, queues, reviews, headingRef, incomplete
       <ReviewTotals total={total} />
     </>}
     <div className="photo-actions">{next && <button type="button" className={allClear ? "photo-overview-link" : undefined}
-      onClick={() => onSelect(next.page)}>{total.pending || total.unsure || unfinished.length || unreviewableFlags ? "Continue review" : "Revisit readings"}</button>}
+      onClick={() => onSelect(next)}>{total.pending || total.unsure || unfinished.length || unreviewableFlags ? "Continue review" : "Revisit readings"}</button>}
       {onFinish && <button type="button" className={allClear ? "qred-outcome-next" : "photo-overview-link"}
         onClick={onFinish}>Check another document</button>}</div>
     <ul className="review-page-results">{rows.map(({ page, counts }) => <li key={page.id}>

@@ -611,6 +611,60 @@ it.each(["No difference", "Difference found", "Can't tell"])("automatically adva
   expect(ocr.read).toHaveBeenCalledTimes(1);
 });
 
+it("guides the reviewer through sealed data across pages before switching to extra marks", async () => {
+  const line = text => text.split(" ").map((value, index) => ({
+    ...word(value), bbox: { x0: 10 + 35 * index, x1: 40 + 35 * index, y0: 10, y1: 25 },
+  }));
+  ocr.read.mockImplementation(async canvas => line(canvas.text));
+  const results = [page, { ...other, content: "Due Friday" }];
+  const view = render(<PhotoTextVerification results={results} scanPhotos={[
+    capture(1, "first", "Friday 900"), capture(2, "second", "Due Monday"),
+  ]} />);
+  await waitFor(() => expect(ocr.read).toHaveBeenCalledTimes(2));
+  continueToPages();
+  const current = () => currentCard(view.container);
+  expect(screen.getByRole("region", { name: "Review Page 2 of 2" })).toBeTruthy();
+  expect(current().textContent).toContain("Friday");
+  fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue review" }));
+  expect(screen.getByRole("region", { name: "Review Page 2 of 2" })).toBeTruthy();
+  expect(screen.getByText("Check the seal against the document")).toBeTruthy();
+  fireEvent.click(within(current()).getByRole("button", { name: "Difference found" }));
+  expect(screen.getByRole("region", { name: "Review Page 1 of 2" })).toBeTruthy();
+  expect(screen.getByText("Check for extra text or marks")).toBeTruthy();
+  expect(currentDetails(view.container).textContent).toContain("900");
+  fireEvent.click(screen.getByRole("button", { name: "Previous reading" }));
+  expect(within(current()).getByRole("button", { name: "Difference found" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Next page to review" }));
+  fireEvent.click(within(current()).getByRole("button", { name: "Looks added" }));
+  expect(screen.getByText("2 of 2 review decisions recorded.")).toBeTruthy();
+});
+
+it.each([true, false])("visits both pages’ sealed readings before the addition with automatic advance %s", async automatic => {
+  const results = [page, other].map(p => ({ ...p, content: "Due Friday Status Open" }));
+  ocr.read.mockImplementation(async canvas => canvas.text.split(" ").map(word));
+  const view = render(<PhotoTextVerification results={results} scanPhotos={[
+    capture(1, "first", "Due Monday Status Open 900"), capture(2, "second", "Due Tuesday Status Open"),
+  ]} />);
+  await waitFor(() => expect(ocr.read).toHaveBeenCalledTimes(2));
+  continueToPages();
+  const firstPage = screen.getByRole("region", { name: "Review Page 1 of 2" });
+  expect(currentDetails(firstPage).textContent).toContain("Monday");
+  if (!automatic) fireEvent.click(within(firstPage).getByRole("checkbox", { name: "Automatically load next" }));
+  const advance = region => fireEvent.click(within(region).getByRole("button", {
+    name: automatic ? "Difference found" : "Next page to review",
+  }));
+  advance(firstPage);
+  const secondPage = screen.getByRole("region", { name: "Review Page 2 of 2" });
+  expect(currentDetails(secondPage).textContent).toContain("Tuesday");
+  advance(secondPage);
+  expect(currentDetails(view.container).textContent).toContain("900");
+  const extraPage = screen.getByRole("region", { name: "Review Page 1 of 2" });
+  fireEvent.click(within(extraPage).getByRole("button", { name: "Looks added" }));
+  if (!automatic) fireEvent.click(within(extraPage).getByRole("button", { name: "Review summary" }));
+  expect(screen.getByText(automatic ? "3 of 3 review decisions recorded." : "1 of 3 review decisions recorded.")).toBeTruthy();
+});
+
 it("advances to the next pending page, supports Previous across pages, and keeps the opt-out within the session", async () => {
   const props = { results: [page, other], scanPhotos: [capture(1, "first", "Monday"), capture(2, "second", "Saturday")] };
   const view = renderPageReview(<PhotoTextVerification {...props} />);

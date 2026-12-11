@@ -278,6 +278,11 @@ If the document needs page review, choose **Continue to page review**.
 You can leave the email question unanswered. The **Review summary** shows
 the signer again and lets you add or change your answer.
 
+**Check the seal against the document** takes you through flagged sealed
+wording and missing sealing-time readings across the available pages.
+Then **Check for extra text or marks** takes you through possible additions,
+including extra numbers. QRed may return to an earlier page for this step.
+
 A seal may authenticate even when paper has changed. Independently read
 wording is compared with signed evidence; inspect flagged, missing and
 additional text. Text comparisons use **No difference**
@@ -306,8 +311,8 @@ you cannot read it. You can enlarge the close-up and turn off the highlight.
 Original OCR observations can resolve ambiguity only after independent
 recognition. Signed wording is never a recognition hint.
 
-Choosing a review answer automatically opens the next reading, then the next
-page with pending readings, and finally the review summary. Clear the checked
+Choosing a review answer automatically opens the next reading in this order.
+After the last reading, QRed opens the review summary. Clear the checked
 **Automatically load next** box to stay on each reading instead. Use
 **Previous** or your browser's **Back** button to revisit a reading; browser
 **Forward** returns through the review too. Navigation preserves your answers.

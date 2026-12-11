@@ -1,22 +1,24 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { changedCharacters, findingBoxes, sealedPassage, reviewCounts, reviewTone, REVIEW_DECISIONS, ORIGINALITY_DECISIONS } from "./reviewFindings.js";
+import { changedCharacters, checksSealedData, findingBoxes, sealedPassage, reviewCounts, reviewTone, REVIEW_DECISIONS, ORIGINALITY_DECISIONS } from "./reviewFindings.js";
 import { ImageZoom } from "./ImageZoom.jsx";
 
 export function ReviewPanel({ page, items, index, decisions, contentCount, headingRef, onDecision, onEnlarge,
-  autoAdvance, onAutoAdvanceChange, previousLabel = "Previous reading", onPrevious, onNext, nextPage, onOverview, onSummary }) {
+  autoAdvance, onAutoAdvanceChange, phaseLabel, previousLabel = "Previous reading", onPrevious, onNext, nextPage, onOverview, onSummary }) {
+  const phaseId = useId();
   const item = items[index];
   const counts = reviewCounts(items, decisions);
   const more = index + 1 < items.length;
   return <div className="photo-differences" data-count={items.length} data-content-count={contentCount}>
     {item && <>
-      <div className="review-progress"><h4 className="photo-finding-heading" ref={headingRef} tabIndex={-1} aria-live="polite">
+      <div className="review-progress"><h4 className="photo-finding-heading" ref={headingRef} tabIndex={-1} aria-live="polite" aria-describedby={phaseLabel ? phaseId : undefined}>
         Reading {index + 1} of {items.length}</h4><span>{counts.reviewed}/{counts.total} reviewed</span></div>
+      {phaseLabel && <p id={phaseId} className="photo-note">{phaseLabel}</p>}
       <ol start={index + 1}><ReviewReading page={page} item={item} decision={decisions[item.id]}
         onDecision={onDecision} onEnlarge={onEnlarge} autoAdvance={autoAdvance} onAutoAdvanceChange={onAutoAdvanceChange} /></ol>
       <div className="photo-finding-controls" role="group" aria-label="Reading navigation">
         <div className="photo-finding-steps">
           <button type="button" aria-label={previousLabel} disabled={!onPrevious} onClick={onPrevious}>Previous</button>
-          <button type="button" onClick={onNext}>{more ? "Next reading" : nextPage ? "Next page to review" : "Review summary"}</button>
+          <button type="button" onClick={onNext}>{nextPage ? "Next page to review" : more ? "Next reading" : "Review summary"}</button>
         </div>
         <div className="review-secondary-actions">
           {onOverview && <button type="button" className="photo-overview-link" onClick={onOverview}>All page highlights</button>}
@@ -57,8 +59,11 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge, aut
           <span className="review-reference">{passage.before}<ChangedText parts={parts.expected} />{passage.after}</span></div>}
         {item.fieldLabel && d.observed && <div className="review-wording birth-observed"><strong>Page reading</strong>
           <bdi><ChangedText parts={parts.observed} /></bdi></div>}
+        {d.review === "missingObservation" && <div className="review-wording"><strong>Reading recorded at sealing</strong>
+          <span>{d.sourceReading}</span></div>}
         {item.inspection && !item.marking && !extra && <><p className="review-reason">{item.reason}</p>
             <p className="photo-note">{artwork ? "QRed is unsure about this area."
+              : checksSealedData(item) ? item.notes[0]
               : <>{item.notes[0] && `${item.notes[0]} `}Count unexpected marks as differences, too.</>}</p>
         </>}
         {item.inspection && !d.expected && <details className="review-context"><summary>Sealed page text</summary>
