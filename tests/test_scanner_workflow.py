@@ -230,6 +230,20 @@ def camera_frames(printed, *, degraded=False, preview_size=(768, 960)):
     return urls
 
 
+@pytest.fixture(scope="module")
+def workflow_frames(printed_workflow_page):
+    """Share encoded PNG strings from this print across routes and viewports."""
+    encoded = {}
+
+    def frames(degraded, preview_size):
+        key = (degraded, preview_size)
+        if key not in encoded:
+            encoded[key] = camera_frames(printed_workflow_page, degraded=degraded, preview_size=preview_size)
+        return encoded[key].copy()
+
+    return frames
+
+
 def install_changing_camera(page, frames):
     page.evaluate("""async urls => {
         const images = {};
@@ -321,7 +335,7 @@ def install_changing_camera(page, frames):
     (False, (1920, 1080), (1280, 720), (360, 698)), (False, (1920, 1080), (1280, 720), (800, 360)),
 ], ids=["clear", "scaled-dim-jpeg", "low-resolution-preview", "high-resolution-preview",
         "wide-camera-portrait-guide", "wide-camera-landscape-guide"])
-def test_full_printed_page_guidance_capture_and_verification(browser, printed_workflow_page, tmp_path, path, degraded, preview_size, guidance_size, viewport):
+def test_full_printed_page_guidance_capture_and_verification(browser, workflow_frames, tmp_path, path, degraded, preview_size, guidance_size, viewport):
     context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, service_workers="allow")
     artifacts = Path(os.environ.get("QRED_SCANNER_ARTIFACT_DIR", tmp_path)) / (
         "homepage" if path == "/" else "standalone") if degraded else None
@@ -337,7 +351,7 @@ def test_full_printed_page_guidance_capture_and_verification(browser, printed_wo
         if degraded:
             observe_scanner_ocr(page)
         prepare_text_for_offline(page)
-        frames = camera_frames(printed_workflow_page, degraded=degraded, preview_size=preview_size)
+        frames = workflow_frames(degraded, preview_size)
         if artifacts:
             artifacts.mkdir(parents=True, exist_ok=True)
             (artifacts / "native-still.png").write_bytes(base64.b64decode(frames["native"].split(",", 1)[1]))
