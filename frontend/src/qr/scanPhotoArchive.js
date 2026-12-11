@@ -104,8 +104,6 @@ export async function readScanPhotoZip(file, signal) {
     throw new Error("The photo in this ZIP could not be opened. Choose the original scan ZIP or an individual photo.");
   }
   signal?.throwIfAborted();
-  // Optional metadata must never stop an otherwise readable old/new photo.
-  // Match the exact sibling filename; never apply metadata for another exposure.
   const metadataEntry = metadataEntries.length === 1 ? metadataEntries[0] : null;
   if (metadataEntry && metadataEntry.name.slice(0, -METADATA_FILE.length) === entry.name.slice(0, entry.name.lastIndexOf("/") + 1)) {
     const archive = await readArchiveMetadata(metadataEntry, signal);

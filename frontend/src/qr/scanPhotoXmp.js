@@ -23,7 +23,7 @@ function orientation(bytes) {
         return value >= 1 && value <= 8 ? value : null;
       }
     }
-  } catch { /* Truncated/unrecognized EXIF is not a capture failure. */ }
+  } catch { return null; }
   return null;
 }
 
@@ -48,8 +48,6 @@ async function jpegHeader(photo) {
       result.xmp.push({ start, end, xml: decoder.decode(payload.subarray(XMP_HEADER.length)) });
     if (marker === 0xe1 && decoder.decode(payload.subarray(0, 6)) === "Exif\0\0")
       result.exifOrientation = orientation(payload);
-    // MPF/HDR/motion-photo containers can have byte offsets into appended data.
-    // Keep their file bytes unchanged and use the ZIP sidecar instead.
     if (marker === 0xe2 && decoder.decode(payload.subarray(0, 4)) === "MPF\0") result.compound = true;
     if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker) && payload.length >= 5)
       result.encodedSize = { width: (payload[3] << 8) | payload[4], height: (payload[1] << 8) | payload[2] };
@@ -88,8 +86,6 @@ export async function writeScanPhotoXmp(photo, value) {
       image: { ...metadata.image, encodedSize: header.encodedSize, exifOrientation: header.exifOrientation } });
     const unchanged = { photo, metadata, embedded: false };
     const tail = new Uint8Array(await photo.slice(-2).arrayBuffer());
-    // Unknown appended trailers may also contain offsets (for example Samsung
-    // motion-photo data). Only modify a JPEG ending at its own EOI marker.
     if (tail[0] !== 255 || tail[1] !== 217) return unchanged;
     if (header.compound || header.xmp.length > 1 || header.xmp.some(item => /MotionPhoto|MicroVideo|GainMap|Container:Directory/.test(item.xml))) return unchanged;
     const old = header.xmp[0];
