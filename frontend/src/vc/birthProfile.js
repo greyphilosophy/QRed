@@ -15,7 +15,7 @@ function plain(value) {
   return value;
 }
 
-function timestamp(value) {
+export function timestamp(value) {
   check(/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z$/.test(plain(value)));
   const ms = Date.parse(value);
   check(Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value.slice(0, 10));

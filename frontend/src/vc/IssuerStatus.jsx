@@ -56,11 +56,13 @@ export function IssuerStatus({ result }) {
       <p>Claimed issuer <bdi>{result.issuer}</bdi></p>
       {unavailable ? <p role="alert">Signature unchecked. The signing key was unavailable at scan time.</p>
         : <p>{result.keyId?.startsWith("did:web:") ? "Signature matched the issuer-list key used at scan time." :
-          "Signature matches the key in this QR code."}</p>}
-      <p className="issuer-outcome" aria-live="polite">{outcomes[reason]}</p>
+          "Signature matches the key in this barcode."}</p>}
+      <p className="issuer-outcome" aria-live="polite">{result.credentialType === "AamvaDriversLicenseScannableInformation" && reason === "authorized"
+        ? "Authorized to issue driver’s license credentials." : result.credentialType === "AamvaDriversLicenseScannableInformation" && reason === "type"
+          ? "This issuer is not authorized to issue driver’s license credentials." : outcomes[reason]}</p>
       {state !== "current" && ["revoked", "suspended"].includes(issuerState) &&
         <p>Last listed authorization was {issuerState}.</p>}
-      <p>Individual certificate · <span>Revocation status unavailable</span></p>
+      <p>Individual credential · <span>Revocation status unavailable</span></p>
       {snapshot && <p className="issuer-update">Issuer list updated <time dateTime={snapshot.issuedAt}>
         {new Date(snapshot.issuedAt).toLocaleString()}</time> · {state}</p>}
       <details><summary>Signing key</summary><code>{result.keyId}</code></details>

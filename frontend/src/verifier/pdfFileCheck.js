@@ -107,7 +107,7 @@ export function createPdfFileCheck({ getPublicKey = () => "", verifyPage = verif
         if (credential && !item.seals.size && item.summary.pageCount === 1 && !item.summary.failedPages.length) {
           if (ambiguous) {
             release();
-            publish({ ...idle(), status: "Multiple credentials found. Scan one QR code at a time." });
+            publish({ ...idle(), status: "Multiple credentials found. Scan one barcode at a time." });
             return;
           }
           await withPdfPageCanvas(credential.image, frame => {

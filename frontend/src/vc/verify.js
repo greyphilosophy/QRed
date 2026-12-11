@@ -1,24 +1,9 @@
-import { cryptosuite } from "@digitalbazaar/ecdsa-rdfc-2019-cryptosuite";
-import { decode as fromBase58 } from "base58-universal";
-import { decodeBarcode, documentLoader, requireContexts } from "./credentialBarcode.js";
+import { checkProof } from "./checkProof.js";
+import { decodeBarcode } from "./credentialBarcode.js";
+export { verifyLicenseCredential } from "./verifyLicense.js";
 import { readBirthProfile } from "./birthProfile.js";
 import { getRegistrySnapshot } from "../registry/sync.js";
 import { assessIssuer } from "./authorization.js";
-
-async function checkProof({ proof, ...document }, publicKeyMultibase) {
-  const id = proof.verificationMethod;
-  const key = fromBase58(publicKeyMultibase.slice(1));
-  const signature = fromBase58(proof.proofValue.slice(1));
-  if (key.length !== 35 || key[0] !== 0x80 || key[1] !== 0x24 ||
-      (key[2] !== 2 && key[2] !== 3) || signature.length !== 64) return false;
-  const verificationMethod = { type: "Multikey", id, controller: id.split("#")[0], publicKeyMultibase };
-  const verifier = await cryptosuite.createVerifier({ verificationMethod });
-  const data = await cryptosuite.createVerifyData({
-    cryptosuite, verificationMethod, document, proof, documentLoader,
-    dataIntegrityProof: { ensureSuiteContext: requireContexts },
-  });
-  return verifier.verify({ data, signature });
-}
 
 export async function verifyBirthCredential(text, snapshot = getRegistrySnapshot()) {
   const credential = await decodeBarcode(text);

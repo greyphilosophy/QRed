@@ -62,16 +62,23 @@ function checkCompressedTerms(value, depth = 0) {
 
 export async function decodeBarcode(text) {
   const cborldBytes = barcodeBytes(text);
-  requireFormat(header.every((byte, i) => cborldBytes[i] === byte));
-  const root = decodeCbor(cborldBytes.subarray(header.length), {
+  return decodeCompressed(cborldBytes, { prefix: header, documentLoader, registryEntryId: 1,
+    validateContexts: value => requireContexts({ document: { "@context": value } }) });
+}
+
+export async function decodeCompressed(cborldBytes, { prefix, documentLoader, registryEntryId, typeTableLoader,
+  validateContexts, compressedContexts = validateContexts }) {
+  requireFormat(prefix.every((byte, i) => cborldBytes[i] === byte));
+  const root = decodeCbor(cborldBytes.subarray(prefix.length), {
     strict: true, useMaps: true, rejectDuplicateMapKeys: true, allowIndefinite: false, allowBigInt: false,
   });
   requireFormat(root instanceof Map);
-  requireContexts({ document: { "@context": root.get(1) } });
+  compressedContexts(root.get(1));
   checkCompressedTerms(root);
-  const credential = await decodeCborld({ cborldBytes, documentLoader });
-  requireContexts({ document: credential });
-  const roundTrip = await encodeCborld({ jsonldDocument: credential, documentLoader, registryEntryId: 1 });
+  const options = { documentLoader, typeTableLoader };
+  const credential = await decodeCborld({ cborldBytes, ...options });
+  validateContexts(credential["@context"]);
+  const roundTrip = await encodeCborld({ jsonldDocument: credential, registryEntryId, ...options });
   requireFormat(roundTrip.length === cborldBytes.length && roundTrip.every((byte, i) => cborldBytes[i] === byte));
   return credential;
 }

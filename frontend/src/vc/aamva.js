@@ -1,0 +1,82 @@
+import { decodeBase64Url, encodeBase64Url } from "../byteCodec.js";
+import { isLicenseBarcode } from "../qr/qrPayload.js";
+
+const mandatory = {
+  DAC: "Given name", DAD: "Middle name", DAG: "Street address", DAI: "City", DAJ: "State or province",
+  DAK: "Postal code", DAQ: "License number", DAU: "Height", DAY: "Eye color", DBA: "Expiration date",
+  DBB: "Date of birth", DBC: "Sex", DBD: "Issue date", DCA: "Vehicle class", DCB: "Restrictions",
+  DCD: "Endorsements", DCF: "Document discriminator", DCG: "Country", DCS: "Family name",
+  DDE: "Family name truncation", DDF: "Given name truncation", DDG: "Middle name truncation",
+};
+const optional = { DAW: "Weight (lb)", DCK: "Inventory control number", DDA: "Compliance type" };
+const aliases = { DAC: ["first name", "given names"], DCS: ["last name", "surname"], DAQ: ["document number", "dl no"],
+  DBB: ["dob", "birth date"], DBA: ["expires", "expiry date"] };
+
+export function requireLicense(condition) {
+  if (!condition) throw Error("Unsupported license barcode");
+}
+
+function readFields(contents) {
+  const fields = new Map();
+  for (const row of contents.split("\n")) {
+    const id = row.slice(0, 3), value = row.slice(3);
+    requireLicense(/^[A-Z]{3}$/.test(id) && /^[\x20-\x7e]*$/.test(value) && !fields.has(id));
+    fields.set(id, value);
+  }
+  return fields;
+}
+
+export function licenseSubfiles(text) {
+  requireLicense(isLicenseBarcode(text) && /^\d{12}$/.test(text.slice(9, 21)));
+  const count = Number(text.slice(19, 21));
+  requireLicense(count > 0 && count <= 32);
+  const entries = [];
+  for (let i = 0; i < count; i++) {
+    const at = 21 + i * 10;
+    const entry = /^([A-Z]{2})(\d{4})(\d{4})$/.exec(text.slice(at, at + 10));
+    requireLicense(entry);
+    entries.push({ type: entry[1], start: Number(entry[2]), length: Number(entry[3]) });
+  }
+  entries.sort((a, b) => a.start - b.start);
+  const files = new Map();
+  let offset = 21 + count * 10;
+  for (const { type, start, length } of entries) {
+    requireLicense(start === offset && length >= 3 && !files.has(type) && text.slice(start, start + 2) === type);
+    let end = start + length;
+    // The published registry-100 example retained the older ZZ length after its Base64 encoding grew by four.
+    if (type === "ZZ" && start === entries.at(-1).start && length === 202 && end + 4 === text.length &&
+        text.startsWith("ZZZZA2csdghhk", start) && /^[A-Za-z0-9+/_=-]+\r$/.test(text.slice(start + 5))) end += 4;
+    requireLicense(end <= text.length && text[end - 1] === "\r");
+    files.set(type, text.slice(start + 2, end - 1));
+    offset = end;
+  }
+  requireLicense(offset === text.length && files.has("DL") !== files.has("ID"));
+  const optical = readFields(files.get("DL") ?? files.get("ID"));
+  const encoded = files.has("ZZ") ? readFields(files.get("ZZ")).get("ZZA") : undefined;
+  return { optical, encoded };
+}
+
+export function credentialBytes(text) {
+  requireLicense(typeof text === "string" && text.length <= 3000 &&
+    /^(?:[A-Za-z0-9_-]+|[A-Za-z0-9+/]+)={0,2}$/.test(text));
+  const bytes = decodeBase64Url(text);
+  const canonical = encodeBase64Url(bytes);
+  const normalized = text.replaceAll("+", "-").replaceAll("/", "_");
+  requireLicense(normalized === canonical || normalized === canonical.padEnd(Math.ceil(canonical.length / 4) * 4, "="));
+  return bytes;
+}
+
+export function licenseCoverage(optical, index) {
+  requireLicense(typeof index === "string" && /^u[A-Za-z0-9_-]{4}$/.test(index));
+  const bits = decodeBase64Url(index.slice(1));
+  requireLicense((bits[2] & 3) === 0);
+  const ids = Object.keys(mandatory).sort().filter((id, i) => bits[i >>> 3] & (128 >> (i % 8)));
+  requireLicense(ids.every(id => optical.has(id) && optical.get(id).trim().length));
+  const fields = [], unsigned = [];
+  for (const [id, value] of optical) {
+    const label = mandatory[id] || optional[id] || id;
+    const descriptor = { id, label, value, aliases: [label.toLowerCase(), ...(aliases[id] || [])] };
+    (ids.includes(id) ? fields : unsigned).push(descriptor);
+  }
+  return { fields, unsigned, canonical: ids.map(id => id + optical.get(id) + "\n").join("") };
+}

@@ -596,7 +596,7 @@
     "frontend/src/verifier/useReviewHistory.test.jsx": {"features":["navigation","privacy","review","ui","verification"],"levels":["unit"],"resources":["dom-emulation","node"]},
     "frontend/src/verifier/verificationSession.test.js": {"features":["verification"],"levels":["integration"],"resources":["node"]},
     "frontend/src/verifier/w3cBirthCertificate.test.js": {"features":["ocr","qr","review","verification"],"levels":["acceptance","integration"],"resources":["native-canvas","node","ocr-model"]},
-    "frontend/src/verifier/w3cScanning.test.js": {"features":["camera","pdf","qr","verification"],"levels":["acceptance","integration"],"resources":["native-canvas","node","pdf-raster"]},
+    "frontend/src/verifier/w3cScanning.test.js": {"features":["camera","offline","pdf","qr","security","verification"],"levels":["acceptance","integration"],"resources":["native-canvas","node","pdf-raster"]},
     "frontend/worker/accountAuth.test.js": {"features":["authentication","security"],"levels":["integration"],"resources":["node"]},
     "frontend/worker/accountFinalization.test.js": {"features":["authentication","privacy","security"],"levels":["integration"],"resources":["node"]},
     "frontend/worker/authProviders.test.js": {"features":["authentication","security"],"levels":["integration"],"resources":["node"]},

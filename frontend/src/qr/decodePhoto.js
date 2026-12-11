@@ -1,3 +1,4 @@
+import { pdf417Credentials } from "./pdf417.js";
 import { PHOTO_SCAN_BUDGET_MS } from "./photoScanBudget.js";
 import { scanQrImage, scanWatermarkPreview } from "./scanQrImage.js";
 import { createPageAlignedScanner } from "./pageAlignedScan.js";
@@ -22,11 +23,11 @@ export function qrScanAction(data, width, height, code, { returnPayload = false 
 }
 
 function credentialAction(credentials) {
-  if (credentials.size > 1) return { status: "feedback", message: "Multiple credentials found. Frame one QR code at a time." };
+  if (credentials.size > 1) return { status: "feedback", message: "Multiple credentials found. Frame one barcode at a time." };
   return credentials.size ? { status: "found", text: credentials.values().next().value } : null;
 }
 
-export function qrFrameAction(image, code, options = {}) {
+function qrOnlyFrameAction(image, code, options) {
   const { data, width, height } = image;
   if (code?.codes) {
     const texts = code.codes.map(result => qrScanAction(data, width, height, result, options))
@@ -38,6 +39,15 @@ export function qrFrameAction(image, code, options = {}) {
     return texts.length ? { status: "found-multiple", texts } : { status: "continue" };
   }
   return qrScanAction(data, width, height, code, options);
+}
+
+export function qrFrameAction(image, code, options = {}) {
+  const action = qrOnlyFrameAction(image, code, options);
+  if (!options.returnPayload || action.status === "feedback" ||
+      (action.texts || [action.text]).some(text => decodeSeal(text))) return action;
+  const credentials = new Set(pdf417Credentials(image, options.shouldContinue));
+  if (isVcQrText(action.text)) credentials.add(action.text);
+  return credentialAction(credentials) || action;
 }
 
 // The same decoder serves a chosen photo and a manually captured camera frame.
@@ -142,7 +152,7 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
     // A close-up QR needs no page corners, watermark alignment or OCR image.
     const code = attempt("ordinary-qr", () => scanQrImage(data, width, height,
       { tryWatermark: false, shouldContinue }));
-    const action = qrFrameAction(image, code, { returnPayload });
+    const action = qrFrameAction(image, code, { returnPayload, shouldContinue });
     return action.status !== "continue" ? action : { status: "feedback",
       message: "Move closer to one large seal, keep the whole QR and its white border visible, and avoid glare." };
   }
@@ -270,6 +280,7 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
       if (action && (yield* acceptAction(action))) return action;
     }
 
+    for (const text of pdf417Credentials(image, shouldContinue)) onCredential(text);
     const earlyCredential = credentialOnly();
     if (earlyCredential && layout.decision === "unavailable" && !regionsEvidence.regions.length) return earlyCredential;
 

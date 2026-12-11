@@ -39,6 +39,7 @@
       "id": "BR-04",
       "contract": "docs/COMPACT_SEALS_V3.md",
       "tests": [
+        "frontend/src/verifier/w3cScanning.test.js",
         "frontend/src/mdoc/MdocResult.test.jsx",
         "frontend/src/mdoc/verify.test.js",
         "frontend/src/mdoc/wallet.test.js",

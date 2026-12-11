@@ -92,3 +92,58 @@ it("routes a single visible credential from a rendered PDF with the original unm
     expect(check.getSnapshot()).toMatchObject({ busy: false, proof: null, receiptStatus: null, status: "" });
   } finally { check.dispose(); }
 }, 15000);
+
+async function pdf417Frame(name, rotated = false) {
+  const image = await loadImage(readFixture("w3c-pdf417", name + ".png"));
+  const ctx = createCanvas(rotated ? image.height : image.width, rotated ? image.width : image.height).getContext("2d");
+  if (rotated) { ctx.translate(image.height, 0); ctx.rotate(Math.PI / 2); }
+  ctx.drawImage(image, 0, 0);
+  return ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+}
+
+it.each(["birth", "license"])("hands off the %s PDF417 from real pixels in both camera orientations", async kind => {
+  for (const rotated of [false, true]) {
+    const frame = await pdf417Frame(kind, rotated), original = digest(frame.data);
+    const live = createQrFrameScanner({ sealOnly: true });
+    const action = qrFrameAction(frame, live(frame.data, frame.width, frame.height), { returnPayload: true });
+    expect(action.status).toBe("found");
+    if (kind === "birth") checkText(action.text);
+    else expect(action.text.startsWith("@\n\x1e\rANSI ")).toBe(true);
+    expect(await decodePhotoWithRecovery(frame, { returnPayload: true, sealOnly: true })).toEqual(action);
+    expect(digest(frame.data)).toBe(original);
+  }
+});
+
+it("verifies exactly the license fields selected by the W3C index", async () => {
+  const { verifyLicenseCredential } = await import("../vc/verify.js");
+  const frame = await pdf417Frame("license");
+  const { text } = await decodePhotoWithRecovery(frame, { returnPayload: true });
+  vi.stubGlobal("fetch", vi.fn(() => { throw Error("Unexpected fetch"); }));
+  const result = await verifyLicenseCredential(text);
+  expect(result.proofValid).toBe(true);
+  expect(result.issuerTrusted).toBe(false);
+  expect(result.fields.map(f => f.id).sort()).toEqual(["DAC", "DAQ", "DCS"]);
+  expect(result.unsigned).toContainEqual(expect.objectContaining({ id: "DBB", value: "04191988" }));
+  for (const [from, to] of [["DACJOHN", "DACJANE"], ["DCSSMITH", "DCSJONES"], ["DAQF987654321", "DAQF987654322"]]) {
+    expect(await verifyLicenseCredential(text.replace(from, to))).toEqual({ proofValid: false });
+  }
+  const changed = await verifyLicenseCredential(text.replace("DBB04191988", "DBB04191989"));
+  expect(changed.proofValid).toBe(true);
+  expect(changed.fields).toEqual(result.fields);
+  expect(changed.unsigned).toContainEqual(expect.objectContaining({ id: "DBB", value: "04191989" }));
+  for (const malformed of [text.replace("ZZ0275", "ZZ0274"), text.replace("DL0041", "DL0042"),
+    text.replace("DADNONE", "DACNONE"), text.replace("DACJOHN", "ZZXJOHN"), text + "X"]) {
+    await expect(verifyLicenseCredential(malformed)).rejects.toThrow();
+  }
+  expect(await verifyLicenseCredential(text.slice(0, 19) + "01DL00310234" + text.slice(41, 275))).toEqual({ noCredential: true });
+  expect(fetch).not.toHaveBeenCalled();
+}, 15000);
+
+it("keeps two distinct PDF417 credentials out of a single review", async () => {
+  const ctx = createCanvas(1000, 760).getContext("2d");
+  ctx.fillStyle = "white"; ctx.fillRect(0, 0, 1000, 760);
+  ctx.putImageData(await pdf417Frame("license"), 10, 10);
+  ctx.putImageData(await pdf417Frame("birth"), 10, 405);
+  const action = await decodePhotoWithRecovery(ctx.getImageData(0, 0, 1000, 760), { returnPayload: true, sealOnly: true });
+  expect(action).toMatchObject({ status: "feedback", message: expect.stringContaining("Multiple credentials") });
+});

@@ -1,3 +1,4 @@
+import { isLicenseBarcode } from "../qr/qrPayload.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_SCAN_PHOTO_BYTES, snapshotScanPhoto } from "../verifier/scanPhotos.js";
 
@@ -28,11 +29,12 @@ export function useBirthCredential() {
       return;
     }
     try {
-      const result = await verifier.verifyBirthCredential(text);
+      const result = isLicenseBarcode(text) ? await verifier.verifyLicenseCredential(text) : await verifier.verifyBirthCredential(text);
       if (id !== revision.current) return;
       setCredential(result.proofValid === true
         ? { id, state: "signed", result, frame: file }
-        : result.proofValid === null ? { id, state: "missing-key", result } : { id, state: "invalid" });
+        : result.noCredential ? { id, state: "no-credential" }
+          : result.proofValid === null ? { id, state: "missing-key", result } : { id, state: "invalid" });
     } catch {
       if (id === revision.current) setCredential({ id, state: "unsupported" });
     }

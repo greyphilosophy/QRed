@@ -3,7 +3,7 @@ import { decodeSeal } from "./qredVerifier.js";
 import { isPaperFile, isPaperPdf } from "./mdoc/MdocPaperComparison.jsx";
 import { MdocResult } from "./mdoc/MdocResult.jsx";
 import { isMdocFile, useMdoc } from "./mdoc/useMdoc.js";
-import { isMdocEngagement, isQRedEntryLink, isVcQrText } from "./qr/qrPayload.js";
+import { isMdocEngagement, isQRedEntryLink, isCredentialText } from "./qr/qrPayload.js";
 import { BirthCredential } from "./vc/BirthCredential.jsx";
 import { useBirthCredential } from "./vc/useBirthCredential.js";
 import { readVerificationKeyFile } from "./signingKeys.js";
@@ -104,7 +104,7 @@ export function useSealVerification() {
   const addSeal = useCallback((text, frame, { replaceImage = false, originalPage = false, documentId, pdfPage = false } = {}) => {
     if (collection.getSnapshot().session !== snapshot.session || captureEpoch.current !== sourceEpoch) return;
     markActivity();
-    const isCredential = isVcQrText(text);
+    const isCredential = isCredentialText(text);
     if (isCredential && collection.getSnapshot().seals.length) {
       setNotice("A W3C credential cannot be added to a QRed check. Finish and clear this check, then scan the credential again.");
       return;

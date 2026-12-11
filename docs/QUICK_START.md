@@ -35,3 +35,5 @@ make reproduce CASE=black-banner
 The shared runner starts and stops its own preview. See [test inventory](TEST_INVENTORY.md),
 [regression lab](REGRESSION_LAB.md), and [deployment](DEPLOYMENT.md).
 Physical and live deployment checks remain separate.
+
+For a W3C credential in PDF417, choose Camera or File and include one barcode. Birth certificates use the usual signed-field review. On a license, open **Outside signature coverage** to see which barcode fields the issuer’s proof leaves unsigned. Choose or photograph the card front under **Compare with paper** to review the signed values against the print.

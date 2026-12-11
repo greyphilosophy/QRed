@@ -35,10 +35,13 @@ function PdfPaperReview({ file, ...review }) {
 
 export function MdocPaperComparison({ check, active, onPaper, onFinish }) {
   const fields = useMemo(() => mdocPaperFields(check.result.fields), [check.result]);
+  return <CredentialPaperComparison fields={fields} paper={check.paper} paperRevision={check.paperRevision}
+    skipped={check.result.fields.length - fields.length} active={active} onPaper={onPaper} onFinish={onFinish} />;
+}
+
+export function CredentialPaperComparison({ fields, paper, paperRevision, skipped = 0, active, onPaper, onFinish }) {
   const [camera, setCamera] = useState(false);
   const input = useRef(null);
-  const paper = check.paper;
-  const skipped = check.result.fields.length - fields.length;
   const review = { fields, active, onFinish, matchFields: matchMdocFields };
   useEffect(() => { if (!active) setCamera(false); }, [active]);
   return <section className="birth-credential" aria-label="Compare with paper">
@@ -60,8 +63,8 @@ export function MdocPaperComparison({ check, active, onPaper, onFinish }) {
       {active && camera && <PageCameraCapture pageLabel="page" separateOriginal onCapture={onPaper} onClose={() => setCamera(false)} />}
       {paper && (!isPaperFile(paper) ? <p role="alert">Choose a JPEG, PNG, WebP or PDF.</p> :
         isPaperPdf(paper) ? paper.size > MAX_FINAL_PDF_BYTES ? <p role="alert">Choose a PDF up to 128 MiB.</p> :
-          <PdfPaperReview key={check.paperRevision} file={paper} {...review} /> :
-          <CredentialPageReview key={check.paperRevision} frame={paper} {...review} />)}
+          <PdfPaperReview key={paperRevision} file={paper} {...review} /> :
+          <CredentialPageReview key={paperRevision} frame={paper} {...review} />)}
     </>}
   </section>;
 }

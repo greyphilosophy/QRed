@@ -1,16 +1,19 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CredentialPaperComparison } from "../mdoc/MdocPaperComparison.jsx";
 import { CredentialPageReview } from "../verifier/CredentialPageReview.jsx";
 import { IssuerStatus } from "./IssuerStatus.jsx";
 import "./birthCredential.css";
 
 const errors = {
   unavailable: "The credential checker could not load. Prepare offline checking while connected and try again.",
-  unsupported: "This QR code is damaged or uses an unsupported credential format.",
+  unsupported: "This barcode is damaged or uses an unsupported credential format.",
+  "no-credential": "License barcode read. No supported W3C credential was found.",
   invalid: "Signature check failed. Do not rely on this credential.",
 };
 
 export function BirthCredential({ credential: { state, result, frame }, active, onFinish }) {
   const heading = useRef(null);
+  const license = result?.credentialType === "AamvaDriversLicenseScannableInformation";
   useEffect(() => {
     if (active && state !== "checking") {
       heading.current?.focus({ preventScroll: true });
@@ -19,10 +22,30 @@ export function BirthCredential({ credential: { state, result, frame }, active, 
   }, [active, state]);
 
   return <section className="photo-check birth-credential" aria-label="W3C credential check">
-    <h2 ref={heading} tabIndex={-1}>{state === "signed" ? "Birth certificate credential" : "W3C credential check"}</h2>
-    {state === "checking" && <p role="status">Checking the QR signature on this device…</p>}
+    <h2 ref={heading} tabIndex={-1}>{state !== "signed" ? "W3C credential check" : license ? "Driver’s license credential" : "Birth certificate credential"}</h2>
+    {state === "checking" && <p role="status">Checking the barcode signature on this device…</p>}
     {errors[state] && <p role="alert">{errors[state]}</p>}
     {(state === "signed" || state === "missing-key") && <IssuerStatus result={result} />}
-    {state === "signed" && <CredentialPageReview fields={result.fields} frame={frame} active={active} onFinish={onFinish} />}
+    {state === "signed" && license && <LicenseReview result={result} frame={frame} active={active} onFinish={onFinish} />}
+    {state === "signed" && !license && <>
+      <p>The signature covers all {result.fields.length} birth certificate fields shown for review.</p>
+      <CredentialPageReview fields={result.fields} frame={frame} active={active} onFinish={onFinish} />
+    </>}
   </section>;
+}
+
+function LicenseReview({ result: { fields, unsigned }, frame, active, onFinish }) {
+  const [page, setPage] = useState({ paper: frame, revision: 0 });
+  return <>
+    <h3>Signature coverage</h3>
+    <p>{fields.length} of {fields.length + unsigned.length} license fields are signed.</p>
+    <dl className="birth-fields">{fields.map(({ id, label, value }) =>
+      <div key={id}><dt>{label} ({id}) · Signed</dt><dd><bdi>{value}</bdi></dd></div>)}</dl>
+    {!!unsigned.length && <details className="birth-fields"><summary>Outside signature coverage ({unsigned.length})</summary>
+      <dl>{unsigned.map(({ id, label, value }) => <div key={id}><dt>{label} ({id})</dt><dd><bdi>{value}</bdi></dd></div>)}</dl>
+    </details>}
+    {!!fields.length && <><p>For a two-sided card, choose or photograph the front to compare the signed fields.</p>
+      <CredentialPaperComparison fields={fields} paper={page.paper} paperRevision={page.revision} active={active}
+        onPaper={paper => setPage(previous => ({ paper, revision: previous.revision + 1 }))} onFinish={onFinish} /></>}
+  </>;
 }
