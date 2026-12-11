@@ -35,7 +35,7 @@ def test_browsing_photos_from_camera_finishes_collection_and_checks_text(browser
         camera_paper(page, "", None, border=False)
         start_camera(page)
         page.wait_for_function("document.querySelector('video')?.readyState >= 2")
-        for index, text in enumerate([TEXT, TEXT.replace("Friday", "Monday")]):
+        for index, text in enumerate([TEXT + "\n900", TEXT.replace("Friday", "Monday")]):
             paper = Image.open(io.BytesIO(page_image(text)["buffer"]))
             qr = Image.open(io.BytesIO(base64.b64decode(sealed_text[index]["qr"]))).convert("L")
             qr = qr.point(lambda value: 224 if value < 128 else 255).resize((900, 900), Image.Resampling.NEAREST)
@@ -54,6 +54,12 @@ def test_browsing_photos_from_camera_finishes_collection_and_checks_text(browser
         expect(page.get_by_role("region", name="Document check").get_by_text("All 2 pages collected.", exact=True)).to_be_visible()
         expect(page.get_by_text("Show the next page, or review the pages captured so far.", exact=True)).to_have_count(0)
         expect(page.get_by_role("region", name="Review Page 2 of 2").locator(".review-machine-reading")).to_contain_text("Monday", timeout=60000)
+        review = page.get_by_role("region", name="Review Page 2 of 2")
+        expect(review.get_by_text("Check the seal against the document", exact=True)).to_be_visible()
+        review.get_by_role("button", name="Difference found", exact=True).click()
+        addition = page.get_by_role("region", name="Review Page 1 of 2")
+        expect(addition.get_by_text("Check for extra text or marks", exact=True)).to_be_visible()
+        expect(addition.locator(".review-machine-reading")).to_contain_text("900")
         assert page.evaluate("window.__cameraTracks.every(track => track.readyState === 'ended')")
         page.get_by_role("button", name="Finish & clear", exact=True).click()
         expect(page.locator(".photo-stage img")).to_have_count(0)

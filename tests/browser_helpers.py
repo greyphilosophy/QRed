@@ -34,6 +34,19 @@ def continue_to_page_review(page, *, timeout=30000):
     page.get_by_role("button", name="Continue to page review", exact=True).click(timeout=timeout)
 
 
+def next_reading_on_page(review):
+    """Follow the guided order through intervening pages until this page returns."""
+    active = review.page.locator(".photo-result")
+    visited = set()
+    while True:
+        position = (active.get_attribute("aria-label"), active.locator(".photo-finding-heading").inner_text())
+        assert position not in visited, f"Review navigation repeated {position}"
+        visited.add(position)
+        active.get_by_role("button", name=re.compile(r"^Next (reading|page to review)$")).click()
+        if review.is_visible():
+            return
+
+
 def start_camera(page):
     """Use the task entry on the homepage or the standalone verifier control."""
     for label in ("Camera", "Scan more pages", "Check document"):

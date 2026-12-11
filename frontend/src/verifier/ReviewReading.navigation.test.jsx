@@ -24,7 +24,7 @@ it("shows the authenticated passage and both panel readings with the shared revi
   expect(reference?.textContent).toBe("Amount 7 units");
   expect(view.container.querySelector(".review-sealed-text").textContent).toContain("Sealed text:");
   expect(within(card).getByText("QRed mark overlaps text")).toBeTruthy();
-  expect(screen.getByText("Check the signed text shown here against the original document. A QRed mark overlaps this area and may be hiding the words. Count unexpected marks as differences, too.")).toBeTruthy();
+  expect(screen.getByText("Check the signed text shown here against the original document. A QRed mark overlaps this area and may be hiding the words.")).toBeTruthy();
   expect(view.container.querySelector("image").getAttribute("href")).toBe("blob:original-document");
   expect(card.querySelector(".review-machine-reading")).toBeNull();
   fireEvent.click(screen.getByText("Text recognition details"));
@@ -32,7 +32,7 @@ it("shows the authenticated passage and both panel readings with the shared revi
   expect(readings).toContain("First reading: 7 not");
   expect(readings).toContain("Current reading: 7");
   expect(screen.getByRole("button", { name: "No difference", exact: true })).toBeTruthy();
-  expect(screen.getByText(/Count unexpected marks as differences, too/)).toBeTruthy();
+  expect(screen.queryByText(/Count unexpected marks as differences, too/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Difference found", exact: true }));
   expect(onDecision).toHaveBeenCalledWith("differs", expect.objectContaining({ detail: 0 }));
   expect(comparison.status).toBe("uncertain");
@@ -129,6 +129,8 @@ it("asks about originality for artwork and extra text while preserving ordered d
       expect(details.textContent).not.toContain("Nearby sealed text:");
     }
     if (items[0].difference.sourceReading) {
+      expect(within(card).getByText("Reading recorded at sealing")).toBeTruthy();
+      expect(within(card).getByText("Crest")).toBeTruthy();
       expect(details.textContent).toContain("Before sealing: Crest");
       expect(details.textContent.match(/Crest/g)).toHaveLength(1);
     }

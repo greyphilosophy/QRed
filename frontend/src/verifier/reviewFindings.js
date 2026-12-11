@@ -120,6 +120,10 @@ function groupReviewDifferences(source) {
   return differences.filter(d => !used.has(d)).flatMap(d => merged.get(d) || separateExtras(d, byIndex));
 }
 
+export function checksSealedData({ difference }) {
+  return Boolean(difference.expected) || difference.review === "missingObservation";
+}
+
 export function createReviewItems(comparison) {
   if (!comparison) return [];
   const items = [], duplicates = new Map();
@@ -227,10 +231,9 @@ export function createReviewItems(comparison) {
     items.push({ id: "page-inspection", reason: "Inspect the original page", inspection: true,
       difference: { boxes: [] }, notes: ["The text check needs visual review. Compare the original page with the signed text, including pale marks and handwriting."] });
   }
-  // Keep the original reading order within each group, with digits prominent.
   const priority = item => /number|date/i.test(item.reason) ? 0
     : /spacing|typography|marking|pale text/i.test(item.reason) ? 2 : 1;
-  return items.sort((a, b) => priority(a) - priority(b));
+  return items.sort((a, b) => Number(checksSealedData(b)) - Number(checksSealedData(a)) || priority(a) - priority(b));
 }
 
 export function currentReview(saved, page) {

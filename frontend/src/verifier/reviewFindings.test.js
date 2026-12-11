@@ -50,6 +50,22 @@ it("keeps faint additions, unlocated readings and spacing in the review queue", 
   expect(reviewCounts(items, { [items[0].id]: "unsure" })).toMatchObject({ reviewed: 1, pending: 4, unsure: 1 });
 });
 
+it("checks sealed wording and missing sealing-time observations before even a numeric addition", () => {
+  const result = comparison({ differences: [
+    { observed: "900", expected: "" },
+    { expected: "Due Friday", observed: "" },
+    { expected: "New Town", observed: "NewTown", spacing: true },
+    { expected: "", observed: "", review: "missingObservation", sourceReading: "Crest" },
+  ], originalComparison: comparison({ differences: [{ expected: "2027", observed: "2022" }] }),
+  markings: [{ observed: "Verify at qred.org", navigationCaption: true }],
+  navigationOverlaps: [{ expected: "Paid", boxes: [box] }],
+  inkInspection: { regions: [{ bbox: box }], complete: false } });
+  expect(createReviewItems(result).map(item => item.id)).toEqual([
+    "original-0", "current-1", "current-3", "navigation-overlap-0", "current-2",
+    "current-0", "ink-0", "ink-incomplete", "marking-0",
+  ]);
+});
+
 it("shares duplicate locations while retaining the conflicting reread evidence", () => {
   const difference = { expected: "03-14-27", observed: "03-14-29", boxes: [box] };
   const result = comparison({ differences: [difference], originalComparison: comparison({ differences: [difference] }),

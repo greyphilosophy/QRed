@@ -44,6 +44,8 @@ Contract: [COMPACT_SEALS_V3](docs/COMPACT_SEALS_V3.md).
 
 Recognize original pixels independently before comparing them with authenticated evidence. Original OCR observations may resolve ambiguity only after independent recognition. Preserve changed, added and missing readings and support human review. A valid seal does not establish that paper is unchanged; OCR and lossy references can miss changes.
 
+Across the available pages, guide the reviewer through flagged sealed wording and missing sealing-time observations first. Then switch to possible additions and other document marks. Identify the current task on the review card.
+
 Advance automatically after a review decision by default, with an option to stay on the current reading. Support revisiting readings with Previous and browser Back/Forward while preserving recorded decisions. Navigation alone must not record or clear a decision.
 
 For possible extra text or uncertain lettering over artwork, ask whether it looks like part of the original document. Offer **Looks original**, **Looks added**, and **Can't tell** choices. Separate distant additions with reliable word positions so each gets its own close-up and decision. Label unconfirmed QRed markings separately and keep the standard caption distinct from signed text. Text comparisons retain **No difference**, **Difference found**, and **Can't tell**. Both use the same left-to-right decision meanings and colors; observations do not change the seal authentication result.
