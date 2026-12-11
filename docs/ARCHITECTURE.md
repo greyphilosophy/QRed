@@ -80,7 +80,7 @@ A scan cannot guarantee discovery of every adjacent symbol.
   `vc/birthPageMatch.js` then compares recognized words and their positions
   with the displayed fields, including the date portion of the UTC birth
   timestamp. The QR supplies no page coordinates. Locations are estimates.
-- `vc/BirthPageReview.jsx` uses the same close-ups, zoom and decision
+- `verifier/CredentialPageReview.jsx` uses the same close-ups, zoom and decision
   controls as QRed text comparisons. A nonempty set of entirely matched
   fields opens the summary directly, with no manual decisions recorded.
   Issuer authorization and status remain separate. The queue contains differences,
@@ -133,8 +133,15 @@ the requesting origin, nonce and response key. See [OpenID4VP 1.0, Appendix
 B.2.6.2](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#section-B.2.6.2).
 
 Issuer authentication, trust and device possession are separate outcomes.
-File imports supply no live challenge. Neither workflow checks revocation
-or printed fields. A camera scan of an `mdoc:` engagement QR can direct
+File imports supply no live challenge. Revocation is unchecked. A verifier can
+pair an mdoc with a separately supplied photo, camera capture or PDF page.
+The original-page camera is shared with detached QRed seal checks. The
+credential field-review screen is shared with the W3C reader. It runs OCR
+on page pixels without supplying signed text to the recognition engine.
+The mdoc matcher compares printable disclosed values with labelled readings.
+Unlabelled occurrences and ambiguous readings need human review. Compound
+and binary elements are excluded. A field match does not establish that
+the paper is genuine or that it and the credential describe the same record. A camera scan of an `mdoc:` engagement QR can direct
 the user to a compatible proximity reader. QRed does not implement the
 NFC or Bluetooth transport.
 

@@ -164,10 +164,10 @@ function App() {
       </section>}
 
       <section data-qred-view="check" hidden={route !== "check"} className="qred-check-view">
-        <div className="qred-check-toolbar" aria-label="Add pages to the document check">
+        {verification.mdoc?.state !== "verified" && <div className="qred-check-toolbar" aria-label="Add pages to the document check">
           <button type="button" onClick={() => navigate("camera")}><AppIcon name="camera" />Camera</button>
           <button type="button" onClick={() => choosePhoto(true)}><AppIcon name="file" />File</button>
-        </div>
+        </div>}
         <SealVerification verification={verification} active={route === "check"} onFinish={finishCheck}
           onActivity={() => navigate("check")} onScanMore={() => navigate("camera")}
           onChooseMore={() => choosePhoto(true)} />

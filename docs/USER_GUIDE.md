@@ -151,8 +151,17 @@ alongside them. Anyone can create a signing certificate. QRed recognizes an issu
 type and disclosed namespaces match that deployment's trust configuration.
 The standard release ships with an empty list. The check uses your device clock.
 A copied file gives the same issuer signature result as the original. Holder
-possession, revocation status and the contents of any accompanying paper
-remain unchecked in a file import. Choose **Finish & clear** to end the check.
+possession and revocation status remain unchecked in a file import.
+
+To compare paper, choose **Photograph paper** or **Choose page photo or PDF**.
+You can also select the mdoc and a JPEG, PNG, WebP or PDF together under **File**.
+If you opened an unsealed page first, choose **Compare this paper with an mdoc**.
+Review one PDF page at a time. Check the signed value beside the independent
+page reading, inspect flagged fields and record your decisions. A field can
+agree even when the documents describe different records. Binary and compound
+fields, including portraits, stay outside the text review. Prepare offline
+checking before disconnecting if you will need OCR. **Finish & clear** releases
+the credential, paper and review decisions.
 
 ### Check age 18+ with a wallet
 
@@ -193,7 +202,7 @@ With only the QR in view, you will need to compare the paper yourself.
    The issuer may still be unconfirmed. Choose **View full page** to see the
    highlights, **Review all fields** to compare by eye, or **Check another
    document** to clear this check and return home.
-   Otherwise review starts with the first flagged field. If **Signed QR**
+   Otherwise review starts with the first flagged field. If **Signed value**
    shows 202**3**-10-05 and **Page reading** shows 202**2**-10-05, for
    example, inspect the year in the close-up. Choose **All page highlights**
    to see where QRed found values. A missing reading can mean QRed missed

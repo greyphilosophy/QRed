@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { PagePhoto, ReviewTotals } from "../verifier/PhotoTextVerification.jsx";
-import { ReadingViewer, ReviewPanel } from "../verifier/ReviewReading.jsx";
-import { reviewCounts } from "../verifier/reviewFindings.js";
-import { useReviewHistory } from "../verifier/useReviewHistory.js";
-import BirthDateCheck from "./BirthDateCheck.jsx";
-import { readBirthPage } from "./birthPageOcr.js";
-import { matchBirthFields } from "./birthPageMatch.js";
+import { PagePhoto, ReviewTotals } from "./PhotoTextVerification.jsx";
+import { ReadingViewer, ReviewPanel } from "./ReviewReading.jsx";
+import { reviewCounts } from "./reviewFindings.js";
+import { useReviewHistory } from "./useReviewHistory.js";
+import BirthDateCheck from "../vc/BirthDateCheck.jsx";
+import { readBirthPage } from "../vc/birthPageOcr.js";
+import { matchBirthFields } from "../vc/birthPageMatch.js";
 
 const labels = { different: "Possible difference", uncertain: "Check by eye", missing: "Not located",
   match: "OCR match", manual: "Unchecked" };
 
-function pageReview(fields, reading, url, failed = false) {
-  const fieldsRead = reading ? matchBirthFields(fields, reading) : [];
+function pageReview(fields, reading, url, matchFields, failed = false) {
+  const fieldsRead = reading ? matchFields(fields, reading) : [];
   const located = fieldsRead.some(field => field.boxes.length);
   const values = located ? fieldsRead : fields.map(field => ({ ...field, status: "manual", boxes: [] }));
   const words = [];
@@ -36,7 +36,7 @@ function pageReview(fields, reading, url, failed = false) {
     page: { content: "" }, comparison: { words } } };
 }
 
-export function BirthPageReview({ fields, frame, active, onFinish }) {
+export function CredentialPageReview({ fields, frame, active, onFinish, matchFields = matchBirthFields }) {
   const [review, setReview] = useState(() => frame ? null : pageReview(fields));
   const [progress, setProgress] = useState();
   const [attempt, setAttempt] = useState(0);
@@ -52,9 +52,9 @@ export function BirthPageReview({ fields, frame, active, onFinish }) {
         } });
         if (signal.aborted) return;
         url = URL.createObjectURL(frame);
-        setReview(pageReview(fields, reading, url));
+        setReview(pageReview(fields, reading, url, matchFields));
       } catch {
-        if (!signal.aborted) setReview(pageReview(fields, null, null, true));
+        if (!signal.aborted) setReview(pageReview(fields, null, url, matchFields, true));
       }
     }
     check();
@@ -62,7 +62,7 @@ export function BirthPageReview({ fields, frame, active, onFinish }) {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [frame, fields, attempt]);
+  }, [frame, fields, attempt, matchFields]);
   if (!review) return <>
     <p role="status">Reading the page and locating signed fields on this device…</p>
     <progress max="1" value={progress} aria-label="Printed-text recognition" />
@@ -141,7 +141,7 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
   if (matchSummary) return <section className="review-summary birth-match" aria-label="Review summary">
     <h3 tabIndex={-1} ref={summaryHeading}>Review summary</h3>
     {progress}
-    <p className="photo-note">Only the QR data is signed. Check the page for changes that text recognition might have missed.</p>
+    <p className="photo-note">The signature covers the credential fields. Check the page for changes that text recognition might have missed.</p>
     {signedFields}
     <div className="birth-match-actions">
       <button type="button" className="photo-overview-link" onClick={() => move(0)}>View full page</button>
@@ -149,7 +149,7 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
       {onFinish && <button type="button" className="qred-outcome-next" onClick={onFinish}>Check another document</button>}
     </div>
   </section>;
-  return <section className="photo-result" aria-label="Compare the printed certificate">
+  return <section className="photo-result" aria-label="Compare the printed document">
     {progress}
     {signedFields}
     {summary ? <section className="review-summary" aria-label="Review summary">
@@ -176,7 +176,7 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
       </section>}
     </>}
     {reviewAll}
-    <p className="photo-note">The signature covers the QR data only. Check the original page for misread values, missing fields and other changes.</p>
+    <p className="photo-note">The signature covers the credential fields. Check the original page for misread values, missing fields and other changes.</p>
     {date && <BirthDateCheck frame={frame} date={date} />}
     {active && viewer && item && <ReadingViewer page={page} item={item} decision={decisions[item.id]}
       initialMode={viewer.mode} opener={viewer.opener} onClose={() => setViewer(null)} />}

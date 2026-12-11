@@ -53,7 +53,7 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge, aut
             : <p className="photo-note">Check the highlighted area around the code for extra words or marks.</p>}
         </div>}
         {item.fieldLabel && <p className="review-reason">{item.fieldLabel}</p>}
-        {d.expected && (!item.inspection || item.showSignedText) && <div className="review-wording"><strong>{item.fieldLabel ? "Signed QR" : "Sealed text:"}</strong>{" "}
+        {d.expected && (!item.inspection || item.showSignedText) && <div className="review-wording"><strong>{item.fieldLabel ? "Signed value" : "Sealed text:"}</strong>{" "}
           <span className="review-reference">{passage.before}<ChangedText parts={parts.expected} />{passage.after}</span></div>}
         {item.fieldLabel && d.observed && <div className="review-wording birth-observed"><strong>Page reading</strong>
           <bdi><ChangedText parts={parts.observed} /></bdi></div>}

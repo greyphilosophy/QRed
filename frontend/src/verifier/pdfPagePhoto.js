@@ -13,10 +13,11 @@ export async function withPdfPageCanvas(image, consume) {
 
 // A lazy, bounded raster of a known physical page. The caller supplies either
 // the immutable authenticated body or the untouched uploaded fallback Blob.
-export async function renderPdfPagePhoto(file, pageNumber, signal) {
+export async function renderPdfPagePhoto(file, pageNumber, signal, onPageCount) {
   const { withPdfDocument, renderPdfPage } = await loadPdfTools();
   return withPdfDocument(file, async pdf => {
     signal?.throwIfAborted();
+    onPageCount?.(pdf.numPages);
     const page = await pdf.getPage(pageNumber);
     const image = await renderPdfPage(pdf, pageNumber, pdfOcrViewport(page).scale, { reference: true });
     signal?.throwIfAborted();

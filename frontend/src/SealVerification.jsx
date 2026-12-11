@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { decodeSeal } from "./qredVerifier.js";
+import { isPaperFile, isPaperPdf } from "./mdoc/MdocPaperComparison.jsx";
 import { MdocResult } from "./mdoc/MdocResult.jsx";
 import { isMdocFile, useMdoc } from "./mdoc/useMdoc.js";
 import { isMdocEngagement, isQRedEntryLink, isVcQrText } from "./qr/qrPayload.js";
@@ -30,8 +31,10 @@ export function useSealVerification() {
   const captureEpoch = useRef(0);
   const [sourceEpoch, setSourceEpoch] = useState(0);
   const { credential, checkCredential, clearCredential } = useBirthCredential();
-  const { mdoc, clearMdoc, checkMdoc } = useMdoc();
-  const beginNewDocument = useCallback(() => {
+  const [paperCandidate, setPaperCandidate] = useState(null);
+  const { mdoc, clearMdoc, checkMdoc, attachPaper } = useMdoc();
+  const beginNewDocument = useCallback(({ file } = {}) => {
+    setPaperCandidate(isPaperFile(file) ? file : null);
     captureEpoch.current += 1; setSourceEpoch(captureEpoch.current);
     clearCredential(); clearMdoc(); textChecks.clear(); photoCollection.clear(); collection.reset();
     setHasActivity(true); setNotice(""); setScanningState(false);
@@ -44,13 +47,14 @@ export function useSealVerification() {
       collection.acceptVerified(seals, results);
     },
   }));
-  const openMdoc = useCallback(file => {
+  const openMdoc = useCallback((file, paper) => {
     pdfFileCheck.clear();
     beginNewDocument();
-    return checkMdoc(file);
+    return checkMdoc(file, paper);
   }, [pdfFileCheck, beginNewDocument, checkMdoc]);
   const pdfCheck = useSyncExternalStore(pdfFileCheck.subscribe, pdfFileCheck.getSnapshot);
-  const beginPhotoCheck = useCallback(() => {
+  const beginPhotoCheck = useCallback(file => {
+    setPaperCandidate(isPaperFile(file) ? file : null);
     clearCredential(); clearMdoc();
     if (pdfFileCheck.hasSource()) { pdfFileCheck.clear(); textChecks.clear(); }
   }, [pdfFileCheck, textChecks, clearCredential, clearMdoc]);
@@ -70,7 +74,7 @@ export function useSealVerification() {
   useEffect(() => () => { pdfFileCheck.dispose(); photoCollection.clear(); textChecks.dispose(); }, [pdfFileCheck, photoCollection, textChecks]);
   const clear = useCallback(() => {
     clearCredential(); clearMdoc(); pdfFileCheck.clear(); textChecks.clear(); photoCollection.clear(); collection.clear();
-    setHasActivity(false);
+    setPaperCandidate(null); setHasActivity(false);
     setNotice("Check cleared. Camera off."); setScanning(false);
   }, [pdfFileCheck, textChecks, photoCollection, collection, setScanning, clearCredential, clearMdoc]);
   const markActivity = useCallback(() => {
@@ -128,7 +132,7 @@ export function useSealVerification() {
     return captured;
   }, [photoCollection, collection, snapshot.session, sourceEpoch, markActivity, beginPhotoCheck, checkCredential]);
 
-  return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages, credential, mdoc, openMdoc,
+  return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages, credential, mdoc, openMdoc, attachPaper, paperCandidate,
     scanning, setScanning, textChecks, clear, hasActivity, markActivity, pdfFileCheck, pdfCheck, beginPhotoCheck, sourceEpoch,
     replacePhoto: (id, file) => {
       if (collection.getSnapshot().session === snapshot.session && captureEpoch.current === sourceEpoch) {
@@ -181,12 +185,26 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
+    if (input.files.length > 1) {
+      const files = [...input.files], saved = files.find(isMdocFile), paper = files.find(isPaperFile);
+      input.value = "";
+      if (files.length !== 2 || !saved || !paper || saved === paper) {
+        setNotice("Choose one document, or one mdoc together with one page photo or PDF.");
+        return;
+      }
+      startFileActivity();
+      return verification.openMdoc(saved, paper);
+    }
     if (isMdocFile(file)) {
       input.value = "";
       startFileActivity();
       return verification.openMdoc(file);
     }
-    if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+    if (mdoc?.state === "verified" && isPaperFile(file)) {
+      input.value = "";
+      return verification.attachPaper(file);
+    }
+    if (isPaperPdf(file)) {
       input.value = "";
       return pdfControls.current?.openFile(file);
     }
@@ -219,7 +237,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     const input = event.target;
     const file = input.files?.[0];
     if (!file) return;
-    verification.beginPhotoCheck();
+    verification.beginPhotoCheck(file);
     startFileActivity();
     input.value = "";
     return photoScan.open(file);
@@ -234,13 +252,19 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       {pdfState.busy && <button type="button" onClick={() => pdfControls.current?.stop()}>Stop reading PDF</button>}
     </div>}
     {notice && notice !== "Check cleared. Camera off." && <p role="status">{notice}</p>}
-    {mdoc ? <MdocResult check={mdoc} active={active} /> : credential ? <BirthCredential key={credential.id} active={active} credential={credential} onFinish={onFinish || verification.clear} /> :
+    {mdoc ? <MdocResult key={verification.sourceEpoch} check={mdoc} active={active} onPaper={verification.attachPaper} onFinish={onFinish || verification.clear} /> : credential ? <BirthCredential key={credential.id} active={active} credential={credential} onFinish={onFinish || verification.clear} /> :
     <PhotoTextVerification active={active} publicKey={publicKey} results={results} seals={seals} session={verification.session} checks={verification.textChecks}
       pdfCheck={verification.pdfCheck}
       scanPhotos={verification.scanImages?.photos} captureNotice={verification.scanImages?.notice}
       collectionProgress={verification.progress}
       onScanMore={onScanMore} onChooseMore={onChooseMore} addingPage={photoScan.busy}
       scanning={verification.scanning} verifying={busy} onReplacePhoto={verification.replacePhoto} onFinish={onFinish || verification.clear} />}
+    {verification.paperCandidate && !showingCredential && !seals.length && <label className="verification-details">Compare this paper with an mdoc
+      <input type="file" accept=".mdoc,.cbor,application/cbor" onChange={event => {
+        const file = event.target.files?.[0]; event.target.value = "";
+        if (file) verification.openMdoc(file, verification.paperCandidate);
+      }} />
+    </label>}
     {!showingCredential && <details id="issuer-key-options" className="verification-details" ref={issuerKeyDetails}>
       <summary>Optional: issuer public key</summary>
       <p>{hasLocalSeals
@@ -252,7 +276,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       <p className="verification-note">Obtain the key from the issuer through a trusted channel. The default demo key is public test data and proves no issuer identity.</p>
     </details>}
     <details className="verification-details" ref={fileDetails}><summary>Open a document file</summary>
-    <p className="verification-note">Choose a PDF, photo, scan ZIP, or an ISO mdoc (.mdoc or .cbor). Files stay in this browser.</p>
+    <p className="verification-note">Choose a PDF, photo, scan ZIP, or an ISO mdoc (.mdoc or .cbor). To compare paper with an mdoc, you can choose both files together. Files stay in this browser.</p>
     <details>
       <summary>Optional: use airplane mode</summary>
       <p>Load QRed, then enable airplane mode and turn Wi-Fi and Bluetooth off in your device settings to limit network access while you work. Keep this tab open.</p>
@@ -260,7 +284,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     </details>
     <label htmlFor="qr-image">Choose QR image</label>
     <input id="qr-image" type="file" accept="image/*" onChange={readImage} />
-    <input id="qr-scan-file" type="file" aria-label="Browse for a PDF, photo, scan ZIP or mdoc" hidden onChange={readSelectedFile} />
+    <input id="qr-scan-file" type="file" multiple aria-label="Browse for a PDF, photo, scan ZIP or mdoc" hidden onChange={readSelectedFile} />
     <PdfSealInput check={verification.pdfFileCheck} session={verification.session} controlsRef={pdfControls} onActivity={startFileActivity}
       onStateChange={setPdfState} hideStatus />
     </details>

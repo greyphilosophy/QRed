@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { MAX_MDOC_BYTES } from "./verify.js";
+import { MdocPaperComparison } from "./MdocPaperComparison.jsx";
 import "./mdoc.css";
 
 const messages = {
@@ -12,7 +13,7 @@ const messages = {
   failed: "QRed could not verify this mdoc. It may be damaged or use an unsupported format.",
 };
 
-export function MdocResult({ check, active }) {
+export function MdocResult({ check, active, onPaper, onFinish }) {
   const heading = useRef(null);
   const { state, result, fromWallet, checkedAt } = check;
   useEffect(() => {
@@ -20,7 +21,7 @@ export function MdocResult({ check, active }) {
       heading.current?.focus({ preventScroll: true });
       heading.current?.scrollIntoView?.({ block: "nearest" });
     }
-  }, [active, check, state]);
+  }, [active, result, state]);
 
   return <section className="photo-check mdoc-result" aria-label="ISO mdoc check">
     <h2 tabIndex={-1} ref={heading}>{state === "verified" ? "Issuer signature verified" : "ISO mdoc check"}</h2>
@@ -33,7 +34,7 @@ export function MdocResult({ check, active }) {
         {result.issuerTrusted ? <>This installation trusts <bdi>{result.issuerName}</bdi> for this document type and the disclosed namespaces.</>
           : "This installation could not establish an authorized issuer for these fields."}</p>
       <p>{fromWallet ? "The wallet proved possession of the device key for this request."
-        : "Holder binding was not checked. A saved file can be copied."} Signer certificate revocation, individual credential status and printed contents were not checked.</p>
+        : "Holder binding was not checked. A saved file can be copied."} Signer certificate revocation and individual credential status were not checked.</p>
       <details><summary>Disclosed fields</summary>
         <dl>{result.fields.map(({ namespace, identifier, value }) =>
           <div key={JSON.stringify([namespace, identifier])}>
@@ -44,6 +45,7 @@ export function MdocResult({ check, active }) {
       <p className="verification-note">Checked <time dateTime={checkedAt}>{new Date(checkedAt).toLocaleString()}</time>.
         {" "}Credential validity: <time dateTime={result.validFrom}>{new Date(result.validFrom).toLocaleString()}</time>
         {" to "}<time dateTime={result.validUntil}>{new Date(result.validUntil).toLocaleString()}</time>.</p>
+      <MdocPaperComparison check={check} active={active} onPaper={onPaper} onFinish={onFinish} />
     </>}
   </section>;
 }
