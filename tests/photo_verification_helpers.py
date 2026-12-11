@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from playwright.sync_api import expect
-from browser_helpers import BASE_URL, choose_layout, start_camera, browse_files, OfflineNetworkGuard, show_file_inputs, prepare_text_for_offline, wait_for_offline_resources, NATIVE_PHOTO_CAMERA_SCRIPT
+from browser_helpers import BASE_URL, next_reading_on_page, choose_layout, start_camera, browse_files, OfflineNetworkGuard, show_file_inputs, prepare_text_for_offline, wait_for_offline_resources, NATIVE_PHOTO_CAMERA_SCRIPT
 
 from fixture_support import ROOT, DEMO_PUBLIC_KEY as PUBLIC_KEY, DEMO_PRIVATE_KEY
 TEXT = "Invoice 1042\nAccount 123456\nApproved total 123.45\nPayment due Friday"
@@ -98,7 +98,6 @@ def dated_form_photos():
 def review_differences(review):
     """Walk the same difference cards the verifier sees, including the last one."""
     cards = []
-    forward = review.get_by_role("button", name="Next reading", exact=True)
     position = review.locator(".photo-finding-heading")
     current = review.locator(".photo-differences > ol > li")
     expect(current).to_be_visible(timeout=60000)
@@ -113,7 +112,7 @@ def review_differences(review):
             details.get_by_text("Text recognition details", exact=True).click()
         cards.append(current.inner_text() + ("\n" + diagnostics if diagnostics else ""))
         if index + 1 < total:
-            forward.click()
+            next_reading_on_page(review)
     return cards
 
 

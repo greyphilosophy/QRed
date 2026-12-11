@@ -5,6 +5,7 @@ import subprocess
 
 from playwright.sync_api import expect
 
+from browser_helpers import next_reading_on_page
 from fixture_support import ROOT, fixture_path, DEMO_PUBLIC_KEY as PUBLIC_KEY, DEMO_PRIVATE_KEY as PRIVATE_KEY
 FIXTURES = fixture_path("sealing-ocr")
 FIXED_TIME = "2026-11-02T22:28:38.060Z"
@@ -96,13 +97,12 @@ def _review_cards(review):
     """Read the final user review queue, including each actual location marker."""
     queue = review.locator(".photo-differences")
     total = int(queue.get_attribute("data-count"))
-    # A page switch can expose OCR readings before the lazy PDF preview.
-    # Sampling the first card then loses its marker while later ones appear.
-    if total:
-        expect(review.get_by_role("img", name="Page photo being compared with signed text",
-                                  exact=True)).to_be_visible()
     cards = []
     for index in range(total):
+        # Returning from another page loads a new PDF preview. Wait for its
+        # pixels before measuring this card's marker.
+        expect(review.get_by_role("img", name="Page photo being compared with signed text",
+                                  exact=True)).to_be_visible()
         expect(review.locator(".photo-finding-heading")).to_have_text(
             f"Reading {index + 1} of {total}")
         card = review.locator(".photo-differences > ol > li")
@@ -125,7 +125,7 @@ def _review_cards(review):
         cards.append({"text": card.inner_text() + ("\n" + diagnostics if diagnostics else ""), "wording": wording,
                       "locations": boxes})
         if index + 1 < total:
-            review.get_by_role("button", name="Next reading", exact=True).click()
+            next_reading_on_page(review)
     return cards
 
 
