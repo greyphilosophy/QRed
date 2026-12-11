@@ -1,0 +1,51 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MAX_MDOC_BYTES, verifyMdoc } from "./verify.js";
+import { requestMdocAgeProof } from "./wallet.js";
+
+export function isMdocFile(file) {
+  return /\.(?:mdoc|cbor)$/i.test(file.name) ||
+    ["application/cbor", "application/vnd.iso.mdoc"].includes(file.type);
+}
+
+export function useMdoc() {
+  const [mdoc, setMdoc] = useState(null);
+  const current = useRef(null);
+  const clearMdoc = useCallback(() => {
+    current.current?.abort();
+    current.current = null;
+    setMdoc(null);
+  }, []);
+  useEffect(() => () => current.current?.abort(), []);
+
+  const checkMdoc = useCallback(async (file) => {
+    current.current?.abort();
+    const check = new AbortController();
+    current.current = check;
+    const fromWallet = !file;
+    setMdoc({ state: "checking", fromWallet });
+    try {
+      if (file && file.size > MAX_MDOC_BYTES) {
+        setMdoc({ state: "too-large" });
+        return;
+      }
+      let result;
+      if (fromWallet) {
+        result = await requestMdocAgeProof({ signal: check.signal });
+        if (result.deviceAuthenticated !== true) throw new Error("Unverified wallet response");
+      } else {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (check.signal.aborted) return;
+        result = await verifyMdoc(bytes);
+      }
+      if (!check.signal.aborted) setMdoc({ state: "verified", result, fromWallet, checkedAt: new Date().toISOString() });
+    } catch (error) {
+      if (check.signal.aborted) return;
+      const code = error?.code;
+      const cancelled = fromWallet && ["AbortError", "NotAllowedError"].includes(error?.name);
+      setMdoc({ state: cancelled ? "cancelled" : ["signature", "digest", "validity", "device"].includes(code) ? code : "failed" });
+    } finally {
+      if (current.current === check) current.current = null;
+    }
+  }, []);
+  return { mdoc, clearMdoc, checkMdoc };
+}

@@ -1,7 +1,9 @@
 # NAPHSIS Digital Issuance Framework compatibility
 
-**Assessment date 10 December 2026.** QRed can distribute a signed issuer
-list and check a narrow W3C birth certificate QR profile on a prepared device.
+**Assessment date 11 December 2026.** On a prepared device, QRed can check
+a W3C birth certificate QR and the issuer-signed contents of an ISO mdoc.
+Operators can distribute W3C issuer authorizations in a signed registry and
+install mdoc issuing-authority certificates in the verifier release.
 QRed's bundled account attestation entry grants no vital records authority.
 Production ships without a signed-list authority or birth certificate issuers. This assessment
 establishes no NAPHSIS endorsement, certification, service commitment or
@@ -48,7 +50,12 @@ flowchart TD
   OCR --> Compare
   Policy --> Review["Local review"]
   Compare --> Review
-  Mdoc["Future mDoc verifier"] -.-> Policy
+  File["Saved mdoc"] --> Mdoc["Issuer signature and element digests"]
+  Wallet["Wallet age claim"] --> Mdoc
+  Wallet --> Device["Device and session check"]
+  Device --> Review
+  Release -->|Scoped IACA pins| Mdoc
+  Mdoc --> Review
   Status["Future cached status lists"] -.-> Review
 ```
 
@@ -63,7 +70,7 @@ describe the target profile and operational recommendations.
 | Identifiers (C pp. 1, 7–8) | QRed supports a constrained `did:web` profile including government `.gov` names. It uses approved public keys from the signed snapshot. Scans never resolve a [DID document](https://w3c-ccg.github.io/did-method-web/) over the network. A NAPHSIS deployment would need to enforce its government-domain profile and validate DID documents, controllers and assertion methods during enrollment and rotation. General DID 1.1 resolution is outside this implementation. Existing HTTPS issuer and `did:key` support remains available. |
 | Data and transport (C pp. 1–5, D pp. 1–4) | The [reader](ARCHITECTURE.md#birth-certificate-qr) checks VC Data Model v2 contexts and a pinned vital-records vocabulary subset using VC1-R, Base45 and CBOR-LD registry 1. It reads QR codes from camera, images and single-page PDFs. It lacks PDF417, biometric payloads, the full 24-field model and deceased/amended indicators. NAPHSIS would need to host its vocabulary, downloadable verifier and issuance barcode software. D recommends a `.us` verifier site, distinct from jurisdictional `.gov` identifiers. |
 | Proof and disclosure (C pp. 5–8) | The reader checks one P-256 `ecdsa-rdfc-2019` assertion. The registry's ES256 envelope is a separate signature. Neither implements selective disclosure. C p. 6 names `ecdsa-sd-2023` and SD-JWT, while its p. 8 table says `ecdsa-rdfc-2023`. Resolve this discrepancy with NAPHSIS before selecting a profile. [W3C §3.6](https://www.w3.org/TR/vc-di-ecdsa/#ecdsa-sd-2023) describes `ecdsa-sd-2023`. |
-| Lifecycle and wallets (C pp. 2–5, D p. 1) | No wallet is required to read paper. VCALM, OAuth-protected lifecycle APIs, OpenID4VCI, OpenID4VP, wallet choice testing and system-to-system verification APIs remain outside the reader. |
+| Lifecycle and wallets (C pp. 2–5, D p. 1) | No wallet is required to read paper. VCALM, OAuth-protected lifecycle APIs, OpenID4VCI, general OpenID4VP requests, multi-wallet interoperability testing and system-to-system verification APIs remain outside the reader. |
 | Recalls (C p. 7, D pp. 1–2) | Individual status is unavailable. The profile rejects unsupported `credentialStatus` extensions. Suspending an issuer cannot establish that an individual record was voided or amended. QRed cannot implement D's three outcomes, including notice of a newer version, without authenticated jurisdictional evidence. |
 
 A future [W3C Bitstring Status List](https://www.w3.org/TR/vc-bitstring-status-list/)
@@ -73,13 +80,17 @@ and check the index locally. Missing or stale evidence must remain explicit.
 Jurisdictions would need a separate agreed signal for amendments and recalls.
 A credential-supplied URL must never select a network destination.
 
-**ISO mDoc roadmap (Appendix A pp. 4–5).** Add a parallel verifier for
-CBOR/COSE, issuer certificate chains, signed element digests and device/session
-binding. Introduce versioned trust records for certificate anchors, document
-types and namespaces. Keep the native evidence and map only verified claims
-and distinct trust outcomes to shared review controls. Test cross-format field
-semantics and key migration before enabling that profile. QRed currently lacks
-mDoc verification, NFC/proximity exchange and a common presentation API.
+**ISO mdoc (Appendix A pp. 4–5).** The [mdoc reader](ARCHITECTURE.md#iso-mdoc)
+verifies issuer signatures, validity dates and individually disclosed elements
+from a saved credential. A deployment can scope its issuing authority
+certificates to document types and namespaces. These certificates travel with
+the verifier release. The v1 registry has no mdoc trust records. A file import
+cannot establish holder possession. The browser wallet path can verify a device-bound mobile driving licence age
+claim through OpenID4VP. Proximity exchange (NFC or Bluetooth) and presentations
+of vital records from wallets remain outside this profile. A NAPHSIS deployment
+still needs an agreed
+vital-records document type and namespace, birth-field semantics across formats,
+a certificate lifecycle policy and interoperability testing with issuers.
 
 ## Privacy and operational security
 

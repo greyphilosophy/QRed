@@ -100,6 +100,44 @@ standalone QR from the low-resolution illustration. The browser tests in
 `tests/test_vc_birth_credential.py` pair the real QR with synthetic print.
 Physical printing and device capture require separate validation.
 
+### ISO mdoc
+
+The main app reads binary [ISO/IEC 18013-5:2021](https://www.iso.org/standard/69084.html)
+`IssuerSigned` structures and
+successful single-document `DeviceResponse` files. The [mdoc verifier](../frontend/src/mdoc/verify.js)
+verifies the ES256 COSE_Sign1 signature over the original encoded Mobile
+Security Object (MSO), checks its dates and compares the digest of each
+disclosed `IssuerSignedItemBytes` with the MSO entry for its namespace and
+digest ID. A response must agree with the signed document type. If any of
+these checks fails, the reader withholds all fields. An issuer may disclose a subset of the signed elements.
+
+A deployment can independently install Issuing Authority Certificate Authority
+(IACA) certificates through the [mdoc trust configuration](../frontend/src/mdoc/trustAnchors.json).
+The release defaults to an empty list. The issuer signature can pass with an
+unrecognized signer. Trust requires a certificate path to a configured
+authority scoped to the document type and all disclosed namespaces. See
+[operator configuration](TRUSTED_ISSUERS.md#mdoc-authority-certificates).
+The file parser accepts definite-length CBOR up to 1 MiB, up to 32 namespaces
+and 256 disclosed elements. The issuer profile uses an untagged ES256 Sign1,
+a P-256 document signer key and SHA-256, SHA-384 or SHA-512 element digests.
+Binary fields display their size. Compound values display their item count.
+
+On supported browsers, a separate [wallet request](../frontend/src/mdoc/wallet.js)
+uses the Digital Credentials API with the `openid4vp-v1-unsigned` protocol.
+It requests one Boolean, `org.iso.18013.5.1/age_over_18`, from an
+`org.iso.18013.5.1.mDL`. The request sets `intent_to_retain` to false and
+generates a fresh nonce and P-256 response-encryption key. The reader decrypts
+the ECDH-ES/A128GCM response locally and verifies the ES256 device signature
+using the MSO device key. The session transcript binds the presentation to
+the requesting origin, nonce and response key. See [OpenID4VP 1.0, Appendix
+B.2.6.2](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#section-B.2.6.2).
+
+Issuer authentication, trust and device possession are separate outcomes.
+File imports supply no live challenge. Neither workflow checks revocation
+or printed fields. A camera scan of an `mdoc:` engagement QR can direct
+the user to a compatible proximity reader. QRed does not implement the
+NFC or Bluetooth transport.
+
 ### Optional account attestation
 
 `frontend/worker/` implements Google/Microsoft/Amazon account attestations. The browser handles the PDF and page evidence; the Worker receives constrained commitments, not full pages, document text, or photos. Private-key signing works without the Worker.

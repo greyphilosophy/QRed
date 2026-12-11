@@ -400,6 +400,12 @@
       "purpose": "readme — tests/fixtures/content-aware-watermark"
     },
     {
+      "path": "tests/fixtures/iso-mdoc/README.md",
+      "category": "support",
+      "status": "support",
+      "purpose": "Provenance and validity window of the ISO mdoc interoperability vector"
+    },
+    {
       "path": "tests/fixtures/ocr-empty-crop/README.md",
       "category": "support",
       "status": "support",

@@ -36,15 +36,14 @@ function open(props = {}) {
   return { preview, still, bitmap, pixelReads, canvas: document.querySelector("canvas") };
 }
 
-it("opens the credential check once with the captured canvas and keeps the encoded payload off the scanner screen", async () => {
+it.each(["VC1-R0OR  ABC ", "mdoc:owBjMS4w"])("opens review without displaying the credential or engagement payload %s", async text => {
   const onSealDetected = vi.fn(), onReview = vi.fn();
   const { canvas } = open({ onSealDetected, onReview });
-  const text = "VC1-R0OR  ABC ";
   act(() => camera.live.onResult({ status: "found", text }));
   expect(onSealDetected).toHaveBeenCalledWith(text, canvas);
   expect(onReview).toHaveBeenCalledOnce();
   expect(onSealDetected).toHaveBeenCalledBefore(onReview);
-  expect(document.body.textContent).not.toContain("VC1-R");
+  expect(document.body.textContent).not.toContain(text);
   expect(document.querySelector("video")).toBeNull();
 });
 

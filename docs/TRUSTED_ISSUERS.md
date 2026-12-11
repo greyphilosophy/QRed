@@ -44,6 +44,33 @@ remove the pin as well as revoking its entry and replace offline copies.
 A name change or state flag alone does not disable native verification.
 See [account setup](ACCOUNT_ATTESTATION.md) for Worker configuration.
 
+## mdoc authority certificates
+
+ISO mdocs use a certificate trust store distributed in the verifier release.
+The v1 signed issuer registry supplies W3C verification keys. Its DID keys and
+the QRed account attestation entry grant no mdoc authority.
+
+To configure a deployment, independently obtain and authenticate the public
+DER certificate of the issuing authority (IACA). Confirm the organization's
+authority over the document type and namespaces before adding a record to
+[trustAnchors.json](../frontend/src/mdoc/trustAnchors.json). Each record
+has an `issuer` display name, `certificate` (standard Base64 of the public DER),
+one exact `docType` string, and a `namespaces` array. Only configure the
+types and namespaces the authority may issue. The default list is empty.
+
+The credential supplies one P-256 document signer certificate. Its critical
+key usage permits digital signature and its critical extended key usage
+specifies mDL document signing (`1.0.18013.5.1.2`). The configured IACA
+directly signs that certificate. The IACA must be a self-signed CA with path
+length zero and certificate/CRL signing usage. Its subject country must match
+the document signer's country, as must its state or province when present.
+Recognition requires both certificates to cover the signed time and the
+time of review, and exactly one configured authority to match the signed
+document type and every disclosed namespace. Publish pin additions, removals and
+replacements through an authenticated verifier release. Previously prepared
+offline copies retain their installed pins until updated. The checker uses
+no live certificate directory, CRL or OCSP service.
+
 ## Distribution and signature
 
 1. Install the authority ID, a positive minimum version and 1–8 public pins

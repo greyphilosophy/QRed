@@ -135,7 +135,7 @@ it("passes a key opened before any seal to the first selected-photo worker", asy
   await screen.findByText(/Public key opened/);
   expect(verificationView.props.verification.seals).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: "File", exact: true }));
-  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
+  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo, scan ZIP or mdoc"), {
     target: { files: [new File(["synthetic"], "first-page.png", { type: "image/png" })] },
   });
   await waitFor(() => expect(scanPhotoInWorker).toHaveBeenCalledOnce());
@@ -400,7 +400,7 @@ it("returns to an unfinished photo and retains its no-seal result until Finish &
     drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(20 * 30 * 4), width: 20, height: 30 }),
   });
   renderFilesApp();
-  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
+  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo, scan ZIP or mdoc"), {
     target: { files: [new File(["synthetic"], "page.png", { type: "image/png" })] },
   });
   await waitFor(() => expect(pending).toBeTruthy());
@@ -696,7 +696,7 @@ it.each([["download", "application/pdf"], ["SEALED.PDF", ""]])(
       return { sealCount: 1, pagesWithSeals: 1, pageCount: 1, missingPages: [], failedPages: [] };
     });
     render(<App />);
-    const input = screen.getByLabelText("Browse for a PDF, photo or scan ZIP");
+    const input = screen.getByLabelText("Browse for a PDF, photo, scan ZIP or mdoc");
     const open = vi.spyOn(input, "click");
     fireEvent.click(screen.getByRole("button", { name: "File", exact: true }));
     expect(open).toHaveBeenCalledOnce();
@@ -736,7 +736,7 @@ it("preserves PDF page bounds through file capture and text review, then clears 
     return { sealCount: 1, pagesWithSeals: 1, pageCount: 1, missingPages: [], failedPages: [] };
   });
   renderFilesApp();
-  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
+  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo, scan ZIP or mdoc"), {
     target: { files: [new NodeFile(["%PDF-1.4"], "page.pdf", { type: "application/pdf" })] },
   });
   await screen.findByText("Found 1 QRed seal across 1 of 1 PDF pages.");
@@ -779,7 +779,7 @@ it("replaces a photo collection with an exact PDF, skips OCR, and revokes proof 
   expect(verificationView.props.verification.results[0].content).toBe("Previous photo");
   const oldCapture = verificationView.props.verification.addSeal;
   const oldRetake = verificationView.props.verification.replacePhoto;
-  const input = screen.getByLabelText("Browse for a PDF, photo or scan ZIP");
+  const input = screen.getByLabelText("Browse for a PDF, photo, scan ZIP or mdoc");
   fireEvent.change(input, { target: { files: [file] } });
   expect(verificationView.props.verification.results).toEqual([]);
   await screen.findByRole("heading", { name: "Exact sealed PDF — unchanged" });
@@ -851,7 +851,7 @@ it("aborts a pending photo when a PDF replaces its source and ignores its late r
   const session = verificationView.props.verification.session;
   const sourceEpoch = verificationView.props.verification.sourceEpoch;
   expect(photoCanvas).toMatchObject({ width: 20, height: 30 });
-  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
+  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo, scan ZIP or mdoc"), {
     target: { files: [new NodeFile(["%PDF-1.4"], "replacement.pdf", { type: "application/pdf" })] },
   });
   // A PDF replaces the source without clearing the document session. The
@@ -878,7 +878,7 @@ it("resumes a pending PDF and discards its buffered pieces when reading is stopp
   let pending;
   vi.mocked(scanPdfSeals).mockImplementation((_file, options) => new Promise(resolve => { pending = { ...options, resolve }; }));
   renderFilesApp();
-  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
+  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo, scan ZIP or mdoc"), {
     target: { files: [new NodeFile(["%PDF-1.4"], "slow.pdf", { type: "application/pdf" })] },
   });
   await waitFor(() => expect(pending).toBeTruthy());
@@ -904,7 +904,7 @@ it.each(["no seals", "read error"])("finishes an inactive PDF with %s without ch
   let finish, fail;
   vi.mocked(scanPdfSeals).mockImplementation(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
   renderFilesApp();
-  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), {
+  fireEvent.change(screen.getByLabelText("Browse for a PDF, photo, scan ZIP or mdoc"), {
     target: { files: [new NodeFile(["%PDF-1.4"], "empty.pdf", { type: "application/pdf" })] },
   });
   await waitFor(() => expect(finish).toBeTypeOf("function"));
@@ -948,7 +948,7 @@ it.each([["page.png", "image/png"], ["QRed-scan-photo.zip", "application/zip"]])
     vi.mocked(scanPhotoInWorker).mockResolvedValue({ status: "found", text: "selected photo content" });
     renderFilesApp();
     const file = new File(["synthetic"], name, { type });
-    fireEvent.change(screen.getByLabelText("Browse for a PDF, photo or scan ZIP"), { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText("Browse for a PDF, photo, scan ZIP or mdoc"), { target: { files: [file] } });
     expect(await screen.findByText("Unverified QR content: selected photo content")).toBeTruthy();
     expect(scanPhotoInWorker).toHaveBeenCalledOnce();
     expect(scanPdfSeals).not.toHaveBeenCalled();

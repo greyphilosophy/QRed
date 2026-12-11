@@ -124,7 +124,7 @@ again and starts the download only after sealing succeeds.
 ## Check documents
 
 Choose **Camera** or **File** under **Check document**. The file picker accepts
-PDFs, photos and saved scan ZIPs. Start with the document, not the key. For
+PDFs, photos, saved scan ZIPs and ISO mdoc files. Start with the document, not the key. For
 seals made with a local private key, the document check opens **Optional:
 issuer public key**; obtain the corresponding public key independently through
 a trusted channel and open it there. Account seals use bundled authority keys;
@@ -138,6 +138,37 @@ seal sheets separately only when QRed added sheets. Opening a replacement
 PDF starts a fresh check with the selected trust settings. Replacing the file,
 changing trust or cancelling the check clears the previous file proof. Other PDFs and photos use comparison. A missing
 receipt does not by itself establish tampering. See [final PDF receipts](FINAL_PDF_RECEIPTS.md).
+
+### Check an ISO mdoc file
+
+Choose **File** and select a binary `.mdoc` or `.cbor` file. QRed accepts
+issuer-signed data (`IssuerSigned`) or a saved response containing one document
+(`DeviceResponse`). It checks the signature, dates and disclosed fields locally.
+A saved file can contain sensitive information, including a portrait.
+
+Open **Disclosed fields** to read the values. Check the issuer trust result
+alongside them. Anyone can create a signing certificate. QRed recognizes an issuer only when the issuing authority, document
+type and disclosed namespaces match that deployment's trust configuration.
+The standard release ships with an empty list. The check uses your device clock.
+A copied file gives the same issuer signature result as the original. Holder
+possession, revocation status and the contents of any accompanying paper
+remain unchecked in a file import. Choose **Finish & clear** to end the check.
+
+### Check age 18+ with a wallet
+
+If **Check age 18+ with wallet** appears on the home screen, choose it and
+review the request in your wallet. QRed asks for the issuing authority's
+yes/no age-over-18 field. This request does not ask for a name, date of
+birth, portrait or licence number. Your wallet and browser must support
+this presentation format.
+
+Read **Age 18 or older** for the signed **Yes** or **No** answer.
+The device check shows that the wallet controlled the credential's device key
+for this request. Check the issuer trust result separately. The person using
+the wallet has not undergone a separate identity or biometric check by QRed.
+
+A proximity QR displayed by a wallet starts a different exchange and requires a
+compatible proximity reader.
 
 ### Check a birth certificate QR
 

@@ -41,6 +41,13 @@ flags the missing upstream varint file. Production builds apply the patches
 and verify both supplements and the consolidated output against the reviewed
 hashes. Review the source terms again when changing either dependency.
 
+## ISO mdoc certificate verification
+
+The browser reader uses PKIjs and ASN1js to validate the issuer certificate
+profile and a direct path to an installed IACA. The reviewed manifest
+includes the installed root license files for these packages and their
+locked dependencies, @noble/hashes, @peculiar/utils and bytestreamjs.
+
 ## Scope of the inventory
 
 This is an incremental publication, not a complete compliance inventory.

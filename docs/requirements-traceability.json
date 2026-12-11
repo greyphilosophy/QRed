@@ -6,6 +6,7 @@
       "id": "BR-01",
       "contract": "docs/BUSINESS_RULES.md",
       "tests": [
+        "tests/test_iso_mdoc.py",
         "tests/test_vc_birth_credential.py",
         "frontend/src/registry/sync.test.js",
         "tests/test_network_privacy.py",
@@ -38,6 +39,9 @@
       "id": "BR-04",
       "contract": "docs/COMPACT_SEALS_V3.md",
       "tests": [
+        "frontend/src/mdoc/MdocResult.test.jsx",
+        "frontend/src/mdoc/verify.test.js",
+        "frontend/src/mdoc/wallet.test.js",
         "frontend/src/registry/admin.test.js",
         "frontend/src/registry/protocol.test.js",
         "frontend/src/standaloneVerifier.test.js",
