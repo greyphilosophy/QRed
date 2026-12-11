@@ -26,6 +26,10 @@ QRed authenticated the recorded provider account and signed the prepared documen
 
 The verifier names the provider. Microsoft and Amazon seals explicitly label the email as provider-reported. A missing name or email stops sealing with an actionable error. QRed never substitutes a manually entered name or email. Subjects are provider-scoped; Microsoft subjects additionally include the tenant ID.
 
+The [bundled account issuer list](TRUSTED_ISSUERS.md#bundled-account-issuers)
+identifies QRed for attestations verified with its specific public key.
+Installing another operator's pin does not attach QRed's name to that key.
+
 ## Configuration on Cloudflare
 
 Keep the existing `QRED_ORIGIN`, `QRED_ATTESTATION_KEY_ID`, and secret `QRED_ATTESTATION_PRIVATE_KEY`. The corresponding authority public key must already be in `frontend/src/trustedAuthorities.json`. **Do not create a new authority key for each provider.** Independent installations should follow the authority-key instructions in [Google attestation setup](GOOGLE_ATTESTATION.md).

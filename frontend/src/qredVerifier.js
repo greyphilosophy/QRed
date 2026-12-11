@@ -14,6 +14,7 @@ import { qredPayloadFromScanResult } from "./qr/qrPayload.js";
 import { tokenizeDocumentText, compareWordSequences, compareDocumentText } from "./qr/qrTextDiff.js";
 import { attestationMessage, pageCommitment } from "./attestation.js";
 import { decodeDocumentBundle } from "./documentBundle.js";
+import { accountIssuer } from "./registry/accountIssuer.js";
 import trustedAuthorities from "./trustedAuthorities.json";
 
 export { tokenizeDocumentText, compareWordSequences, compareDocumentText };
@@ -148,5 +149,5 @@ async function verifyPageEnvelope(metadata, documentId, sealSheet, publicKey, au
   } catch { /* malformed keys or signatures are invalid */ }
   if (!isValid) return { ...result, status: "INVALID", error_message: "Digital signature verification failed" };
   return { ...result, status: "VALID", signature_valid: true, metadata_authenticated: true,
-    ...(metadata.version === "4" ? { identity_authenticated: true } : {}) };
+    ...(metadata.version === "4" ? { identity_authenticated: true, account_issuer: accountIssuer(metadata, publicKey) } : {}) };
 }

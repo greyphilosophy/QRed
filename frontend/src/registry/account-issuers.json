@@ -1,0 +1,26 @@
+{
+  "profile": "QRedAccountAttestation",
+  "version": 1,
+  "issuers": [
+    {
+      "id": "https://qred.org",
+      "organization": "QRed",
+      "domain": "qred.org",
+      "jurisdiction": "QRed account service",
+      "credentialTypes": ["QRedAccountAttestation"],
+      "state": "active",
+      "effectiveAt": "2026-10-22T05:04:28Z",
+      "expiresAt": null,
+      "keys": [
+        {
+          "id": "477eb945edeca1a8",
+          "algorithm": "Ed25519",
+          "publicKeyBase64Url": "QRednAIyIHhQgh3hpOQ4RXxVy0zVRKqZV1wUPhyPOWQ",
+          "state": "active",
+          "effectiveAt": "2026-10-22T05:04:28Z",
+          "expiresAt": null
+        }
+      ]
+    }
+  ]
+}

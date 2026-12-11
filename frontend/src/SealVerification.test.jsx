@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import "./testSupport/accountPins.js";
 import { webcrypto } from "node:crypto";
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { PDFDocument } from "pdf-lib";
@@ -19,8 +20,6 @@ import * as photoOcr from "./verifier/photoOcr.js";
 import * as pdfPhotos from "./verifier/pdfPagePhoto.js";
 import { attachFinalPdfReceipt } from "./pdf/finalPdfReceipt.js";
 import { verifySealCollection } from "./sealCollection.js";
-
-vi.mock("./trustedAuthorities.json", () => ({ default: { da522162396ab2d0: "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q" } }));
 
 const scanner = vi.hoisted(() => ({ props: null }));
 const verificationView = vi.hoisted(() => ({ props: null }));
@@ -111,6 +110,7 @@ it("opens the issuer key inside a document check before the first camera scan an
   const signer = screen.getByRole("region", { name: "Signer information" });
   expect(signer.querySelector("code").textContent).toBe(verificationView.props.verification.results[0].key_id);
   expect(signer.closest("details")).toBeNull();
+  expect(signer.textContent).not.toContain("Account attestation signed by");
   expect(signer.textContent).not.toContain(publicKey);
   expect(signer.textContent).not.toContain(privateKey);
   expect(within(signer).queryByRole("radio")).toBeNull();
@@ -330,6 +330,7 @@ it.each(Object.keys(AUTH_PROVIDERS))("verifies %s seals offline without asking f
   const signer = screen.getByRole("region", { name: "Signer information" });
   expect(signer.closest("details")).toBeNull();
   expect(signer.textContent).toContain(authProvider(provider).label);
+  expect(signer.textContent).toContain("Account attestation signed by Example Accounts (accounts.example).");
   expect(within(signer).getByText(metadata.identity.email)).toBeTruthy();
   expect(within(signer).getByText(metadata.identity.name)).toBeTruthy();
   expect(signer.textContent).toMatch(/profile/i);
@@ -340,6 +341,7 @@ it.each(Object.keys(AUTH_PROVIDERS))("verifies %s seals offline without asking f
   expect(signer.querySelector("time").dateTime).toBe(new Date(metadata.timestamp).toISOString());
   expect(signer.textContent.includes("QRed did not separately verify control of this mailbox")).toBe(provider !== "google");
   const details = within(document.querySelector(".verification-result"));
+  expect(details.getByText("Account attestation signed by Example Accounts (accounts.example).")).toBeTruthy();
   expect(details.getByText("Account authenticated through " + authProvider(provider).label + ": alice@gmail.com", { exact: false })).toBeTruthy();
   expect(Boolean(details.queryByText(/QRed did not separately verify control of that mailbox/))).toBe(provider !== "google");
   expect(screen.queryByLabelText("Issuer public key")).toBeNull();

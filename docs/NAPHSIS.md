@@ -2,7 +2,8 @@
 
 **Assessment date 10 December 2026.** QRed can distribute a signed issuer
 list and check a narrow W3C birth certificate QR profile on a prepared device.
-Production ships with no registry authority or issuers enabled. This assessment
+QRed's bundled account attestation entry grants no vital records authority.
+Production ships without a signed-list authority or birth certificate issuers. This assessment
 establishes no NAPHSIS endorsement, certification, service commitment or
 production readiness.
 

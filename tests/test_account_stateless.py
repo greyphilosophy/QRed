@@ -142,6 +142,8 @@ def test_stateless_account_cookie_handoff_and_offline_verification(browser, play
         before_verification = len(requests)
         verified = page.evaluate("window.verifyOffline()")
         assert all(result["status"] == "VALID" for result in verified)
+        issuer = {"organization": "Example Accounts", "domain": "qred.test", "id": "https://qred.test"}
+        assert all(result["account_issuer"] == issuer for result in verified)
         exact = page.evaluate("window.verifyFileOffline()")
         assert exact == {"status": "matched", "mode": 4, "originalPages": 3,
                          "finalPages": 3, "hasAuthenticatedFile": True}

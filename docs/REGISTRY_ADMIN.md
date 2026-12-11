@@ -4,7 +4,9 @@ Use the [registry protocol](TRUSTED_ISSUERS.md) and the [local CLI](../frontend/
 on an authority-controlled workstation. The host receives public snapshots.
 The authority sets issuer policy, controls signing keys and independently
 communicates public pins and version floors to verifier distributors. QRed's
-default build has no registry trust anchors.
+default build has no ES256 registry trust anchors. Its [bundled account
+entry](TRUSTED_ISSUERS.md#bundled-account-issuers) uses the existing
+Ed25519 pin and is managed with the verifier release.
 
 ## Set up an isolated authority
 

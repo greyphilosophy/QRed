@@ -104,6 +104,11 @@ Physical printing and device capture require separate validation.
 
 `frontend/worker/` implements Google/Microsoft/Amazon account attestations. The browser handles the PDF and page evidence; the Worker receives constrained commitments, not full pages, document text, or photos. Private-key signing works without the Worker.
 
+After verifying a v4 signature, `qredVerifier.js` matches the key to the
+[bundled account issuer list](TRUSTED_ISSUERS.md#bundled-account-issuers).
+QRed is listed for account attestations. The match supplies attribution for
+both verifier routes without granting any additional signing privileges.
+
 `byteCodec.js` provides shared byte/text encodings and hashing; `identityCodec.js` builds account identity encoding on those primitives. `sealFormat.js` uses both, while `attestation.js` adds commitments and attestation messages on top of the format. Existing codec exports remain available from `sealFormat.js` and `attestation.js`.
 
 ## Current protocol contracts

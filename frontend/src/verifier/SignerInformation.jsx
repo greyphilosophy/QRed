@@ -8,10 +8,11 @@ function signerInformation(results) {
   for (const result of results) {
     if (result.status !== "VALID" || result.signature_valid !== true) continue;
     const identity = result.identity_authenticated === true ? result.identity : null;
+    const issuer = identity && result.metadata_authenticated === true ? result.account_issuer : null;
     const timestamp = result.metadata_authenticated === true ? result.timestamp : null;
     const document = result.document_root ?? (identity ? result.record_id : null);
-    const scope = JSON.stringify([document, result.key_id, timestamp, identity]);
-    if (!groups.has(scope)) groups.set(scope, { scope, identity, timestamp, keyId: result.key_id, pages: [] });
+    const scope = JSON.stringify([document, result.key_id, timestamp, identity, issuer]);
+    if (!groups.has(scope)) groups.set(scope, { scope, identity, issuer, timestamp, keyId: result.key_id, pages: [] });
     groups.get(scope).pages.push(result.page_number);
     pageCount++;
   }
@@ -53,17 +54,18 @@ function Account({ identity, provider, answer, onAnswer }) {
   </>;
 }
 
-function Signer({ group: { identity, timestamp, keyId, pages }, multiple, answer, onAnswer }) {
+function Signer({ group: { identity, issuer, timestamp, keyId, pages }, multiple, answer, onAnswer }) {
   const provider = identity && IDENTITY_PROVIDERS[identity.provider]?.label;
   return <div className="signer-entry">
     {multiple && pages.every(Number.isInteger) && <strong>Page{pages.length === 1 ? "" : "s"} {pages.join(", ")}</strong>}
+    {issuer && <p className="photo-note">Account attestation signed by <strong>{issuer.organization}</strong> ({issuer.domain}).</p>}
     {identity?.email && provider
       ? <Account identity={identity} provider={provider} answer={answer} onAnswer={onAnswer} /> : <>
       <div className="signer-name">Signing key ID{keyId && <> · <code>{keyId}</code></>}</div>
       <p>This key alone cannot identify a person. Confirm who supplied the public key through a trusted channel.</p>
     </>}
     {timestamp && <p className="photo-note">Sealed <time dateTime={timestamp}>{sealTime.format(new Date(timestamp))}</time>
-      {identity ? " (QRed server clock)" : " (signer’s clock)"}</p>}
+      {identity ? " (attestation server clock)" : " (signer’s clock)"}</p>}
   </div>;
 }
 
