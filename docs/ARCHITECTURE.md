@@ -74,7 +74,7 @@ A scan cannot guarantee discovery of every adjacent symbol.
   covers the credential including undisplayed values such as birth time.
 - The main app starts [signed issuer list](TRUSTED_ISSUERS.md)
   synchronization independently of scans. `registry/protocol.js` checks
-  the ES256 signature against an operator's independently installed pins and
+  the ML-DSA-65 signature (or ES256 for legacy configurations) against an operator's independently installed pins and
   validates the schema. `registry/sync.js` reauthenticates the cached list
   and enforces monotonic updates. No authority is configured by default.
   `vc/authorization.js` evaluates exact issuer, key, type, state and dates.

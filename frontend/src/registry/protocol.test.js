@@ -84,6 +84,35 @@ it("ships no test anchor, binds the signed bytes to independently installed pins
   await expect(authenticateRegistry(good + "\n", config, now)).rejects.toThrow();
 });
 
+it("authenticates RFC 9964 snapshots with the exact installed ML-DSA-65 authority key", async () => {
+  const signer = generateKeyPairSync("ml-dsa-65");
+  const anchor = { kid: "board", jwk: signer.publicKey.export({ format: "jwk" }) };
+  const policy = { ...config, anchors: [anchor] };
+  const payload = new TextEncoder().encode(JSON.stringify(sample));
+  const params = { alg: "ML-DSA-65", typ: "qred-issuer-registry+jws", kid: anchor.kid };
+  const good = await new CompactSign(payload).setProtectedHeader(params).sign(signer.privateKey);
+  expect(await authenticateRegistry(good, policy, now)).toEqual(sample);
+  const [header, body, signature] = good.split(".");
+  expect(base64url.decode(signature)).toHaveLength(3309);
+
+  // A valid ES256 signature with the same kid must not downgrade a PQ verifier.
+  await expect(authenticateRegistry(await sign(JSON.stringify(sample)), policy, now)).rejects.toThrow(/algorithm/);
+  await expect(authenticateRegistry(good, config, now)).rejects.toThrow(/algorithm/);
+  const another = generateKeyPairSync("ml-dsa-65");
+  const forged = await new CompactSign(payload).setProtectedHeader(params).sign(another.privateKey);
+  const injected = await new CompactSign(payload).setProtectedHeader({ ...params, jwk: anchor.jwk }).sign(signer.privateKey);
+  const changed = base64url.encode(JSON.stringify({ ...sample, version: 3 }));
+  for (const invalid of [forged, injected, [header, changed, signature].join("."),
+    [header, body, signature.slice(0, -1)].join("."), good + "A", good + "="]) {
+    await expect(authenticateRegistry(invalid, policy, now)).rejects.toThrow();
+  }
+  for (const jwk of [{ ...anchor.jwk, priv: "test" }, { ...anchor.jwk, alg: "ML-DSA-44" },
+    { ...anchor.jwk, pub: anchor.jwk.pub.slice(1) }, { ...anchor.jwk, pub: anchor.jwk.pub + "=" }]) {
+    expect(() => validateConfig({ ...policy, anchors: [{ ...anchor, jwk }] })).toThrow();
+  }
+  expect(() => validateConfig({ ...policy, anchors: [anchor, { ...pin, kid: "old" }] })).toThrow(/mixed/);
+});
+
 it("gates authorization at each exact boundary, including a local clock before the issue date", async () => {
   const before = Date.parse(sample.issuedAt) - 1;
   await expect(authenticateRegistry(await sign(JSON.stringify(sample)), config, before)).rejects.toThrow();

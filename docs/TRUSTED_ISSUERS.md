@@ -8,7 +8,7 @@ identifying a document, signer or verifier account. No database or account
 attestation Worker is involved.
 
 The upstream build lists **QRed for account attestations only**. It has no
-installed ES256 registry authority, makes no registry requests and recognizes
+installed registry signing authority, makes no registry requests and recognizes
 no birth certificate issuers. A configured authority independently approves
 issuers and can also publish an empty signed list. See the
 [NAPHSIS assessment](NAPHSIS.md).
@@ -32,7 +32,7 @@ describes a historical signature and makes no claim of live status.
 
 The build publishes the same JSON at `/registry/account-issuers.json` for
 inspection. This copy is unsigned and has no authority as a download.
-Both verifiers use the copy compiled into the trusted release. The ES256
+Both verifiers use the copy compiled into the trusted release. The signed
 snapshot parser rejects these records. Changing the public file on a host
 alone cannot add, remove or rename a trusted key.
 
@@ -76,24 +76,34 @@ no live certificate directory, CRL or OCSP service.
 1. Install the authority ID, a positive minimum version and 1–8 public pins
    in the verifier release via [config.js](../frontend/src/registry/config.js).
    Each pin contains exactly `kid` and `jwk`. IDs within a key set are unique.
-   Each JWK contains only `kty` = EC, `crv` = P-256, and `x`, `y` as unpadded
-   base64url encodings of 32-byte coordinates. Distribute the release via an
+   New authorities use ML-DSA-65. Their public JWK has exactly `kty`
+   = `AKP`, `alg` = `ML-DSA-65` and `pub`, the unpadded base64url
+   encoding of the 1,952-byte public key. Existing ES256 authorities use
+   `kty` = `EC`, `crv` = `P-256`, and `x`, `y` as unpadded
+   base64url encodings of 32-byte coordinates. All pins in one release
+   must use the same registry algorithm. Distribute the release via an
    independently authenticated channel. A registry cannot add a pin.
 2. Serve `GET /registry/issuers.jws` on the app's HTTPS origin as
    `application/jose`, status 200, without redirects. Maximum 2 MiB after
    HTTP decoding. Use [compact JWS](https://www.rfc-editor.org/rfc/rfc7515)
    with a protected header containing exactly
-   `{"alg":"ES256","typ":"qred-issuer-registry+jws","kid":"board-1"}`
-   using the deployed key ID. No padding, outer whitespace, BOM or final
+   `{"alg":"ML-DSA-65","typ":"qred-issuer-registry+jws","kid":"board-1"}`
+   using the deployed key ID and its pinned algorithm. No padding, outer whitespace, BOM or final
    newline. The header segment is at most 512 ASCII characters.
 3. Both header and payload are UTF-8 JSON objects in compact ECMAScript
    `JSON.stringify` form. Preserve property order as supplied. Re-serialization
    must reproduce the decoded JSON bytes, which excludes duplicate names,
    extra whitespace and alternative number spellings. Sign the ASCII
    base64url header, a period and the base64url payload using
-   [ES256](https://www.rfc-editor.org/rfc/rfc7518#section-3.4) (P-256,
-   SHA-256, 64-byte R || S signature). The verifier checks the original
-   encoded segments with the pinned key via `jose` and Web Crypto.
+   pure ML-DSA-65 with the empty context specified by
+   [RFC 9964 §5](https://www.rfc-editor.org/rfc/rfc9964.html#section-5).
+   The raw signature is 3,309 bytes (4,412 unpadded base64url characters).
+   Node signs locally via `jose`. The browser verifies the exact encoded
+   signing input with the bundled `@noble/post-quantum` library, including
+   offline. A legacy ES256 installation verifies its 64-byte R || S
+   signatures with `jose` and Web Crypto. The protected header must match
+   the installed pin. Both profiles use the same payload schema and
+   monotonically increasing snapshot versions.
 4. Require matching authority, version at least the installed floor, valid
    schema, and issue time no later than the device clock. The schema and
    actual checks are in [protocol.js](../frontend/src/registry/protocol.js).
@@ -199,6 +209,7 @@ The issuer list has no effect on QRed-native seals or account trust.
 | Threat | Defense and residual risk |
 | --- | --- |
 | Forged issuer, replaced key or injected resolver | Exact, preapproved identifier, key, type and jurisdictional enrollment. No fetched key URLs. A dishonest or compromised authority can approve false records. |
+| Signature downgrade | An ML-DSA-65 verifier accepts only ML-DSA-65 pins and signatures, including on cache restore. The registry signature protects the issuer list. Each credential retains its own proof algorithm. |
 | Malicious mirror, tampering or rollback | Pinned JWS, version floor, signed lifetime, atomic publication and local high-water mark. A mirror can deny service or withhold a newer signed list within the freshness window. The first install and a full storage reset retain only the release floor. |
 | Lost or corrupted cache | Inconsistent metadata blocks updates. Recover with a verified release whose minimum version is raised to the latest verified publication before clearing the affected entry and reloading. Browser storage cannot resist full replacement by a local attacker. |
 | Wrong clock, suspended tab, offline emergency | Results depend on the local clock and browser timers. A disconnected verifier cannot learn of revocation immediately. Require a fresh release and synchronization after compromise. |

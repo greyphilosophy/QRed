@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { decode as fromBase58 } from "base58-universal";
 import { CompactSign } from "jose";
-import { authenticateRegistry, freshness, MAX_BYTES, validateConfig, validateIssuer, validateSnapshot } from "../src/registry/protocol.js";
+import { authenticateRegistry, freshness, MAX_BYTES, PQ_ALGORITHM, registryAlgorithm, signatureSize, validateConfig, validateIssuer, validateSnapshot } from "../src/registry/protocol.js";
 
 const usage = `Usage: node scripts/issuerRegistry.mjs
-  keygen KEY.pem KID                   (prints the public pin)
+  keygen KEY.pem KID [ML-DSA-65|ES256] (default ML-DSA-65, prints the public pin)
   init DIR AUTHORITY PIN.json [FIRST_VERSION]
   authority DIR PIN.json
   add|update DIR ISSUER.json
@@ -60,8 +60,10 @@ function checkPin(authority, minimumVersion, pin) {
   check(isDeepStrictEqual(key.export({ format: "jwk" }), pin.jwk), "Invalid authority public key");
 }
 
-function keygen(file, kid) {
-  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+function keygen(file, kid, algorithm = PQ_ALGORITHM) {
+  check([PQ_ALGORITHM, "ES256"].includes(algorithm), "Unsupported registry signing algorithm");
+  const { privateKey, publicKey } = algorithm === PQ_ALGORITHM ? generateKeyPairSync("ml-dsa-65") :
+    generateKeyPairSync("ec", { namedCurve: "P-256" });
   const pin = { kid, jwk: publicKey.export({ format: "jwk" }) };
   checkPin("example", 1, pin);
   writeFileSync(destination(file), privateKey.export({ type: "pkcs8", format: "pem" }),
@@ -70,7 +72,7 @@ function keygen(file, kid) {
 }
 
 function header(pin) {
-  return { alg: "ES256", typ: "qred-issuer-registry+jws", kid: pin.kid };
+  return { alg: registryAlgorithm(pin), typ: "qred-issuer-registry+jws", kid: pin.kid };
 }
 
 function candidate(state, now) {
@@ -80,7 +82,8 @@ function candidate(state, now) {
     refreshAfter: date(now + 86400000), expiresAt: date(now + 7 * 86400000), issuers: [...approved.values()] };
   validateSnapshot(snapshot);
   const encoded = value => Math.ceil(Buffer.byteLength(JSON.stringify(value)) * 4 / 3);
-  check(encoded(header(state.pins.at(-1))) + encoded(snapshot) + 2 + 86 <= MAX_BYTES,
+  const pin = state.pins.at(-1);
+  check(encoded(header(pin)) + encoded(snapshot) + 2 + Math.ceil(signatureSize(pin) * 4 / 3) <= MAX_BYTES,
     "Snapshot exceeds the compact JWS size limit");
   return snapshot;
 }
@@ -146,6 +149,9 @@ async function apply(state, event) {
   }
   if (action === "init" || action === "authority") {
     checkPin(state.authority, state.version + 1, pin);
+    if (action === "authority" && registryAlgorithm(state.pins.at(-1)) === PQ_ALGORITHM) {
+      check(registryAlgorithm(pin) === PQ_ALGORITHM, "Registry signing algorithm downgrade");
+    }
     state.pins.push(pin);
     if (action === "authority") candidate(state, Date.parse(at));
   }
@@ -193,10 +199,10 @@ function rotation(approved, id, oldId, file, now) {
 
 export async function administer(action, path, ...args) {
   const [a, b, c] = args;
-  const arity = new Map(Object.entries({ keygen: [1], init: [2, 3], authority: [1], add: [1], update: [1],
+  const arity = new Map(Object.entries({ keygen: [1, 2], init: [2, 3], authority: [1], add: [1], update: [1],
     rotate: [3], review: [1], approve: [2], suspend: [1], revoke: [1], validate: [0], sign: [1], export: [1], audit: [0, 1] }));
   check(path && arity.get(action)?.includes(args.length));
-  if (action === "keygen") return keygen(path, a);
+  if (action === "keygen") return keygen(path, a, b);
   const init = action === "init";
   const dir = init ? destination(path) : privatePath(path);
   const state = init ? { head: null, pins: [], events: [] } : await readJournal(dir, action === "audit" ? Number(a) : undefined);

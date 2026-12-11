@@ -48,6 +48,12 @@ profile and a direct path to an installed IACA. The reviewed manifest
 includes the installed root license files for these packages and their
 locked dependencies, @noble/hashes, @peculiar/utils and bytestreamjs.
 
+## Post-quantum registry verification
+
+The browser verifies ML-DSA-65 registry signatures with the pinned
+`@noble/post-quantum` package. The distribution notice includes the MIT
+licenses for this package, `@noble/curves` and `@noble/hashes`.
+
 ## Scope of the inventory
 
 This is an incremental publication, not a complete compliance inventory.
