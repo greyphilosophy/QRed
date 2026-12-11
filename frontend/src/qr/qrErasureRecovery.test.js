@@ -367,6 +367,71 @@ describe("QR Reed-Solomon erasure-aware recovery", () => {
       binaryData: bytePayloadFromCodewords(fixed.dataCodewords, version) })).toBe(qr.seal);
   });
 
+  // Offset 0 becomes a known erasure on the retry with 32 spare checks.
+  // With offset 420, two different pairs satisfy every remaining check.
+  // Accepting the first or last match can silently return the wrong bytes.
+  // Moving that error one bit gives the decoder a unique repair.
+  it.each([
+    { offsets: [0, 144, 420], unique: false },
+    { offsets: [0, 181, 420], unique: false },
+    { offsets: [0, 144, 421], unique: true },
+  ])("requires a unique ranked pair at offsets $offsets", ({ offsets, unique }) => {
+    const { qr, decode } = rankedOutlierFixture(offsets);
+    expect(decode(false)).toBeNull();
+    const result = decode(true);
+    if (unique) {
+      const expected = createQRedQrData(qr.seal, { errorCorrectionLevel: "L" }).bytes;
+      expect(Array.from(result?.dataCodewords ?? [])).toEqual(Array.from(expected));
+    } else {
+      expect(result).toBeNull();
+    }
+  });
+
+  // These two version 7-L symbols differ in one payload bit and its parity.
+  // Erase all but six of their differing modules. Flipping either half of
+  // those six leaves a reading three bits from both possible repairs.
+  it.each(["first triple", "second triple", "unique"])("requires a unique ranked triple (%s)", kind => {
+    const makeSymbol = text => QRCode.create([{ data: text, mode: "byte" }],
+      { version: 7, errorCorrectionLevel: "L", maskPattern: 0 });
+    const symbol = makeSymbol("Fictional receipt 0"), other = makeSymbol("Fictional receipt 1");
+    const bits = Uint8Array.from(symbol.modules.data);
+    const { firstBlock } = firstBlockModules({ symbol, size: symbol.modules.size });
+    const different = firstBlock.filter(i => bits[i] !== other.modules.data[i]);
+    const same = firstBlock.filter(i => bits[i] === other.modules.data[i]);
+    const six = different.slice(0, 6);
+    const erased = different.slice(6);
+
+    // Leave 48 of the 160 parity checks for the triple search. Keep the
+    // six bits outside subsequent erasure budgets. One competing triple has
+    // its third bit outside the ranking and must still count as a match.
+    const fillerCount = 112 - erased.length;
+    expect(fillerCount).toBeGreaterThanOrEqual(0);
+    erased.push(...same.slice(0, fillerCount));
+    const padding = same.slice(fillerCount, fillerCount + 25);
+    const ranked = [...erased, ...padding.slice(0, 24), ...six.slice(0, 5)];
+    const unknown = new Uint8Array(bits.length), scores = new Float32Array(bits.length);
+    ranked.forEach((i, rank) => { unknown[i] = 1; scores[i] = rank + 1; });
+    for (let k = 0; k < erased.length; k += 2) bits[erased[k]] ^= 1;
+    const errors = {
+      "first triple": [six[0], six[1], six[4]],
+      "second triple": [six[2], six[3], six[5]],
+      unique: [six[0], six[1], padding[24]],
+    };
+    for (const i of errors[kind]) bits[i] ^= 1;
+
+    const decode = rankedOutliers => readErasedQrMatrix(bits, unknown, 7, null,
+      { bitReliability: scores, rankedOutliers });
+    expect(decode(false)).toBeNull();
+    const result = decode(true);
+    if (kind === "unique") {
+      const expected = readErasedQrMatrix(symbol.modules.data, new Uint8Array(bits.length), 7);
+      expect(expected).not.toBeNull();
+      expect(result?.dataCodewords).toEqual(expected.dataCodewords);
+    } else {
+      expect(result).toBeNull();
+    }
+  });
+
   // A 32-bit lookup can match a different pair or triple. Confirm every
   // residual equation before counting a match. A false pair suppresses
   // the triple search and a false triple makes the real one look ambiguous.

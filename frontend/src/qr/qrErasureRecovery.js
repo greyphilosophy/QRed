@@ -263,8 +263,7 @@ function solveBitErasures(block, erasedBits, parityBytes) {
 }
 
 // Eliminate the uncertain bits, then find which measured columns reproduce
-// the remaining syndrome. Ranked photo retries can test pairs and triples
-// when enough independent parity checks remain to reject ambiguous solutions.
+// the remaining syndrome. Ranked retries can search for pairs and triples.
 function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = null, shouldContinue = () => true) {
   if (!shouldContinue()) return null;
   const count = erasedBits.length, equations = parityBytes * 8;
@@ -273,8 +272,7 @@ function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = n
   for (const { position, mask } of erasedBits) erasedMasks[position] |= mask;
   const variables = ranked ? ranked.slice() : [...erasedBits];
   if (ranked) {
-    // Keep remaining measured bits in confidence order, then cover any bits
-    // excluded from the ranking so ambiguity checks account for them too.
+    // Keep the ranked prefix in confidence order.
     for (const { position, mask } of ranked) erasedMasks[position] |= mask;
   }
   for (let position = 0; position < block.length; position++) {
@@ -326,7 +324,7 @@ function solveBitErasuresWithOutliers(block, erasedBits, parityBytes, ranked = n
   }
   if (!outliers && ranked && residual.length >= 32) {
     // Index 32 parity checks for a complementary column. Search pairs with
-    // at least one low-confidence observation, rejecting multiple matches.
+    // at least one low-confidence observation.
     const signatureRows = residual.slice(0, 32);
     const signature = col => signatureRows.reduce((v, row, b) => v | (Number(bitAt(row, col)) << b), 0);
     const target = signature(total), signatures = new Int32Array(total), bySignature = new Map();
