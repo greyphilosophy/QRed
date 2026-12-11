@@ -50,8 +50,6 @@ export function isScanPhotoZip(file) {
   return /\.zip$/i.test(file.name || "") || ["application/zip", "application/x-zip", "application/x-zip-compressed"].includes(file.type);
 }
 
-// unzipit reads ZIP headers into memory but takes stored exposures directly
-// from Blob slices. Bound metadata reads independently of the camera file size.
 class ScanZipReader extends BlobReader {
   read(offset, length) {
     if (length > 1024 * 1024) throw new Error("Oversized scan ZIP directory");
@@ -85,8 +83,6 @@ export async function readScanPhotoZip(file, signal) {
     !type || !entry.size || ((number !== null || photos.length > 1) && number !== index + 1))) {
     throw new Error("Choose a ZIP with one photo or one numbered exposure stack saved by QRed.");
   }
-  // Native scan ZIPs store the camera files directly. Bound the additional
-  // storage needed to inflate a user-repacked archive before opening any entry.
   const inflatedBytes = photos.reduce((sum, { entry }) => sum + (entry.compressionMethod ? entry.size : 0), 0);
   if (inflatedBytes > 320_000_000) throw new Error("This compressed scan is too large. Choose an individual photo.");
   // Older captures kept up to three originals. Exposure 01 is the photo used for text comparison.
