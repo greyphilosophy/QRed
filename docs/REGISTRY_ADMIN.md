@@ -14,18 +14,18 @@ uses its own Ed25519 pin.
 
 ## Continue an existing registry
 
-**Sign on changes only.** New signatures use schema 2. Keep the current
+**Sign on changes only.** New signatures use schema 3. Keep the current
 journal, pin, private key and authority name. Do not repeat `keygen` or
 `init`. The CLI verifies older signatures with their original deadlines.
-An expired schema 1 publication can still be audited and followed by a
-schema 2 publication. The public QRed version 1 has zero credential issuers.
+An existing schema 2 or expired schema 1 publication can still be audited and followed by a
+schema 3 publication. The public QRed version 1 has zero credential issuers.
 Letting it expire leaves current credential authority unconfirmed and
 does not affect account attestations or printed seals.
 
 For the first transition, deploy the updated verifier and freshness route
 first. At the next authorized change (or once to migrate an unchanged
 list), review and sign using the existing journal. Verify the new schema
-and version and raise the release floor to the first schema 2 version
+and version and raise the release floor to the first schema 3 version
 when publishing. A previously cached verifier may need an online reload.
 
 For an existing Windows VeraCrypt installation:
@@ -37,7 +37,7 @@ For an existing Windows VeraCrypt installation:
    Use its `journal` and `registry-signing-key.pem`. Check `audit`
    against your protected checkpoint, then review any changes.
 3. Run `validate`, `sign`, `audit` and `export` as below. Confirm the
-   next sequential version, schema 2 and expected issuer list. Copy
+   next sequential version, schema 3 and expected issuer list. Copy
    only the new public JWS out of the volume for publication.
 4. Dismount the volume and verify that its drive is gone before
    reconnecting. Update the encrypted backup and independent checkpoint.
@@ -99,8 +99,7 @@ Keep it out of any real trust configuration.
     "id": "did:web:records.example#one",
     "publicKeyMultibase": "zDnaecXrk39P2eHA5XS373bZ4uDdKmahSmfckK2UnCx7dsYZR",
     "effectiveAt": "2026-01-01T00:00:00Z",
-    "expiresAt": "2030-01-01T00:00:00Z",
-    "state": "active"
+    "expiresAt": "2030-01-01T00:00:00Z"
   }]
 }
 ```
@@ -148,7 +147,7 @@ reg audit "$dir" 1
    `frontend/public/registry/issuers.jws` before a Cloudflare build. Use
    atomic releases, no redirects, no authentication and no caching of this
    path. Verify the downloaded bytes, signature and version independently
-   from a clean client. Check the [freshness route](TRUSTED_ISSUERS.md#schema-2-freshness),
+   from a clean client. Check the [freshness route](TRUSTED_ISSUERS.md#publication-freshness-for-schemas-2-and-3),
    propagation and integrity from outside the serving region. Monitor
    actual issuer and key expirations. Test an offline restart.
 4. Repeat signing and publication on authorization, key or policy changes.
@@ -170,7 +169,13 @@ approve it again, then validate, sign and publish a new version.
   currently effective active key object. The proposal retains the old key
   as retired and caps its expiration at rotation time. For overlap, first
   add a second key via `update` and later retire the original via `update`.
-  Mark compromised keys revoked. Investigate every issuer sharing the key.
+- For a compromised key, set `expiresAt` equal to its existing `effectiveAt`
+  in the update. Review and approve, then inspect `validate` before signing.
+  This permanently excludes all signing dates under every alias of that
+  public key across issuers. Retain the reason in private case records.
+  Use fresh material for the replacement. On migration, the CLI converts
+  legacy revoked keys to empty intervals and caps legacy retirements at
+  their first approval of retirement or their earlier expiration.
 - `reg suspend "$dir" "$id"` and `reg revoke "$dir" "$id"` immediately
   change the approved state and discard pending edits. Publish promptly.
   Issuer revocation is terminal in this journal. It says nothing about the

@@ -63,13 +63,20 @@ it("exports only reviewed records and preserves signed history through rotation,
   await expect(run("approve", id, first.digest)).rejects.toThrow(/Review/);
   await approve();
   await run("sign", key);
-  expect(await run("audit", "26")).toMatchObject({ version: 26, issuers: [issuer] });
+  const firstKey = { ...issuer.keys[0] };
+  delete firstKey.state;
+  const published = { ...issuer, keys: [firstKey] };
+  expect(await run("audit", "26")).toMatchObject({ schema: 3, version: 26, issuers: [published] });
 
   const next = method("two");
   await run("rotate", id, issuer.keys[0].id, json(next));
   await approve();
   const { candidate } = await run("validate");
-  expect(candidate.issuers[0].keys).toMatchObject([{ state: "retired", id: issuer.keys[0].id }, next]);
+  const [previous, current] = candidate.issuers[0].keys;
+  expect(previous).toEqual({ ...firstKey, expiresAt: previous.expiresAt });
+  expect(Date.parse(previous.expiresAt)).toBeLessThanOrEqual(Date.now());
+  expect({ ...current, state: "active" }).toEqual(next);
+  expect(current).not.toHaveProperty("state");
   await expect(run("update", json(issuer))).rejects.toThrow(/historical/);
   await run("sign", key);
   const rotated = path("rotated.jws");
@@ -89,7 +96,7 @@ it("exports only reviewed records and preserves signed history through rotation,
   await expect(run("update", json(updated))).rejects.toThrow(/Revoked/);
   await run("sign", key);
   expect((await run("audit", "28")).issuers[0]).toEqual({ ...updated, state: "revoked" });
-  expect((await run("audit", "26")).issuers[0]).toEqual(issuer);
+  expect((await run("audit", "26")).issuers[0]).toEqual(published);
 });
 
 it("requires explicit authority rotation and keeps private material out of the journal and CLI output", async () => {
@@ -142,6 +149,8 @@ it("refuses invalid points, substitution under an existing method and reactivati
   await expect(run("update", json({ ...issuer, keys: [method("one")] }))).rejects.toThrow(/historical/);
   await run("update", json({ ...issuer, keys: [{ ...issuer.keys[0], state: "revoked" }] }));
   await approve();
+  const [excluded] = (await run("validate")).candidate.issuers[0].keys;
+  expect(excluded.expiresAt).toBe(excluded.effectiveAt);
   await expect(run("update", json(issuer))).rejects.toThrow(/historical/);
 });
 
@@ -187,11 +196,63 @@ it("replays an expired schema 1 journal and exports the next signed change month
     vi.setSystemTime(start + 365 * day);
     const file = path("next.jws");
     await run("export", file);
-    expect(await verify(file)).toEqual({ schema: 2, authority, version: 26, issuedAt: date(60), issuers: [issuer] });
+    delete issuer.keys[0].state;
+    expect(await verify(file)).toEqual({ schema: 3, authority, version: 26, issuedAt: date(60), issuers: [issuer] });
     expect(await run("audit", "25")).toEqual(first);
     vi.setSystemTime(start + 59 * day);
     await expect(run("export", path("future.jws"))).rejects.toThrow(/fresh/);
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("publishes four key fields, keeps exclusions terminal across aliases and preserves the previous approval", async () => {
+  const first = issuer.keys[0];
+  delete first.state;
+  const alias = { ...issuer, id: id + ":other", keys: [{ ...first, id: id + ":other#other" }] };
+  for (const record of [issuer, alias]) {
+    await run("add", json(record));
+    await run("approve", record.id, (await run("review", record.id)).digest);
+  }
+  await run("sign", key);
+  await run("update", json({ ...issuer, keys: [{ ...first, expiresAt: first.effectiveAt }] }));
+  await approve();
+  await run("sign", key);
+  await expect(run("update", json(issuer))).rejects.toThrow(/historical/);
+  const file = path("excluded.jws");
+  await run("export", file);
+  const snapshot = await verify(file);
+  for (const record of snapshot.issuers) {
+    const [entry] = record.keys;
+    expect(Object.keys(entry).sort()).toEqual(["effectiveAt", "expiresAt", "id", "publicKeyMultibase"]);
+    expect(entry.expiresAt).toBe(entry.effectiveAt);
+    expect(entry.publicKeyMultibase).toBe(first.publicKeyMultibase);
+  }
+  expect((await run("audit", "25")).issuers).toEqual([issuer, alias]);
+});
+
+it("migrates schema 2 retirement and revocation without silently extending either key", async () => {
+  issuer.keys[0].state = "retired";
+  issuer.keys.push({ ...method("compromised"), state: "revoked" });
+  await run("add", json(issuer));
+  await approve();
+  const { head, events } = await run("audit");
+  const at = events.at(-1).at;
+  const legacy = { schema: 2, authority, version: 25, issuedAt: at, issuers: [issuer] };
+  const jws = await new CompactSign(Buffer.from(JSON.stringify(legacy)))
+    .setProtectedHeader({ alg: "ML-DSA-65", typ: "qred-issuer-registry+jws", kid: pin.kid })
+    .sign(createPrivateKey(readFileSync(key)));
+  const event = { previous: head, at, actor: "operator", action: "sign", jws };
+  const hash = createHash("sha256").update(JSON.stringify(event)).digest("hex");
+  writeFileSync(join(journal, "0000000004.json"), JSON.stringify({ event, hash }));
+  await run("sign", key);
+  expect(await run("audit", "25")).toEqual(legacy);
+  const current = await run("audit", "26");
+  const [retired, revoked] = current.issuers[0].keys;
+  expect(current.schema).toBe(3);
+  expect(retired.expiresAt).toBe(at);
+  expect(revoked.expiresAt).toBe(revoked.effectiveAt);
+  await run("update", json(current.issuers[0]));
+  await approve();
+  await expect(run("update", json(issuer))).rejects.toThrow(/historical/);
 });

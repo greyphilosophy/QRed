@@ -438,3 +438,39 @@ it("withholds authority across uncertain expiration and discards a late confirma
   await refresh;
   expect(page.assessIssuer(proof, page.getRegistrySnapshot())).toMatchObject({ issuerState: "revoked", issuerTrusted: false });
 });
+
+it("uses only key dates for schema 3 and excludes even backdated claims online and offline", async () => {
+  vi.stubGlobal("isSecureContext", true);
+  const publicKey = { id: method, publicKeyMultibase: multibase, effectiveAt: date(-2), expiresAt: date(1) };
+  const publish = (version, key) => publication(version, { schema: 3, issuers: [{ ...office, keys: [key] }] });
+  serve(await publish(8, publicKey));
+  const page = await tab(config(pq));
+  const decision = (created, changes) => page.assessIssuer({ ...proof, created, ...changes }, page.getRegistrySnapshot());
+  await vi.waitFor(() => expect(decision(now - hour).issuerTrusted).toBe(true));
+  expect(decision(now - 2 * hour).issuerTrusted).toBe(true);
+  expect(decision(now - 2 * hour - 1).reason).toBe("dates");
+  expect(decision(undefined).issuerTrusted).toBe(false);
+  serve(await publish(9, { ...publicKey, expiresAt: date(-1) }));
+  await page.refresh();
+  expect(decision(now - hour - 1)).toMatchObject({ reason: "historical", issuerTrusted: false });
+  expect(decision(now - hour).reason).toBe("dates");
+  expect(decision(now - hour + 1).reason).toBe("dates");
+
+  // A leaked key can sign an arbitrary past date. An empty interval excludes
+  // every claim while preserving the material for cryptographic checking.
+  serve(await publish(10, { ...publicKey, expiresAt: publicKey.effectiveAt }));
+  await page.refresh();
+  for (const created of [undefined, now - 3 * hour, now - 2 * hour, now - hour, now]) {
+    expect(decision(created)).toMatchObject({ reason: "excluded", issuerTrusted: false });
+  }
+  expect(decision(now, { publicKeyMultibase: "other" }).reason).toBe("key");
+  expect(decision(now, { proofValid: null }).reason).toBe("unchecked");
+  fetch.mockResolvedValueOnce(new Response(await publication(11)));
+  await page.refresh();
+  expect(page.getRegistrySnapshot().version).toBe(10);
+  page.stop();
+  navigator.onLine = false;
+  const offline = await tab(config(pq));
+  await vi.waitFor(() => expect(offline.getRegistrySnapshot()?.version).toBe(10));
+  expect(offline.assessIssuer(proof, offline.getRegistrySnapshot())).toMatchObject({ reason: "excluded", issuerTrusted: false });
+});

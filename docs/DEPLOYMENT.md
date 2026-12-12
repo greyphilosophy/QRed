@@ -15,11 +15,11 @@ bundles QRed's public ML-DSA-65 pin independently. After deployment, check
 that an anonymous GET returns the exact exported bytes with status 200,
 `Content-Type: application/jose` and `Cache-Control: no-store`. Check that a
 fresh browser caches the authenticated version at startup. Existing
-schema 1 files retain their original deadlines. Schema 2 lists require
+schema 1 files retain their original deadlines. Schemas 2 and 3 require
 a new offline signature only on changes.
 
-For schema 2 current authorization, deploy the same-origin
-[publication check](TRUSTED_ISSUERS.md#schema-2-freshness) with the asset.
+For current authorization under schemas 2 and 3, deploy the same-origin
+[publication check](TRUSTED_ISSUERS.md#publication-freshness-for-schemas-2-and-3) with the asset.
 Both Worker configurations route `/api/registry/freshness` automatically.
 No secret, scheduled job or database is needed. Check a GET with a fresh
 `X-QRed-Nonce` of 64 lowercase hex digits. Verify `Cache-Control: no-store`,

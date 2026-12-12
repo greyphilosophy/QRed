@@ -51,10 +51,13 @@ function validId(id, domain) {
     url.hostname === domain && (url.href === id || url.origin === id);
 }
 
-function checkKey(key, issuer) {
-  fields(key, ["id", "publicKeyMultibase", "effectiveAt", "expiresAt", "state"]);
-  check(timestamp(key.effectiveAt) < timestamp(key.expiresAt), "key dates");
-  check(["active", "retired", "revoked"].includes(key.state), "key state");
+function checkKey(key, issuer, schema) {
+  const datesOnly = schema === 3 || (schema === "admin" && !Object.hasOwn(key, "state"));
+  const names = ["id", "publicKeyMultibase", "effectiveAt", "expiresAt"];
+  fields(key, datesOnly ? names : [...names, "state"]);
+  const start = timestamp(key.effectiveAt), end = timestamp(key.expiresAt);
+  check(datesOnly ? start <= end : start < end, "key dates");
+  if (!datesOnly) check(["active", "retired", "revoked"].includes(key.state), "key state");
   const { id, publicKeyMultibase: material } = key;
   check(typeof material === "string" && /^z[1-9A-HJ-NP-Za-km-z]{48}$/.test(material), "multibase");
   const bytes = fromBase58(material.slice(1));
@@ -65,7 +68,7 @@ function checkKey(key, issuer) {
   } else check(id === "did:key:" + material, "key ID");
 }
 
-export function validateIssuer(issuer) {
+export function validateIssuer(issuer, schema = 2) {
   fields(issuer, ["id", "organization", "domain", "jurisdiction", "credentialTypes", "effectiveAt", "expiresAt", "state", "keys"]);
   const { id, organization, jurisdiction, domain, state, credentialTypes: types, keys } = issuer;
   check(domainName(domain) && validId(id, domain), "issuer ID or domain");
@@ -75,7 +78,7 @@ export function validateIssuer(issuer) {
   check(["active", "suspended", "revoked"].includes(state), "issuer state");
   check(timestamp(issuer.effectiveAt) < timestamp(issuer.expiresAt), "issuer dates");
   check(Array.isArray(keys) && keys.length > 0 && keys.length <= 64, "keys");
-  for (const key of keys) checkKey(key, issuer);
+  for (const key of keys) checkKey(key, issuer, schema);
   check(new Set(keys.map(k => k.id)).size === keys.length &&
     new Set(keys.map(k => k.publicKeyMultibase)).size === keys.length, "duplicate key");
   return issuer;
@@ -85,19 +88,24 @@ export function validateSnapshot(snapshot) {
   const common = ["schema", "authority", "version", "issuedAt", "issuers"];
   fields(snapshot, snapshot?.schema === 1 ? [...common, "refreshAfter", "expiresAt"] : common);
   const { schema, authority, version, issuers } = snapshot;
-  check([1, 2].includes(schema) && token(authority) && Number.isSafeInteger(version) && version > 0, "identity");
+  check([1, 2, 3].includes(schema) && token(authority) && Number.isSafeInteger(version) && version > 0, "identity");
   const start = timestamp(snapshot.issuedAt);
   if (schema === 1) {
     const refresh = timestamp(snapshot.refreshAfter), end = timestamp(snapshot.expiresAt);
     check(start < refresh && refresh < end && end - start <= 31 * 86400000, "snapshot dates");
   }
   check(Array.isArray(issuers) && issuers.length <= 4096, "issuer count");
-  const ids = new Set(), methods = new Map();
+  const ids = new Set(), methods = new Map(), disabled = new Map();
   for (const issuer of issuers) {
-    validateIssuer(issuer);
+    validateIssuer(issuer, schema);
     check(!ids.has(issuer.id), "duplicate issuer");
     ids.add(issuer.id);
-    for (const { id, publicKeyMultibase } of issuer.keys) {
+    for (const { id, publicKeyMultibase, effectiveAt, expiresAt } of issuer.keys) {
+      if (schema === 3) {
+        const empty = Date.parse(effectiveAt) === Date.parse(expiresAt);
+        check(!disabled.has(publicKeyMultibase) || disabled.get(publicKeyMultibase) === empty, "conflicting key exclusion");
+        disabled.set(publicKeyMultibase, empty);
+      }
       check(!methods.has(id) || methods.get(id) === publicKeyMultibase, "conflicting key ID");
       methods.set(id, publicKeyMultibase);
     }
@@ -180,7 +188,7 @@ export async function authenticateRegistry(jws, config, now = Date.now()) {
 
 export function freshness(snapshot, now = registryClock(snapshot).now) {
   if (!snapshot || !(now >= Date.parse(snapshot.issuedAt))) return "unavailable";
-  if (snapshot.schema === 2) return registryClock(snapshot).checkedAt ? "current" : "stale";
+  if (snapshot.schema >= 2) return registryClock(snapshot).checkedAt ? "current" : "stale";
   if (now >= Date.parse(snapshot.expiresAt)) return "expired";
   return now < Date.parse(snapshot.refreshAfter) ? "current" : "stale";
 }

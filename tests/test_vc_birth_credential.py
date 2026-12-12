@@ -272,7 +272,7 @@ def test_automatic_birth_year_review_uses_visible_pixels_offline(offline_page):
         _finish(page)
 
 
-@pytest.fixture(params=[1, 2], ids=["signed-lifetime", "change-driven"])
+@pytest.fixture(params=[1, 2, 3], ids=["signed-lifetime", "change-driven", "key-dates"])
 def registry_site(tmp_path, request):
     site, schema = tmp_path / "site", request.param
     subprocess.run(["node", "tests/registry_fixture.mjs", str(site), str(schema)], cwd=ROOT, check=True)
@@ -314,7 +314,7 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
                                   is_mobile=True, has_touch=True)
     try:
         guard = OfflineNetworkGuard(context, origin, build=site)
-        if schema == 2:
+        if schema >= 2:
             guard.public_paths.add("/api/registry/freshness")
         page = context.new_page()
         page.clock.set_fixed_time(clock)
@@ -341,7 +341,7 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
             guard.block(offline=year == 2022)
             assert page.evaluate("navigator.onLine") == (year == 2023)
             result = _open_file(page, _certificate(source, year, pdf=False))
-            historical = schema == 2 and year == 2022
+            historical = schema >= 2 and year == 2022
             expect(result.get_by_text("Utopia Hospital")).to_be_visible(timeout=20000)
             if historical:
                 expect(result.get_by_text("Issuer authority unconfirmed", exact=True)).to_be_visible()
@@ -350,7 +350,7 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
             else:
                 expect(result.get_by_text("Issuer recognized", exact=True)).to_be_visible()
                 expect(result.get_by_text("Authorized to issue birth certificates.")).to_be_visible()
-                if schema == 2:
+                if schema >= 2:
                     expect(result.get_by_text("List checked", exact=False)).to_be_visible()
             expect(result.get_by_text("Signature matches the key in this barcode.")).to_be_visible()
             expect(result.get_by_text("Revocation status unavailable")).to_be_visible()
@@ -363,7 +363,7 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
                 expect(result.locator(".birth-match")).to_be_visible()
                 expect(result.get_by_text("Issuer recognized", exact=True)).to_be_in_viewport()
                 expect(result.get_by_role("button", name="Check another document")).to_be_in_viewport(ratio=1)
-                if schema == 2:
+                if schema >= 2:
                     # A clock rollback in a still-open review must withdraw the
                     # live decision without sending any request about the page.
                     page.clock.set_fixed_time(datetime(2026, 12, 15, tzinfo=timezone.utc))
@@ -382,7 +382,7 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
             _finish(page)
             page.wait_for_load_state("networkidle")
             guard.assert_quiet()
-            assert len(challenges) == len(set(challenges)) == (2 if schema == 2 else 0)
+            assert len(challenges) == len(set(challenges)) == (2 if schema >= 2 else 0)
     finally:
         context.close()
 

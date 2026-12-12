@@ -76,7 +76,7 @@ A scan cannot guarantee discovery of every adjacent symbol.
   synchronization independently of scans. `registry/protocol.js` checks
   the ML-DSA-65 signature (or ES256 for legacy configurations) against an operator's independently installed pins and
   validates the schema. `registry/sync.js` reauthenticates the cached list
-  and enforces monotonic updates. New schema 2 snapshots are signed
+  and enforces monotonic updates. New schema 3 snapshots are signed
   on changes. The browser checks the exact published digest and server time
   through an HTTPS nonce exchange with the Worker at sync time. It keeps
   this bounded confirmation only in memory. The release pins QRed's registry
