@@ -2,6 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { registryClock } from "../registry/clock.js";
 import { freshness } from "../registry/protocol.js";
 import { getLastRegistryCheck, getRegistrySnapshot, subscribeRegistry } from "../registry/sync.js";
+import { ExternalLookup } from "../external/ExternalLookup.jsx";
+import { lookupIdentifier } from "./issuerKey.js";
 import { assessIssuer } from "./authorization.js";
 
 const outcomes = {
@@ -45,8 +47,9 @@ function useReviewTime(snapshot, result) {
   return { now, checkedAt };
 }
 
-export function IssuerStatus({ result }) {
+export function IssuerStatus({ result, onKeys }) {
   const snapshot = useSyncExternalStore(subscribeRegistry, getRegistrySnapshot);
+  const lookup = onKeys && lookupIdentifier(result, snapshot);
   const { now, checkedAt } = useReviewTime(snapshot, result);
   const lastCheck = checkedAt ?? getLastRegistryCheck(snapshot);
   const state = freshness(snapshot, now);
@@ -60,12 +63,15 @@ export function IssuerStatus({ result }) {
     license && reason === "type" ? "This issuer is not authorized to issue driver’s license credentials." : outcomes[reason];
   const heading = issuerTrusted ? "Issuer recognized" :
     saved ? "Issuer recognized in saved list" : "Issuer authority unconfirmed";
+  const offer = lookup && <ExternalLookup key={lookup} identifier={lookup} onKeys={onKeys} />;
   return <>
     <div className="birth-issuer" data-recognized={issuerTrusted || saved} data-current={issuerTrusted}>
       <strong role="status">{heading}</strong>
       {organization && <p>Listed organization · <bdi>{organization}</bdi></p>}
       <p>Claimed issuer <bdi>{result.issuer}</bdi></p>
       {unavailable ? <p role="alert">Signature unchecked. The signing key was unavailable at scan time.</p>
+        : result.source ? <p>Signature matches a key published via {result.source.provider} at <bdi>{result.source.host}</bdi>.
+          {!issuerTrusted && " This lookup does not verify the issuer’s identity or authority."}</p>
         : <p>{result.keyId?.startsWith("did:web:") ? "Signature matched the issuer-list key used at scan time." :
           "Signature matches the key in this barcode."}</p>}
       <p className="issuer-outcome" aria-live="polite">
@@ -80,8 +86,13 @@ export function IssuerStatus({ result }) {
       {lastCheck != null && <p className="issuer-update">List checked <time dateTime={new Date(lastCheck).toISOString()}>
         {new Date(lastCheck).toLocaleString()}</time></p>}
       {state === "stale" && <p className="issuer-update">Later changes may be missing.</p>}
-      <details><summary>Signing key</summary><code>{result.keyId}</code></details>
+      <details key={lookup || "local"}>
+        <summary>{lookup && !unavailable ? "Signing key · Check online" : "Signing key"}</summary>
+        <code>{result.keyId}</code>
+        {!unavailable && offer}
+      </details>
     </div>
+    {unavailable && offer}
     {pending && <p role="alert">Credential or signature is dated in the future.</p>}
     {expired && <p role="alert">This credential has expired.</p>}
   </>;

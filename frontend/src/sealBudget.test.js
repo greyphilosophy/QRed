@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { encodeIdentity } from "./attestation.js";
 import { qredPayloadCapacity } from "./qredQr.js";
 import { encodeEnvelope, sealEnvelopeOverhead } from "./sealFormat.js";
-import { MAX_PDF_SEALS, recordCapacity, recordQrCount } from "./sealBudget.js";
+import { evidenceBodyBudget, MAX_PDF_SEALS, recordCapacity, recordQrCount } from "./sealBudget.js";
 
 it.each([false, true].flatMap(attested => [false, true].map(multiple => [attested, multiple])))( "matches encoded envelope overhead (Attested: %s, multipage: %s)", (attested, multiple) => {
     const identity = { provider: "google", email: "test@example.org", subject: "123", name: "Test signer", name_source: "google" };
@@ -26,4 +26,13 @@ it("agrees with the QR encoder at the single and multipart capacity boundaries",
     expect(recordQrCount(recordCapacity(count))).toBe(count);
     expect(recordQrCount(recordCapacity(count) + 1)).toBe(count + 1);
   }
+});
+
+it.each(["3", "6"])("budgets the signed locator before adding optional evidence to v%s", version => {
+  const issuerDid = "did:web:issuer.example#one";
+  const settings = { version, multiple: true, maxPageSeals: version === "6" ? 2 : 1 };
+  const limit = evidenceBodyBudget(100, settings);
+  const available = limit - 1 - issuerDid.length;
+  expect(evidenceBodyBudget(100, { ...settings, issuerDid })).toBe(available);
+  expect(evidenceBodyBudget(available + 1, { ...settings, issuerDid })).toBe(0);
 });

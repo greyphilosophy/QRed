@@ -26,6 +26,15 @@ Account and private-key sealing share `pdf/sealingCompletion.js` for the final d
 
 `signatureProfile.js` maps record versions to algorithms and signature sizes. [Local key files](COMPACT_SEALS_V3.md#local-key-files) select Ed25519 (v3) or ML-DSA-65 (v6) for the page records and the final PDF receipt. Both verifiers require a matching key. Account attestations retain their separate Ed25519 trust path (v4).
 
+### Optional public key discovery
+
+The [external key profile](EXTERNAL_KEYS.md) keeps address planning,
+consent, retrieval and assertion-key parsing separate from signature
+verification. Both verifier routes check local v3/v6 records and the main
+app also checks supported W3C barcodes. The public key file, signed issuer
+list, account pins and mdoc certificate store retain their own trust rules.
+An external lookup neither writes to them nor authorizes an issuer.
+
 ### Verify a saved PDF or photographed paper
 
 `QrScanner.jsx` and `verifier/scanPdf.js` → `qr/photoScanClient.js` / `qr/decodePhoto.js` / `qr/pageAlignedScan.js` → `sealCollection.js` / `qredVerifier.js` → authenticated reference → `verifier/photoOcr.js` / `verifier/photoReading.js` / `verifier/reviewFindings.js` → human review only when needed.
@@ -44,7 +53,7 @@ Shared page helpers sit below QR recovery: `qr/watermarkLayout.js` defines water
 
 The main camera, selected-photo and single-page PDF paths recognize PDF417 on-device. The optical reader uses ZXing on a bounded luminance copy in both orientations. A PDF417 containing the existing birth certificate’s exact `VC1-R` text uses the same proof and OCR review as QR. This is a carrier extension of the birth profile.
 
-The separate [W3C AAMVA license profile](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/#aamva-driver-license-and-identification-documents) supports an ASCII AAMVA DL/ID payload with the example's ZZ/ZZA field, CBOR-LD 1.0 registry 100, Credentials v2 and VC Barcodes v1, optionally the Utopia v2 context. The context mappings and compression table are local. The reader accepts one P-256 `ecdsa-xi-2023` assertion with an issuer-controlled `did:key` or a locally listed `did:web` method. It hashes the selected fields in AAMVA element-ID order with their exact values and line feeds. Only a verified proof releases fields. Unsigned fields have a separate disclosure and never enter signed-field OCR or its totals. A reviewer can add the card front. An ordinary license without a supported embedded credential yields no authenticated values. Registries authorize the specific subject type; individual status remains unavailable. The published example has a four-character short final ZZ directory length; the reader also accepts that bounded registry-100 framing. [Fixtures and scope](../tests/fixtures/w3c-pdf417/README.md).
+The separate [W3C AAMVA license profile](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/#aamva-driver-license-and-identification-documents) supports an ASCII AAMVA DL/ID payload with the example's ZZ/ZZA field, CBOR-LD 1.0 registry 100, Credentials v2 and VC Barcodes v1, optionally the Utopia v2 context. The context mappings and compression table are local. The reader accepts one P-256 `ecdsa-xi-2023` assertion with an issuer-controlled `did:key`, a listed `did:web` method or an eligible [external assertion key](EXTERNAL_KEYS.md#key-and-proof-checks). It hashes the selected fields in AAMVA element-ID order with their exact values and line feeds. Only a verified proof releases fields. Unsigned fields have a separate disclosure and never enter signed-field OCR or its totals. A reviewer can add the card front. An ordinary license without a supported embedded credential yields no authenticated values. Registries authorize the specific subject type; individual status remains unavailable. The published example has a four-character short final ZZ directory length; the reader also accepts that bounded registry-100 framing. [Fixtures and scope](../tests/fixtures/w3c-pdf417/README.md).
 
 ### Birth certificate QR
 
@@ -66,12 +75,13 @@ A scan cannot guarantee discovery of every adjacent symbol.
   [NAPHSIS vocabulary](https://naphsis.github.io/verifiable-credentials/contexts/v1rc1.jsonld)
   using namespace and datatype groups. The upstream JSON had SHA-256
   `498f387024170f208719ff600cef6594535c8aac115a4831fad8c69abce811c6`.
-  The tests pin both parsed mappings. Credential URLs never trigger a lookup.
+  The tests pin both parsed mappings. The loader never fetches remote contexts.
 - `vc/birthProfile.js` accepts the short-form BirthCertificateCredential
-  with an HTTPS or constrained web DID issuer, UTC timestamps, one newborn, optional postal address
+  with an HTTPS, constrained web DID or supported cheqd mainnet DID issuer, UTC timestamps, one newborn, optional postal address
   and up to two parents. Unknown fields, status extensions and additional
   proofs are unsupported. `vc/verify.js` verifies one `ecdsa-rdfc-2019`
-  assertion using an embedded P-256 `did:key` or a locally listed `did:web` method, Digital Bazaar's
+  assertion using a P-256 key (embedded `did:key`, listed `did:web` or eligible
+  [external assertion key](EXTERNAL_KEYS.md#key-and-proof-checks)), Digital Bazaar's
   RDF canonicalization and proof implementation, and Web Crypto. The signature
   covers the credential including undisplayed values such as birth time.
 - The main app starts [signed issuer list](TRUSTED_ISSUERS.md)
@@ -178,6 +188,7 @@ both verifier routes without granting any additional signing privileges.
 | Exact-file receipt checks | [FINAL_PDF_RECEIPTS.md](FINAL_PDF_RECEIPTS.md) |
 | Optical recovery and print acceptance | [WATERMARK_DECODING.md](WATERMARK_DECODING.md), [WATERMARK_READABILITY_REQUIREMENTS.md](WATERMARK_READABILITY_REQUIREMENTS.md) |
 | Independent sealing-time/verification OCR | [SEALING_OCR_ACCEPTANCE.md](SEALING_OCR_ACCEPTANCE.md) |
+| Optional external key lookup and provider integration | [EXTERNAL_KEYS.md](EXTERNAL_KEYS.md) |
 | Public issuer list and independent authority | [TRUSTED_ISSUERS.md](TRUSTED_ISSUERS.md), [REGISTRY_ADMIN.md](REGISTRY_ADMIN.md) |
 | Cryptographic/account trust and privacy | [ACCOUNT_ATTESTATION.md](ACCOUNT_ATTESTATION.md), [LICENSING_AND_COMPATIBILITY.md](LICENSING_AND_COMPATIBILITY.md) |
 

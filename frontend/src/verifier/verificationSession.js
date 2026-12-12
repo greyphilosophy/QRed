@@ -1,3 +1,4 @@
+import { matchingKey, lookupTarget } from "../external/nativeKey.js";
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
 import { verifySealCollection, sealCollectionProgress } from "../sealCollection.js";
 
@@ -13,7 +14,7 @@ export function collectionProgressMessage(progress, proof) {
 // Both verifier screens use this collection and async lifetime. UI state,
 // camera frames and key lookup policy remain with their callers.
 export function createVerificationSession() {
-  let revision = 0;
+  let revision = 0, externalKey = null;
   let snapshot = { seals: [], results: [], busy: false, session: 0, progress: null };
   const listeners = new Set();
 
@@ -25,6 +26,19 @@ export function createVerificationSession() {
 
   return {
     getSnapshot: () => snapshot,
+    getExternalKey: () => externalKey,
+    forgetExternalKey() { externalKey = null; },
+    async useExternalKey(results, keys, plan, signal, pdfFileCheck) {
+      const target = lookupTarget(results);
+      const request = revision;
+      if (!target || snapshot.results !== results || signal.aborted) return false;
+      const candidate = await matchingKey(target, keys, plan);
+      if (!candidate || signal.aborted || request !== revision || snapshot.results !== results) return false;
+      externalKey = candidate;
+      if (pdfFileCheck.hasSource()) await pdfFileCheck.reverify();
+      else await this.verify("");
+      return true;
+    },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     add(seals) {
       const next = [...new Set([...snapshot.seals, ...[seals].flat().filter(seal => decodeSeal(seal))])];
@@ -37,13 +51,14 @@ export function createVerificationSession() {
       const request = ++revision;
       const seals = snapshot.seals;
       publish({ busy: seals.length > 0, results: [] });
-      const ordered = await verifySealCollection(seals, publicKey, verify);
+      const ordered = await verifySealCollection(seals, publicKey, verify, externalKey);
       if (request !== revision) return;
       publish({ results: ordered, busy: false });
       return ordered;
     },
     cancel() { revision += 1; },
-    reset() {
+    reset({ retainKey = false } = {}) {
+      if (!retainKey) externalKey = null;
       revision += 1;
       publish({ seals: [], results: [], busy: false });
     },
@@ -55,6 +70,7 @@ export function createVerificationSession() {
       publish({ seals: [...seals], results: [...results], busy: false });
     },
     clear() {
+      externalKey = null;
       revision += 1;
       publish({ seals: [], results: [], busy: false, session: snapshot.session + 1 });
     },

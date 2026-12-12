@@ -6,6 +6,9 @@
       "id": "BR-01",
       "contract": "docs/BUSINESS_RULES.md",
       "tests": [
+        "frontend/src/publicPolicies.test.js",
+        "frontend/src/external/lookup.test.js",
+        "tests/test_external_lookup.py",
         "tests/test_iso_mdoc.py",
         "tests/test_vc_birth_credential.py",
         "frontend/src/registry/sync.test.js",
@@ -40,6 +43,10 @@
       "id": "BR-04",
       "contract": "docs/COMPACT_SEALS_V3.md",
       "tests": [
+        "frontend/src/external/lookup.test.js",
+        "tests/test_external_lookup.py",
+        "frontend/src/SealPageRecovery.test.jsx",
+        "frontend/src/sealBudget.test.js",
         "frontend/src/verifier/w3cScanning.test.js",
         "frontend/src/mdoc/MdocResult.test.jsx",
         "frontend/src/mdoc/verify.test.js",
@@ -98,7 +105,8 @@
         "frontend/src/pdf/finalPdfReceipt.test.js",
         "frontend/src/verifier/pdfFileCheck.test.js",
         "frontend/src/verifier/ExactPdfVerification.test.jsx",
-        "tests/test_exact_pdf_verification.py"
+        "tests/test_exact_pdf_verification.py",
+        "tests/test_external_lookup.py"
       ]
     },
     {
@@ -184,10 +192,11 @@
     {
       "requirements": [
         "BR-01",
+        "BR-04",
         "BR-09"
       ],
       "path": "docs/LIVE_DEPLOYMENT_CHECKS.md",
-      "limitation": "Deployed-site checks do not prove all production behavior."
+      "limitation": "Deployed-site checks do not prove resolver availability or cross-origin access. Test optional key sources separately."
     },
     {
       "requirements": [

@@ -15,7 +15,8 @@ function saveText(text, filename) {
 }
 
 export function useSigningKeys(onUsePublicKey) {
-  const [privateKey, setPrivateKeyValue] = useState("");
+  const [privateKey, setKey] = useState("");
+  const [issuerDid, setIssuerDid] = useState("");
   const [publicKey, setPublicKey] = useState("");
   const [newAlgorithm, setNewAlgorithm] = useState(ED25519);
   const algorithm = publicKey ? signingKeyAlgorithm(publicKey) : null;
@@ -24,6 +25,11 @@ export function useSigningKeys(onUsePublicKey) {
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
   const derivedFor = useRef("");
+
+  function setPrivateKeyValue(value) {
+    if (privateKey && privateKey !== value) setIssuerDid("");
+    setKey(value);
+  }
 
   useEffect(() => {
     let current = true;
@@ -113,7 +119,7 @@ export function useSigningKeys(onUsePublicKey) {
   }
 
   return {
-    privateKey, publicKey, algorithm, newAlgorithm, setNewAlgorithm, status, error, busy, visible,
+    privateKey, publicKey, issuerDid, setIssuerDid, algorithm, newAlgorithm, setNewAlgorithm, status, error, busy, visible,
     setPrivateKey(value) { setPrivateKeyValue(value); reportStatus(""); },
     toggleVisibility() { setVisible(value => !value); },
     generate, openFile, save, useForVerification,

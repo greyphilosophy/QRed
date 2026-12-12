@@ -18,9 +18,10 @@ export function AboutQRed({ onPrepareOffline }) {
       </details>
       <details><summary>What happens to my files?</summary>
         <p>Your PDF and scan photos are processed on your device. Creating seals with an online account sends your account details, fingerprints of the pages and finished file, file length, and page counts to QRed. The PDF itself stays on your device.</p>
+        <p>If you approve an online key lookup, the displayed site can see the issuer identifier, your IP address and the time of the request. Confirm the identifier independently before you trust a signature.</p>
       </details>
       <details><summary>Can I use it offline?</summary>
-        <p>You can check documents offline after loading the needed resources. Creating seals with an online account requires an internet connection.</p>
+        <p>You can check documents offline with the required resources and public keys already available. Online key lookup and account sealing require an internet connection.</p>
         <button type="button" className="qred-secondary-action" onClick={onPrepareOffline}>Prepare for offline checking</button>
       </details>
     </div>

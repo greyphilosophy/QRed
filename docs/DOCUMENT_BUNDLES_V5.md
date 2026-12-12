@@ -53,7 +53,8 @@ encoded transport uses the existing compressed/envelope byte bound. Unknown
 encodings, nested compression, oversized/truncated records, trailing bytes,
 missing pages and repeated positions are rejected. Embedded entries must contain
 all page positions of one document root, signer, identity, timestamp, format and
-page count. The 8 MiB aggregate bound can reject a document that would fit when
+page count. Local pages must also agree on the [optional signed issuer DID](COMPACT_SEALS_V3.md#record-layout),
+including its absence. The 8 MiB aggregate bound can reject a document that would fit when
 sealing its pages separately; the writer reports this explicitly.
 
 ## Verification and page photos

@@ -11,7 +11,7 @@ const errors = {
   invalid: "Signature check failed. Do not rely on this credential.",
 };
 
-export function BirthCredential({ credential: { state, result, frame }, active, onFinish }) {
+export function BirthCredential({ credential: { state, result, frame, onKeys }, active, onFinish }) {
   const heading = useRef(null);
   const license = result?.credentialType === "AamvaDriversLicenseScannableInformation";
   useEffect(() => {
@@ -25,7 +25,7 @@ export function BirthCredential({ credential: { state, result, frame }, active, 
     <h2 ref={heading} tabIndex={-1}>{state !== "signed" ? "W3C credential check" : license ? "Driver’s license credential" : "Birth certificate credential"}</h2>
     {state === "checking" && <p role="status">Checking the barcode signature on this device…</p>}
     {errors[state] && <p role="alert">{errors[state]}</p>}
-    {(state === "signed" || state === "missing-key") && <IssuerStatus result={result} />}
+    {(state === "signed" || state === "missing-key") && <IssuerStatus result={result} onKeys={active ? onKeys : undefined} />}
     {state === "signed" && license && <LicenseReview result={result} frame={frame} active={active} onFinish={onFinish} />}
     {state === "signed" && !license && <>
       <p>The signature covers all {result.fields.length} birth certificate fields shown for review.</p>

@@ -35,6 +35,24 @@ describe("sealing final PDF receipt", () => {
     expect((await PDFDocument.load(await proof.verifiedFile.arrayBuffer())).getPageCount()).toBe(3);
   }, 30_000);
 
+  it("replans evidence for a new public key identifier and authenticates the signed PDF and backup bundle", async () => {
+    const options = { file: await sourceFile(), preparationCache: {}, privateKey, pageScalingStrategy: "seal-sheets" };
+    const first = await sealPdfInBrowser(options);
+    expect(first.sealResult).not.toHaveProperty("issuer_did");
+    const issuerDid = "did:web:issuer.example#one";
+    const onProgress = vi.fn();
+    const result = await sealPdfInBrowser({ ...options, issuerDid, onProgress });
+    expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({ stage: "recognizing", pageNumber: 1 }));
+    const verifiedPages = await verifySealCollection(result.sheetSeals, publicKey);
+    expect(verifiedPages.map(page => [page.status, page.issuer_did])).toEqual([["VALID", issuerDid], ["VALID", issuerDid]]);
+    const receipt = inspectFinalPdfReceipt(new Uint8Array(await result.blob.arrayBuffer()));
+    expect(await verifyFinalPdfReceipt(receipt, { publicKey, verifiedPages })).toMatchObject({ status: "matched" });
+    const mixed = [verifiedPages[0], { ...verifiedPages[1], issuer_did: "did:web:other.example" }];
+    expect(await verifyFinalPdfReceipt(receipt, { publicKey, verifiedPages: mixed })).toMatchObject({
+      status: "invalid", reason: expect.stringMatching(/one authenticated ordered document/),
+    });
+  }, 30_000);
+
   it.each([false, true])("completes prepared account output with the same session after rendering the final sheet count (custom page %s)", async custom => {
     const pageLayouts = custom ? { 2: { mode: "legal-footer" } } : {};
     const prepared = await prepareAccountPdfSeal({ file: await sourceFile(), pageScalingStrategy: "seal-sheets", pageLayouts });

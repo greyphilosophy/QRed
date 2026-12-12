@@ -499,6 +499,7 @@
       scanPhotos?.bindResults(snapshot.results);
       photoComparison.update(results || snapshot.results, snapshot.session, state.scanImages, state.isScanning, {
         pdfCheck: pdfFileCheck?.getSnapshot(),
+        onExternalKeys: publicKeyFileInput?.disabled ? undefined : (keys, plan, signal) => collection.useExternalKey(snapshot.results, keys, plan, signal, pdfFileCheck),
         verifying: snapshot.busy, publicKey: state.publicKey || state.defaultPublicKey || "",
         collectionProgress: snapshot.progress,
         seals: snapshot.seals,
@@ -528,9 +529,10 @@
     var pdfFileCheck = createPdfFileCheck({
       getPublicKey: () => state.publicKey || state.defaultPublicKey || "",
       verifyPage: verifyWithDefaultKey,
-      onBegin: function() {
+      getExternalKey: collection.getExternalKey,
+      onBegin: function({ reason }) {
         state.captureEpoch++;
-        photoComparison.clear(); scanPhotos.clear(); collection.reset();
+        photoComparison.clear(); scanPhotos.clear(); collection.reset({ retainKey: reason === "trust" });
         stopScanning();
         ["resultStatus", "resultMeta", "resultContent", "errorMsg"].forEach(function(id) {
           document.getElementById(id).textContent = "";
@@ -653,7 +655,7 @@
       collection.clear();
       pdfInput.update(collection.getSnapshot().session);
       issuerKeyControls.open = false;
-      publicKeyFileStatus.textContent = "";
+      publicKeyFileStatus.textContent = state.publicKey ? "Using the public key selected in this tab." : "";
       scanPhotos.clear();
       sealList.innerHTML = "";
       sealList.classList.remove("visible");
@@ -681,10 +683,12 @@
         return generation === state.keyReadGeneration && session === collection.getSnapshot().session;
       }
       publicKeyFileInput.disabled = true;
+      updatePhotoComparison();
       publicKeyFileStatus.textContent = "Reading key on this device...";
       try {
         var key = await readVerificationKeyFile(file);
         if (!isCurrent()) return;
+        collection.forgetExternalKey();
         state.publicKey = key.publicKey;
         publicKeyFileStatus.textContent = key.derivedFromPrivateKey
           ? "Private key recognized. Using its public key to check collected seals."
@@ -694,13 +698,13 @@
       } catch (error) {
         if (isCurrent()) publicKeyFileStatus.textContent = "Key import failed: " + error.message;
       } finally {
-        if (isCurrent()) publicKeyFileInput.disabled = false;
+        if (isCurrent()) { publicKeyFileInput.disabled = false; updatePhotoComparison(); }
       }
     };
 
     function fetchDefaultKeys() {
       if (!state.defaultKeysPromise) {
-        state.defaultKeysPromise = fetch("/api/keys/default")
+        state.defaultKeysPromise = fetch("/api/keys/default", { signal: AbortSignal.timeout(5000) })
           .then(function(response) {
             if (!response.ok) throw new Error("Default keys request failed with HTTP " + response.status);
             return response.json();
@@ -721,7 +725,7 @@
 
     async function verifyWithDefaultKey(seals, publicKey) {
       var result = await verifyQRedSeals(seals, publicKey, undefined, {
-        demoKeyOnly: !state.publicKey && state.demoKeyOnly,
+        defaultKey: !state.publicKey, demoKeyOnly: !state.publicKey && state.demoKeyOnly,
       });
       if (publicKey || result.status !== "UNVERIFIED" || seals.some(function(seal) {
         return decodeQRedSeal(seal)?.version === "4";

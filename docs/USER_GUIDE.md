@@ -44,6 +44,15 @@ that must stay intact. Existing Ed25519 files contain one raw 32-byte seed
 or public key in Base64URL or standard Base64. PEM, SSH, hex and expanded
 private keys are unsupported.
 
+If your organization already [publishes a signing key](EXTERNAL_KEYS.md#publish-a-didweb-key),
+you can fill in **Public key identifier (optional)**. Enter a supported
+decentralized identifier (DID) such as `did:web:records.example#signing`
+or a cheqd mainnet DID. QRed signs the identifier into each local seal.
+It stays in memory while you use the form. QRed does not save it as a
+preference. Anyone with the seal can read it. Use an identifier shared across documents
+and keep private details out of it. Sealing makes no lookup. Recipients
+need an updated verifier to read seals with this extra field.
+
 ### Account signing
 
 The page number shows which page QRed is working on. Text recognition,
@@ -153,6 +162,35 @@ PDF starts a fresh check with the selected trust settings. Replacing the file,
 changing trust or cancelling the check clears the previous file proof. Other PDFs and photos use comparison. A missing
 receipt does not by itself establish tampering. See [final PDF receipts](FINAL_PDF_RECEIPTS.md).
 
+### Look up a public key
+
+QRed checks available keys first. When a local seal needs a public key,
+you can look it up in the app or standalone verifier. For older seals
+without a lookup identifier, enter the **Issuer DID** supplied by the
+issuer through a trusted channel. A short signing key ID alone cannot tell
+QRed where to look. The main app can also offer this check for supported
+W3C birth certificates and license barcodes. If a barcode already supplied
+a working key, expand **Signing key · Check online** to see whether the
+claimed issuer publishes that same key.
+
+1. Check the displayed identifier and destination against a source you
+   already trust. Anyone can print a seal that points to their own website.
+2. Choose **Look up key** to contact the displayed host once. For `did:web`,
+   your browser contacts the domain in the identifier. For cheqd, it asks
+   `resolver.cheqd.net` for that mainnet identifier. The host sees your IP
+   address, the requested identifier or path and the time of your request.
+   This could reveal which issuer or document you are checking. Your files,
+   photos and text stay on the device. Choose **Continue offline** to skip
+   the request. You can still open a local public key file for a QRed seal.
+3. Read the source shown with a successful signature match. Confirm
+   separately who controls the identifier and whether the signer may issue
+   the document. A missing key may reflect a network problem, a changed key
+   or a site that blocks browser requests. Never rely on a failed signature.
+
+The [lookup guide](EXTERNAL_KEYS.md) lists supported identifier and key
+formats. A lookup applies only to this check. For sensitive or offline
+work, obtain the public key through a trusted channel in advance.
+
 ### Check an ISO mdoc file
 
 Choose **File** and select a binary `.mdoc` or `.cbor` file. QRed accepts
@@ -205,8 +243,9 @@ If the code is too small to read, try **Individual seal** for a close-up.
 With only the QR in view, you will need to compare the paper yourself.
 
 1. Read the signature result. QRed can use a key inside the QR or one from
-   the signed issuer list. Anyone can create a key. If the required key is
-   missing, QRed cannot check the signature or show the signed fields.
+   the signed issuer list. For an unknown issuer, you may also be able to
+   [look up a public key](#look-up-a-public-key). Anyone can create a key.
+   QRed withholds signed fields until the signature passes.
 2. Check the claimed issuer and its authority to issue birth certificates.
    A listed organization can still use an unauthorized key or have its
    authorization suspended or revoked. Check the list's update time.
@@ -308,8 +347,8 @@ confirm the address with the signer using contact details you already trust.
 Your answer stays on this device for this check only. QRed keeps it separate
 from seal authentication, file verification and page review decisions.
 
-For a local signature, the key ID identifies the key. Confirm who supplied
-its public key through a trusted channel.
+For a local signature, the short key ID helps select a key. Confirm the
+public key or the full issuer DID through a trusted channel.
 
 If the document needs page review, choose **Continue to page review**.
 You can leave the email question unanswered. The **Review summary** shows
@@ -371,7 +410,7 @@ inspection. Check important numbers even if OCR has not flagged them.
 
 Load required application and English OCR resources before entering airplane
 mode. Use **Prepare for offline checking** if offered and keep the tab open.
-Account sealing requires internet access. Offline copies cannot learn about
+Account sealing and optional online key lookup require internet access. Offline copies cannot learn about
 changed trust anchors until updated. Only public resources are cached.
 **Finish & clear** releases temporary evidence and stops workers and the
 camera. This is application-level cleanup, not forensic erasure.

@@ -1,5 +1,7 @@
 import { isLicenseBarcode } from "../qr/qrPayload.js";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getRegistrySnapshot } from "../registry/sync.js";
+import { lookupIdentifier, publishedKey } from "./issuerKey.js";
 import { MAX_SCAN_PHOTO_BYTES, snapshotScanPhoto } from "../verifier/scanPhotos.js";
 
 async function captureFrame(frame) {
@@ -29,12 +31,24 @@ export function useBirthCredential() {
       return;
     }
     try {
-      const result = isLicenseBarcode(text) ? await verifier.verifyLicenseCredential(text) : await verifier.verifyBirthCredential(text);
+      const verify = isLicenseBarcode(text) ? verifier.verifyLicenseCredential : verifier.verifyBirthCredential;
+      const result = await verify(text);
       if (id !== revision.current) return;
+      async function onKeys(keys, { provider, host }, signal) {
+        const current = () => id === revision.current && !signal.aborted && publishedKey(result, getRegistrySnapshot(), keys);
+        if (!current()) return false;
+        const checked = result.proofValid ? result : await verify(text, getRegistrySnapshot(), keys);
+        if (!current() || checked.proofValid === null) return false;
+        setCredential(checked.proofValid
+          ? { id, state: "signed", frame: file, result: { ...checked, source: { provider, host } } }
+          : { id, state: "invalid" });
+        return checked.proofValid;
+      }
+      const lookup = lookupIdentifier(result, getRegistrySnapshot()) ? onKeys : undefined;
       setCredential(result.proofValid === true
-        ? { id, state: "signed", result, frame: file }
+        ? { id, state: "signed", result, frame: file, onKeys: lookup }
         : result.noCredential ? { id, state: "no-credential" }
-          : result.proofValid === null ? { id, state: "missing-key", result } : { id, state: "invalid" });
+          : result.proofValid === null ? { id, state: "missing-key", result, onKeys: lookup } : { id, state: "invalid" });
     } catch {
       if (id === revision.current) setCredential({ id, state: "unsupported" });
     }

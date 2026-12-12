@@ -59,6 +59,7 @@ accuracy or actual test outcomes.
 ### Security
 
 - [docs/ACCOUNT_ATTESTATION.md](ACCOUNT_ATTESTATION.md) — account attestation
+- [docs/EXTERNAL_KEYS.md](EXTERNAL_KEYS.md) — Optional public key lookup, trust limits and provider integration
 - [docs/GOOGLE_ATTESTATION.md](GOOGLE_ATTESTATION.md) — google attestation
 - [docs/LICENSING_AND_COMPATIBILITY.md](LICENSING_AND_COMPATIBILITY.md) — licensing and compatibility
 - [docs/REGISTRY_ADMIN.md](REGISTRY_ADMIN.md) — Registry administration, deployment and key recovery

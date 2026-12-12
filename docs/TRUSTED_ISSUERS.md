@@ -171,7 +171,12 @@ most 256 characters. Web method controllers must match the issuer domain,
 and must equal the entire issuer DID when it is a web DID. A government
 name such as `did:web:fictional.gov:records#one` needs the same independent
 approval as any other. Enrollment establishes the binding out of band.
-There is no live DNS, DID, JSON-LD context or status lookup during a scan.
+Registry matching uses only the signed list and never contacts the issuer.
+A separate [optional key lookup](EXTERNAL_KEYS.md) can contact a displayed
+host with permission. It supplies evidence for a signature check only.
+It cannot edit this list, establish current authorization or supersede a
+known registry decision. The registry schema continues to exclude cheqd
+identifiers. JSON-LD contexts are local and individual status is unchecked.
 
 ## Synchronization and decisions
 
@@ -261,7 +266,8 @@ continues to apply.
 The UI shows both dates in local time. It reevaluates
 on registry updates, time boundaries and visibility changes. It uses the
 actual key material verified at scan time. A missing web key leaves the
-signature unchecked and fields hidden. Scan again after synchronization.
+signature unchecked and fields hidden. Scan again after synchronization
+or use the optional lookup if offered.
 A mismatched signature also withholds fields. An embedded key can sign a
 claim about any issuer, so the exact approved pair is essential.
 
@@ -279,13 +285,13 @@ The issuer list has no effect on QRed-native seals or account trust.
 
 | Threat | Defense and residual risk |
 | --- | --- |
-| Forged issuer, replaced key or injected resolver | Exact, preapproved identifier, key, type and jurisdictional enrollment. No fetched key URLs. A dishonest or compromised authority can approve false records. |
+| Forged issuer, replaced key or injected resolver | Exact, preapproved identifier, key, type and jurisdictional enrollment. Online keys cannot confer registry trust. A dishonest or compromised authority can approve false records. |
 | Signature downgrade | An ML-DSA-65 verifier accepts only ML-DSA-65 pins and signatures, including on cache restore. The registry signature protects the issuer list. Each credential retains its own proof algorithm. |
 | Malicious mirror, tampering or rollback | Pinned JWS, version floor, atomic publication and local high-water mark. A captured response cannot answer a new challenge. A compromised HTTPS origin can conceal updates or misstate time, even with a nonce. It cannot sign new records using the freshness endpoint. Monitor the actual published hash through an independent channel. The first install and a full storage reset retain only the release floor. |
 | Lost or corrupted cache | Inconsistent metadata blocks updates. Recover with a verified release whose minimum version is raised to the latest verified publication before clearing the affected entry and reloading. Browser storage cannot resist full replacement by a local attacker. |
 | Wrong clock, suspended tab, offline emergency | Schema 1 uses device time and retains its signed deadlines. Schemas 2 and 3 bound live decisions by the server check and monotonic clock. A compromised browser or coordinated manipulation of both clocks is outside this defense. Revocations can remain unseen between checks and during disconnection. Require a fresh release and synchronization after compromise. |
 | Compromised app host or workstation | A hostile app can replace its own pins or UI. Protect releases independently, restrict administrator access, retain independent journal checkpoints, and follow the [rotation and recovery procedure](REGISTRY_ADMIN.md). |
-| Scan tracking or copied paper | Public refresh is independent of scanning. Cold browsers can still request ordinary app, OCR or PDF resources. Prepare offline checking before sensitive work. A copied QR and matching subset of fields cannot authenticate an entire sheet. |
+| Scan tracking or copied paper | Public refresh is independent of scanning. An optional DID lookup reveals the requested identifier and timing to its host. Cold browsers can still request ordinary app, OCR or PDF resources. Prepare offline checking before sensitive work. A copied QR and matching subset of fields cannot authenticate an entire sheet. |
 
 The [browser regression](../tests/test_vc_birth_credential.py) uses a
 separate temporary deployment, disposable authority, genuine signed example

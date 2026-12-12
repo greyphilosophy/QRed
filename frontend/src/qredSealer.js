@@ -1,4 +1,5 @@
 import { PageLayoutError } from "./pdf/pageLayoutError.js";
+import { planLookup } from "./external/providers.js";
 import { MAX_PDF_SEALS, recordQrCount } from "./sealBudget.js";
 import { decodePageEvidence } from "./pageEvidence.js";
 import { signatureAlgorithm } from "./signatureProfile.js";
@@ -52,10 +53,11 @@ export function canonicalizeText(text) {
 }
 
 export async function createQRedSeals({
-  content, privateKey, publicKey, pageContext = null, pageEvidence = null, attestation = null,
+  content, privateKey, publicKey, issuerDid, pageContext = null, pageEvidence = null, attestation = null,
   timestamp = new Date().toISOString(), bootstrapUrl = DEFAULT_BOOTSTRAP_URL, encodingStrategy = "automatic",
   preferFourQrPage = false, maxPageSeals = MAX_PDF_SEALS,
 }) {
+  if (issuerDid !== undefined && (attestation || !planLookup(issuerDid))) throw new Error("Invalid public key identifier");
   const canonical = canonicalizeText(content);
   const evidence = pageEvidence ? decodePageEvidence(pageEvidence) : null;
   if (evidence && (evidence.text !== canonical || !pageContext)) throw new Error("Page evidence does not match the page text");
@@ -69,6 +71,7 @@ export async function createQRedSeals({
   const metadata = {
     version, algorithm: signatureAlgorithm(version), timestamp: attestation?.timestamp || timestamp,
     key_id: attestation?.key_id || await computeKeyId(publicKey),
+    ...(issuerDid !== undefined ? { issuer_did: issuerDid } : {}),
     ...(evidence ? { page_evidence: true } : {}),
     pdf: Boolean(pageContext), page_number: pageContext?.pageNumber ?? null,
     page_count: pageContext?.pageCount ?? null,

@@ -357,8 +357,16 @@ describe("App PDF signing keys", () => {
     // Changing the next key's algorithm must never relabel the current seed.
     fireEvent.change(selector, { target: { value: "Ed25519" } });
     expect(screen.getByText("Signing with ML-DSA-65.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Save public key" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save private key" }));
+    // Drain both delayed key downloads here so their releases cannot hit a later PDF test's URL mock.
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Save public key" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save private key" }));
+      vi.advanceTimersByTime(1000);
+      expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
     expect(HTMLAnchorElement.prototype.click.mock.instances.map(link => link.download))
       .toEqual(["qred-ml-dsa-65-public-key.txt", "qred-ml-dsa-65-private-key.txt"]);
     expect(await readBlob(URL.createObjectURL.mock.calls[0][0])).toBe(keys.publicKey + "\n");

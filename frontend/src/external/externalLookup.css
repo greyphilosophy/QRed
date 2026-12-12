@@ -1,0 +1,37 @@
+.external-lookup {
+  margin: .85rem 0;
+  padding: 1rem;
+  background: #f5f9ff;
+  border-radius: .75rem;
+  border: 1px solid #bfdbfe;
+  color: #172033;
+  font-size: .94rem;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.external-lookup.declined { padding: 0; border: 0; background: transparent; }
+.external-lookup h3 { margin: 0; font-size: 1.1rem; }
+.external-lookup p { margin: .5rem 0; }
+.external-lookup code { display: block; color: #334155; font-size: .88rem; }
+.external-lookup .lookup-source { color: #475569; font-size: .9rem; }
+.external-lookup .lookup-source strong { display: block; font-size: 1.05rem; color: #172033; }
+.external-lookup label { display: block; font-weight: 600; }
+.external-lookup input { width: 100%; min-height: 44px; padding: .5rem; box-sizing: border-box; border-radius: .45rem; border: 1px solid #94a3b8; font: inherit; font-size: 1rem; }
+.external-lookup .lookup-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .75rem; }
+.external-lookup .lookup-actions button, .external-lookup.declined button {
+  margin: 0;
+  flex: 1 0 auto;
+  background: white;
+  color: #1e4778;
+  border: 1px solid #94a3b8;
+  border-radius: .55rem;
+  min-height: 44px;
+  padding: .5rem .7rem;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.external-lookup .lookup-actions button:first-child { background: #1e4cbd; border-color: #1e4cbd; color: white; }
+.external-lookup .lookup-actions button:disabled { opacity: .55; cursor: default; }
+.external-lookup [role=alert] { color: #991b1b; font-weight: 600; }

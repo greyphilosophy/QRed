@@ -34,11 +34,11 @@ const SYMBOLS = {
 // A visually distinctive completion, never a claim that the printed page was
 // exhaustively checked. Only exact-file verification authenticates every byte.
 export function VerificationOutcome({
-  kind, signerConcern = false, pagesAuthenticated = 0, pagesExpected = 0, attentionCount = 0,
+  kind, signerConcern = false, externalKey = false, pagesAuthenticated = 0, pagesExpected = 0, attentionCount = 0,
 }) {
   const copy = COPY[kind] || COPY.incomplete;
   const exact = kind === "exact";
-  const caution = signerConcern && (exact || kind === "reviewed");
+  const caution = (signerConcern || externalKey) && (exact || kind === "reviewed");
   const appearance = caution ? "concerns" : kind;
   const Heading = exact ? "h3" : "h4";
   const pageCount = pagesExpected > pagesAuthenticated
@@ -65,7 +65,8 @@ export function VerificationOutcome({
       <p className="qred-outcome-eyebrow">QRed document check</p>
       <Heading className="qred-outcome-title">{caution && !exact ? "Page review complete" : copy.title}</Heading>
       <p className="qred-outcome-message" role={kind === "unauthenticated" ? "alert" : "status"}>
-        {signerConcern && <strong>Check the signer’s email. </strong>}{copy.message}
+        {signerConcern && <strong>Check the signer’s email. </strong>}
+        {externalKey && <strong>Confirm who controls the online key. </strong>}{copy.message}
       </p>
     </div>
     {!exact && <dl className="qred-outcome-metrics">

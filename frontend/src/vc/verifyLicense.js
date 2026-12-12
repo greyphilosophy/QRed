@@ -1,7 +1,7 @@
 import { createCryptosuite } from "@digitalbazaar/ecdsa-xi-2023-cryptosuite";
 import { contexts } from "@digitalbazaar/credentials-context";
 import { sha256, utf8 } from "../byteCodec.js";
-import { isWebDid, isWebMethod } from "../registry/protocol.js";
+import { isIssuerDid, isIssuerMethod, issuerKey } from "./issuerKey.js";
 import { getRegistrySnapshot } from "../registry/sync.js";
 import { assessIssuer } from "./authorization.js";
 import { credentialBytes, licenseCoverage, licenseSubfiles, requireLicense } from "./aamva.js";
@@ -36,7 +36,7 @@ function knownProperties(obj, required, optional = []) {
     required.every(key => Object.hasOwn(obj, key)) && Object.keys(obj).every(key => required.includes(key) || optional.includes(key)));
 }
 
-export async function verifyLicenseCredential(text, snapshot = getRegistrySnapshot()) {
+export async function verifyLicenseCredential(text, snapshot = getRegistrySnapshot(), externalKeys) {
   const { optical, encoded } = licenseSubfiles(text);
   if (encoded === undefined) return { noCredential: true };
   const credential = await decodeCompressed(credentialBytes(encoded), {
@@ -66,8 +66,8 @@ export async function verifyLicenseCredential(text, snapshot = getRegistrySnapsh
     publicKeyMultibase = issuer.slice(8);
     requireLicense(keyId === issuer + "#" + publicKeyMultibase);
   } else {
-    requireLicense(isWebDid(issuer) && isWebMethod(keyId) && keyId.split("#")[0] === issuer);
-    publicKeyMultibase = snapshot?.issuers.find(record => record.id === issuer)?.keys.find(key => key.id === keyId)?.publicKeyMultibase;
+    requireLicense(isIssuerDid(issuer) && isIssuerMethod(keyId) && keyId.split("#")[0] === issuer);
+    publicKeyMultibase = issuerKey(issuer, keyId, snapshot, externalKeys);
   }
   const from = credential.validFrom === undefined ? -Infinity : timestamp(credential.validFrom);
   const until = credential.validUntil === undefined ? Infinity : timestamp(credential.validUntil);

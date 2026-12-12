@@ -55,10 +55,10 @@ async function documentMerkleRoot(pageTexts) {
 }
 
 async function preparePageSealing(options) {
-  const { privateKey, publicKey, bootstrapUrl, encodingStrategy, attested, pageScalingStrategy, pageLayouts, signal, onProgress } = options;
+  const { privateKey, publicKey, issuerDid, bootstrapUrl, encodingStrategy, attested, pageScalingStrategy, pageLayouts, signal, onProgress } = options;
   const version = attested ? "4" : localSealVersion(signingKeyAlgorithm(privateKey));
   const plans = await prepareEvidence({ file: options.file, source: options.source, preparationCache: options.preparationCache,
-    version, encodingStrategy, pageScalingStrategy, pageLayouts, signal, onProgress });
+    version, issuerDid, encodingStrategy, pageScalingStrategy, pageLayouts, signal, onProgress });
   const layouts = resolveLayouts(plans.length, pageScalingStrategy, pageLayouts);
   signal?.throwIfAborted();
   const merkleRoot = await documentMerkleRoot(plans.map(page => page.body));
@@ -80,7 +80,7 @@ async function preparePageSealing(options) {
         throw new Error("Missing page attestations");
       }
       const signed = await Promise.allSettled(plans.map((page, index) => createQRedSeals({
-        content: page.text, pageEvidence: page.pageEvidence, privateKey, publicKey,
+        content: page.text, pageEvidence: page.pageEvidence, privateKey, publicKey, issuerDid,
         bootstrapUrl, encodingStrategy, timestamp, pageContext: contexts[index],
         // Only watermark-eligible text pages need the one-or-four split.
         preferFourQrPage: page.hasPdfText && layouts[index].watermark,
@@ -152,13 +152,13 @@ export async function prepareAccountPdfSeal({ file, bootstrapUrl = DEFAULT_BOOTS
   };
 }
 
-export async function sealPdfInBrowser({ file, privateKey, publicKey, attestPages, signFinalPdf, bootstrapUrl = DEFAULT_BOOTSTRAP_URL, encodingStrategy = "automatic", pageScalingStrategy = DEFAULT_PAGE_LAYOUT, pageLayouts: choices, preparationCache, signal, onProgress }) {
+export async function sealPdfInBrowser({ file, privateKey, publicKey, issuerDid, attestPages, signFinalPdf, bootstrapUrl = DEFAULT_BOOTSTRAP_URL, encodingStrategy = "automatic", pageScalingStrategy = DEFAULT_PAGE_LAYOUT, pageLayouts: choices, preparationCache, signal, onProgress }) {
   const pageLayouts = snapshotLayouts(choices);
   if (attestPages && typeof signFinalPdf !== "function") throw new Error("Account sealing requires final PDF attestation");
   await sealingCheckpoint({ signal, onProgress }, "preparing");
   const prepared = await flattenPdfForSealing(file);
   const plan = await preparePageSealing({
-    file: prepared.file, source: file, privateKey, publicKey, bootstrapUrl, encodingStrategy, attested: Boolean(attestPages),
+    file: prepared.file, source: file, privateKey, publicKey, issuerDid, bootstrapUrl, encodingStrategy, attested: Boolean(attestPages),
     pageScalingStrategy, pageLayouts, preparationCache, signal, onProgress,
   });
   const attestations = attestPages ? await attestPages(plan.pages) : null;

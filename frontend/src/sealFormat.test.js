@@ -1,5 +1,7 @@
 import { createPublicKey, verify as verifyNode } from "node:crypto";
-import { generateSigningKeyPair } from "./signingKeys.js";
+import { decodeSigningKey, generateSigningKeyPair, signLocal } from "./signingKeys.js";
+import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
+import { planLookup } from "./external/providers.js";
 import { createDocumentBundle } from "./documentBundle.js";
 import { qredPayloadFromScanResult } from "./qr/qrPayload.js";
 import { Buffer } from "node:buffer";
@@ -81,6 +83,99 @@ it("rejects noncanonical or appended copyable data and invalid UTF-8", async () 
   for (const seal of [seals[0] + "=", seals[0] + "&ts=bad", "QRED3:%%%", "QRED3:A".repeat(4000)]) expect(decodeSeal(seal)).toBeNull();
   const bytes = qrPayloadBytes(seals[0]); bytes[85] = 255;
   expect(await verifyQRedSeals([sealString(bytes)], keys.publicKey)).toMatchObject({ status: "ERROR" });
+});
+
+describe("signed public key locator", () => {
+  const issuerDid = "did:web:records.example#one";
+  const options = { ...keys, content: "Fictional record", timestamp: metadata.timestamp, encodingStrategy: "plaintext" };
+
+  it("binds the locator and its presence to the signed message", async () => {
+    const plain = await createQRedSeals(options);
+    const signed = await createQRedSeals({ ...options, issuerDid });
+    const bytes = qrPayloadBytes(signed.seals[0]);
+    expect(bytes.length - qrPayloadBytes(plain.seals[0]).length).toBe(1 + issuerDid.length);
+    expect(bytes[4]).toBe(32);
+    expect(bytes[21]).toBe(issuerDid.length - 1);
+    expect(strictUtf8.decode(bytes.slice(22, 22 + issuerDid.length))).toBe(issuerDid);
+    expect(decodeEnvelope(bytes).issuer_did).toBe(issuerDid);
+    expect((await verifyQRedSeals(signed.seals, keys.publicKey)).status).toBe("VALID");
+
+    // Even another well-formed destination cannot replace a signer's choice.
+    const changed = bytes.slice();
+    changed[22 + issuerDid.length - 1] = "x".charCodeAt(0);
+    const stripped = concatenate([bytes.slice(0, 21), bytes.slice(22 + issuerDid.length)]);
+    stripped[4] = 0;
+    for (const altered of [changed, stripped]) {
+      expect(await verifyQRedSeals([sealString(altered)], keys.publicKey)).toMatchObject({
+        status: "INVALID", metadata_authenticated: false,
+      });
+    }
+  });
+
+  it("rejects malformed and oversized identifiers and never accepts them on account seals", async () => {
+    const longest = "did:web:issuer.example:" + ["a".repeat(64), "a".repeat(64), "a".repeat(64), "a".repeat(38)].join(":");
+    expect(longest).toHaveLength(256);
+    const { seals } = await createQRedSeals({ ...options, issuerDid: longest });
+    const bytes = qrPayloadBytes(seals[0]);
+    expect(bytes[21]).toBe(255);
+    expect(decodeEnvelope(bytes).issuer_did).toBe(longest);
+    for (const invalid of ["https://example.org", issuerDid + "#two", longest + "a", "did:web:localhost"]) {
+      await expect(createQRedSeals({ ...options, issuerDid: invalid })).rejects.toThrow(/identifier/i);
+    }
+    expect(() => encodeMetadata({ ...metadata, version: "4", issuer_did: issuerDid })).toThrow();
+    bytes[3] = "4".charCodeAt(0);
+    expect(() => decodeEnvelope(bytes)).toThrow(/flags/);
+    bytes[3] = "3".charCodeAt(0);
+    bytes[21] = 0;
+    expect(() => decodeEnvelope(bytes)).toThrow(/identifier/i);
+  });
+
+  it("preserves and verifies signed identifiers offline even for unsupported DID methods", async () => {
+    const future = "did:future:records:1a#signing";
+    expect(planLookup(future)).toBeNull();
+    await expect(createQRedSeals({ ...options, issuerDid: future })).rejects.toThrow(/identifier/i);
+
+    // A different writer can sign an identifier outside our current provider list.
+    const header = { ...metadata, version: "3", key_id: await computeKeyId(keys.publicKey), issuer_did: future };
+    const body = utf8.encode(options.content);
+    const signature = await signLocal(sealSignatureMessage(header, body), decodeSigningKey(keys.privateKey, "private"), "3");
+    const bytes = encodeEnvelope(header, signature, body, "plaintext");
+    const parsed = decodeEnvelope(bytes);
+    expect(parsed.issuer_did).toBe(future);
+    expect(encodeEnvelope(parsed, parsed.signature, parsed.data, parsed.encoding)).toEqual(bytes);
+    const seals = [sealString(bytes)];
+    expect(await verifyQRedSeals(seals)).toMatchObject({ status: "UNVERIFIED", issuer_did: future });
+    expect(await verifyQRedSeals(seals, keys.publicKey)).toMatchObject({
+      status: "VALID", issuer_did: future, metadata_authenticated: true, content: options.content,
+    });
+  });
+
+  it("rejects ambiguous identifiers on the wire independent of the available providers", () => {
+    const base = encodeEnvelope(metadata, new Uint8Array(64), utf8.encode("A"), "plaintext");
+    base[4] |= 0x20;
+    for (const id of ["did::one", "did:Web:one", "did:web::one", "did:web:one:", "did:web:..", "did:web:one/evil",
+      "did:web:o%23ne", "did:web:a?b", "did:web:a@b", "did:web:a#b#c", "did:web:a#", "did:web:a#" + "b".repeat(65),
+      "did:web:a\n", "did:web:a\0", "did:web:é", " did:web:a"]) {
+      const bytes = utf8.encode(id);
+      const record = concatenate([base.slice(0, 21), Uint8Array.of(bytes.length - 1), bytes, base.slice(21)]);
+      expect(() => decodeEnvelope(record), id).toThrow(/identifier/i);
+      expect(() => encodeMetadata({ ...metadata, issuer_did: id }), id).toThrow(/identifier/i);
+    }
+    expect(() => encodeMetadata({ ...metadata, issuer_did: "did:future:" + "a".repeat(246) })).toThrow(/identifier/i);
+  });
+
+  it("retains the same issuer across multipart ML-DSA-65 pages and the signed page bundle", async () => {
+    const pair = await generateSigningKeyPair("ML-DSA-65");
+    const did = "did:cheqd:mainnet:194f52e8-5e1b-49f0-b396-3b0bddbd5304#key-1";
+    const page = (pageNumber, issuerDid) => createQRedSeals({ ...options, ...pair, issuerDid,
+      pageContext: { pageNumber, pageCount: 2, documentRoot: "f1".repeat(32) } });
+    const first = await page(1, did);
+    expect(first.seals.length).toBeGreaterThan(1);
+    const bundle = await createDocumentBundle([first, await page(2, did)]);
+    const { pages } = await verifyQRedSeals(bundle.seals, pair.publicKey);
+    expect(pages.map(p => [p.status, p.issuer_did])).toEqual([["VALID", did], ["VALID", did]]);
+    await expect(createDocumentBundle([first, await page(2, issuerDid)])).rejects.toThrow(/signing version/);
+  });
 });
 
 describe("signed multipage context", () => {

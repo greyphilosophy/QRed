@@ -15,8 +15,8 @@ export function recordQrCount(length, version = "3") {
 // its maximum size and omit optional evidence when the QR count is uncertain.
 export function evidenceBodyBudget(baseLength, options = {}) {
   const { version = options.attested ? "4" : "3", multiple = false, maxPageSeals = MAX_PDF_SEALS } = options;
-  const minimum = sealEnvelopeOverhead({ version, multiple });
-  const maximum = sealEnvelopeOverhead({ version, multiple, identityBytes: MAX_ENCODED_IDENTITY_BYTES });
+  const minimum = sealEnvelopeOverhead({ version, multiple, issuerDid: options.issuerDid });
+  const maximum = sealEnvelopeOverhead({ version, multiple, issuerDid: options.issuerDid, identityBytes: MAX_ENCODED_IDENTITY_BYTES });
   const needed = recordQrCount(baseLength + minimum, version);
   if (needed > maxPageSeals) return 0;
   const limit = recordCapacity(needed, version) - maximum;

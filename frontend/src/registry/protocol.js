@@ -2,10 +2,10 @@ import { decode as fromBase58 } from "base58-universal";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { base64url, compactVerify, importJWK } from "jose";
 import { registryClock } from "./clock.js";
+import { domainName, isWebDid, isWebMethod, token } from "./identifiers.js";
 import { MAX_BYTES } from "./transport.js";
-export { MAX_BYTES };
+export { isWebDid, isWebMethod, MAX_BYTES };
 
-const token = value => typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(value);
 const label = value => typeof value === "string" && value.length <= 160 && value.trim() === value &&
   !!value && !/[\p{Cc}\p{Bidi_Control}\p{Cs}\uFFFD]/u.test(value);
 
@@ -24,23 +24,6 @@ function timestamp(value) {
   const ms = Date.parse(value);
   check(Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value.slice(0, 10), "calendar date");
   return ms;
-}
-
-function domainName(name) {
-  return typeof name === "string" && name.length <= 253 && /\.[a-z]{2,63}$/.test(name) &&
-    name.split(".").every(part => !part.startsWith("xn--") && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part));
-}
-
-export function isWebDid(id) {
-  if (typeof id !== "string" || id.length > 256 || !id.startsWith("did:web:")) return false;
-  const [domain, ...path] = id.slice(8).split(":");
-  return domainName(domain) && path.length <= 8 && path.every(token);
-}
-
-export function isWebMethod(id) {
-  if (typeof id !== "string" || id.length > 256) return false;
-  const [controller, fragment, extra] = id.split("#");
-  return extra === undefined && isWebDid(controller) && token(fragment);
 }
 
 function validId(id, domain) {

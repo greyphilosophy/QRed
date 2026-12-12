@@ -11,6 +11,7 @@ import { readFixture } from "../testSupport/fixtureFiles.js";
 import { digest } from "../verifier/testSupport/sealingOcrTrace.js";
 import { barcodeBytes, decodeBarcode, documentLoader } from "./credentialBarcode.js";
 import { verifyBirthCredential } from "./verify.js";
+import { lookupIdentifier, publishedKey } from "./issuerKey.js";
 import { validateSnapshot } from "../registry/protocol.js";
 import { assessIssuer } from "./authorization.js";
 
@@ -286,4 +287,57 @@ it("refuses external and nested contexts, duplicate terms and malformed envelope
   }
   for (const invalid of malformed) await expect(verifyBirthCredential(base45(invalid))).rejects.toThrow();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+const cheqdId = "did:cheqd:mainnet:194f52e8-5e1b-49f0-b396-3b0bddbd5304";
+const externalKey = ({ id, publicKeyMultibase }) => ({ id, publicKey: publicKeyMultibase, algorithm: "P-256" });
+
+it.each([webId, cheqdId])("checks an exact assertion key for %s without granting QRed authority", async issuer => {
+  setClock();
+  const signer = disposableKey(issuer + "#one"), key = externalKey(signer.key);
+  const text = await signedBarcode(signer, issuer);
+  const pending = await verifyBirthCredential(text, null);
+  expect(pending).toEqual({ proofValid: null, issuer, keyId: key.id });
+  expect(lookupIdentifier(pending, null)).toBe(key.id);
+  const result = await verifyBirthCredential(text, null, [key]);
+  expect(result).toMatchObject({ proofValid: true, issuerTrusted: false, recognized: false });
+  expect(result.fields[0].value).toBe("Avery Example");
+  for (const other of [{ ...key, id: issuer + "#two" }, { ...key, algorithm: "Ed25519" }]) {
+    expect(await verifyBirthCredential(text, null, [other])).toEqual(pending);
+  }
+  const changed = await decodeBarcode(text);
+  changed.credentialSubject.newborn.birthDate = "2022-10-05T14:29:00Z";
+  expect(await verifyBirthCredential(await barcode(changed), null, [key])).toEqual({ proofValid: false });
+});
+
+it("keeps issuer conflicts, known keys and locally excluded material out of external lookup", async () => {
+  setClock();
+  const signer = disposableKey(webId + "#one"), key = externalKey(signer.key);
+  const text = await signedBarcode(signer, webId);
+  const missing = await verifyBirthCredential(text, null);
+  const record = issuerRecord(disposableKey(webId + "#two").key, { id: webId, domain: "fictional-records.gov" });
+  expect(lookupIdentifier({ ...missing, issuer: webId + ":other" }, null)).toBeNull();
+  for (const state of ["active", "revoked", "suspended"]) {
+    const local = snapshot({ ...record, state });
+    expect(lookupIdentifier(missing, local)).toBeNull();
+    expect(await verifyBirthCredential(text, local, [key])).toEqual(missing);
+  }
+  // An external source may return the same material under another ID after compromise.
+  const alias = { ...signer.key, id: "did:key:" + key.publicKey, state: "revoked" };
+  expect(await verifyBirthCredential(text, snapshot(issuerRecord(alias)), [key])).toEqual(missing);
+  const wrongKey = snapshot({ ...record, keys: [disposableKey(key.id).key] });
+  expect(await verifyBirthCredential(text, wrongKey, [key])).toEqual({ proofValid: false });
+});
+
+it("matches an embedded birth key only under the exact issuer DID, preserving the issuer path", async () => {
+  const signed = await verifyBirthCredential(example, null);
+  const did = "did:web:hospital.example:issuer";
+  expect(lookupIdentifier(signed, null)).toBe(did);
+  const key = { algorithm: "P-256", id: did + "#one", publicKey: signed.publicKeyMultibase };
+  expect(publishedKey(signed, null, [key])).toBe(key.publicKey);
+  expect(publishedKey(signed, null, [{ ...key, id: "did:web:hospital.example#one" }])).toBeUndefined();
+  expect(publishedKey(signed, null, [{ ...key, publicKey: disposableKey().key.publicKeyMultibase }])).toBeUndefined();
+  for (const issuer of ["https://host.example/?query", "https://host.example/secret:id", "https://host.example:444"]) {
+    expect(lookupIdentifier({ ...signed, issuer }, null)).toBeNull();
+  }
 });

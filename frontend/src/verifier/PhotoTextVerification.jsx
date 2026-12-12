@@ -3,6 +3,9 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import { PageEvidenceVerification } from "./PageEvidenceVerification.jsx";
 import { PageCameraCapture } from "./PageCameraCapture.jsx";
 import { createPageTextChecks } from "./pageTextChecks.js";
+import { ExternalLookup } from "../external/ExternalLookup.jsx";
+import { planLookup } from "../external/providers.js";
+import { lookupTarget } from "../external/nativeKey.js";
 import { decodeSeal } from "../qredVerifier.js";
 import { photoProcessingMessage } from "./photoStatus.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
@@ -65,7 +68,7 @@ export function PhotoTextVerification({ session = 0, pdfCheck, ...props }) {
     <PageChecks key={`${session}:${pdfCheck?.uploadId || 0}`} {...props} session={session} receiptHeading={receiptHeading} /></>;
 }
 
-function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captureNotice = "", scanning = false, verifying = false, active = true,
+function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = EMPTY, scanPhotos = EMPTY, captureNotice = "", scanning = false, verifying = false, active = true,
   checks: providedChecks, onReplacePhoto, onFinish, onScanMore, onChooseMore, addingPage = false, collectionProgress, session, publicKey = "" }) {
   const [checks] = useState(() => providedChecks || createPageTextChecks());
   const snapshot = useSyncExternalStore(checks.subscribe, checks.getSnapshot);
@@ -276,25 +279,30 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
     : validPages.reduce((max, result) => Math.max(max, result.page_count || 0), 0) > validPages.length;
   const needsMorePages = unscanned || results.some(result => result.status === "INCOMPLETE");
   const unauthenticated = results.some(result => !["VALID", "INCOMPLETE"].includes(result.status));
+  const candidate = active && !scanning && !verifying && onExternalKeys && lookupTarget(results);
+  const target = candidate?.issuer_did && !planLookup(candidate.issuer_did) ? null : candidate;
   const expectedPages = Math.max(validPages.length, Number(collectionProgress?.pagesTotal) || 0,
     ...results.map(result => Number(result.page_count) || 0));
   const addPageActions = needsMorePages && <AddPageActions onScan={onScanMore} onChoose={onChooseMore}
     disabled={addingPage} scanning={scanning} />;
   return <section ref={checkStart} className="photo-check" aria-label="Document check">
     <h2>Document check</h2>
-    {!pages.length && unauthenticated && !scanning && !verifying && <VerificationOutcome kind="unauthenticated"
+    {target && <ExternalLookup key={target.scope} identifier={target.issuer_did} onKeys={onExternalKeys} />}
+    {!pages.length && !target && unauthenticated && !scanning && !verifying && <VerificationOutcome kind="unauthenticated"
       pagesAuthenticated={validPages.length} pagesExpected={expectedPages} />}
     {collectionProgress?.documentWarning && !verifying && <p className="photo-summary" role="alert">{collectionProgress.documentWarning}</p>}
     {captureNotice && <p role="status">{captureNotice}</p>}
     {snapshot.preparing && <p role="status">Preparing text recognition on this device…</p>}
     {snapshot.error && <div role="alert"><p>{snapshot.error}</p><button onClick={() => checks.prepare().catch(() => {})}>Retry text recognition</button></div>}
-    {!pages.length && !validPages.length && <p>Frame each whole page to begin. A seal alone does not check the surrounding printed text.</p>}
+    {!target && !pages.length && !validPages.length && <p>Frame each whole page to begin. A seal alone does not check the surrounding printed text.</p>}
     {collectionProgress?.complete && !verifying && <p role="status">{collectionProgress.message}</p>}
     {scanning && !collectionProgress?.finished && pages.length > 0 &&
       <p role="status">Show the next page, or review the pages captured so far.</p>}
     {verifying ? <p role="status">Checking seals… Printed-text results are pending.</p> : <>
       {results.filter(result => result.status !== "VALID").map((result, index) => <p className="photo-summary" key={result.document_id || index}>
-        {result.status === "INCOMPLETE" ? "This page needs more seal pieces. Keep scanning." : "This seal has not been authenticated. Printed text has not been checked."}
+        {result.status === "INCOMPLETE" ? "This page needs more seal pieces. Keep scanning." :
+          result.status === "INVALID" ? "Seal verification failed. Do not rely on this seal." :
+            "This seal has not been authenticated. Printed text has not been checked."}
       </p>)}
       {unscanned && <p className="photo-summary">Other pages have not been checked. You can review the pages captured so far.</p>}
       {showSigner && <>
@@ -423,7 +431,7 @@ function ReviewSummary({ signers, pages, queues, reviews, headingRef, incomplete
   const allClear = outcome === "reviewed";
   return <section className="review-summary" aria-label="Review summary">
     <h3 ref={headingRef} tabIndex={-1}>Review summary</h3>
-    {outcome && <VerificationOutcome kind={outcome} signerConcern={signers.concern} pagesAuthenticated={validCount}
+    {outcome && <VerificationOutcome kind={outcome} signerConcern={signers.concern} externalKey={signers.external} pagesAuthenticated={validCount}
       pagesExpected={expectedPages} attentionCount={total.differs + total.unsure + total.pending} />}
     <SignerInformation info={signers} />
     <p className="review-summary-status" role="status">{title}</p>

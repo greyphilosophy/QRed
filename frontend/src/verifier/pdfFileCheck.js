@@ -9,7 +9,7 @@ const idle = () => ({ busy: false, status: "", receiptStatus: null, proof: null,
 // Owns one immutable PDF upload. QR discovery is required to authenticate the
 // ordered page records; none of its captures reach the OCR queue before the
 // file proof has settled. The callers own their ordinary photo collection.
-export function createPdfFileCheck({ getPublicKey = () => "", verifyPage = verifyQRedSeals,
+export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = () => null, verifyPage = verifyQRedSeals,
   onBegin = () => {}, onComplete = () => {}, onCredential, scan = scanPdfSeals,
   inspect = inspectFinalPdfReceipt, verifyReceipt = verifyFinalPdfReceipt } = {}) {
   const listeners = new Set();
@@ -33,11 +33,12 @@ export function createPdfFileCheck({ getPublicKey = () => "", verifyPage = verif
     publish({ busy: true, proof: null, receiptStatus: "pending", status: "Checking PDF signatures on this device…" });
     try {
       const seals = [...item.seals];
-      const results = await verifySealCollection(seals, getPublicKey(), verifyPage);
+      const externalKey = getExternalKey();
+      const results = await verifySealCollection(seals, getPublicKey(), verifyPage, externalKey);
       if (!valid()) return;
       // The standalone verifier may resolve its external default key while
       // verifying records. The receipt still has to use that same trusted key.
-      const proof = await verifyReceipt(item.candidate, { publicKey: getPublicKey(), verifiedPages: results,
+      const proof = await verifyReceipt(item.candidate, { publicKey: externalKey?.publicKey || getPublicKey(), verifiedPages: results,
         signal: checking.signal });
       if (!valid()) return;
       const matched = proof.status === "matched";

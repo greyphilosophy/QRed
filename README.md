@@ -21,15 +21,22 @@ and checking work offline once required resources and trust keys are available.
    account. For [local signing](docs/USER_GUIDE.md#local-signing-keys), keep
    Ed25519 for compact seals or choose ML-DSA-65 for post-quantum signatures.
    ML-DSA-65 needs multiple QR codes. Save the private key securely and share
-   only its public key.
+   only its public key. If you [publish that key](docs/EXTERNAL_KEYS.md#publish-a-didweb-key),
+   you can include its public identifier in the seal.
 4. Save the sealed PDF. New outputs include a final-file receipt.
 
 ### Check a printed document or PDF
 
 Open QRed from the printed navigation code or address. Under **Check document**
 choose **Camera** or **File**. If a local-key seal requires an issuer public
-key, open the independently trusted key inside the document check; account
+key, open the independently trusted key inside the document check. Account
 seals use bundled authority keys.
+
+If QRed lacks a key, you may be able to [look it up](docs/USER_GUIDE.md#look-up-a-public-key).
+Only with your approval, the browser contacts the displayed did:web domain
+or cheqd resolver. The host sees the requested identifier and your IP address.
+Confirm the identifier independently. A signature match alone cannot identify
+the signer or authorize an issuer.
 
 - An exact PDF result shows signer information and authenticates the complete
   issued file and ordered signed records without OCR.
