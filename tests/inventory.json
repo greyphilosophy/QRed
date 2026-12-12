@@ -518,7 +518,7 @@
     "frontend/src/qredSealer.test.js": {"features":["seal-format","sealing","security"],"levels":["integration"],"resources":["node"]},
     "frontend/src/qredVerifier.test.js": {"features":["seal-format","security","verification"],"levels":["integration"],"resources":["node"]},
     "frontend/src/registry/admin.test.js": {"features":["security","verification"],"levels":["integration"],"resources":["node"]},
-    "frontend/src/registry/protocol.test.js": {"features":["security","verification"],"levels":["unit"],"resources":["node"]},
+    "frontend/src/registry/protocol.test.js": {"features":["security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/registry/sync.test.js": {"features":["offline","privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/sealBudget.test.js": {"features":["qr","seal-format","sealing"],"levels":["unit"],"resources":["node"]},
     "frontend/src/sealCollection.test.js": {"features":["document-bundles","seal-format","security","verification"],"levels":["integration"],"resources":["node"]},

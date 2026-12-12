@@ -7,10 +7,12 @@ without giving it a signing key. Anyone can retrieve the same file without
 identifying a document, signer or verifier account. No database or account
 attestation Worker is involved.
 
-The upstream build lists **QRed for account attestations only**. It has no
-installed registry signing authority, makes no registry requests and recognizes
-no birth certificate issuers. A configured authority independently approves
-issuers and can also publish an empty signed list. See the
+The verifier pins the [public key](../frontend/src/registry/registry-public-pin.json)
+of registry authority `qred` in the release. The initial
+[signed snapshot](../frontend/public/registry/issuers.jws) is version 1
+with zero approved credential issuers. QRed's authority to sign registry
+updates is separate from its authority to sign account attestations.
+Neither grants authority to issue birth certificates or driver's licenses. See the
 [NAPHSIS assessment](NAPHSIS.md).
 
 ## Bundled account issuers
@@ -136,7 +138,7 @@ type, DID path segments and fragments) match
 | `id` | Canonical HTTPS URL (origin with or without slash, or a path) without credentials, port, query or fragment, or a constrained web DID. Maximum 256 characters. |
 | `organization`, `jurisdiction` | Trimmed display strings, 1–160 UTF-16 units. Reject control characters, bidi controls, lone surrogates and replacement characters. |
 | `domain` | Exact lowercase ASCII hostname of the ID, 2 or more labels, maximum 253 characters, maximum 63 per label. Alphanumeric label ends, interior hyphens allowed, alphabetic final label of at least 2 letters. No wildcard, IP literal or internationalized label. |
-| `credentialTypes` | 1–64 distinct type tokens. The scanner currently checks only `BirthCertificateCredential`. |
+| `credentialTypes` | 1–64 distinct type tokens. The scanner checks `BirthCertificateCredential` and `AamvaDriversLicenseScannableInformation` independently. |
 | `effectiveAt`, `expiresAt` | Increasing timestamps for authorization |
 | `state` | `active`, `suspended` or `revoked` |
 | `keys` | 1–64 key records with distinct IDs and material within the issuer. All approved keys apply to all listed types. |

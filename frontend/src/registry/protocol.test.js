@@ -1,5 +1,6 @@
-import { generateKeyPairSync } from "node:crypto";
-import { base64url, CompactSign } from "jose";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { base64url, CompactSign, decodeJwt } from "jose";
 import { expect, it } from "vitest";
 import { computeKeyId } from "../sealSignature.js";
 import trusted from "../trustedAuthorities.json";
@@ -64,8 +65,22 @@ it("lists only QRed for native attestations and binds its name to the full indep
   expect(() => validateSnapshot({ ...sample, issuers: list.issuers })).toThrow();
 });
 
-it("ships no test anchor, binds the signed bytes to independently installed pins, authority and floor", async () => {
-  expect(registryConfig).toBeNull();
+it("pins only the confirmed QRed authority and authenticates the empty public issuer list", async () => {
+  // Replacing both files with a disposable signing pair would pass a signature-only check.
+  const bytes = readFileSync(new URL("./registry-public-pin.json", import.meta.url));
+  expect(createHash("sha256").update(bytes).digest("hex"))
+    .toBe("fe0d282bcf31250c73f9e1e9257ba6348ee1a917f9106b97acc61fbd2fa614df");
+  expect(registryConfig).toEqual({ authority: "qred", minimumVersion: 1, anchors: [JSON.parse(bytes)] });
+  const token = readFileSync(new URL("../../public/registry/issuers.jws", import.meta.url), "utf8");
+  const issuedAt = Date.parse(decodeJwt(token).issuedAt);
+  const snapshot = await authenticateRegistry(token, registryConfig, issuedAt);
+  expect(snapshot.issuers).toEqual([]);
+  expect(freshness(snapshot, issuedAt)).toBe("current");
+  expect(freshness(snapshot, Date.parse(snapshot.refreshAfter))).toBe("stale");
+  expect(freshness(snapshot, Date.parse(snapshot.expiresAt))).toBe("expired");
+});
+
+it("binds the signed bytes to independently installed pins, authority and floor", async () => {
   const text = JSON.stringify(sample), good = await sign(text);
   expect(await authenticateRegistry(good, config, now)).toEqual(sample);
   for (const policy of [null, { ...config, minimumVersion: 3 }, { ...config, authority: "other" }]) {
