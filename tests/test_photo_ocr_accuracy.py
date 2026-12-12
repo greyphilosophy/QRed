@@ -1,21 +1,77 @@
 """Real OCR accuracy on fictional photographed forms and numeric tables."""
 
 import base64
+import io
 import json
 import os
 import re
 import subprocess
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import expect
 from browser_helpers import continue_to_page_review, OfflineNetworkGuard, show_file_inputs, wait_for_offline_resources
 from photo_verification_helpers import (
     PUBLIC_KEY,
     ROOT,
     dated_form_photos,
+    signed_pages,
     prepare_reader,
     review_differences,
 )
+
+
+@pytest.fixture(scope="module")
+def dispatch_code():
+    text = "Dispatch log\nYear 2027\nRoute Aberdeen\nStatus Approved"
+    return Image.open(io.BytesIO(base64.b64decode(signed_pages(text, 1)[0]["qr"]))).convert("L")
+
+
+@pytest.mark.parametrize("angle", [0, 90, 180, 270])
+@pytest.mark.parametrize("year", ["2027", "2022"])
+def test_landscape_year_at_each_quarter_turn(browser, dispatch_code, year, angle):
+    # Rotate the photographed pixels without EXIF assistance. A successful
+    # decode alone cannot establish upright OCR or a correctly placed overlay.
+    frame = Image.new("L", (2400, 1800), 55)
+    draw = ImageDraw.Draw(frame)
+    draw.rectangle((160, 96, 2239, 1703), fill=255)
+    font = ImageFont.truetype("DejaVuSans.ttf", 54)
+    for i, line in enumerate(["Dispatch log", f"Year {year}", "Route Aberdeen", "Status Approved"]):
+        draw.text((350, 300 + i * 160), line, font=font, fill=15)
+    year_x = 350 + draw.textlength("Year ", font=font)
+    frame.paste(dispatch_code, (2100 - dispatch_code.width, 1540 - dispatch_code.height))
+    image = io.BytesIO()
+    frame.rotate(angle, expand=True).save(image, format="PNG")
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    try:
+        context.route("**/api/keys/default", lambda route: route.fulfill(json={"public_key": PUBLIC_KEY}))
+        page = context.new_page()
+        page.goto(os.environ.get("QRED_BASE_URL", "http://localhost:3000"))
+        show_file_inputs(page)
+        page.locator("#qr-image").set_input_files({
+            "name": "dispatch.png", "mimeType": "image/png", "buffer": image.getvalue()})
+        continue_to_page_review(page)
+        review = page.get_by_role("region", name="Review Page 1 of 1", exact=True)
+        expect(review.get_by_role("heading", name=re.compile("Seal: authenticated"))).to_be_visible()
+        expect(review.locator(".page-check-status.queued, .page-check-status.reading")).to_have_count(0, timeout=60000)
+        if year == "2027":
+            review.get_by_label("Show matching words too").check()
+            expect(review.locator(".photo-legend .different")).to_have_text("OCR differences: 0")
+            expect(review.locator(".photo-legend .uncertain")).to_have_text("OCR uncertain: 0")
+            mark = review.get_by_role("button", name="Matching text: 2027", exact=True)
+        else:
+            cards = review_differences(review)
+            assert any("2027" in card and "2022" in card for card in cards)
+            mark = review.get_by_role("button", name="Different or extra text: 2022", exact=True)
+            expect(review.locator(".photo-legend .different")).to_have_text("OCR differences: 1")
+        expect(mark).to_have_count(1)
+        assert review.locator(".photo-stage img").evaluate("img => [img.naturalWidth, img.naturalHeight]") == [2400, 1800]
+        x, y = mark.evaluate("r => [r.x.baseVal.value, r.y.baseVal.value]")
+        assert year_x - 5 <= x <= year_x + 12 and 455 <= y <= 485
+        if angle == 90 and year == "2022":
+            review.get_by_role("button", name="Rotate page").click()
+            expect(review.locator(".photo-stage img")).to_have_js_property("naturalWidth", 1800, timeout=30000)
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("path", ["/", "/verify.htm"])

@@ -319,7 +319,7 @@ function ScannerView({ onScan, onClose, onCameraFailed, captureButton, captureRe
       returnPayload, autoCapture, sealOnly, diagnosticReport,
       onScan, onReadingPhoto, onReady: setCameraReady,
       onFeedback: (message, failure) => setFeedback(message ? { message, failure } : null),
-      onQuality: setQuality,
+      onQuality: value => { stopGuide.observeQuality?.(value); setQuality(value); },
       onCameraError: message => { setError(message); onCameraFailed(true); },
     });
     captureCoordinatorRef.current = coordinator;

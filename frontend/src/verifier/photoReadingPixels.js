@@ -20,7 +20,7 @@ export function preparePhotoReadingPixels({ data, width, height }) {
       data[i] = data[i + 1] = data[i + 2] = 255;
   }
   const codes = [];
-  let search = data;
+  let search = data, qrTurns;
   try {
     for (let count = 0; count < 8; count++) {
       const code = scanQrImage(search, width, height,
@@ -32,7 +32,13 @@ export function preparePhotoReadingPixels({ data, width, height }) {
       const box = { x0: Math.min(...points.map(p => p.x)), y0: Math.min(...points.map(p => p.y)),
         x1: Math.max(...points.map(p => p.x)), y1: Math.max(...points.map(p => p.y)) };
       const navigation = isQRedEntryLink(text);
-      if ((navigation || decodeSeal(text)) &&
+      const known = navigation || decodeSeal(text);
+      if (known && qrTurns === undefined) {
+        const [left, right] = points;
+        const angle = Math.atan2(right.y - left.y, right.x - left.x);
+        qrTurns = (4 - Math.round(angle * 2 / Math.PI)) % 4;
+      }
+      if (known &&
           (box.x1 - box.x0) * (box.y1 - box.y0) < width * height * .2)
         codes.push(navigation ? { ...box, kind: "navigation", symbol: {
           data: code.data, version: code.version, location: code.location,
@@ -40,6 +46,6 @@ export function preparePhotoReadingPixels({ data, width, height }) {
       if (search === data) search = new Uint8ClampedArray(data);
       if (!maskQrCode(search, width, height, code)) break;
     }
-    return { image: { data, width, height }, codes, corners };
+    return { image: { data, width, height }, codes, corners, qrTurns };
   } finally { if (search !== data) search.fill(0); }
 }

@@ -28,6 +28,7 @@ def test_main_camera_at_one_times_zoom_with_optional_flashlight(browser, path):
             const makeStream = (label, id) => {
                 const canvas = document.createElement('canvas'); canvas.width = 360; canvas.height = 480;
                 canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
+                cameraTest.canvas = canvas;
                 const stream = canvas.captureStream(10), [track] = stream.getVideoTracks();
                 activeTrack = track;
                 Object.defineProperty(track, 'label', { value: label });
@@ -143,6 +144,33 @@ def test_main_camera_at_one_times_zoom_with_optional_flashlight(browser, path):
             }""")
             assert stationary
         expect(page.get_by_text("Show all four page corners. Try a contrasting background, or use Capture now.", exact=True)).to_be_visible()
+        # A dim sheet supplies real edges without tripping the shutter. Keep
+        # the tall sensor while the user rotates the screen, then change paper.
+        page.set_viewport_size({"width": 568, "height": 320})
+        page.evaluate("""() => {
+            const canvas = cameraTest.canvas, ctx = canvas.getContext('2d');
+            window.showSheet = (w, h) => {
+                clearInterval(cameraTest.timer);
+                const draw = () => {
+                    ctx.fillStyle = '#222';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.fillStyle = '#777';
+                    ctx.fillRect((canvas.width-w)/2, (canvas.height-h)/2, w, h);
+                };
+                draw();
+                cameraTest.timer = setInterval(draw, 80);
+            };
+        }""")
+        for width, height in [(324, 250), (266, 438)]:
+            page.evaluate("([w,h]) => showSheet(w,h)", [width, height])
+            page.wait_for_function("""ratio => {
+                const box = document.querySelector('.page-scan-guide').getBoundingClientRect();
+                return Math.abs(box.width / box.height - ratio) < .025;
+            }""", arg=width / height, timeout=7000)
+            paper = page.locator(".page-scan-guide").bounding_box()
+            shutter = page.get_by_role("button", name="Capture now", exact=True).bounding_box()
+            assert shutter["x"] >= paper["x"] + paper["width"]
+        page.evaluate("clearInterval(cameraTest.timer)")
         page.evaluate("setCameraTestHidden(true)")
         assert page.locator("video").evaluate("video => video.srcObject === null")
         assert page.evaluate("cameraTest.stopped") == ["tele", "main"]

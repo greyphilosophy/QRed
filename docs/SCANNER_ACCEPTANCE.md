@@ -33,6 +33,12 @@ never the framing decision, recovered seal, authenticated result, or OCR text.
   margin during the hold. The same page can finish the hold within the
   existing movement tolerance. Clipping, a new scene or a long frame gap
   requires the page to qualify again.
+- `tests/test_photo_ocr_accuracy.py` rotates a synthetic landscape dispatch
+  form through 0°, 90°, 180° and 270° without EXIF correction. Require a
+  valid seal and a matching 2027 or a localized 2022 substitution at the
+  original upright coordinates. Exercise manual clockwise correction too.
+  `frontend/src/verifier/photoOrientation.test.js` checks independent
+  reading without a QR and native-resolution crop coordinates.
 - `tests/test_auto_capture.py`: keep the existing changed-text, mismatched-page
   retake, capture acknowledgement, separate low-resolution preview/native still,
   unavailable/rejected/undersized native-photo, and explicit recovery checks.

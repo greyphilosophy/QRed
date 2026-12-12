@@ -220,8 +220,12 @@ function assessOutline(image, corners, captureOnly, margin, mapping) {
   // photograph. Requiring 420 preview pixels makes capture impossible on
   // low-resolution streams, even while a well-framed page fills the view.
   const minimumSide = captureOnly ? Math.min(420, Math.min(image.width, image.height) * .6) : 420;
-  if (Math.min(width, height) < minimumSide || width * height < image.width * image.height * .28)
-    return { state: "small", message: "Move closer while keeping all four corners visible.", corners };
+  if (Math.min(width, height) < minimumSide || width * height < image.width * image.height * .28) {
+    const sideways = image.height > image.width && width > height && width > image.width * .7;
+    const message = sideways ? "Turn your phone sideways to fill the frame, or turn the paper."
+      : "Move closer while keeping all four corners visible.";
+    return { state: "small", message, corners };
+  }
   const samples = samplePage(image, pixels);
   if (paperBrightness(samples) < DIM_PAPER_LEVEL)
     return { state: "dark", message: `The page looks dim. ${MORE_LIGHT} You can also use Capture now.`,

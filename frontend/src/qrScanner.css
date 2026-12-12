@@ -133,7 +133,7 @@
 .ar-display-scanning:has(.ar-framing:not([hidden])) .ar-collection-progress { right: 21rem; }
 .ar-collection-progress:empty { display: none; }
 
-@media (max-width: 640px) {
+@media (max-width: 479px), (max-width: 640px) and (orientation: portrait), (max-width: 640px) and (min-height: 501px) {
   .ar-display-scanning { min-height: calc(100dvh - 1rem); }
   .ar-camera { --camera-bottom: 17rem; }
   .ar-camera-tools { left: .6rem; right: .6rem; max-width: none; justify-content: flex-end; gap: .3rem; }
@@ -147,18 +147,21 @@
   .ar-display-scanning .ar-controls > :nth-child(2):last-child { grid-column: 1 / -1; }
 }
 
-@media (min-width: 641px) and (max-height: 500px) {
-  /* Use the full video height for an upright page in a short landscape
+@media (orientation: landscape) and (min-width: 480px) and (max-height: 500px) {
+  /* Use the full video height for the page in a short landscape
      window. Keep feedback to its left and camera controls to its right. */
   .ar-camera { --camera-top: .5rem; --camera-bottom: .5rem; --camera-sides: 10.5rem; }
-  .ar-display-scanning:has(.ar-framing:not([hidden])) .ar-collection-progress { left: .75rem; right: auto; width: 8.75rem; }
   .qred-camera-view .ar-display.ar-display-scanning {
-    min-height: max(calc(100dvh - 1rem), 24rem);
+    min-height: max(calc(100dvh - 1rem), 23rem);
   }
   .qred-camera-view .ar-display-scanning:has(.ar-controls > :nth-child(4)) {
-    min-height: max(calc(100dvh - 1rem), 28rem);
+    min-height: max(calc(100dvh - 1rem), 26rem);
   }
-  .ar-camera-tools { flex-direction: column; width: 8.5rem; gap: .25rem; }
+  .ar-camera-tools { flex-direction: column; width: 9rem; gap: .25rem; top: .5rem; right: .5rem; }
+  .ar-display-scanning .ar-camera-tools :is(button, select),
+  .ar-display-scanning .ar-controls button { font-size: .875rem; padding: .35rem; }
+  .ar-display-scanning .ar-collection-progress,
+  .ar-display-scanning:has(.ar-framing:not([hidden])) .ar-collection-progress { right: auto; width: 8.75rem; left: .75rem; }
   .ar-display-scanning .ar-button { min-height: 44px; }
   .ar-scan-feedback:has(.ar-failure-actions) { max-height: calc(100% - 2rem); }
   .ar-display-scanning:has(.ar-failure-actions) .ar-collection-progress {
@@ -172,9 +175,9 @@
   .ar-camera-tools select { width: 100%; }
   .ar-display-scanning .ar-controls {
     left: auto;
-    right: 1rem;
-    bottom: 1rem;
-    width: 8.5rem;
+    right: .5rem;
+    bottom: .5rem;
+    width: 9rem;
     padding: .25rem;
     gap: .25rem;
     transform: none;
@@ -195,16 +198,13 @@
 
 .ar-camera-tools { flex-wrap: wrap; }
 .ar-camera-tools .ar-scan-target { width: 9rem; }
-@media (max-width: 640px) {
+@media (max-width: 479px), (max-width: 640px) and (orientation: portrait), (max-width: 640px) and (min-height: 501px) {
   .ar-camera-tools .ar-scan-target { margin-right: auto; }
   .ar-display-scanning:has(.ar-scan-target:not([hidden])) .ar-collection-progress { top: 7.5rem; left: .75rem; right: .75rem; }
   .ar-display-scanning:has(.ar-scan-target) .ar-camera { --camera-top: 8rem; }
   .ar-display-scanning:has(.ar-scan-target):has(.ar-collection-progress:not(:empty)) .ar-camera { --camera-top: 11rem; }
 }
 
-/* Very narrow landscape screens cannot fit the stacked controls and a usable
-   camera image in one viewport. Keep the task card naturally scrollable rather
-   than collapsing its video or clipping controls; other scanners are unchanged. */
-@media (max-width: 640px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 479px) and (orientation: landscape) {
   .qred-camera-view .ar-display.ar-display-scanning { min-height: 35rem; }
 }

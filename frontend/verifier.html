@@ -128,6 +128,28 @@
       .viewfinder { aspect-ratio: 3 / 4; }
     }
 
+    @media (orientation: landscape) and (max-height: 500px) {
+      main:has(#btnCapture:not([hidden])) { max-width: none; }
+      #scanMode:has(#btnCapture:not([hidden])) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 10rem;
+        column-gap: .75rem;
+      }
+      #scanMode:has(#btnCapture:not([hidden])) .viewfinder {
+        aspect-ratio: auto;
+        height: calc(100dvh - 5rem);
+        margin-bottom: .5rem;
+      }
+      #scanMode:has(#btnCapture:not([hidden])) > .controls {
+        grid-area: 1 / 2 / span 3;
+        flex-flow: column;
+        gap: .25rem;
+        align-self: start;
+      }
+      #scanMode > .controls .btn { min-height: 44px; padding: .35rem; }
+      #scanMode > :is(.status-bar, #clearNotice, #cameraLightHint) { grid-column: 1 / -1; }
+    }
+
     .placeholder {
       display: flex;
       flex-direction: column;
@@ -790,6 +812,7 @@
         requirePageQuality: !sealOnly, sealOnly,
         onQuality: function(quality) {
           if (!active() || state.photoScan || processingCapture || (acquisitionFailed && quality.state === "captured")) return;
+          state.stopPageGuide?.observeQuality(quality);
           lastQuality = { state: quality.state };
           hint.textContent = quality.message;
           readiness.hidden = quality.state !== "hold"; readiness.value = quality.progress;

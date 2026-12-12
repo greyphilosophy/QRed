@@ -61,6 +61,22 @@ function mixedLighting({ smallPage = false } = {}) {
 }
 
 describe("automatic whole-page capture", () => {
+  // A wide sheet can occupy less than 40% of a tall preview's height.
+  // Rotating the same scene must preserve all four edges and the steady hold.
+  it.each([true, false])("captures a centered Letter sheet across the short side (tall preview: %s)", tall => {
+    const [width, height] = tall ? [720, 1280] : [1280, 720];
+    const [w, h] = tall ? [648, 500] : [500, 648];
+    const data = new Uint8ClampedArray(width * height * 4).fill(55);
+    for (let y = (height - h) / 2; y < (height + h) / 2; y++) {
+      const start = y * width + (width - w) / 2;
+      data.fill(245, start * 4, (start + w) * 4);
+    }
+    const gate = createPageCaptureGate();
+    const frames = [0, 150, 300].map(t => gate.update({ data, width, height }, t, { captureOnly: true }));
+    expect(frames.map(frame => frame.state)).toEqual(["hold", "hold", "ready"]);
+    expect(frames[2].corners).toHaveLength(4);
+  });
+
   it("waits for sharp printing inside an already sharp page outline", () => {
     const preview = soft => {
       const image = paper();

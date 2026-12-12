@@ -39,6 +39,7 @@ function pageReview(fields, reading, url, matchFields, failed = false) {
 export function CredentialPageReview({ fields, frame, active, onFinish, matchFields = matchBirthFields }) {
   const [review, setReview] = useState(() => frame ? null : pageReview(fields));
   const [progress, setProgress] = useState();
+  const [turns, setTurns] = useState();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!frame) return;
@@ -47,12 +48,12 @@ export function CredentialPageReview({ fields, frame, active, onFinish, matchFie
     let url;
     async function check() {
       try {
-        const reading = await readBirthPage(frame, { signal, onProgress(event) {
+        const reading = await readBirthPage(frame, { signal, ...(turns !== undefined ? { turns } : {}), onProgress(event) {
           if (!signal.aborted && event.status === "recognizing text") setProgress(event.progress);
         } });
         if (signal.aborted) return;
-        url = URL.createObjectURL(frame);
-        setReview(pageReview(fields, reading, url, matchFields));
+        url = URL.createObjectURL(reading.preview || frame);
+        setReview({ ...pageReview(fields, reading, url, matchFields), turns: reading.turns, preview: reading.preview });
       } catch {
         if (!signal.aborted) setReview(pageReview(fields, null, url, matchFields, true));
       }
@@ -62,7 +63,7 @@ export function CredentialPageReview({ fields, frame, active, onFinish, matchFie
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [frame, fields, attempt, matchFields]);
+  }, [frame, fields, attempt, matchFields, turns]);
   if (!review) return <>
     <p role="status">Reading the page and locating signed fields on this device…</p>
     <progress max="1" value={progress} aria-label="Printed-text recognition" />
@@ -70,7 +71,8 @@ export function CredentialPageReview({ fields, frame, active, onFinish, matchFie
   return <>
     {review.failed && <div role="alert"><p>Text recognition failed. Compare the fields by eye or try again.</p>
       <button type="button" onClick={() => { setReview(null); setProgress(); setAttempt(attempt + 1); }}>Read page again</button></div>}
-    <FieldReview review={review} active={active} frame={frame} onFinish={onFinish} />
+    <FieldReview review={review} active={active} frame={review.preview || frame} onFinish={onFinish}
+      onRotate={() => { setReview(null); setProgress(); setTurns(((review.turns ?? 0) + 1) % 4); }} />
   </>;
 }
 
@@ -79,7 +81,7 @@ function focus(ref) {
   ref.current?.scrollIntoView?.({ block: "start" });
 }
 
-function FieldReview({ review: { values, items, page, located, failed }, active, frame, onFinish }) {
+function FieldReview({ review: { values, items, page, located, failed }, active, frame, onFinish, onRotate }) {
   const flagged = items.filter(item => item.status !== "match");
   const completeMatch = located && !flagged.length;
   const [decisions, setDecisions] = useState({});
@@ -165,6 +167,7 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
         onOverview={page.url ? () => focus(overview) : undefined} onSummary={() => move(index, true)} />
       {page.url && <section className="photo-full-page" aria-label="Full page photo">
         <div className="photo-overview-header"><h4 tabIndex={-1} ref={overview}>Full page</h4>
+          <button type="button" onClick={onRotate}>Rotate page</button>
           {item ? <button type="button" onClick={() => focus(reading)}>Back to reading</button>
             : completeMatch && <button type="button" onClick={() => move(0, true)}>Back to summary</button>}
         </div>

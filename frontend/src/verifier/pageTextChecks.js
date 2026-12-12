@@ -1,3 +1,4 @@
+import { orientPhoto, photoBlob } from "./photoOrientation.js";
 import { createPhotoOcrReader, openPagePhoto } from "./photoOcr.js";
 import { comparePageReading } from "./photoReading.js";
 import { renderPdfPagePhoto } from "./pdfPagePhoto.js";
@@ -85,10 +86,20 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
         canvas = await open(file);
         if (!valid()) return;
         current.canvas = canvas;
+        let preview = file;
+        if (!record.pdfPage && !record.pdfFile) {
+          const oriented = await orientPhoto(canvas, reader, current.abort.signal, record.turns);
+          canvas = oriented.canvas;
+          if (!valid()) return;
+          current.canvas = canvas;
+          record.turns = oriented.turns;
+          if (record.turns) preview = await photoBlob(canvas);
+          if (!valid()) return;
+        }
         record.width = canvas.width; record.height = canvas.height;
         // PDF previews are rendered lazily by the selected page view. Keeping
         // one PNG URL per completed PDF page would defeat the bounded queue.
-        if (!record.pdfFile) record.url = createUrl(file);
+        if (!record.pdfFile) record.url = createUrl(preview);
         publish();
         const words = await reader.read(canvas, event => {
           if (!valid()) return;
@@ -97,6 +108,7 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
           if (record.progress === progress) return;
           record.progress = progress; publish();
         }, { text: record.page.content, evidence: record.page.evidence, file, pageNumber: record.page.page_number,
+          ...(record.turns ? { turns: record.turns } : {}),
           ...(record.pdfPage ? { pdfPage: true } : {}) });
         if (!valid()) return;
         record.comparison = comparePageReading(record.page.content, words, canvas, record.page.evidence, { pageNumber: record.page.page_number });
@@ -143,6 +155,12 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
         release(record); records.delete(id);
       }
       publish(); pump();
+    },
+    rotate(id) {
+      const record = records.get(id);
+      if (!record?.file || record.pdfPage || record.pdfFile || job?.record === record) return;
+      record.turns = ((record.turns ?? 0) + 1) % 4;
+      this.retry(id);
     },
     retry(id) {
       const record = records.get(id);
