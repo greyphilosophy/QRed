@@ -6,6 +6,7 @@ import { IssuerStatus } from "./IssuerStatus.jsx";
 let snapshot, update;
 vi.mock("../registry/sync.js", () => ({
   getRegistrySnapshot: () => snapshot,
+  getLastRegistryCheck: () => null,
   subscribeRegistry: listener => { update = listener; return () => { update = null; }; },
 }));
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -39,7 +40,9 @@ it("withdraws live authorization on suspension, expiry or a stale list even with
   expect(screen.getByText("Issuer recognized")).toBeTruthy();
   act(() => vi.advanceTimersByTime(1000));
   expect(screen.queryByText("Issuer recognized")).toBeNull();
-  expect(screen.getByText(/issuer list is stale/)).toBeTruthy();
+  expect(screen.getByText("Issuer recognized in saved list")).toBeTruthy();
+  expect(screen.queryByText("Authorized to issue birth certificates.")).toBeNull();
+  expect(screen.getByText(/Later changes may be missing/)).toBeTruthy();
   act(() => vi.advanceTimersByTime(1000));
   expect(screen.getByText(/issuer list has expired/)).toBeTruthy();
   act(() => vi.advanceTimersByTime(1000));
@@ -62,4 +65,38 @@ it("asks for a new scan when the missing web key arrives instead of treating an 
   expect(screen.queryByText(/key is not authorized/)).toBeNull();
   expect(screen.queryByText("Issuer recognized")).toBeNull();
   expect(screen.getByText(/Scan again to check the signature/)).toBeTruthy();
+});
+
+it("keeps an exact saved match informational and shows specific problems even without a live check", () => {
+  const now = Date.now(), date = offset => new Date(now + offset).toISOString();
+  const validity = { effectiveAt: date(-100000), expiresAt: date(100000) };
+  const key = { id: "did:web:office.example#one", publicKeyMultibase: "material", ...validity };
+  const issuer = { id: "did:web:office.example", organization: "Example Office", credentialTypes: ["BirthCertificateCredential"],
+    keys: [key], state: "active", ...validity };
+  snapshot = { schema: 3, issuedAt: date(-50000), issuers: [issuer] };
+  const result = { issuer: issuer.id, proofValid: true, keyId: key.id, publicKeyMultibase: key.publicKeyMultibase,
+    credentialType: issuer.credentialTypes[0], created: now - 1000, from: now - 5000, until: now + 100000 };
+  const view = render(<IssuerStatus result={result} />);
+  const heading = screen.getByRole("status");
+  expect(heading.textContent).toBe("Issuer recognized in saved list");
+  expect(heading.parentElement.dataset.recognized).toBe("true");
+  expect(heading.parentElement.dataset.current).toBe("false");
+  expect(screen.getByText(/on the claimed signing date/)).toBeTruthy();
+  expect(screen.queryByText(/unconfirmed|stale|connection|unknown/i)).toBeNull();
+  expect(screen.getByText("Revocation status unavailable")).toBeTruthy();
+  for (const [record, change, message] of [
+    [{ state: "suspended" }, {}, /authorization is suspended/],
+    [{ state: "revoked" }, {}, /authorization has been revoked/],
+    [{ keys: [{ ...key, expiresAt: key.effectiveAt }] }, {}, /excludes this key/],
+    [{}, { publicKeyMultibase: "other" }, /key is not authorized/],
+    [{}, { credentialType: "AamvaDriversLicenseScannableInformation" }, /not authorized to issue driver/],
+    [{}, { proofValid: null }, /Signature unchecked/],
+    [{}, { created: undefined }, /no signing date/],
+    [{}, { created: now - 150000 }, /outside its authorization dates/],
+  ]) {
+    snapshot = { ...snapshot, issuers: [{ ...issuer, ...record }] };
+    view.rerender(<IssuerStatus result={{ ...result, ...change }} />);
+    expect(screen.getByText(message)).toBeTruthy();
+    expect(screen.getByRole("status").parentElement.dataset.recognized).toBe("false");
+  }
 });

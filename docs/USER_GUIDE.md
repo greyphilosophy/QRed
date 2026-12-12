@@ -218,10 +218,12 @@ With only the QR in view, you will need to compare the paper yourself.
    QRed's first list has no approved issuers. While online, the app checks for
    updates at startup and hourly, independently of scans.
    **Issuer list updated** shows when the authority signed the list.
-   For newer lists, **List checked** shows when QRed confirmed the
-   published copy. A saved entry can still explain a signature offline.
-   If current authority is unknown, check your device clock, reconnect
-   and reopen QRed before relying on it. **Revocation status unavailable** refers to the
+   **List checked** shows the last successful check recorded for that
+   copy, when available. **Issuer recognized in saved list** means the
+   signature matches the listed key and the claimed signing date falls
+   within the authorization period for that document type. A missed
+   refresh does not invalidate the signature. Later changes may be missing.
+   If you need current authorization, reconnect and reopen QRed. **Revocation status unavailable** refers to the
    individual certificate. Check with the issuing office if needed.
 3. After the signature passes, QRed automatically reads the page on your
    device. When all fields match, **Review summary** opens automatically.

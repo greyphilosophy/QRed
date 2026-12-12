@@ -10,7 +10,29 @@ const requestOptions = {
   credentials: "omit", referrerPolicy: "no-referrer",
 };
 const cacheKey = "qred.registry.v1." + registryConfig?.authority;
+const checkKey = "qred.registry.lastCheck.v1." + registryConfig?.authority;
 const listeners = new Set();
+const lastChecks = new WeakMap();
+
+export function getLastRegistryCheck(list) {
+  const time = lastChecks.get(list);
+  return Number.isSafeInteger(time) && time >= Date.parse(list.issuedAt) && time <= Date.now() ? time : null;
+}
+
+function rememberCheck(list, hash, time) {
+  lastChecks.set(list, time);
+  try {
+    localStorage.setItem(checkKey, JSON.stringify({ hash, time }));
+  } catch { /* The signed list remains usable without display metadata. */ }
+}
+
+function restoreCheck(list, hash) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(checkKey));
+    if (saved?.hash === hash) lastChecks.set(list, saved.time);
+  } catch { /* Missing check history. */ }
+}
+
 let snapshot = null, published = null, pending = null;
 
 export function getRegistrySnapshot() {
@@ -52,7 +74,9 @@ function withhold(floor) {
 }
 
 function publish(next, stamp) {
-  if (!permits(pending, stamp) || !advances(snapshot, next)) return;
+  const rechecked = next.schema === 1 && published?.hash === stamp.hash &&
+    getLastRegistryCheck(next) > getLastRegistryCheck(snapshot);
+  if (!permits(pending, stamp) || (!advances(snapshot, next) && !rechecked)) return;
   published = stamp;
   pending = null;
   snapshot = freeze(next);
@@ -94,7 +118,10 @@ export function startRegistrySync() {
       const next = await authenticateRegistry(entry.token, registryConfig);
       const stamp = await checkpoint(next, entry.token);
       const latest = readCache();
-      if (!stopped && !latest?.pending && latest?.token === entry.token) publish(next, stamp);
+      if (!stopped && !latest?.pending && latest?.token === entry.token) {
+        restoreCheck(next, stamp.hash);
+        publish(next, stamp);
+      }
     } catch { /* No authenticated cache available. */ }
   }
 
@@ -102,9 +129,11 @@ export function startRegistrySync() {
     if (next.schema < 2 || pending || published?.hash !== stamp.hash) return;
     const checked = { ...next };
     await confirmPublication(checked, bytes, { ...requestOptions, signal });
-    if (signal.aborted || pending || published?.hash !== stamp.hash || !registryClock(checked).checkedAt) return;
+    const { checkedAt } = registryClock(checked);
+    if (signal.aborted || pending || published?.hash !== stamp.hash || !checkedAt) return;
     const latest = readCache();
     if (latest?.pending || latest?.token !== token) return restore();
+    rememberCheck(checked, stamp.hash, checkedAt);
     snapshot = freeze(checked);
     for (const listener of listeners) listener();
   }
@@ -122,7 +151,7 @@ export function startRegistrySync() {
       const token = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
       const next = await authenticateRegistry(token, registryConfig);
       const stamp = await checkpoint(next, token);
-      const eligible = () => (advances(snapshot, next) || (next.schema >= 2 && published?.hash === stamp.hash)) &&
+      const eligible = () => (advances(snapshot, next) || published?.hash === stamp.hash) &&
         ["current", "stale"].includes(freshness(next));
       if (!eligible()) return;
       verified = stamp;
@@ -145,6 +174,7 @@ export function startRegistrySync() {
             return;
           }
         }
+        if (next.schema === 1) rememberCheck(next, stamp.hash, Date.now());
         publish(next, stamp);
         return true;
       });

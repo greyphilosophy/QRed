@@ -243,7 +243,22 @@ lookup. Current authority also needs a successful background check.
 | Expired, schema 1 from signed expiration | Cached records may explain a signature. Current authorization is unknown. |
 | Unavailable, including missing pins, no authenticated copy or clock before issue | No affirmative recognition. Self-contained keys may still verify signatures. |
 
-The UI shows the signed publication time and any current confirmation time in local time. It reevaluates
+The review distinguishes the signed publication date from the last successful
+check on this device. A separate `qred.registry.lastCheck.v1.<authority>`
+entry holds only the SHA-256 of the signing input and the check time. Schema 1
+uses the device time after an authenticated download. Schemas 2 and 3 use
+the server time after a successful publication check. This editable local
+history is for display only. A missing, mismatched or future timestamp is
+omitted. It has no effect on signature verification or current authorization.
+
+A stale list can still show **Issuer recognized in saved list** when the
+proof matches the approved key, issuer, type and claimed signing window.
+The review notes that later changes may be missing and keeps explicit
+warnings for suspensions, revocations, exclusions and mismatches. The
+current authorization flag remains false. A signed schema 1 expiration
+continues to apply.
+
+The UI shows both dates in local time. It reevaluates
 on registry updates, time boundaries and visibility changes. It uses the
 actual key material verified at scan time. A missing web key leaves the
 signature unchecked and fields hidden. Scan again after synchronization.
