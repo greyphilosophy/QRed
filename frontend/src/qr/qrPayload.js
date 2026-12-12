@@ -9,7 +9,7 @@ export function isQRedEntryLink(text) {
 }
 
 export function isQRedSealText(text) {
-  return typeof text === "string" && /^(?:[^#]*#)?QRED[345]:/.test(text);
+  return typeof text === "string" && /^(?:[^#]*#)?QRED[3456]:/.test(text);
 }
 
 export function isMdocEngagement(text) {

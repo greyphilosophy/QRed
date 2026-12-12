@@ -11,9 +11,9 @@ three printed steps: open QRed, scan the large seals, photograph the originals.
 The bundle contains every original page, including pages with readable watermarks
 in the hybrid layout. All its pieces must be collected, in any order, before the
 bundle exposes original pages for verification. The current reader also accepts
-existing QRS3/QRC3, QRS4/QRC4 and lowercase sheet carriers. Refresh saved offline
-readers before scanning a new QRED5 appendix. The original watermark format and
-provider attestation protocol do not change.
+QRS3/QRC3, QRS4/QRC4, QRC6 and lowercase sheet carriers. Refresh saved offline
+readers before scanning an appendix with [ML-DSA-65 records](COMPACT_SEALS_V3.md).
+Older readers may recognize the bundle without understanding its v6 pages.
 
 ## Binary QR transport
 
@@ -43,7 +43,7 @@ decompresses the individual page bodies; recompressing separate deflate streams
 would lose most cross-page savings.
 
 The decoded body begins with a two-byte original page count. Each entry is a
-four-byte record length followed by a complete QRS3 or QRS4 envelope, using
+four-byte record length followed by a complete QRS3, QRS4 or QRS6 envelope, using
 plaintext body encoding. Metadata, identity, signature, page evidence and body
 bytes are retained; only compression flags change. Existing page signatures bind
 the original metadata and uncompressed body, independently of compression.
@@ -65,7 +65,9 @@ A correctly recomputed outer digest cannot make an altered page authenticate.
 Missing keys remain unverified; a bad page signature remains invalid.
 
 The collection deduplicates the same signed page found both in a watermark and
-a bundle. Photo associations retain transport aliases so either scan route can
+a bundle. For a bundled v6 page, the display ID is `H-` followed by the hex
+SHA-256 digest of the signature. The complete signature remains available for
+deduplication and exact PDF verification. Photo associations retain transport aliases so either scan route can
 supply the page image, preferring the newest capture. PDF input uses each embedded
 original-page index to rasterize the original; it never compares a seal sheet as
 if it were an original. Photos taken separately are still selected by the

@@ -1,9 +1,9 @@
 # Final PDF receipts
 
-QRed signs both its page evidence and the finished digital PDF. The page records
-continue to use the existing printed v3/v4 QR formats. A separate final-file
-receipt allows an unchanged digital output to finish verification without OCR
-or content review.
+QRed signs both its page evidence and the finished digital PDF. A separate
+final-file receipt allows an unchanged digital output to finish verification
+without OCR or content review. The receipt uses the same algorithm and key
+as the signed page records.
 
 ## Result and scope
 
@@ -29,7 +29,7 @@ fallbacks and appended-sheet decisions finish before the file receipt is
 created. Let `B` be the resulting complete PDF bytes. The signature binds a new
 domain, a fixed header, and `SHA256(B)`.
 
-Local signing uses the same externally verifiable key as the v3 page records.
+Local signing supports [v3 Ed25519 and v6 ML-DSA-65](COMPACT_SEALS_V3.md).
 Account signing uses a new finalization operation inside the same v4 authority
 session. It sends a digest, byte length and page counts rather than PDF bytes
 or text; the authority derives the expected page-record binding from the
@@ -41,44 +41,50 @@ returning a new file without a receipt.
 
 ## Canonical encoding
 
-One ASCII comment is inserted immediately before the terminal `startxref`
-block. The supported writer profile uses LF separators, a canonical positive
-decimal cross-reference offset and `%%EOF` at the actual end of the file.
-All existing object and cross-reference offsets remain unchanged.
+The writer inserts one contiguous block of ASCII comment lines immediately
+before the terminal `startxref` block. It uses LF separators, a canonical
+positive decimal cross-reference offset and `%%EOF` at the actual end of
+the file. All existing object and cross-reference offsets remain unchanged.
 
-The comment starts with `%QRED-FINAL-PDF-1 `, followed by 162 canonical unpadded
-Base64URL characters and one LF. Its 121 decoded bytes contain:
+| Receipt | Signing mode | Prefix on each line | Lines | Data characters per line | Decoded bytes | Added bytes |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| v1 | 3 (local Ed25519) or 4 (account Ed25519) | `%QRED-FINAL-PDF-1 ` | 1 | 162 | 121 | 181 |
+| v2 | 6 (local ML-DSA-65) | `%QRED-FINAL-PDF-2 ` | 22 | 204 | 3,366 | 4,906 |
+
+Encode the whole receipt as canonical unpadded Base64URL, then split the text
+in order. Each line consists of the prefix including one trailing space,
+the exact number of data characters, and one LF. Issuance reserves the
+applicable added bytes within the 128 MiB file limit. The decoded receipt
+uses this layout.
 
 | Byte offsets | Field |
 | --- | --- |
-| 0 | Signing mode: 3 for local key, 4 for account authority |
+| 0 | Signing mode matching the receipt version above |
 | 1–8 | Signing-key identifier |
 | 9–16 | Byte length of `B`, unsigned big endian |
 | 17–20 | Number of original authenticated page records |
 | 21–24 | Total final PDF pages, including seal sheets |
 | 25–56 | SHA-256 commitment to ordered page signatures |
-| 57–120 | Ed25519 signature |
+| 57–end | 64-byte Ed25519 signature (v1) or 3,309-byte ML-DSA-65 signature (v2) |
 
-The final signature domain is `QRed final PDF receipt v1` followed by a zero
-byte. Its message then contains the full 57-byte header and the 32-byte digest
-of `B`. Every header field, including the local/account mode, is authenticated.
+The signature covers the UTF-8 domain `QRed final PDF receipt v1` or
+`QRed final PDF receipt v2`, followed by a zero byte, the full 57-byte
+header and the 32-byte digest of `B`. Mode 6 uses pure ML-DSA-65 with empty
+context. Every header field, including the signing mode, is authenticated.
 
-The record commitment uses `QRed final PDF ordered page records v1`, a zero
-byte, a four-byte big-endian count, and the ordered fixed-width 64-byte page
-signatures. It binds the particular signing iteration as well as page order.
-Changing QR transport chunks does not change those signed records.
-
-The comment adds **181 bytes**. Issuance reserves that space within the
-128 MiB input/output profile. Base64URL encoding and signature encoding are
-strict; external key files retain the application's existing accepted key
-formats and are normalized to key bytes.
+For the record commitment, hash the UTF-8 domain
+`QRed final PDF ordered page records v1` or
+`QRed final PDF ordered page records v2`, a zero byte, a four-byte
+big-endian count, and the ordered raw page signatures with SHA-256.
+Each signature has the same fixed width as the receipt signature.
+Changing QR transport chunks preserves those signed records.
 
 ## Verification and trust
 
 Inspection copies the upload before asynchronous work and returns an opaque
 candidate, not a verified verdict. Verification reconstructs `B` by removing
-exactly the canonical comment and requires exact re-embedding to reproduce the
-uploaded bytes. It hashes every other byte without trimming, repairing,
+exactly the canonical comment block and requires exact re-embedding to
+reproduce the uploaded bytes. It hashes every other byte without trimming, repairing,
 reserializing, accepting suffixes or searching older revisions for a signature
 that happens to pass.
 

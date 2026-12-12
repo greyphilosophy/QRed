@@ -122,7 +122,7 @@ Clearing cookies is not revocation of stolen copies accompanied by the browser s
 
 ## Compact format and compatibility
 
-Local signatures remain v3. Account attestations use the existing v4 envelope. The provider byte now means `1 = Google`, `2 = Microsoft`, `3 = retired Facebook (verification only)`, `4 = Amazon`; no additional field is added. Name-source byte `1` means that provider's profile. Byte `0` remains readable for legacy self-declared Google names.
+Local signatures use [v3 or v6](COMPACT_SEALS_V3.md). Account attestations use the existing v4 envelope. The provider byte now means `1 = Google`, `2 = Microsoft`, `3 = retired Facebook (verification only)`, `4 = Amazon`; no additional field is added. Name-source byte `1` means that provider's profile. Byte `0` remains readable for legacy self-declared Google names.
 
 Google's signing domain and identity encoding are unchanged, preserving existing Google seals. New providers use `QRed account document attestation v1` followed by a zero byte, then the same timestamp, key ID, encoded identity, and page commitment fields. The provider byte is signed, so changing the claimed provider invalidates the seal. Each v4 seal now omits the former 32-byte per-page salt; the signed timestamp and verified identity continue to bind the commitment to the authentication event. Existing older app copies will not understand new provider IDs; update before verifying these new seals offline.
 

@@ -18,7 +18,9 @@ import { qrFrameAction } from "./qr/decodePhoto.js";
 import * as verifier from "./qredVerifier.js";
 import { createQRedSeals } from "./qredSealer.js";
 import { createQRedQrData, createQRedQrSymbol } from "./qredQr.js";
-import { deriveSigningPublicKey, readVerificationKeyFile } from "./signingKeys.js";
+import { deriveSigningPublicKey, generateSigningKeyPair, readVerificationKeyFile } from "./signingKeys.js";
+import { isLocalSealVersion } from "./signatureProfile.js";
+import { createDocumentBundle } from "./documentBundle.js";
 import { createVerificationSession, collectionProgressMessage } from "./verifier/verificationSession.js";
 import { createScanPhotoCollection } from "./verifier/scanPhotos.js";
 import { createPdfFileCheck } from "./verifier/pdfFileCheck.js";
@@ -65,6 +67,7 @@ function loadStandalone(overrides = {}) {
     terminate() { this.stopped = true; }
   });
   const bindings = {
+    isLocalSealVersion,
     authProvider, startCameraSession, observePageScanGuide, createLiveScanWorker, readVerificationKeyFile, createVerificationSession, collectionProgressMessage, createPdfFileCheck, ...verifier, decodeQRedSeal: verifier.decodeSeal,
     preparePhotoScanner: vi.fn(), scanPhotoInWorker, readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto,
     createScanPhotoCollection: callback => createScanPhotoCollection(callback, async () => new Blob(["frame"], { type: "image/png" })),
@@ -244,6 +247,27 @@ it.each([
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ clearRect() {} });
   fireEvent.click(document.getElementById("btnNewScan"));
   expect(document.getElementById("issuerKeyControls").open).toBe(false);
+});
+
+it("opens the standalone key picker and rechecks an ML-DSA-65 bundle without querying the demo key", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  const keys = await generateSigningKeyPair("ML-DSA-65");
+  const page = await createQRedSeals({ content: "Fictional shipment", ...keys,
+    pageContext: { pageNumber: 1, pageCount: 1 } });
+  const { seals } = await createDocumentBundle([page]);
+  let submit;
+  loadStandalone({ mountPdfSealInput: (_element, callback) => { submit = callback; return { update: vi.fn() }; } });
+  for (const seal of seals) await submit(seal);
+  expect(document.getElementById("resultStatus").textContent).toBe("UNVERIFIED");
+  expect(document.getElementById("issuerKeyControls").open).toBe(true);
+  await document.getElementById("publicKeyFileInput").onchange({ target: { files: [
+    { name: "issuer.txt", size: keys.publicKey.length, text: async () => keys.publicKey },
+  ] } });
+  expect(document.getElementById("resultStatus").textContent).toBe("Seal authenticated");
+  expect(document.getElementById("resultMeta").textContent).toContain("Signature algorithm: ML-DSA-65");
+  expect(document.getElementById("resultContent").textContent).toBe("Fictional shipment");
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("rejects a seal when the standalone verifier imports an unrelated private key", async () => {

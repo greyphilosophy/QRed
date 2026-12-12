@@ -22,7 +22,7 @@
 .pdf-seal-form .seal-primary-action, .pdf-seal-form .seal-secondary-action { display: inline-flex; justify-content: center; align-items: center; gap: .5rem; min-height: 50px; padding: .75rem .875rem; border: 1px solid var(--seal-line); border-radius: 12px; background: var(--seal-panel); color: var(--seal-text); font: inherit; font-size: .94rem; font-weight: 650; text-align: center; cursor: pointer; }
 .pdf-seal-form .seal-primary-action { border-color: var(--seal-action); background: var(--seal-action); color: var(--seal-action-text); }
 .pdf-seal-form button:disabled { opacity: .55; cursor: not-allowed; }
-.pdf-seal-form button:focus-visible, .pdf-seal-form a:focus-visible, .pdf-seal-form input:focus-visible { outline: 3px solid var(--seal-action); outline-offset: 3px; }
+.pdf-seal-form button:focus-visible, .pdf-seal-form a:focus-visible, .pdf-seal-form input:focus-visible, .pdf-seal-form select:focus-visible { outline: 3px solid var(--seal-action); outline-offset: 3px; }
 .pdf-seal-form .seal-inline-action { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: .5rem 0; border: 0; background: transparent; color: var(--seal-action); font: inherit; font-size: .875rem; font-weight: 650; text-align: left; cursor: pointer; }
 .seal-inline-action > span { font-size: 1.25rem; }
 .seal-about-action { margin-bottom: .5rem; }
@@ -39,7 +39,10 @@
 .pdf-seal-form .sealing-method-grid button.seal-private-choice[aria-pressed="true"] { border-color: var(--seal-action); background: var(--seal-soft); color: var(--seal-text); }
 .seal-private-section { border-top: 1px solid var(--seal-line); margin-top: 1.25rem; padding-top: 1.25rem; }
 .seal-private-section h3 { margin: 0 0 .625rem; font-size: 1.06rem; }
-.seal-key-start-actions { display: grid; gap: .65rem; margin-block: 1rem; }
+.seal-key-start-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; margin-block: 1rem; }
+.seal-key-start-actions select { width: 100%; min-height: 44px; padding: .5rem; border: 1px solid var(--seal-line); border-radius: 9px; background: var(--seal-panel); color: var(--seal-text); font: inherit; }
+.seal-key-start-actions .seal-key-help { margin: 0; }
+.seal-key-start-actions .seal-key-help:empty { display: none; }
 .seal-key-start-actions label, .seal-key-label { display: block; color: var(--seal-text); font-size: .94rem; font-weight: 650; }
 .seal-private-section input[type="file"] { max-width: 100%; min-height: 44px; color: var(--seal-muted); font: inherit; font-size: .875rem; }
 .seal-private-section input[type="file"]::file-selector-button { min-height: 44px; padding: .5rem .75rem; margin-right: .5rem; border: 1px solid var(--seal-line); border-radius: 9px; background: var(--seal-panel); color: var(--seal-text); font: inherit; cursor: pointer; }

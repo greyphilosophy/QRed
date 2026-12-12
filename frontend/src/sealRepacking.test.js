@@ -1,6 +1,7 @@
 import { signAsync } from "@noble/ed25519";
 import { describe, expect, it } from "vitest";
 import { createQRedSeals } from "./qredSealer.js";
+import { generateSigningKeyPair } from "./signingKeys.js";
 import { inspectPageSealEnvelope, repackPageSeals, repackPageSealsWithLengths,
   withPageSealTransport } from "./sealRepacking.js";
 import { attestationMessage, pageCommitment } from "./attestation.js";
@@ -63,6 +64,18 @@ describe("optical page-seal repacking", () => {
     const seals = await repackPageSeals([...original.seals.toReversed(), original.seals[0]]);
     expect(seals).toHaveLength(4);
     expect(envelopeOf(seals)).toEqual(envelopeOf(original.seals));
+  });
+
+  it("rebalances a two-code ML-DSA-65 record into four watermarks without resigning", async () => {
+    const pair = await generateSigningKeyPair("ML-DSA-65");
+    const content = "Fictional equipment register. Reference 2047.";
+    const original = await createQRedSeals({ ...pair, content, timestamp, pageContext });
+    expect(original.seals).toHaveLength(2);
+    const seals = await repackPageSeals(original.seals.toReversed());
+    expect(seals).toHaveLength(4);
+    expect(envelopeOf(seals)).toEqual(envelopeOf(original.seals));
+    expect(await verifyQRedSeals(seals, pair.publicKey))
+      .toMatchObject({ status: "VALID", version: "6", content, page_number: 2, page_count: 3 });
   });
 
   it.each(["3", "4"])("retains v%s evidence, signature and identity with unequal part lengths", async version => {

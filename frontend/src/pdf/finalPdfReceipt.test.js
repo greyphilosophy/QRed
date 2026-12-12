@@ -1,3 +1,4 @@
+import { createPublicKey, verify as verifyNode } from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { PDFDocument, rgb } from "pdf-lib";
 import { getPublicKeyAsync, signAsync } from "@noble/ed25519";
@@ -7,6 +8,7 @@ import { verifyQRedSeals } from "../qredVerifier.js";
 import { verifySealCollection } from "../sealCollection.js";
 import { bytesToHex, concatenate, decodeBase64Url, encodeBase64Url, sha256, utf8 } from "../sealFormat.js";
 import { computeKeyId } from "../sealSignature.js";
+import { generateSigningKeyPair } from "../signingKeys.js";
 import {
   FINAL_PDF_RECEIPT_LINE_BYTES, FINAL_PDF_RECEIPT_PREFIX, finalPdfReceiptHeader,
   finalPdfReceiptMessage, finalPdfRecordRoot,
@@ -27,6 +29,7 @@ const line = bytes => bytes.slice(tailAt(bytes) - FINAL_PDF_RECEIPT_LINE_BYTES, 
 const insertLine = (bytes, receipt) => concatenate([bytes.slice(0, tailAt(bytes)), receipt, bytes.slice(tailAt(bytes))]);
 
 async function makeRecords(mode, date = timestamp, changedIdentity = identity) {
+  const keys = mode === 6 ? await generateSigningKeyPair("ML-DSA-65") : { privateKey, publicKey };
   const leaves = await Promise.all(texts.map(async text => bytesToHex(await sha256(utf8.encode(text)))));
   const root = bytesToHex(await sha256(utf8.encode(leaves.join(""))));
   const issued = [], records = [];
@@ -40,12 +43,12 @@ async function makeRecords(mode, date = timestamp, changedIdentity = identity) {
       attestation = { ...metadata, signature: encodeBase64Url(signature), public_key: publicKey };
       issued.push(signature);
     }
-    records.push(await createQRedSeals({ content, privateKey, publicKey, timestamp: date, pageContext: context, attestation }));
+    records.push(await createQRedSeals({ content, ...keys, timestamp: date, pageContext: context, attestation }));
   }
-  const pages = await verifySealCollection(records.flatMap(record => record.seals), publicKey,
+  const pages = await verifySealCollection(records.flatMap(record => record.seals), keys.publicKey,
     (seals, key) => verifyQRedSeals(seals, key, authorities));
   expect(pages.every(page => page.status === "VALID")).toBe(true);
-  return { pages, issued, records };
+  return { pages, issued, records, keys };
 }
 
 function finalizeAccount(fixture = account, metadata = { key_id: keyId, timestamp, identity }) {
@@ -88,6 +91,44 @@ describe("final PDF byte receipts", () => {
     expect(result).toMatchObject({ status: "matched", mode: 3, keyId, originalPages: 2, finalPages: 3,
       pdfLength: base.length, addedBytes: FINAL_PDF_RECEIPT_LINE_BYTES });
     expect(await fileBytes(result.verifiedFile)).toEqual(base);
+  });
+
+  it("authenticates a complete ML-DSA-65 PDF and rejects altered files, comment blocks and page signatures", async () => {
+    const fixture = await makeRecords(6), trusted = { publicKey: fixture.keys.publicKey };
+    const bytes = await fileBytes(await attachFinalPdfReceipt(base, { ...fixture.keys, verifiedPages: fixture.pages }));
+    const result = await verify(bytes, fixture, trusted);
+    expect(result).toMatchObject({ status: "matched", mode: 6, originalPages: 2, finalPages: 3, addedBytes: 4906 });
+    expect(await fileBytes(result.verifiedFile)).toEqual(base);
+    const raster = data => withPdfDocument(new Blob([data]), async pdf => sha256((await renderPdfPage(pdf, 1, 1)).data));
+    expect(await raster(bytes)).toEqual(await raster(base));
+    const end = tailAt(bytes), comments = bytes.slice(end - result.addedBytes, end);
+    const block = new TextDecoder().decode(comments);
+    expect(block).toMatch(/^(?:%QRED-FINAL-PDF-2 [A-Za-z0-9_-]{204}\n){22}$/u);
+    const receipt = decodeFixedBase64(block.replaceAll("%QRED-FINAL-PDF-2 ", "").replaceAll("\n", ""), 3366);
+    const pub = trusted.publicKey.split(":")[1];
+    const nodeKey = createPublicKey({ format: "jwk", key: { kty: "AKP", alg: "ML-DSA-65", pub } });
+    const message = concatenate([ascii("QRed final PDF receipt v2\0"), receipt.slice(0, 57), await sha256(base)]);
+    expect(verifyNode(null, message, nodeKey, receipt.slice(57))).toBe(true);
+    expect((await rejected(bytes, fixture, { publicKey: "" })).status).toBe("untrusted");
+    expect((await rejected(bytes, fixture, { publicKey })).status).toBe("untrusted");
+
+    // The page signatures can all be authentic while the PDF bytes or only
+    // the final signature have changed. Both cases must leave exact-file mode.
+    const edited = bytes.slice(), changedSignature = bytes.slice();
+    edited[7] ^= 1;
+    changedSignature[end - 2] = bytes[end - 2] === 65 ? 66 : 65;
+    for (const changed of [edited, changedSignature]) {
+      expect(inspectFinalPdfReceipt(changed).status).toBe("candidate");
+      expect((await rejected(changed, fixture, trusted)).status).toBe("invalid");
+    }
+    const changedPages = fixture.pages.map((page, i) => ({ ...page, record_id: fixture.pages[1 - i].record_id }));
+    expect((await rejected(bytes, { pages: changedPages }, trusted)).status).toBe("invalid");
+    // Rewrapping can preserve every decoded byte and the file size.
+    const rewrapped = ascii(block.replace(/(.)\n(%QRED-FINAL-PDF-2 )/u, "\n$2$1"));
+    for (const malformed of [rewrapped, comments.slice(223), concatenate([comments, comments]),
+      concatenate([comments.slice(0, 223), ascii("% extra\n"), comments.slice(223)])]) {
+      expect(inspectFinalPdfReceipt(insertLine(base, malformed)).status).toBe("invalid");
+    }
   });
 
   it("authenticates account output with a bounded final request and the authority trust map", async () => {

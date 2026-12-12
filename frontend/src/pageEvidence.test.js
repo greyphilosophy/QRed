@@ -133,6 +133,8 @@ describe("signed binary page references", () => {
 });
 
 describe("optional evidence budget", () => {
+  // Optional coordinates and thumbnails must fit in the carriers the required
+  // evidence needs, even when the account identity size is still unknown.
   it("never increases the text's QR count, including unknown Google identity sizes", () => {
     const count = (size, attested) => size <= 2953 ? 1 : Math.ceil(size / (attested ? 2929 : 2913));
     for (const attested of [false, true]) for (const multiple of [false, true]) {
@@ -146,6 +148,18 @@ describe("optional evidence budget", () => {
         }
       }
     }
+  });
+  it.each([false, true])("reserves a full ML-DSA-65 signature before spending spare QR space (multipage %s)", async multiple => {
+    const options = { version: "6", multiple, encodingStrategy: "plaintext", maxPageSeals: 2 };
+    const limit = 2 * (2953 - 40) - (4 + (multiple ? 53 : 17) + 3309);
+    expect(evidenceBodyBudget(1, options)).toBe(limit);
+    expect(evidenceBodyBudget(limit + 1, options)).toBe(0);
+    const page = { ...base, text: "x".repeat(limit), lines: [], image };
+    const plan = await planPageEvidence(page, options);
+    expect(plan.body.length).toBe(limit);
+    expect(plan.pageEvidence).toBeNull();
+    await expect(planPageEvidence({ ...page, text: page.text + "x" }, options))
+      .rejects.toThrow(/2-QR limit.*appended seal sheets/);
   });
   it("spends spare space on positions and a thumbnail without adding a QR", async () => {
     const plan = await planPageEvidence({ ...base, lines, image, blank: false }, { encodingStrategy: "plaintext" });

@@ -1,6 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQRedSeals } from "../qredSealer.js";
+import { generateSigningKeyPair } from "../signingKeys.js";
 import { verifySealCollection } from "../sealCollection.js";
 import { verifyQRedSeals } from "../qredVerifier.js";
 import { renderSealedPdf } from "./renderSealedPdf.js";
@@ -117,6 +118,20 @@ describe("adaptive transport fallback accounting", () => {
     expect(before.width === after.width && before.height === after.height &&
       before.data.every((value, index) => value === after.data[index])).toBe(true);
     expect(first).toEqual(original);
+  }, 20_000);
+
+  it("routes an oversized ML-DSA-65 record directly to the complete backup", async () => {
+    const pair = await generateSigningKeyPair("ML-DSA-65");
+    const content = "a".repeat(9000);
+    const first = await createQRedSeals({ ...pair, content, encodingStrategy: "plaintext",
+      maxPageSeals: 4096, pageContext: { pageNumber: 1, pageCount: 1 } });
+    expect(first.seals).toHaveLength(5);
+    const result = await renderSealedPdf({ file: await source(1, [792, 1008]),
+      pageSealResults: [first], pagesWithText: [true] });
+    expect(preflight.checks).toEqual([]);
+    expect(result.sheetCount).toBe(1);
+    expect(await verifySealCollection(result.sheetSeals, pair.publicKey))
+      .toMatchObject([{ status: "VALID", version: "6", content }]);
   }, 20_000);
 
   // A sheet can expose only the first four of many chunks. Never turn

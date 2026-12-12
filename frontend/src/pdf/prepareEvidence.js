@@ -7,26 +7,26 @@ import { planPageEvidence } from "./pageEvidencePlan.js";
 // evidence is reusable. Each seal attempt builds fresh commitments and QRs.
 const selections = new WeakMap();
 
-function preparationFor(owner, source, attested, encodingStrategy) {
+function preparationFor(owner, source, version, encodingStrategy) {
   if (!owner) return null;
   const previous = selections.get(owner);
-  if (previous?.source === source && previous.attested === attested && previous.encodingStrategy === encodingStrategy) return previous;
-  const next = { source, attested, encodingStrategy, pages: new Map() };
+  if (previous?.source === source && previous.version === version && previous.encodingStrategy === encodingStrategy) return previous;
+  const next = { source, version, encodingStrategy, pages: new Map() };
   selections.set(owner, next);
   return next;
 }
 
-export async function prepareEvidence({ file, source, attested, encodingStrategy, pageScalingStrategy, pageLayouts,
+export async function prepareEvidence({ file, source, version, encodingStrategy, pageScalingStrategy, pageLayouts,
   preparationCache, signal, onProgress }) {
   const { readPdfPagesWithEvidence } = await loadPdfTools();
-  const cache = preparationFor(preparationCache, source, attested, encodingStrategy);
+  const cache = preparationFor(preparationCache, source, version, encodingStrategy);
   const layout = number => layoutFor(number, pageScalingStrategy, pageLayouts);
   const problems = [];
   const plans = await readPdfPagesWithEvidence(file, async page => {
     const { maxPageSeals, compactWatermarks, mode } = layout(page.pageNumber);
     try {
       const plan = await planPageEvidence(page, {
-        attested, multiple: page.pageCount > 1, encodingStrategy, maxPageSeals, compactWatermarks,
+        version, multiple: page.pageCount > 1, encodingStrategy, maxPageSeals, compactWatermarks,
       });
       signal?.throwIfAborted();
       const { body, pageEvidence, text, hasPdfText, pageNumber, pageCount, ocrUnavailable } = plan;

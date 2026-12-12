@@ -84,8 +84,9 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
   }
   const tryWatermarks = policies.some(policy => policy.watermark);
   if (tryWatermarks) progress.planningContext = createWatermarkPlanningContext(file);
+  const allowPartial = index => policies[index].sheets && originalRecords[index].version !== "6";
   const watermarkRecords = pageSealResults.map((record, index) => ({ ...record,
-    seals: policies[index].sheets ? record.seals.slice(0, MAX_PDF_SEALS) : record.seals }));
+    seals: allowPartial(index) ? record.seals.slice(0, MAX_PDF_SEALS) : record.seals }));
   const recovered = new Map();
   // A logo or embedded graphic does not make a text page unsuitable for a
   // watermark. Placement and rendered recovery determine which seals fit.
@@ -99,7 +100,9 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
   }
   let plannedWatermarkLayout = null;
   if (tryWatermarks) {
-    const watermarkPages = pagesWithText.map((_, index) => index).filter(index => policies[index].watermark && pagesWithText[index]);
+    const watermarkPages = pagesWithText.map((_, index) => index).filter(index =>
+      policies[index].watermark && pagesWithText[index] &&
+      (!policies[index].sheets || watermarkRecords[index].seals.length <= MAX_PDF_SEALS));
     if (watermarkPages.length) {
       plannedWatermarkLayout = await planPdfWatermarks(file, watermarkRecords, watermarkPages, progress);
       for (const index of watermarkPages) if (!plannedWatermarkLayout[index]) {
@@ -141,7 +144,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
         onFailure: (index, reason) => { failureReasons[index + 1] = reason; },
         onPartial: (index, parts, layout) => {
           survivingParts.set(index, parts);
-          if (policies[index].sheets && parts.length > (recovered.get(index)?.parts.length || 0)) recovered.set(index, { parts, layout });
+          if (allowPartial(index) && parts.length > (recovered.get(index)?.parts.length || 0)) recovered.set(index, { parts, layout });
         },
       });
     }
@@ -287,7 +290,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
     let restored = false;
     for (const number of [...fallbackPages]) {
       const index = number - 1;
-      if (!policies[index].sheets || !pagesWithText[index] || pageSealResults[index].seals.length < 2) continue;
+      if (!allowPartial(index) || !pagesWithText[index] || pageSealResults[index].seals.length < 2) continue;
       const partial = await partialWatermark(file, watermarkRecords, index, recovered.get(index), progress);
       if (!partial) continue;
       onPageParts[index] = partial.parts;

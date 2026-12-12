@@ -445,6 +445,7 @@
     import { createScanPhotoCollection } from "./src/verifier/scanPhotos.js";
     import { mountPdfSealInput } from "./src/verifier/mountPdfSealInput.jsx";
     import { readVerificationKeyFile } from "./src/signingKeys.js";
+    import { isLocalSealVersion } from "./src/signatureProfile.js";
     import { authProvider } from "./src/authProviders.js";
     import { createVerificationSession, collectionProgressMessage } from "./src/verifier/verificationSession.js";
     import { createPdfFileCheck } from "./src/verifier/pdfFileCheck.js";
@@ -708,6 +709,7 @@
             // Reuse an already fetched public key for later local recovery.
             // Scanning never fetches a key or trusts one carried by a seal.
             state.defaultPublicKey = typeof keys?.public_key === "string" ? keys.public_key : "";
+            state.demoKeyOnly = keys?.source !== "worker-environment";
             return keys;
           })
           .catch(function() {
@@ -718,7 +720,9 @@
     }
 
     async function verifyWithDefaultKey(seals, publicKey) {
-      var result = await verifyQRedSeals(seals, publicKey);
+      var result = await verifyQRedSeals(seals, publicKey, undefined, {
+        demoKeyOnly: !state.publicKey && state.demoKeyOnly,
+      });
       if (publicKey || result.status !== "UNVERIFIED" || seals.some(function(seal) {
         return decodeQRedSeal(seal)?.version === "4";
       })) return result;
@@ -740,8 +744,8 @@
 
     collection.subscribe(function() {
       var hasLocalSeals = collection.getSnapshot().seals.some(function(seal) {
-        return decodeQRedSeal(seal)?.version === "3";
-      }) || collection.getSnapshot().results.some(result => result.version === "3");
+        return isLocalSealVersion(decodeQRedSeal(seal)?.version);
+      }) || collection.getSnapshot().results.some(result => isLocalSealVersion(result.version));
       if (hasLocalSeals && !hadLocalSeals) issuerKeyControls.open = true;
       hadLocalSeals = hasLocalSeals;
       updatePhotoComparison();
@@ -1006,7 +1010,9 @@
       progressFill.style.width = Math.min(100, collected / total * 100) + "%";
       progressContainer.style.display = "block";
       var active = decodeSeal(progress.activeSeal);
-      var result = snapshot.results.find(function(result) { return result.document_id === active.documentId; });
+      var result = snapshot.results.find(function(result) {
+        return result.document_id === active.documentId || result.bundle_id === active.documentId;
+      });
       if (progress.finished) {
         stopScanning();
         btnScan.textContent = "Check document";
@@ -1101,6 +1107,9 @@
       }
       if (payload.key_id) {
         rm.innerHTML += "<div class='meta-item'><strong>Key ID:</strong> " + escapeHtml(payload.key_id) + "</div>";
+      }
+      if (payload.algorithm) {
+        rm.innerHTML += "<div class='meta-item'><strong>Signature algorithm:</strong> " + escapeHtml(payload.algorithm) + "</div>";
       }
       if (payload.timestamp) {
         var clock = payload.attestation ? "attestation server clock" : "signer’s clock";

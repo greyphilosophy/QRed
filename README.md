@@ -18,7 +18,10 @@ and checking work offline once required resources and trust keys are available.
    Optionally [edit individual pages](docs/USER_GUIDE.md#edit-individual-pages)
    to change the layout or position a QR code.
 3. Choose a local private key or a configured Google, Microsoft or Amazon
-   account. Save the private key securely and share only its public key.
+   account. For [local signing](docs/USER_GUIDE.md#local-signing-keys), keep
+   Ed25519 for compact seals or choose ML-DSA-65 for post-quantum signatures.
+   ML-DSA-65 needs multiple QR codes. Save the private key securely and share
+   only its public key.
 4. Save the sealed PDF. New outputs include a final-file receipt.
 
 ### Check a printed document or PDF

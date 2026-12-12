@@ -10,6 +10,7 @@ __pycache__/
 .dev.vars.*
 *.private-key.txt
 qred-ed25519-private-key*.txt
+qred-ml-dsa-65-private-key*.txt
 .pytest_cache/
 .venv/
 dist/

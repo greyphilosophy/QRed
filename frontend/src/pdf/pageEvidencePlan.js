@@ -1,5 +1,6 @@
 import { encodePageEvidence, encodeVisualReference, PageEvidenceSizeError } from "../pageEvidence.js";
 import { MAX_ENCODED_IDENTITY_BYTES } from "../attestation.js";
+import { signatureAlgorithm } from "../signatureProfile.js";
 import { encodedBodyCandidates, selectBodyEncoding } from "../sealCompression.js";
 import { chunkHeaderBytes, MAX_CHUNKS, sealEnvelopeOverhead, utf8 } from "../sealFormat.js";
 import { evidenceBodyBudget, MAX_PDF_SEALS, recordCapacity, recordQrCount } from "../sealBudget.js";
@@ -33,8 +34,16 @@ function readableFooterCapacity(page, count, version) {
   return printed === 1 ? payload : printed * (payload - chunkHeaderBytes(version));
 }
 
-export async function planPageEvidence(page, { attested = false, multiple = false, encodingStrategy = "automatic",
-  maxPageSeals = MAX_PDF_SEALS, compactWatermarks = false } = {}) {
+export async function planPageEvidence(page, options = {}) {
+  const { version = options.attested ? "4" : "3", multiple = false, encodingStrategy = "automatic",
+    maxPageSeals = MAX_PDF_SEALS, compactWatermarks = false } = options;
+  const minimumHeader = sealEnvelopeOverhead({ version, multiple });
+  const maximumHeader = sealEnvelopeOverhead({ version, multiple, identityBytes: MAX_ENCODED_IDENTITY_BYTES });
+  const capacity = recordCapacity(maxPageSeals, version);
+  if (minimumHeader >= capacity) {
+    throw new PageLayoutError([{ pageNumber: page.pageNumber || 1,
+      reason: `${signatureAlgorithm(version)} signatures require multiple QR codes. Choose a layout with appended seal sheets.` }]);
+  }
   const { text, width, height, lines, image, blank, ocrReadings, ocrBaseline } = page;
   const record = { text, width, height, blank };
   if (blank) {
@@ -52,8 +61,7 @@ export async function planPageEvidence(page, { attested = false, multiple = fals
     record.layout = { mode: 3, lines };
     record.ocrBaseline = ocrBaseline;
   }
-  const withoutBaseline = () => planPageEvidence({ ...page, ocrBaseline: undefined, ocrBaselineOmitted: "capacity" },
-    { attested, multiple, encodingStrategy, maxPageSeals, compactWatermarks });
+  const withoutBaseline = () => planPageEvidence({ ...page, ocrBaseline: undefined, ocrBaselineOmitted: "capacity" }, options);
   let chosen;
   try {
     chosen = record.layout ? encodePageEvidence(record) : null;
@@ -73,22 +81,16 @@ export async function planPageEvidence(page, { attested = false, multiple = fals
   }
   const requiredBody = chosen ?? utf8.encode(text);
   const baseLength = await encodedBodyLength(requiredBody, encodingStrategy);
-  const minimumHeader = sealEnvelopeOverhead({ attested, multiple });
-  const capacity = recordCapacity(maxPageSeals, attested);
-  if (ocrBaseline && baseLength + minimumHeader + (attested ? MAX_ENCODED_IDENTITY_BYTES : 0) > capacity)
-    return withoutBaseline();
+  if (ocrBaseline && baseLength + maximumHeader > capacity) return withoutBaseline();
   if (baseLength + minimumHeader > capacity) {
     const remedy = maxPageSeals < MAX_CHUNKS ? "Choose a layout with appended seal sheets." : "Split this page's content.";
     throw new PageLayoutError([{ pageNumber: page.pageNumber || 1, reason: `This page exceeds the ${maxPageSeals}-QR limit. ${remedy}` }]);
   }
-  const budgetOptions = { attested, multiple, maxPageSeals };
-  let budget = evidenceBodyBudget(baseLength, budgetOptions);
+  let budget = evidenceBodyBudget(baseLength, options);
   if (originalRequired) {
     const originalLength = await encodedBodyLength(originalRequired, encodingStrategy);
-    const version = attested ? "4" : "3";
     const count = recordQrCount(baseLength + minimumHeader, version);
-    const maximumHeader = minimumHeader + (attested ? MAX_ENCODED_IDENTITY_BYTES : 0);
-    budget = Math.min(budget, evidenceBodyBudget(originalLength, budgetOptions),
+    budget = Math.min(budget, evidenceBodyBudget(originalLength, options),
       readableFooterCapacity(page, count, version) - maximumHeader);
     if (baseLength > budget) return withoutBaseline();
   }

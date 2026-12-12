@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { decodeSeal } from "./qredVerifier.js";
+import { decodeSeal, verifyQRedSeals } from "./qredVerifier.js";
+import { isLocalSealVersion } from "./signatureProfile.js";
 import { isPaperFile, isPaperPdf } from "./mdoc/MdocPaperComparison.jsx";
 import { MdocResult } from "./mdoc/MdocResult.jsx";
 import { isMdocFile, useMdoc } from "./mdoc/useMdoc.js";
@@ -24,6 +25,9 @@ export function useSealVerification() {
   const snapshot = useSyncExternalStore(collection.subscribe, collection.getSnapshot);
   const [publicKey, setPublicKeyState] = useState("");
   const publicKeyRef = useRef("");
+  const demoKeyOnly = useRef(false);
+  const verifyPage = useCallback((seals, key) =>
+    verifyQRedSeals(seals, key, undefined, { demoKeyOnly: demoKeyOnly.current }), []);
   const [notice, setNotice] = useState("");
   const [hasActivity, setHasActivity] = useState(false);
   const [scanImages, setScanImages] = useState({ photos: [], notice: "" });
@@ -39,7 +43,7 @@ export function useSealVerification() {
     clearCredential(); clearMdoc(); textChecks.clear(); photoCollection.clear(); collection.reset();
     setHasActivity(true); setNotice(""); setScanningState(false);
   }, [clearCredential, clearMdoc, textChecks, photoCollection, collection]);
-  const [pdfFileCheck] = useState(() => createPdfFileCheck({ getPublicKey: () => publicKeyRef.current,
+  const [pdfFileCheck] = useState(() => createPdfFileCheck({ getPublicKey: () => publicKeyRef.current, verifyPage,
     onBegin: beginNewDocument,
     onCredential: (text, frame) => { void checkCredential(text, frame); },
     onComplete: ({ seals, results, images }) => {
@@ -62,14 +66,15 @@ export function useSealVerification() {
     if (value) beginPhotoCheck();
     setScanningState(value);
   }, [beginPhotoCheck]);
-  const setPublicKey = useCallback(value => {
+  const setPublicKey = useCallback((value, demo = false) => {
     const next = typeof value === "function" ? value(publicKeyRef.current) : value;
-    if (next === publicKeyRef.current) return;
+    if (next === publicKeyRef.current && demoKeyOnly.current === demo) return;
+    demoKeyOnly.current = demo;
     publicKeyRef.current = next; setPublicKeyState(next);
     if (pdfFileCheck.hasSource()) return pdfFileCheck.reverify();
     textChecks.clear();
-    return collection.verify(next);
-  }, [collection, pdfFileCheck, textChecks]);
+    return collection.verify(next, verifyPage);
+  }, [collection, pdfFileCheck, textChecks, verifyPage]);
   useEffect(() => photoCollection.bindResults(snapshot.results), [photoCollection, snapshot.results]);
   useEffect(() => () => { pdfFileCheck.dispose(); photoCollection.clear(); textChecks.dispose(); }, [pdfFileCheck, photoCollection, textChecks]);
   const clear = useCallback(() => {
@@ -93,8 +98,8 @@ export function useSealVerification() {
     fetch("/api/keys/default", { signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
       .then((keys) => {
-        if (cancelled || !keys?.public_key) return;
-        setPublicKey((current) => current || keys.public_key);
+        if (cancelled || publicKeyRef.current || !keys?.public_key) return;
+        setPublicKey(keys.public_key, keys.source !== "worker-environment");
       })
       .catch(() => {})
       .finally(() => clearTimeout(timer));
@@ -128,9 +133,9 @@ export function useSealVerification() {
     }
     setNotice("");
     const captured = photoCollection.capture(text, frame, { replace: replaceImage, originalPage, documentId, pdfPage });
-    if (collection.add(text)) return Promise.all([captured, collection.verify(publicKeyRef.current)]);
+    if (collection.add(text)) return Promise.all([captured, collection.verify(publicKeyRef.current, verifyPage)]);
     return captured;
-  }, [photoCollection, collection, snapshot.session, sourceEpoch, markActivity, beginPhotoCheck, checkCredential]);
+  }, [photoCollection, collection, snapshot.session, sourceEpoch, markActivity, beginPhotoCheck, checkCredential, verifyPage]);
 
   return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages, credential, mdoc, openMdoc, attachPaper, paperCandidate,
     scanning, setScanning, textChecks, clear, hasActivity, markActivity, pdfFileCheck, pdfCheck, beginPhotoCheck, sourceEpoch,
@@ -170,7 +175,8 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
   useEffect(() => {
     if ((credential?.state === "signed" || mdoc) && fileDetails.current) fileDetails.current.open = false;
   }, [credential, mdoc]);
-  const hasLocalSeals = seals.some(seal => decodeSeal(seal)?.version === "3") || results.some(result => result.version === "3");
+  const hasLocalSeals = seals.some(seal => isLocalSealVersion(decodeSeal(seal)?.version)) ||
+    results.some(result => isLocalSealVersion(result.version));
   useEffect(() => {
     if (hasLocalSeals && issuerKeyDetails.current) issuerKeyDetails.current.open = true;
   }, [hasLocalSeals]);
@@ -305,6 +311,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
         </>}
         {result.timestamp && <p>{result.metadata_authenticated ? (result.attestation ? "Seal time (attestation server clock)" : "Seal time (signer’s clock)") : "Claimed seal time"}: <time dateTime={result.timestamp}>{result.timestamp}</time></p>}
         {result.key_id && <p>Key ID: {result.key_id}</p>}
+        {result.algorithm && <p>Signature algorithm: {result.algorithm}</p>}
         {result.pdf && <p>Page {result.page_number} of {result.page_count}</p>}
         {result.document_root && <p>Document fingerprint: {result.document_root}</p>}
         {result.error_message && <p>{result.error_message}</p>}

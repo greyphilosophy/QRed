@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { decodeSigningKey, deriveSigningPublicKey, generateSigningKeyPair, readSigningKeyFile } from "./signingKeys.js";
-import { encodeBase64Url } from "./sealSignature.js";
+import { deriveSigningPublicKey, generateSigningKeyPair, normalizeSigningKey, readSigningKeyFile, signingKeyAlgorithm } from "./signingKeys.js";
+import { ED25519 } from "./signatureProfile.js";
 
 function saveText(text, filename) {
   const url = URL.createObjectURL(new Blob([text + "\n"], { type: "text/plain;charset=utf-8" }));
@@ -17,6 +17,8 @@ function saveText(text, filename) {
 export function useSigningKeys(onUsePublicKey) {
   const [privateKey, setPrivateKeyValue] = useState("");
   const [publicKey, setPublicKey] = useState("");
+  const [newAlgorithm, setNewAlgorithm] = useState(ED25519);
+  const algorithm = publicKey ? signingKeyAlgorithm(publicKey) : null;
   const [status, setStatus] = useState("");
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -34,6 +36,10 @@ export function useSigningKeys(onUsePublicKey) {
   }, [privateKey]);
 
   useEffect(() => {
+    if (algorithm) setNewAlgorithm(algorithm);
+  }, [algorithm]);
+
+  useEffect(() => {
     if (typeof window === "undefined" || window.__qredTestMode !== true) return;
     window.__qredPublicKeys = publicKey;
     return () => { delete window.__qredPublicKeys; };
@@ -47,9 +53,9 @@ export function useSigningKeys(onUsePublicKey) {
   async function generate() {
     if ((privateKey || publicKey) && !window.confirm("Replace the current keys with a new pair? Save your private key first if you want to reuse it.")) return;
     setBusy(true);
-    reportStatus("Generating an Ed25519 key pair in this browser...");
+    reportStatus(`Generating an ${newAlgorithm} key pair in this browser...`);
     try {
-      const keys = await generateSigningKeyPair();
+      const keys = await generateSigningKeyPair(newAlgorithm);
       derivedFor.current = keys.privateKey;
       setPrivateKeyValue(keys.privateKey);
       setPublicKey(keys.publicKey);
@@ -87,8 +93,8 @@ export function useSigningKeys(onUsePublicKey) {
 
   function save(kind) {
     try {
-      const key = encodeBase64Url(decodeSigningKey(kind === "private" ? privateKey : publicKey, kind));
-      saveText(key, `qred-ed25519-${kind}-key.txt`);
+      const key = normalizeSigningKey(kind === "private" ? privateKey : publicKey, kind);
+      saveText(key, `qred-${signingKeyAlgorithm(key).toLowerCase()}-${kind}-key.txt`);
       reportStatus(kind === "private"
         ? "Private key ready to save to your device. This file is unencrypted: keep it private and store it securely."
         : "Public key ready to save to your device. Share this key with anyone who needs to verify your seals.");
@@ -99,8 +105,7 @@ export function useSigningKeys(onUsePublicKey) {
 
   function useForVerification() {
     try {
-      const key = encodeBase64Url(decodeSigningKey(publicKey, "public"));
-      onUsePublicKey(key);
+      onUsePublicKey(normalizeSigningKey(publicKey, "public"));
       reportStatus("Public key selected for verification on this device. It will be used when you check your seals.");
     } catch (error) {
       reportStatus(error.message, true);
@@ -108,7 +113,7 @@ export function useSigningKeys(onUsePublicKey) {
   }
 
   return {
-    privateKey, publicKey, status, error, busy, visible,
+    privateKey, publicKey, algorithm, newAlgorithm, setNewAlgorithm, status, error, busy, visible,
     setPrivateKey(value) { setPrivateKeyValue(value); reportStatus(""); },
     toggleVisibility() { setVisible(value => !value); },
     generate, openFile, save, useForVerification,
