@@ -6,11 +6,10 @@ import { computeKeyId } from "../sealSignature.js";
 import trustedAuthorities from "../trustedAuthorities.json";
 import {
   decodeFinalPdfReceipt, encodeFinalPdfReceipt, finalPdfReceiptHeader, finalPdfReceiptMessage,
-  finalPdfRecordRoot, finalPdfReceiptProfile, MAX_FINAL_PDF_BYTES,
+  finalPdfRecordRoot, finalPdfReceiptProfile, finalPdfReceiptProfileForLine, MAX_FINAL_PDF_BYTES,
 } from "../finalPdfReceiptFormat.js";
 
 const TAIL_BYTES = 2048;
-const multiline = finalPdfReceiptProfile(6);
 const candidateStates = new WeakMap();
 const ascii = bytes => String.fromCharCode(...bytes);
 
@@ -29,8 +28,13 @@ function terminalComments(bytes, trailerIndex) {
     start++;
     const line = ascii(bytes.subarray(start, cursor));
     if (line.trim() && !/^[\t \f\0]*%/u.test(line)) break;
-    if (line.startsWith(multiline.prefix)) lowerBound = Math.max(0, trailerIndex - TAIL_BYTES - multiline.addedBytes);
-    if (line.trimStart().startsWith("%QRED-FINAL-PDF")) candidates.push({ line, start });
+    if (line.trimStart().startsWith("%QRED-FINAL-PDF")) {
+      const profile = finalPdfReceiptProfileForLine(line);
+      if (!candidates.length && profile?.lines > 1) {
+        lowerBound = Math.max(0, trailerIndex - TAIL_BYTES - profile.addedBytes);
+      }
+      candidates.push({ line, start, profile });
+    }
     cursor = start - 1;
   }
   return { candidates, limited: false };
@@ -58,14 +62,14 @@ function receiptBlock(receipt) {
 }
 
 function readReceiptBlock({ candidates, index }) {
-  const { prefix, lines, addedBytes, bytes } = candidates[0].line.startsWith(multiline.prefix)
-    ? multiline : finalPdfReceiptProfile(3);
+  const { profile } = candidates[0];
   const start = candidates.at(-1).start;
-  if (candidates.length !== lines || start + addedBytes !== index || candidates.some(item => !item.line.startsWith(prefix))) {
+  if (!profile || candidates.length !== profile.lines || start + profile.addedBytes !== index ||
+      candidates.some(item => item.profile !== profile)) {
     throw new Error("The final PDF receipt is malformed, displaced or duplicated");
   }
-  const encoded = candidates.map(item => item.line.slice(prefix.length)).reverse().join("");
-  return { receipt: decodeFixedBase64(encoded, bytes), start };
+  const encoded = candidates.map(item => item.line.slice(profile.prefix.length)).reverse().join("");
+  return { receipt: decodeFixedBase64(encoded, profile.bytes), start };
 }
 
 function embed(base, receipt) {

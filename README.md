@@ -19,9 +19,10 @@ and checking work offline once required resources and trust keys are available.
    to change the layout or position a QR code.
 3. Choose a local private key or a configured Google, Microsoft or Amazon
    account. For [local signing](docs/USER_GUIDE.md#local-signing-keys), keep
-   Ed25519 for compact seals or choose ML-DSA-65 for post-quantum signatures.
-   ML-DSA-65 needs multiple QR codes. Save the private key securely and share
-   only its public key. If you [publish that key](docs/EXTERNAL_KEYS.md#publish-a-didweb-key),
+   Ed25519 (the default) for the smallest seals. For post-quantum signatures,
+   ML-DSA-44 can fit a small page in one QR code. ML-DSA-65 offers a higher
+   security category and needs multiple codes. Save the private key securely
+   and share only its public key. If you [publish that key](docs/EXTERNAL_KEYS.md#publish-a-didweb-key),
    you can include its public identifier in the seal.
 4. Save the sealed PDF. New outputs include a final-file receipt.
 

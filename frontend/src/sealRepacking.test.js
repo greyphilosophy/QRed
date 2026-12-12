@@ -66,16 +66,26 @@ describe("optical page-seal repacking", () => {
     expect(envelopeOf(seals)).toEqual(envelopeOf(original.seals));
   });
 
-  it("rebalances a two-code ML-DSA-65 record into four watermarks without resigning", async () => {
-    const pair = await generateSigningKeyPair("ML-DSA-65");
+  it.each([
+    ["ML-DSA-65", "6", 2],
+    ["ML-DSA-44", "7", 1],
+  ])("rebalances an %s record into four watermarks without resigning", async (algorithm, version, count) => {
+    const pair = await generateSigningKeyPair(algorithm);
     const content = "Fictional equipment register. Reference 2047.";
     const original = await createQRedSeals({ ...pair, content, timestamp, pageContext });
-    expect(original.seals).toHaveLength(2);
-    const seals = await repackPageSeals(original.seals.toReversed());
-    expect(seals).toHaveLength(4);
-    expect(envelopeOf(seals)).toEqual(envelopeOf(original.seals));
-    expect(await verifyQRedSeals(seals, pair.publicKey))
-      .toMatchObject({ status: "VALID", version: "6", content, page_number: 2, page_count: 3 });
+    expect(original.seals).toHaveLength(count);
+    const balanced = await repackPageSeals(original.seals.toReversed());
+    const lengths = (await inspectPageSealEnvelope(balanced)).partLengths;
+    lengths[0] -= 100;
+    lengths[3] += 100;
+    const unequal = await repackPageSealsWithLengths(balanced, lengths);
+    expect((await inspectPageSealEnvelope(unequal)).partLengths).toEqual(lengths);
+    for (const seals of [balanced, unequal]) {
+      expect(seals).toHaveLength(4);
+      expect(envelopeOf(seals)).toEqual(envelopeOf(original.seals));
+      expect(await verifyQRedSeals(seals, pair.publicKey))
+        .toMatchObject({ status: "VALID", version, content, page_number: 2, page_count: 3 });
+    }
   });
 
   it.each(["3", "4"])("retains v%s evidence, signature and identity with unequal part lengths", async version => {

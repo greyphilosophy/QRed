@@ -23,15 +23,22 @@ closing or refreshing the original tab.
 Under **Private key (offline)**, select an option from **New key algorithm**
 and choose **Generate key pair**.
 
-- **Ed25519** is the default. A small page record can fit in one QR code.
-- **ML-DSA-65** adds a post-quantum signature to each page and the finished
-  PDF. Each page signature alone needs more than one QR code. Use automatic
-  placement or **Separate seal pages**. A manually placed single square
-  cannot hold it. Recipients need an updated QRed verifier.
+- **Ed25519** is the default and uses the least space.
+- **ML-DSA-44** is the compact post-quantum option. A short page can fit
+  in one QR code. Longer pages may need multiple codes or extra sheets.
+- **ML-DSA-65** targets a higher security category. Each page signature
+  alone needs more than one QR code. Choose automatic placement or
+  **Separate seal pages**. A manually placed single square cannot hold it.
+
+The selected key signs every page and the finished PDF. Both post-quantum
+options require a compatible verifier. Ask recipients to update any saved
+offline copies. The [number of codes](COMPACT_SEALS_V3.md#multiple-qrs-for-one-page)
+depends on the signature, page evidence and any public key identifier.
 
 To reuse a key, open its private key file or paste the complete saved text.
-QRed recognizes the algorithm and derives the public key. Changing the
-algorithm for a new pair does not convert a saved key or update earlier seals.
+QRed recognizes the algorithm and derives the public key. The selector
+only affects newly generated pairs. To switch algorithms, generate a new
+pair and share its public key. Keep the old public key for earlier seals.
 
 Use **Save private key** and keep that file secure. It is unencrypted and
 anyone holding it can sign as you. Use **Save public key** to share only
@@ -39,7 +46,7 @@ the public file through a trusted channel. **Use public key to verify** selects
 it on this device. QRed keeps keys in memory without uploading or saving them
 in browser storage. Signing leaves the document and seal contents readable.
 
-Key files have a 4 KiB limit. ML-DSA-65 files carry a [QRed prefix](COMPACT_SEALS_V3.md#local-key-files)
+Key files have a 4 KiB limit. ML-DSA files carry a [QRed prefix](COMPACT_SEALS_V3.md#local-key-files)
 that must stay intact. Existing Ed25519 files contain one raw 32-byte seed
 or public key in Base64URL or standard Base64. PEM, SSH, hex and expanded
 private keys are unsupported.
@@ -148,10 +155,10 @@ PDFs, photos, saved scan ZIPs and ISO mdoc files. Start with the document.
 For a local seal, obtain the issuer’s public key independently through a
 trusted channel. In the app or standalone verifier, expand **Optional:
 issuer public key** and choose **Open issuer public key file**. QRed checks
-the key against the signature algorithm automatically. For ML-DSA-65, the
-usual file is `qred-ml-dsa-65-public-key.txt`. Collect all QR pieces before
-relying on the result. Account seals use bundled authority keys. Unknown
-authorities remain unverified.
+the key against the signature algorithm automatically. For ML-DSA, use
+`qred-ml-dsa-44-public-key.txt` or `qred-ml-dsa-65-public-key.txt` as
+appropriate. Collect all QR pieces before relying on the result. Account
+seals use bundled authority keys. Unknown authorities remain unverified.
 
 An unchanged PDF with a valid final-file receipt, complete authenticated
 ordered records and appropriate trust can finish as **Exact PDF verified**

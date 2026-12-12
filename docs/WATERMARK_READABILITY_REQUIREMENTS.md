@@ -35,13 +35,15 @@ position. A page-specific watermark still requires on-page recovery, even
 when other pages use seal sheets. An issuer choosing an exact square uses
 WM-15. All layouts retain the verification instructions required by WM-14.
 
-An [ML-DSA-65 page](COMPACT_SEALS_V3.md) needs more than one QR code.
-The editor returns a single-square choice to the issuer for a different
-layout. Automatic placement with seal sheets prints a complete four-part
-watermark when it passes preflight. If a page needs more than four parts
-or the full set fails preflight, QRed leaves that page free of partial QR
-codes and appends a complete document bundle. A partial set would produce
-a separate incomplete scan alongside the authenticated backup.
+An [ML-DSA-44 page](COMPACT_SEALS_V3.md#multiple-qrs-for-one-page) can fit
+one QR code. An ML-DSA-65 page always needs multiple codes. If a single
+square cannot hold the complete record, the editor asks for another layout.
+For either ML-DSA option, automatic placement with seal sheets prints a
+single or complete four-part watermark when it passes preflight. If a page
+needs more than four parts or the full set fails preflight, QRed leaves that
+page free of partial QR codes and appends a complete document bundle.
+A partial set would produce a separate incomplete scan alongside the
+authenticated backup.
 
 | ID | Requirement | Automated acceptance | Physical/UX acceptance |
 | --- | --- | --- | --- |
@@ -51,7 +53,7 @@ a separate incomplete scan alongside the authenticated backup.
 `pageAligned: false`. Both modes use the same page-image workload and the
 same production payload verification; partially visible modules are tested,
 not clean crops. | Compare black and colored text overlays on actual prints. |
-| **WM-04** | Initially use one page-filling code when the record fits; otherwise split it into **exactly four balanced QR pieces**, omitting standardized two- and three-piece watermark layouts. The verified optical retries in WM-06 may split an otherwise fitting single code or redistribute bytes unequally across four pieces. All four pieces remain necessary. A 2×2 page grid should not require **four separate internal quiet zones**; it may reconstruct them in memory once the page is rectified. Every representation must preserve the exact signed envelope. | A synthetic page with four adjacent rectangular QR grids, **zero internal quiet zones**, and a partially obscured finder reconstructs **all four distinct chunks** out of order into a valid signed page. Unequal allocation preserves v3, v4 and v6 envelope bytes, identity and evidence. A missing chunk remains incomplete. | One camera/page-scan workflow, no manual selection of quadrant codes. |
+| **WM-04** | Initially use one page-filling code when the record fits; otherwise split it into **exactly four balanced QR pieces**, omitting standardized two- and three-piece watermark layouts. The verified optical retries in WM-06 may split an otherwise fitting single code or redistribute bytes unequally across four pieces. All four pieces remain necessary. A 2×2 page grid should not require **four separate internal quiet zones**; it may reconstruct them in memory once the page is rectified. Every representation must preserve the exact signed envelope. | A synthetic page with four adjacent rectangular QR grids, **zero internal quiet zones**, and a partially obscured finder reconstructs **all four distinct chunks** out of order into a valid signed page. Repacking preserves v3, v4, v6 and v7 envelope bytes, identity and evidence, including for unequal allocations. A missing chunk remains incomplete. | One camera/page-scan workflow, no manual selection of quadrant codes. |
 | **WM-05** | Never count a visible `QRED.ORG` marker, a guessed bitmap, an incorrect page alignment, or an unverified chunk as a valid seal. Keep existing full-byte, digest, signature and trusted-authority checks. | Signed-payload verification after synthetic recovery; blank/foreground-only page and missing-part negative controls; existing verifier/security regression suite. | Any uncertainty must lead to a retry or clear fallback, not "verified". |
 | **WM-06** | Prefer a full-page rectangular watermark when its modules meet the printed-size limit; graphics estimates alone must not bypass its exact-payload PDF and photo-like preflight. Require an additional low-contrast, unevenly illuminated print check for page-aligned layouts, with page discovery and a skewed view for recognized formats. Quadrants without navigation can retry straight-on. Start at 10% black; if it fails, retry the same full-page geometry once at 13% black. Then try the strongest higher ECC level that fits the existing symbols and physical module limit at 10%, followed for a single symbol by four balanced H-level symbols containing the identical signed envelope. Render at most one existing-symbol ECC candidate and one balanced four-part candidate. A partly recovered four-H layout may then try at most two unequal allocations, guided by original-page ink/graphic coverage and actual failed-part indexes. Use recipient spare capacity before increasing grid density; retain H correction, 10% ink and physical module limits. Every candidate must pass the same checks before the verified square/footer/sheet fallbacks. Preserve original page dimensions when a watermark passes. Navigation QR is optional; a visible verification instruction is required by WM-14. | The two-panel ECC fixture succeeds with one M symbol; the dense fictional notice succeeds with four H symbols. The asymmetric source-PDF fixture must reject its incomplete balanced preflight and recover all unequal parts from clean and softened final-output photos. Preserve stronger-ink, verified-square, opaque-page/footer, minimum-module-size and input-integrity regressions. Forced-failure tests preserve original transport, complete sheet bundles, cancellation and rollback after later rejection. A rejected rectangle must allow a smaller verified square inside its former footprint. | Verify printed copy with phone. No silent false positive or inaccessible tiny fallback code. |
 | **WM-07** | Preserve conventional QR geometry and multipart support for current byte-mode records, offline operation, bounded scan workload, document text, and the current signed format. Retired padding-format images are intentionally unsupported after PR #163. | Existing `scanQrImage.test.js`, `qredVerifier.test.js`, `scanPdf.test.js`, `test_network_privacy.py`, and the complete CI suite. | Re-seal old padding-format documents and verify printed byte-mode replacements. |
@@ -70,11 +72,12 @@ not clean crops. | Compare black and colored text overlays on actual prints. |
   **WM-01, WM-02, WM-03, WM-04, WM-05 and WM-08** against production functions.
   Tests were written before the geometry decoder (test-driven development), are
   never skipped and are not satisfied by a mocked decoder or visible marker.
-- `frontend/src/pdf/pageLayouts.test.js` checks single-square rejection,
-  whole-PDF recovery from an appended sheet for a 300 × 340 point page
-  and an exact-file match with ML-DSA-65. The oversized-record test in
-  `frontend/src/pdf/adaptiveWatermarkFallback.test.js` covers the
-  five-part case.
+- `frontend/src/pdf/pageLayouts.test.js` checks a single visible ML-DSA-44
+  code on a rendered page and an exact-file match. For ML-DSA-65 it checks
+  single-square rejection, whole-PDF recovery from an appended sheet for a
+  300 × 340 point page and an exact-file match. The oversized-record test in
+  `frontend/src/pdf/adaptiveWatermarkFallback.test.js` covers the five-part
+  case for both ML-DSA choices.
 - Existing tests named in **WM-06 and WM-07** must also remain green.
 - The new acceptance suite runs in its own GitHub Actions job; the PR must
   remain **draft** until all jobs pass. Do not change the threshold to match

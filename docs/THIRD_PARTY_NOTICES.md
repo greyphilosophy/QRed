@@ -51,8 +51,10 @@ locked dependencies, @noble/hashes, @peculiar/utils and bytestreamjs.
 ## Post-quantum signatures
 
 The browser uses the pinned `@noble/post-quantum` package to generate local
-ML-DSA-65 keys, sign and verify page records and final PDF receipts, and verify
-issuer registry signatures. The distribution notice includes the MIT licenses
+ML-DSA-44 and ML-DSA-65 keys, sign and verify page records and final PDF receipts,
+and verify ML-DSA-65 issuer registry signatures. It uses `@noble/hashes` directly
+for SHA-256 identifiers on single-code and bundled ML-DSA records.
+The distribution notice includes the MIT licenses
 for this package, `@noble/curves` and `@noble/hashes`.
 
 ## Scope of the inventory

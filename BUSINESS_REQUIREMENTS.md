@@ -30,7 +30,7 @@ Contract: [PAGE_REFERENCES](docs/PAGE_REFERENCES.md).
 
 Authenticate complete signed records using an independently trusted issuer public key or bundled account authority. Missing, conflicting, invalid or untrusted evidence cannot establish complete authentication. Key IDs and provider profile identities are not legal identity or organizational authority.
 
-Support local signing with Ed25519 by default and ML-DSA-65 by choice. Both verifier routes must check each record with the algorithm specified by its version and a matching independent public key. Use the same algorithm and key for the finished PDF. If the chosen signature and required evidence cannot fit, offer layout recovery without changing the signing algorithm.
+Support local signing with Ed25519 by default and a choice of ML-DSA-44 or ML-DSA-65 for post-quantum signatures. Allow a single QR code for a complete ML-DSA-44 record that fits. Both verifier routes must check each record with the algorithm specified by its version and a matching independent public key. Use the same algorithm and key for the finished PDF. If the chosen signature and required evidence cannot fit, offer layout recovery without changing the signing algorithm.
 
 Allow an optional signed issuer identifier in local seals. Check available keys locally first. For an unknown key, a recipient can use an independently confirmed identifier to retrieve a candidate key from a supported did:web host or cheqd. Verify the original signature locally and name the source. A lookup cannot establish identity, grant authority, replace a failed signature or override an exclusion.
 

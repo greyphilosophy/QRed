@@ -1,4 +1,5 @@
-import { isLocalSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
+import { sha256 as sha256Sync } from "@noble/hashes/sha2.js";
+import { ED25519, isLocalSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
 import { isSealDid, MAX_ISSUER_DID_BYTES } from "./registry/identifiers.js";
 import { decodeIdentity, encodeIdentity } from "./identityCodec.js";
 import { bytesToHex, concatenate, decodeBase64Url, encodeBase64Url, hexToBytes, strictUtf8, utf8 } from "./byteCodec.js";
@@ -6,7 +7,7 @@ import { bytesToHex, concatenate, decodeBase64Url, encodeBase64Url, hexToBytes, 
 export { bytesEqual, bytesToHex, concatenate, decodeBase64Url, encodeBase64Url, hexToBytes,
   sha256, signedContentBytes, strictUtf8, utf8 } from "./byteCodec.js";
 
-// QRed v3/v6 local signatures and v4 account attestations share compact transport.
+// QRed local signatures and v4 account attestations share compact transport.
 // URLs are a copy/paste representation only; the QR carries these raw bytes.
 export const DEFAULT_BOOTSTRAP_URL = "https://qred.org/";
 export const MAX_SEAL_TEXT_BYTES = 8 * 1024 * 1024;
@@ -78,7 +79,7 @@ export function encodeMetadata(metadata) {
       bytes.set(hexToBytes(root.slice(0, 32), 16), 19);
     }
   } else {
-    // QRS3 and QRS6 share local metadata, including the full document root.
+    // Local records share local metadata, including the full document root.
     view.setBigUint64(1, BigInt(milliseconds));
     bytes.set(hexToBytes(keyId, 8), 9);
     if (multiple) {
@@ -172,6 +173,10 @@ export function encodeChunk(digest, index, count, data, version = "3") {
   return concatenate([header, data]);
 }
 
+export function pageDocumentId({ algorithm, signature }) {
+  return algorithm === ED25519 ? `S-${encodeBase64Url(signature)}` : `H-${bytesToHex(sha256Sync(signature))}`;
+}
+
 export function decodeTransport(bytes) {
   if (bytes.length > MAX_QR_PAYLOAD_BYTES) throw new Error("Seal exceeds QR capacity");
   if (isSheetCarrier(bytes)) { // Lowercase q indicates a seal sheet.
@@ -181,7 +186,7 @@ export function decodeTransport(bytes) {
   }
   if (pageVersion(bytes, "S")) {
     const envelope = decodeEnvelope(bytes);
-    return { ...envelope, format_id: `QRED${envelope.version}`, document_id: `S-${encodeBase64Url(envelope.signature)}`,
+    return { ...envelope, format_id: `QRED${envelope.version}`, document_id: pageDocumentId(envelope),
       chunk_number: 0, total_chunks: 1, multipart: false, bytes };
   }
   if (hasMagic(bytes, DOCUMENT_CHUNK_MAGIC)) {
@@ -220,9 +225,13 @@ export function sealSheetString(seal) {
   return sealString(bytes);
 }
 
+export function isSealFragment(fragment) {
+  return /^QRED[34567]:/.test(fragment);
+}
+
 export function qrPayloadBytes(value) {
   const fragment = value.includes("#") ? value.slice(value.indexOf("#") + 1) : value;
-  if (!/^QRED[3456]:/.test(fragment)) return utf8.encode(value);
+  if (!isSealFragment(fragment)) return utf8.encode(value);
   const encoded = fragment.slice(6);
   if (!encoded || encoded.length > Math.ceil(MAX_QR_PAYLOAD_BYTES / 3) * 4 || !/^[A-Za-z0-9_-]+$/.test(encoded)) throw new Error("Invalid compact seal encoding");
   const bytes = decodeBase64Url(encoded);

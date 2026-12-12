@@ -84,7 +84,7 @@ export async function renderSealedPdf({ file, pageSealResults, pagesWithText, pa
   }
   const tryWatermarks = policies.some(policy => policy.watermark);
   if (tryWatermarks) progress.planningContext = createWatermarkPlanningContext(file);
-  const allowPartial = index => policies[index].sheets && originalRecords[index].version !== "6";
+  const allowPartial = index => policies[index].sheets && ["3", "4"].includes(originalRecords[index].version);
   const watermarkRecords = pageSealResults.map((record, index) => ({ ...record,
     seals: allowPartial(index) ? record.seals.slice(0, MAX_PDF_SEALS) : record.seals }));
   const recovered = new Map();

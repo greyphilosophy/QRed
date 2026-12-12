@@ -29,7 +29,7 @@ fallbacks and appended-sheet decisions finish before the file receipt is
 created. Let `B` be the resulting complete PDF bytes. The signature binds a new
 domain, a fixed header, and `SHA256(B)`.
 
-Local signing supports [v3 Ed25519 and v6 ML-DSA-65](COMPACT_SEALS_V3.md).
+Local signing supports [v3 Ed25519, v6 ML-DSA-65 and v7 ML-DSA-44](COMPACT_SEALS_V3.md).
 Account signing uses a new finalization operation inside the same v4 authority
 session. It sends a digest, byte length and page counts rather than PDF bytes
 or text; the authority derives the expected page-record binding from the
@@ -50,6 +50,7 @@ the file. All existing object and cross-reference offsets remain unchanged.
 | --- | --- | --- | ---: | ---: | ---: | ---: |
 | v1 | 3 (local Ed25519) or 4 (account Ed25519) | `%QRED-FINAL-PDF-1 ` | 1 | 162 | 121 | 181 |
 | v2 | 6 (local ML-DSA-65) | `%QRED-FINAL-PDF-2 ` | 22 | 204 | 3,366 | 4,906 |
+| v3 | 7 (local ML-DSA-44) | `%QRED-FINAL-PDF-3 ` | 17 | 204 on lines 1–16, 39 on line 17 | 2,477 | 3,626 |
 
 Encode the whole receipt as canonical unpadded Base64URL, then split the text
 in order. Each line consists of the prefix including one trailing space,
@@ -65,16 +66,20 @@ uses this layout.
 | 17–20 | Number of original authenticated page records |
 | 21–24 | Total final PDF pages, including seal sheets |
 | 25–56 | SHA-256 commitment to ordered page signatures |
-| 57–end | 64-byte Ed25519 signature (v1) or 3,309-byte ML-DSA-65 signature (v2) |
+| 57–end | 64-byte Ed25519 signature (v1), 3,309-byte ML-DSA-65 signature (v2) or 2,420-byte ML-DSA-44 signature (v3) |
 
-The signature covers the UTF-8 domain `QRed final PDF receipt v1` or
-`QRed final PDF receipt v2`, followed by a zero byte, the full 57-byte
-header and the 32-byte digest of `B`. Mode 6 uses pure ML-DSA-65 with empty
-context. Every header field, including the signing mode, is authenticated.
+Both domains below use the receipt revision from the table. Substitute the
+single ASCII digit `1`, `2` or `3` for `N`. For example, mode 7 uses the
+receipt domain `QRed final PDF receipt v3` and the record domain
+`QRed final PDF ordered page records v3`.
+
+The signature covers the UTF-8 domain `QRed final PDF receipt vN`, followed
+by a zero byte, the full 57-byte header and the 32-byte digest of `B`.
+Modes 6 and 7 use pure ML-DSA with an empty context. Every header field,
+including the signing mode, is authenticated.
 
 For the record commitment, hash the UTF-8 domain
-`QRed final PDF ordered page records v1` or
-`QRed final PDF ordered page records v2`, a zero byte, a four-byte
+`QRed final PDF ordered page records vN`, a zero byte, a four-byte
 big-endian count, and the ordered raw page signatures with SHA-256.
 Each signature has the same fixed width as the receipt signature.
 Changing QR transport chunks preserves those signed records.

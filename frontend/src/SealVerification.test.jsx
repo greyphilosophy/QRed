@@ -123,19 +123,20 @@ const issuerDid = did + "#doc";
 const lookupUrl = "https://records.example/.well-known/did.json";
 
 function publishKey(key = publicKey) {
-  const jwk = key.startsWith("QRed-ML-DSA-65-public:")
-    ? { kty: "AKP", alg: "ML-DSA-65", pub: key.split(":")[1] }
+  const pq = /^QRed-(ML-DSA-44|ML-DSA-65)-public:(.+)$/.exec(key);
+  const jwk = pq
+    ? { kty: "AKP", alg: pq[1], pub: pq[2] }
     : { kty: "OKP", crv: "Ed25519", x: key.replace(/=$/, "") };
   return Response.json({ id: did, assertionMethod: [
     { id: "#doc", type: "JsonWebKey", controller: did, publicKeyJwk: jwk },
   ] });
 }
 
-it.each(["Ed25519", "ML-DSA-65"])("rechecks %s signatures locally only after consent and never saves the key", async algorithm => {
+it.each(["Ed25519", "ML-DSA-44", "ML-DSA-65"])("rechecks %s signatures locally only after consent and never saves the key", async algorithm => {
   const keys = await generateSigningKeyPair(algorithm);
   const record = await createQRedSeals({ content: "Private text", ...keys, issuerDid,
     pageContext: { pageNumber: 1, pageCount: 1 } });
-  const { seals } = algorithm === "Ed25519" ? record : await createDocumentBundle([record]);
+  const { seals } = algorithm === "ML-DSA-65" ? await createDocumentBundle([record]) : record;
   const requests = [];
   fetch.mockImplementation(async url => {
     if (url === "/api/keys/default") return Response.json({ public_key: publicKey, source: "worker-environment" });
@@ -360,10 +361,13 @@ it("opens an issuer key locally and rechecks collected seals, preserving the key
   expect(fetch.mock.calls.length).toBe(requestsBefore);
 });
 
-it.each(["page", "bundle"])("requests an ML-DSA-65 key for a %s even with a preloaded demo key", async transport => {
+it.each([
+  ["ML-DSA-44", "page"], ["ML-DSA-44", "bundle"],
+  ["ML-DSA-65", "page"], ["ML-DSA-65", "bundle"],
+])("requests an %s key for a %s even with a preloaded demo key", async (algorithm, transport) => {
   const demo = publicKey.replace(/=$/, "");
   fetch.mockResolvedValue({ ok: true, json: async () => ({ public_key: demo, source: "static-demo" }) });
-  const keys = await generateSigningKeyPair("ML-DSA-65");
+  const keys = await generateSigningKeyPair(algorithm);
   const page = await createQRedSeals({ content: "Post-quantum delivery", ...keys,
     pageContext: { pageNumber: 1, pageCount: 1 } });
   const { seals } = transport === "page" ? page : await createDocumentBundle([page]);
@@ -378,7 +382,7 @@ it.each(["page", "bundle"])("requests an ML-DSA-65 key for a %s even with a prel
   await screen.findByRole("heading", { name: "INVALID", hidden: true });
   selectKey(keys.publicKey);
   await screen.findByRole("heading", { name: "Seal authenticated", hidden: true });
-  expect(screen.getByText("Signature algorithm: ML-DSA-65")).toBeTruthy();
+  expect(screen.getByText(`Signature algorithm: ${algorithm}`)).toBeTruthy();
   expect(fetch.mock.calls.length).toBe(requests);
 });
 
