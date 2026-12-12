@@ -14,8 +14,19 @@ Both builds copy the signed snapshot to `/registry/issuers.jws`. The verifier
 bundles QRed's public ML-DSA-65 pin independently. After deployment, check
 that an anonymous GET returns the exact exported bytes with status 200,
 `Content-Type: application/jose` and `Cache-Control: no-store`. Check that a
-fresh browser caches the authenticated version at startup. Publish the next
-signed snapshot before its predecessor's `refreshAfter` deadline.
+fresh browser caches the authenticated version at startup. Existing
+schema 1 files retain their original deadlines. Schema 2 lists require
+a new offline signature only on changes.
+
+For schema 2 current authorization, deploy the same-origin
+[publication check](TRUSTED_ISSUERS.md#schema-2-freshness) with the asset.
+Both Worker configurations route `/api/registry/freshness` automatically.
+No secret, scheduled job or database is needed. Check a GET with a fresh
+`X-QRed-Nonce` of 64 lowercase hex digits. Verify `Cache-Control: no-store`,
+the exact nonce, server time and the SHA-256 of the deployed JWS. Check
+independent regions after each deployment. A static-only mirror still
+supports historical lookup. A missing or mismatched check cannot establish
+current authority. Never roll back the file during a code rollback.
 
 For another authority, replace the public pin, authority ID, version floor
 and signed file together using the [administrator guide](REGISTRY_ADMIN.md).

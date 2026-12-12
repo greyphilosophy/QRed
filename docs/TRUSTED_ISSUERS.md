@@ -1,11 +1,12 @@
-# QRed trusted issuer registry v1
+# QRed trusted issuer registry
 
 The [authority workstation](REGISTRY_ADMIN.md) approves issuers and signs
 a complete, public list. The website distributes one static file. An
 independent operator can run both roles or give an app host the signed bytes
 without giving it a signing key. Anyone can retrieve the same file without
-identifying a document, signer or verifier account. No database or account
-attestation Worker is involved.
+identifying a document, signer or verifier account. The new schema separates
+the offline signature from the online check for changes. No verification
+database or account signing key is involved.
 
 The verifier pins the [public key](../frontend/src/registry/registry-public-pin.json)
 of registry authority `qred` in the release. The initial
@@ -49,7 +50,7 @@ See [account setup](ACCOUNT_ATTESTATION.md) for Worker configuration.
 ## mdoc authority certificates
 
 ISO mdocs use a certificate trust store distributed in the verifier release.
-The v1 signed issuer registry supplies W3C verification keys. Its DID keys and
+The signed issuer registry supplies W3C verification keys. Its DID keys and
 the QRed account attestation entry grant no mdoc authority.
 
 To configure a deployment, independently obtain and authenticate the public
@@ -116,15 +117,17 @@ no live certificate directory, CRL or OCSP service.
 
 All properties listed for each record are required. Unknown fields and
 schema versions are rejected. A new security policy, algorithm, key format
-or identifier profile needs a coordinated version change. Version 1 can
+or identifier profile needs a coordinated schema change. Both schemas can
 carry additional credential type names without enabling new parsers.
+The schema number is independent of the authority's publication sequence.
 
 | Snapshot field | Constraint |
 | --- | --- |
-| `schema` | Integer 1 |
+| `schema` | Integer 2 for new signatures. Integer 1 for legacy snapshots. |
 | `authority` | Operator token, independent of issuer IDs |
 | `version` | Strictly increasing positive integer through 2^53 − 1, including across signing-key changes |
-| `issuedAt`, `refreshAfter`, `expiresAt` | Strictly increasing UTC timestamps, total span at most 31 days |
+| `issuedAt` | UTC time the authority signed this version |
+| `refreshAfter`, `expiresAt` | Required only in schema 1, strictly after issue and in increasing order, total span at most 31 days. Forbidden in schema 2. |
 | `issuers` | Array of 0–4096 issuer records, unique exact IDs |
 
 All dates use `YYYY-MM-DDTHH:mm:ssZ` with optional 1–3 fractional second
@@ -169,8 +172,9 @@ use a 12-second abort timer and bounded stream. New commits require Web
 Locks and writable local storage. A per-authority lock serializes the
 version comparison and one storage write. The key is
 `qred.registry.v1.<authority>`. The normal entry contains only the JWS, its
-version and issue time, plus 160 bytes of reserved whitespace. A replacement needs a higher version and a
-nondecreasing issue time. Reauthenticating the same header and payload
+version and issue time, plus 192 bytes of reserved whitespace for new writes. A replacement needs a higher version and a
+nondecreasing issue time. Once a schema 2 copy or checkpoint is installed,
+a schema 1 update cannot replace it. Reauthenticating the same header and payload
 can repair a damaged signature. A failed update retains the prior
 authenticated copy. Downloaded expired or future snapshots cannot replace it.
 
@@ -182,14 +186,53 @@ of the same signed content or a later publication can restore authorization.
 A completely inaccessible store can enforce this restriction only in the
 open tab. Restore access and synchronize before relying on another session.
 
-| Signed evidence at local time | Decision |
+### Schema 2 freshness
+
+The offline signature authenticates the complete list until superseded.
+An issuer, authorization or key change requires a higher signed version.
+There is no daily signing job. Issuer, key and credential dates still apply.
+A static host alone supports authenticated cache updates and historical
+lookup. Current authority also needs a successful background check.
+
+1. After validating and committing the JWS, including when rechecking the
+   same version, the browser generates a fresh 32-byte random value. It
+   makes a same-origin HTTPS `GET /api/registry/freshness` with the 64
+   lowercase hex digits in `X-QRed-Nonce`. Both requests omit credentials,
+   referrer, query strings and request bodies. Both bypass caches, reject
+   redirects and share one 12-second timeout. Neither depends on a scan.
+2. The [Worker](../frontend/worker/index.js) reads only the deployment's
+   fixed public asset through `ASSETS`. It returns non-cacheable JSON
+   with `nonce`, `sha256` (lowercase hex of **all** JWS file bytes, including
+   the signature) and `checkedAt` (server UTC milliseconds since the Unix
+   epoch). The digest binds the version and authority as well as the list.
+   HTTPS authenticates this live response. It has no independent signature,
+   grants no enrollment rights and cannot be used as offline proof.
+3. The [client](../frontend/src/registry/clock.js) requires a secure
+   context, status 200, at most 512 response bytes, a matching nonce and
+   hash, server time at or after publication, and at most 60 seconds of
+   clock disagreement. The browser uses the server time plus elapsed
+   monotonic time, accounting for the full round trip at expiration
+   boundaries. A confirmation belongs only to that tab and exact publication.
+   It lasts at most an hour. A clock discrepancy over 60 seconds,
+   a newer list or a reload invalidates it. A check arriving after a
+   newer cached version cannot refresh the old decision.
+4. A missing or failed check confers no new trust. The last authenticated
+   list still supplies offline keys, signed states and historical matches.
+   An earlier confirmation is usable only within its original window.
+   After a cold offline restart, the browser can show a matching listing
+   but always withholds current authorization. Static-only operators get
+   this same result. The verifier stores no reusable timestamp assertion.
+
+### Decisions
+
+| Evidence | Decision |
 | --- | --- |
-| Current, before refresh deadline | Evaluate exact issuer, method, key material, credential type, dates and states |
-| Stale, from refresh deadline | Historical information only, even when the network is down |
-| Expired, from expiration | Cached records may explain a signature. Current authorization is unknown. |
+| Current, confirmed schema 2 or schema 1 before its signed refresh deadline | Evaluate exact issuer, method, key material, credential type, dates and states |
+| Stale, missing or aged schema 2 confirmation or schema 1 from refresh deadline | Historical information only, even when the network is down |
+| Expired, schema 1 from signed expiration | Cached records may explain a signature. Current authorization is unknown. |
 | Unavailable, including missing pins, no authenticated copy or clock before issue | No affirmative recognition. Self-contained keys may still verify signatures. |
 
-The UI shows the signed publication time in local time. It reevaluates
+The UI shows the signed publication time and any current confirmation time in local time. It reevaluates
 on registry updates, time boundaries and visibility changes. It uses the
 actual key material verified at scan time. A missing web key leaves the
 signature unchecked and fields hidden. Scan again after synchronization.
@@ -212,9 +255,9 @@ The issuer list has no effect on QRed-native seals or account trust.
 | --- | --- |
 | Forged issuer, replaced key or injected resolver | Exact, preapproved identifier, key, type and jurisdictional enrollment. No fetched key URLs. A dishonest or compromised authority can approve false records. |
 | Signature downgrade | An ML-DSA-65 verifier accepts only ML-DSA-65 pins and signatures, including on cache restore. The registry signature protects the issuer list. Each credential retains its own proof algorithm. |
-| Malicious mirror, tampering or rollback | Pinned JWS, version floor, signed lifetime, atomic publication and local high-water mark. A mirror can deny service or withhold a newer signed list within the freshness window. The first install and a full storage reset retain only the release floor. |
+| Malicious mirror, tampering or rollback | Pinned JWS, version floor, atomic publication and local high-water mark. A captured response cannot answer a new challenge. A compromised HTTPS origin can conceal updates or misstate time, even with a nonce. It cannot sign new records using the freshness endpoint. Monitor the actual published hash through an independent channel. The first install and a full storage reset retain only the release floor. |
 | Lost or corrupted cache | Inconsistent metadata blocks updates. Recover with a verified release whose minimum version is raised to the latest verified publication before clearing the affected entry and reloading. Browser storage cannot resist full replacement by a local attacker. |
-| Wrong clock, suspended tab, offline emergency | Results depend on the local clock and browser timers. A disconnected verifier cannot learn of revocation immediately. Require a fresh release and synchronization after compromise. |
+| Wrong clock, suspended tab, offline emergency | Schema 1 uses device time and retains its signed deadlines. Schema 2 bounds live decisions by the server check and monotonic clock. A compromised browser or coordinated manipulation of both clocks is outside this defense. Revocations can remain unseen between checks and during disconnection. Require a fresh release and synchronization after compromise. |
 | Compromised app host or workstation | A hostile app can replace its own pins or UI. Protect releases independently, restrict administrator access, retain independent journal checkpoints, and follow the [rotation and recovery procedure](REGISTRY_ADMIN.md). |
 | Scan tracking or copied paper | Public refresh is independent of scanning. Cold browsers can still request ordinary app, OCR or PDF resources. Prepare offline checking before sensitive work. A copied QR and matching subset of fields cannot authenticate an entire sheet. |
 

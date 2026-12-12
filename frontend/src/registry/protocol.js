@@ -1,8 +1,10 @@
 import { decode as fromBase58 } from "base58-universal";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { base64url, compactVerify, importJWK } from "jose";
+import { registryClock } from "./clock.js";
+import { MAX_BYTES } from "./transport.js";
+export { MAX_BYTES };
 
-export const MAX_BYTES = 2 * 1024 * 1024;
 const token = value => typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(value);
 const label = value => typeof value === "string" && value.length <= 160 && value.trim() === value &&
   !!value && !/[\p{Cc}\p{Bidi_Control}\p{Cs}\uFFFD]/u.test(value);
@@ -80,11 +82,15 @@ export function validateIssuer(issuer) {
 }
 
 export function validateSnapshot(snapshot) {
-  fields(snapshot, ["schema", "authority", "version", "issuedAt", "refreshAfter", "expiresAt", "issuers"]);
+  const common = ["schema", "authority", "version", "issuedAt", "issuers"];
+  fields(snapshot, snapshot?.schema === 1 ? [...common, "refreshAfter", "expiresAt"] : common);
   const { schema, authority, version, issuers } = snapshot;
-  check(schema === 1 && token(authority) && Number.isSafeInteger(version) && version > 0, "identity");
-  const start = timestamp(snapshot.issuedAt), refresh = timestamp(snapshot.refreshAfter), end = timestamp(snapshot.expiresAt);
-  check(start < refresh && refresh < end && end - start <= 31 * 86400000, "snapshot dates");
+  check([1, 2].includes(schema) && token(authority) && Number.isSafeInteger(version) && version > 0, "identity");
+  const start = timestamp(snapshot.issuedAt);
+  if (schema === 1) {
+    const refresh = timestamp(snapshot.refreshAfter), end = timestamp(snapshot.expiresAt);
+    check(start < refresh && refresh < end && end - start <= 31 * 86400000, "snapshot dates");
+  }
   check(Array.isArray(issuers) && issuers.length <= 4096, "issuer count");
   const ids = new Set(), methods = new Map();
   for (const issuer of issuers) {
@@ -172,8 +178,9 @@ export async function authenticateRegistry(jws, config, now = Date.now()) {
   return snapshot;
 }
 
-export function freshness(snapshot, now = Date.now()) {
+export function freshness(snapshot, now = registryClock(snapshot).now) {
   if (!snapshot || !(now >= Date.parse(snapshot.issuedAt))) return "unavailable";
+  if (snapshot.schema === 2) return registryClock(snapshot).checkedAt ? "current" : "stale";
   if (now >= Date.parse(snapshot.expiresAt)) return "expired";
   return now < Date.parse(snapshot.refreshAfter) ? "current" : "stale";
 }

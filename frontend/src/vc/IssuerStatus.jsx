@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { registryClock } from "../registry/clock.js";
 import { freshness } from "../registry/protocol.js";
 import { getRegistrySnapshot, subscribeRegistry } from "../registry/sync.js";
 import { assessIssuer } from "./authorization.js";
@@ -16,34 +17,35 @@ const outcomes = {
   dates: "The issuer or key is outside its authorization dates.",
   "credential-dates": "Authorization cannot be confirmed for these credential dates.",
   unavailable: "Issuer list unavailable. QRed can’t confirm that this key belongs to an authorized issuer.",
+  listed: "The saved list includes this issuer and key for this type of document. Current authorization is unknown.",
   stale: "The issuer list is stale. Current authorization is unknown.",
   expired: "The issuer list has expired. Current authorization is unknown.",
 };
 
 function useReviewTime(snapshot, result) {
   const [tick, setTick] = useState(0);
-  const now = Date.now();
+  const { now, checkedAt, deadline, uncertainty } = registryClock(snapshot);
   useEffect(() => {
     const issuer = snapshot?.issuers.find(item => item.id === result.issuer);
     const key = issuer?.keys.find(item => item.id === result.keyId);
-    const boundaries = [result.from, result.created, result.until, Date.parse(snapshot?.issuedAt),
+    const boundaries = [deadline, result.from, result.created, result.until, result.until - uncertainty, Date.parse(snapshot?.issuedAt),
       Date.parse(snapshot?.refreshAfter), Date.parse(snapshot?.expiresAt), Date.parse(issuer?.effectiveAt),
-      Date.parse(issuer?.expiresAt), Date.parse(key?.effectiveAt), Date.parse(key?.expiresAt)];
+      Date.parse(issuer?.expiresAt) - uncertainty, Date.parse(key?.effectiveAt), Date.parse(key?.expiresAt) - uncertainty];
     const next = Math.min(now + 60000, ...boundaries.filter(time => time > now));
     const update = () => setTick(n => n + 1);
-    const timer = setTimeout(update, Math.max(0, next - Date.now()));
+    const timer = setTimeout(update, Math.max(0, next - now));
     document.addEventListener("visibilitychange", update);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [snapshot, result, tick, now]);
-  return now;
+  }, [snapshot, result, tick, now, deadline, uncertainty]);
+  return { now, checkedAt };
 }
 
 export function IssuerStatus({ result }) {
   const snapshot = useSyncExternalStore(subscribeRegistry, getRegistrySnapshot);
-  const now = useReviewTime(snapshot, result);
+  const { now, checkedAt } = useReviewTime(snapshot, result);
   const state = freshness(snapshot, now);
   const { organization, issuerTrusted, reason, issuerState } = assessIssuer(result, snapshot, now);
   const pending = result.from === undefined ? result.notYetValid : now < result.from || now < result.created;
@@ -65,6 +67,10 @@ export function IssuerStatus({ result }) {
       <p>Individual credential · <span>Revocation status unavailable</span></p>
       {snapshot && <p className="issuer-update">Issuer list updated <time dateTime={snapshot.issuedAt}>
         {new Date(snapshot.issuedAt).toLocaleString()}</time> · {state}</p>}
+      {checkedAt && <p>List checked <time dateTime={new Date(checkedAt).toISOString()}>
+        {new Date(checkedAt).toLocaleString()}</time>. Later changes may be missing.</p>}
+      {snapshot?.schema === 2 && state !== "current" &&
+        <p>Couldn’t confirm the latest list. Check your connection and device clock, then reopen QRed.</p>}
       <details><summary>Signing key</summary><code>{result.keyId}</code></details>
     </div>
     {pending && <p role="alert">Credential or signature is dated in the future.</p>}

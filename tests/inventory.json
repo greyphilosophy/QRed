@@ -601,7 +601,7 @@
     "frontend/worker/accountFinalization.test.js": {"features":["authentication","privacy","security"],"levels":["integration"],"resources":["node"]},
     "frontend/worker/authProviders.test.js": {"features":["authentication","security"],"levels":["integration"],"resources":["node"]},
     "frontend/worker/googleAuth.test.js": {"features":["authentication","security"],"levels":["integration"],"resources":["node"]},
-    "frontend/worker/index.test.js": {"features":["authentication","security"],"levels":["integration"],"resources":["node"]},
+    "frontend/worker/index.test.js": {"features":["authentication","privacy","security","verification"],"levels":["integration"],"resources":["node"]},
     "frontend/worker/microsoftSpaCallback.test.js": {"features":["authentication","security"],"levels":["integration"],"resources":["node"]},
     "frontend/worker/microsoftTokenSession.test.js": {"features":["authentication","security"],"levels":["integration"],"resources":["node"]},
     "frontend/worker/pages-build.test.js": {"features":["deployment","tooling"],"levels":["integration"],"resources":["node"]},

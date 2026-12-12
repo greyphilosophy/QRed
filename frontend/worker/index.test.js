@@ -71,3 +71,37 @@ describe("frontend worker public-key API", () => {
     expect(assetFetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("registry freshness", () => {
+  const url = "https://qred.org/api/registry/freshness";
+  const nonce = "ab".repeat(32);
+  const headers = { "X-QRed-Nonce": nonce };
+
+  it("binds the challenge to the deployment's fixed public asset and ignores caller metadata", async () => {
+    const fetch = vi.fn(async () => new Response("abc"));
+    const start = Date.now();
+    const response = await worker.fetch(new Request(url, {
+      headers: { ...headers, Cookie: "example", Authorization: "example", Range: "bytes=1-2" },
+    }), env({ ASSETS: { fetch } }));
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const body = await response.json();
+    expect(body).toEqual({ nonce, checkedAt: expect.any(Number),
+      sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" });
+    expect(body.checkedAt).toBeGreaterThanOrEqual(start);
+    expect(body.checkedAt).toBeLessThanOrEqual(Date.now());
+    const [[asset]] = fetch.mock.calls;
+    expect(asset.url).toBe("https://qred.org/registry/issuers.jws");
+    expect([...asset.headers]).toEqual([]);
+  });
+
+  it("refuses caller-selected paths, nonces outside the profile, bodies and missing assets", async () => {
+    const fetch = vi.fn(async () => new Response("missing", { status: 404 }));
+    for (const request of [new Request(url), new Request(url + "?path=other", { headers }),
+      new Request(url, { method: "POST", headers, body: "input" }),
+      new Request(url, { headers: { "X-QRed-Nonce": nonce + "1" } })]) {
+      expect((await worker.fetch(request, env({ ASSETS: { fetch } }))).status).toBe(400);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await worker.fetch(new Request(url, { headers }), env({ ASSETS: { fetch } }))).status).toBe(503);
+  });
+});

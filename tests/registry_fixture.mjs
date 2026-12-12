@@ -19,9 +19,10 @@ const authority = "utopia-board", kid = "disposable";
 const pin = { authority, minimumVersion: 1, anchors: [{ kid, jwk: publicKey.export({ format: "jwk" }) }] };
 const publicKeyMultibase = "zDnaecXrk39P2eHA5XS373bZ4uDdKmahSmfckK2UnCx7dsYZR";
 const validity = { state: "active", effectiveAt: "2023-01-01T00:00:00Z", expiresAt: "2027-01-01T00:00:00Z" };
+const schema = Number(process.argv[3] ?? 1);
 const snapshot = {
-  schema: 1, authority, version: 1, issuedAt: "2026-12-01T00:00:00Z",
-  refreshAfter: "2026-12-04T00:00:00Z", expiresAt: "2026-12-08T00:00:00Z",
+  schema, authority, version: 1, issuedAt: "2026-12-01T00:00:00Z",
+  ...(schema === 1 && { refreshAfter: "2026-12-04T00:00:00Z", expiresAt: "2026-12-08T00:00:00Z" }),
   issuers: [{
     id: "https://hospital.example/issuer", organization: "Utopia Hospital", domain: "hospital.example",
     jurisdiction: "Utopia", credentialTypes: ["BirthCertificateCredential"], ...validity,

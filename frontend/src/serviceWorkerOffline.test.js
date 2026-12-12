@@ -53,5 +53,6 @@ it("does not start caching arbitrary JSON or API data", async () => {
 it("leaves registry refresh and authenticated offline storage to the registry client", () => {
   const test = setup();
   expect(test.request("/registry/issuers.jws")).toBeUndefined();
+  expect(test.request("/api/registry/freshness")).toBeUndefined();
   expect(test.fetch).not.toHaveBeenCalled();
 });

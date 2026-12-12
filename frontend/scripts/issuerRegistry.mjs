@@ -75,11 +75,14 @@ function header(pin) {
   return { alg: registryAlgorithm(pin), typ: "qred-issuer-registry+jws", kid: pin.kid };
 }
 
-function candidate(state, now) {
+function candidate(state, now, schema = 2) {
   const { authority, version, approved } = state;
   check(!state.last || Date.parse(state.last.issuedAt) <= now, "Clock predates the last signed version");
-  const snapshot = { schema: 1, authority, version: version + 1, issuedAt: date(now),
-    refreshAfter: date(now + 86400000), expiresAt: date(now + 7 * 86400000), issuers: [...approved.values()] };
+  check(schema >= (state.last?.schema ?? 1), "Registry schema downgrade");
+  const legacyDates = schema === 1 ?
+    { refreshAfter: date(now + 86400000), expiresAt: date(now + 7 * 86400000) } : {};
+  const snapshot = { schema, authority, version: version + 1, issuedAt: date(now),
+    ...legacyDates, issuers: [...approved.values()] };
   validateSnapshot(snapshot);
   const encoded = value => Math.ceil(Buffer.byteLength(JSON.stringify(value)) * 4 / 3);
   const pin = state.pins.at(-1);
@@ -138,7 +141,7 @@ async function apply(state, event) {
     case "sign": {
       const config = { authority: state.authority, minimumVersion: state.version + 1, anchors: [state.pins.at(-1)] };
       const snapshot = await authenticateRegistry(event.jws, config, Date.parse(at));
-      check(isDeepStrictEqual(snapshot, candidate(state, Date.parse(at))), "Snapshot differs from approved journal");
+      check(isDeepStrictEqual(snapshot, candidate(state, Date.parse(at), snapshot.schema)), "Snapshot differs from approved journal");
       state.version = snapshot.version;
       state.latest = event.jws;
       state.last = snapshot;
@@ -248,7 +251,8 @@ export async function administer(action, path, ...args) {
     case "validate":
       return { candidate: candidate(state, now), pending: [...state.pending.keys()], head: state.head };
     case "export":
-      check(state.latest && freshness(state.last, now) === "current",
+      check(state.latest && (state.last.schema === 2 ? Date.parse(state.last.issuedAt) <= now :
+        freshness(state.last, now) === "current"),
         "Sign a fresh snapshot of all approved changes before export");
       check(a.endsWith(".jws"));
       writeFileSync(a, state.latest, { flag: "wx", flush: true });

@@ -43,6 +43,7 @@
         "frontend/src/mdoc/MdocResult.test.jsx",
         "frontend/src/mdoc/verify.test.js",
         "frontend/src/mdoc/wallet.test.js",
+        "frontend/worker/index.test.js",
         "frontend/src/registry/admin.test.js",
         "frontend/src/registry/protocol.test.js",
         "frontend/src/standaloneVerifier.test.js",
