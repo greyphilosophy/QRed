@@ -186,7 +186,7 @@ it("preserves proof and credential status independently of authorization scope, 
     });
     expect(assessIssuer(result, next)).toMatchObject({ issuerTrusted: false, reason });
   }
-  for (const [date, reason] of [[current.refreshAfter, "stale"], [current.expiresAt, "expired"]]) {
+  for (const [date, reason] of [[current.refreshAfter, "listed"], [current.expiresAt, "expired"]]) {
     vi.setSystemTime(new Date(date));
     expect(await verifyBirthCredential(text, current)).toMatchObject({ proofValid: true, issuerTrusted: false, reason });
   }

@@ -46,9 +46,10 @@ async function tab(pins = config(original)) {
   vi.resetModules();
   vi.doMock("./config.js", () => ({ registryConfig: pins }));
   const sync = await import("./sync.js");
+  const checks = { ...await import("./protocol.js"), ...await import("../vc/authorization.js") };
   const stop = sync.startRegistrySync();
   cleanup.push(stop);
-  return { ...sync, ...await import("./protocol.js"), ...await import("../vc/authorization.js"), stop, refresh: setInterval.mock.calls.at(-1)?.[0] };
+  return { ...sync, ...checks, stop, refresh: setInterval.mock.calls.at(-1)?.[0] };
 }
 
 it("does not request or restore a registry in an unconfigured build", async () => {
@@ -73,6 +74,8 @@ it("downloads only the fixed public file at startup and hourly, retaining it thr
   expect(JSON.parse(localStorage.getItem(key))).toEqual({ token, version: 7, issuedAt: date(-1) });
   const previous = page.getRegistrySnapshot();
   expect(freshness(previous)).toBe("current");
+  expect(page.getLastRegistryCheck(previous)).toBeGreaterThanOrEqual(now);
+  expect(page.getLastRegistryCheck(previous)).toBeLessThanOrEqual(Date.now());
   expect(() => previous.issuers.push({})).toThrow();
   expect(page.getRegistrySnapshot()).toBe(previous);
   expect(fetch).toHaveBeenCalledOnce();
@@ -120,7 +123,7 @@ it("rejects rollback, conflicting versions, invalid signing times, forgeries and
   })));
   await page.refresh();
   expect(cancel).toHaveBeenCalledOnce();
-  expect(localStorage.setItem).toHaveBeenCalledOnce();
+  expect(localStorage.setItem.mock.calls.filter(([name]) => name === key)).toHaveLength(1);
 
   fetch.mockResolvedValueOnce(new Response(await signed(4)));
   await page.refresh();
@@ -139,7 +142,7 @@ it.each([["ES256", replacement], ["ML-DSA-65", pq]])(
     const rotated = await tab(config(next));
     await vi.waitFor(() => expect(navigator.locks.request).toHaveBeenCalledTimes(2));
     expect(rotated.getRegistrySnapshot()).toBeNull();
-    expect(localStorage.setItem).toHaveBeenCalledOnce();
+    expect(localStorage.setItem.mock.calls.filter(([name]) => name === key)).toHaveLength(1);
     fetch.mockResolvedValueOnce(new Response(await signed(10, {}, next)));
     await rotated.refresh();
     expect(rotated.getRegistrySnapshot().version).toBe(10);
@@ -164,7 +167,7 @@ it("serializes competing commits and reauthenticates the winning tab's snapshot 
   await vi.waitFor(() => expect(latest.getRegistrySnapshot()?.version).toBe(6));
   blocked.resolve();
   await navigator.locks.request.mock.results[0].value;
-  expect(localStorage.setItem).toHaveBeenCalledOnce();
+  expect(localStorage.setItem.mock.calls.filter(([name]) => name === key)).toHaveLength(1);
   expect(slow.getRegistrySnapshot()).toBeNull();
   window.dispatchEvent(Object.assign(new Event("storage"), { key }));
   await vi.waitFor(() => expect(slow.getRegistrySnapshot()?.version).toBe(6));
@@ -320,6 +323,8 @@ it("checks unchanged signed content with the actual Worker, ages it on a monoton
   const cached = localStorage.getItem(key);
   expect(JSON.parse(cached)).toEqual({ version: 7, token, issuedAt: date(-4000) });
   const first = page.getRegistrySnapshot();
+  expect(page.getLastRegistryCheck(first)).toBeGreaterThanOrEqual(now);
+  expect(page.getLastRegistryCheck(first)).toBeLessThanOrEqual(Date.now());
   expect(page.freshness(first)).toBe("current");
   // A small wall-clock rewind must not extend the issuer's signed lifetime.
   elapsed = hour / 4;
@@ -331,13 +336,15 @@ it("checks unchanged signed content with the actual Worker, ages it on a monoton
   fetch.mockRejectedValueOnce(Error("no network"));
   await page.refresh();
   expect(page.getRegistrySnapshot()).toBe(first);
+  expect(page.getLastRegistryCheck(first)).toBeLessThan(now + hour / 4);
   expect(decision()).toMatchObject({ issuerTrusted: false, recognized: true, reason: "listed" });
   serve(token);
   await page.refresh();
   expect(fetch.mock.calls.at(-1)[1].headers["X-QRed-Nonce"]).not.toBe(nonce);
   expect(page.freshness(page.getRegistrySnapshot())).toBe("current");
-  expect(localStorage.setItem).toHaveBeenCalledOnce();
+  expect(localStorage.setItem.mock.calls.filter(([name]) => name === key)).toHaveLength(1);
   expect(decision().reason).toBe("dates");
+  expect(page.getLastRegistryCheck(page.getRegistrySnapshot())).toBe(now + elapsed - 5000);
   vi.setSystemTime(now);
   expect(page.freshness(page.getRegistrySnapshot())).toBe("stale");
   vi.setSystemTime(now + elapsed);
@@ -350,8 +357,10 @@ it("checks unchanged signed content with the actual Worker, ages it on a monoton
   const offline = await tab(config(pq));
   await vi.waitFor(() => expect(offline.getRegistrySnapshot()?.version).toBe(7));
   expect(offline.assessIssuer(proof, offline.getRegistrySnapshot())).toMatchObject({ issuerTrusted: false, reason: "listed" });
-  for (const altered of [{ proofValid: false }, { publicKeyMultibase: "wrong" }, { credentialType: "other" }]) {
-    expect(offline.assessIssuer({ ...proof, ...altered }, offline.getRegistrySnapshot()).reason).toBe("stale");
+  expect(offline.getLastRegistryCheck(offline.getRegistrySnapshot())).toBeNull();
+  for (const [altered, reason] of [[{ proofValid: false }, "unchecked"], [{ publicKeyMultibase: "wrong" }, "key"],
+    [{ credentialType: "other" }, "type"], [{ created: undefined }, "undated"]]) {
+    expect(offline.assessIssuer({ ...proof, ...altered }, offline.getRegistrySnapshot())).toMatchObject({ reason, issuerTrusted: false });
   }
 });
 
@@ -473,4 +482,60 @@ it("uses only key dates for schema 3 and excludes even backdated claims online a
   const offline = await tab(config(pq));
   await vi.waitFor(() => expect(offline.getRegistrySnapshot()?.version).toBe(10));
   expect(offline.assessIssuer(proof, offline.getRegistrySnapshot())).toMatchObject({ reason: "excluded", issuerTrusted: false });
+});
+
+it("keeps the last successful check for display only, bound to the saved publication", async () => {
+  vi.stubGlobal("isSecureContext", true);
+  const token = await publication();
+  serve(token);
+  const first = await tab(config(pq));
+  await vi.waitFor(() => expect(first.freshness(first.getRegistrySnapshot())).toBe("current"));
+  const time = first.getLastRegistryCheck(first.getRegistrySnapshot());
+  expect(time).toBeGreaterThanOrEqual(now);
+  first.stop();
+  vi.setSystemTime(now + 180 * 24 * hour);
+  navigator.onLine = false;
+  const offline = await tab(config(pq));
+  await vi.waitFor(() => expect(offline.getRegistrySnapshot()?.version).toBe(7));
+  expect(offline.getLastRegistryCheck(offline.getRegistrySnapshot())).toBe(time);
+  const decision = page => page.assessIssuer(proof, page.getRegistrySnapshot());
+  expect(decision(offline)).toMatchObject({ reason: "listed", issuerTrusted: false });
+  offline.stop();
+
+  // A rewritten timestamp, even for the correct fingerprint, is no evidence of current authority.
+  const meta = "qred.registry.lastCheck.v1." + authority;
+  const saved = JSON.parse(localStorage.getItem(meta));
+  localStorage.setItem(meta, JSON.stringify({ ...saved, time: Date.now() }));
+  const altered = await tab(config(pq));
+  await vi.waitFor(() => expect(altered.getRegistrySnapshot()?.version).toBe(7));
+  expect(altered.freshness(altered.getRegistrySnapshot())).toBe("stale");
+  expect(decision(altered)).toMatchObject({ reason: "listed", issuerTrusted: false });
+  altered.stop();
+
+  const replacement = await publication(8);
+  localStorage.setItem(key, JSON.stringify({ token: replacement, version: 8, issuedAt: date(-4000) }));
+  const latest = await tab(config(pq));
+  await vi.waitFor(() => expect(latest.getRegistrySnapshot()?.version).toBe(8));
+  expect(latest.getLastRegistryCheck(latest.getRegistrySnapshot())).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("advances the displayed check time on an unchanged legacy download without extending signed deadlines", async () => {
+  const token = await signed(7);
+  fetch.mockResolvedValueOnce(new Response(token));
+  const page = await tab();
+  await vi.waitFor(() => expect(page.getRegistrySnapshot()?.version).toBe(7));
+  const signedCopy = localStorage.getItem(key);
+  vi.setSystemTime(now + hour);
+  fetch.mockResolvedValueOnce(new Response(token));
+  await page.refresh();
+  expect(page.getLastRegistryCheck(page.getRegistrySnapshot())).toBe(now + hour);
+  expect(localStorage.getItem(key)).toBe(signedCopy);
+  vi.setSystemTime(now + 2 * hour);
+  fetch.mockRejectedValueOnce(Error("offline"));
+  await page.refresh();
+  expect(page.getLastRegistryCheck(page.getRegistrySnapshot())).toBe(now + hour);
+  expect(page.freshness(page.getRegistrySnapshot())).toBe("stale");
+  vi.setSystemTime(now + 4 * hour);
+  expect(page.freshness(page.getRegistrySnapshot())).toBe("expired");
 });

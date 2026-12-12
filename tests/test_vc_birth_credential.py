@@ -344,8 +344,12 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
             historical = schema >= 2 and year == 2022
             expect(result.get_by_text("Utopia Hospital")).to_be_visible(timeout=20000)
             if historical:
-                expect(result.get_by_text("Issuer authority unconfirmed", exact=True)).to_be_visible()
-                expect(result.get_by_text("The saved list includes this issuer and key", exact=False)).to_be_visible()
+                expect(result.get_by_text("Issuer recognized in saved list", exact=True)).to_be_visible()
+                expect(result.get_by_text("According to the saved list, this key was authorized", exact=False)).to_be_visible()
+                expect(result.get_by_text("Later changes may be missing.")).to_be_visible()
+                expect(result.get_by_text("List checked").locator("time")).to_have_attribute(
+                    "datetime", "2026-12-22T00:00:00.000Z")
+                expect(result.locator(".birth-issuer")).to_have_attribute("data-current", "false")
                 expect(result.get_by_text("Authorized to issue birth certificates.")).to_have_count(0)
             else:
                 expect(result.get_by_text("Issuer recognized", exact=True)).to_be_visible()
@@ -355,7 +359,7 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
             expect(result.get_by_text("Signature matches the key in this barcode.")).to_be_visible()
             expect(result.get_by_text("Revocation status unavailable")).to_be_visible()
             updated = result.get_by_text("Issuer list updated")
-            expect(updated).to_contain_text("stale" if historical else "current")
+            expect(updated).to_contain_text("saved copy" if historical else "current")
             expect(updated.locator("time")).to_have_attribute("datetime", "2026-12-01T00:00:00Z")
             if year == 2023:
                 expect(result.locator(".birth-field[data-status=match]")).to_have_count(11, timeout=30000)
@@ -368,9 +372,11 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
                     # live decision without sending any request about the page.
                     page.clock.set_fixed_time(datetime(2026, 12, 15, tzinfo=timezone.utc))
                     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-                    expect(result.get_by_text("Issuer authority unconfirmed", exact=True)).to_be_visible()
+                    expect(result.get_by_text("Issuer recognized in saved list", exact=True)).to_be_visible()
                     expect(result.get_by_text("Authorized to issue birth certificates.")).to_have_count(0)
-                    expect(updated).to_contain_text("stale")
+                    expect(updated).to_contain_text("saved copy")
+                    expect(result.get_by_text("List checked")).to_have_count(0)
+                    page.clock.set_fixed_time(datetime(2027, 6, 22, tzinfo=timezone.utc))
                     expect(result.get_by_text("Signature matches the key in this barcode.")).to_be_visible()
             else:
                 # A trusted issuer and unchanged QR must still leave changed

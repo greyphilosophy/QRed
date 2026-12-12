@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { registryClock } from "../registry/clock.js";
 import { freshness } from "../registry/protocol.js";
-import { getRegistrySnapshot, subscribeRegistry } from "../registry/sync.js";
+import { getLastRegistryCheck, getRegistrySnapshot, subscribeRegistry } from "../registry/sync.js";
 import { assessIssuer } from "./authorization.js";
 
 const outcomes = {
@@ -19,8 +19,8 @@ const outcomes = {
   dates: "The issuer or key is outside its authorization dates.",
   "credential-dates": "Authorization cannot be confirmed for these credential dates.",
   unavailable: "Issuer list unavailable. QRed can’t confirm that this key belongs to an authorized issuer.",
-  listed: "The saved list includes this issuer and key for this type of document. Current authorization is unknown.",
-  stale: "The issuer list is stale. Current authorization is unknown.",
+  listed: "According to the saved list, this key was authorized for this document type on the claimed signing date.",
+  undated: "The signed information has no signing date to compare with the key’s authorization period.",
   expired: "The issuer list has expired. Current authorization is unknown.",
 };
 
@@ -48,31 +48,38 @@ function useReviewTime(snapshot, result) {
 export function IssuerStatus({ result }) {
   const snapshot = useSyncExternalStore(subscribeRegistry, getRegistrySnapshot);
   const { now, checkedAt } = useReviewTime(snapshot, result);
+  const lastCheck = checkedAt ?? getLastRegistryCheck(snapshot);
   const state = freshness(snapshot, now);
   const { organization, issuerTrusted, reason, issuerState } = assessIssuer(result, snapshot, now);
   const pending = result.from === undefined ? result.notYetValid : now < result.from || now < result.created;
   const expired = result.until === undefined ? result.expired : now >= result.until;
   const unavailable = result.proofValid !== true;
+  const saved = reason === "listed" || reason === "historical";
+  const license = result.credentialType === "AamvaDriversLicenseScannableInformation";
+  const outcome = license && reason === "authorized" ? "Authorized to issue driver’s license credentials." :
+    license && reason === "type" ? "This issuer is not authorized to issue driver’s license credentials." : outcomes[reason];
+  const heading = issuerTrusted ? "Issuer recognized" :
+    saved ? "Issuer recognized in saved list" : "Issuer authority unconfirmed";
   return <>
-    <div className="birth-issuer" data-recognized={issuerTrusted}>
-      <strong role="status">{issuerTrusted ? "Issuer recognized" : "Issuer authority unconfirmed"}</strong>
+    <div className="birth-issuer" data-recognized={issuerTrusted || saved} data-current={issuerTrusted}>
+      <strong role="status">{heading}</strong>
       {organization && <p>Listed organization · <bdi>{organization}</bdi></p>}
       <p>Claimed issuer <bdi>{result.issuer}</bdi></p>
       {unavailable ? <p role="alert">Signature unchecked. The signing key was unavailable at scan time.</p>
         : <p>{result.keyId?.startsWith("did:web:") ? "Signature matched the issuer-list key used at scan time." :
           "Signature matches the key in this barcode."}</p>}
-      <p className="issuer-outcome" aria-live="polite">{result.credentialType === "AamvaDriversLicenseScannableInformation" && reason === "authorized"
-        ? "Authorized to issue driver’s license credentials." : result.credentialType === "AamvaDriversLicenseScannableInformation" && reason === "type"
-          ? "This issuer is not authorized to issue driver’s license credentials." : outcomes[reason]}</p>
-      {(state !== "current" || reason === "excluded") && ["revoked", "suspended"].includes(issuerState) &&
+      <p className="issuer-outcome" aria-live="polite">
+        {state === "stale" && !saved && reason !== "excluded" && "Saved list · "}
+        {outcome}
+      </p>
+      {(state === "expired" || reason === "excluded") && ["revoked", "suspended"].includes(issuerState) &&
         <p>Last listed authorization was {issuerState}.</p>}
       <p>Individual credential · <span>Revocation status unavailable</span></p>
       {snapshot && <p className="issuer-update">Issuer list updated <time dateTime={snapshot.issuedAt}>
-        {new Date(snapshot.issuedAt).toLocaleString()}</time> · {state}</p>}
-      {checkedAt && <p>List checked <time dateTime={new Date(checkedAt).toISOString()}>
-        {new Date(checkedAt).toLocaleString()}</time>. Later changes may be missing.</p>}
-      {snapshot?.schema >= 2 && state !== "current" &&
-        <p>Couldn’t confirm the latest list. Check your connection and device clock, then reopen QRed.</p>}
+        {new Date(snapshot.issuedAt).toLocaleString()}</time> · {state === "stale" ? "saved copy" : state}</p>}
+      {lastCheck != null && <p className="issuer-update">List checked <time dateTime={new Date(lastCheck).toISOString()}>
+        {new Date(lastCheck).toLocaleString()}</time></p>}
+      {state === "stale" && <p className="issuer-update">Later changes may be missing.</p>}
       <details><summary>Signing key</summary><code>{result.keyId}</code></details>
     </div>
     {pending && <p role="alert">Credential or signature is dated in the future.</p>}
