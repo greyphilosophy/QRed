@@ -244,6 +244,7 @@ it("keeps the locally verified birth fields and decisions when a matching key is
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Look up key" }));
   await screen.findByText(/Signature matches a key published/);
+  expect(screen.getByText(issuer + "#key")).toBeTruthy();
   expect(screen.getByText("Issuer authority unconfirmed")).toBeTruthy();
   expect(screen.getByText("1/11 reviewed")).toBeTruthy();
   expect(fetch).toHaveBeenCalledExactlyOnceWith("https://hospital.example/issuer/did.json", expect.anything());

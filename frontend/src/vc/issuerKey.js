@@ -1,3 +1,5 @@
+import { credentialKeyReference } from "../external/keyReference.js";
+import { planForKey, selectPublishedKey } from "../external/keyResolution.js";
 import { planLookup } from "../external/providers.js";
 import { isWebDid, isWebMethod } from "../registry/identifiers.js";
 
@@ -9,38 +11,32 @@ export function isIssuerMethod(value) {
   return isWebMethod(value) || (typeof value === "string" && planLookup(value)?.keyId === value);
 }
 
-function issuerDid(issuer) {
-  if (issuer.startsWith("did:")) return issuer;
-  const https = /^https:\/\/([a-z0-9.-]+)(\/[A-Za-z0-9._/-]*)?$/.exec(issuer);
-  if (!https) return null;
-  const [, host, path] = https;
-  return "did:web:" + host + (path && path !== "/" ? path.replaceAll("/", ":") : "");
+function lookupReference(result) {
+  const { issuer, keyId, proofValid, publicKeyMultibase } = result;
+  if (!issuer || typeof keyId !== "string") return null;
+  if (keyId.startsWith("did:key:")) {
+    if (proofValid !== true || !publicKeyMultibase || keyId !== "did:key:" + publicKeyMultibase) return null;
+  } else if (proofValid !== null) return null;
+  return credentialKeyReference(result);
 }
 
-export function lookupIdentifier({ issuer, keyId, proofValid, publicKeyMultibase }, snapshot) {
-  if (!issuer || !keyId || proofValid === false) return null;
-  const did = issuerDid(issuer);
-  const embedded = proofValid === true && keyId === "did:key:" + publicKeyMultibase;
-  if (!did || (!embedded && proofValid !== null)) return null;
-  const identifier = embedded ? did : keyId;
-  const plan = planLookup(identifier);
-  if (plan?.did !== did || (!embedded && plan.keyId !== keyId)) return null;
-  if (snapshot?.issuers.some(entry => issuerDid(entry.id) === did || entry.keys.some(key =>
-    key.id === keyId || key.publicKeyMultibase === publicKeyMultibase))) return null;
-  return identifier;
+export function credentialPlan(result, snapshot) {
+  const reference = lookupReference(result);
+  return reference && planForKey(reference, snapshot);
 }
 
-export function publishedKey(result, snapshot, keys) {
-  const identifier = keys && lookupIdentifier(result, snapshot);
-  if (!identifier) return;
-  const candidate = keys.find(key => key.algorithm === "P-256" && (result.proofValid
-    ? key.id.startsWith(identifier + "#") && key.publicKey === result.publicKeyMultibase : key.id === result.keyId));
-  if (!candidate || snapshot?.issuers.some(entry => entry.keys.some(key =>
-    key.id === candidate.id || key.publicKeyMultibase === candidate.publicKey))) return;
-  return candidate.publicKey;
+export async function publishedKey(result, snapshot, keys, approved) {
+  const reference = lookupReference(result);
+  if (reference) return selectPublishedKey(reference, keys, approved, snapshot);
 }
 
-export function issuerKey(issuer, keyId, snapshot, externalKeys) {
-  const local = snapshot?.issuers.find(entry => entry.id === issuer)?.keys.find(key => key.id === keyId);
-  return local?.publicKeyMultibase ?? publishedKey({ issuer, keyId, proofValid: null }, snapshot, externalKeys);
+export async function issuerKey(issuer, keyId, snapshot, externalKeys) {
+  const reference = credentialKeyReference({ issuer, keyId });
+  if (reference.fingerprint) return reference.fingerprint;
+  const local = snapshot?.issuers.find(entry => entry.id === reference.issuer)
+    ?.keys.find(key => key.id === reference.verificationMethod);
+  if (local || !externalKeys) return local?.publicKeyMultibase;
+  const plan = planForKey(reference, snapshot);
+  const match = plan && await selectPublishedKey(reference, externalKeys, plan, snapshot);
+  return match?.publicKey;
 }

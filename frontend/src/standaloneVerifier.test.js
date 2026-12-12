@@ -26,6 +26,7 @@ import { createScanPhotoCollection } from "./verifier/scanPhotos.js";
 import { createPdfFileCheck } from "./verifier/pdfFileCheck.js";
 import { attachFinalPdfReceipt } from "./pdf/finalPdfReceipt.js";
 import { verifySealCollection } from "./sealCollection.js";
+import { planLookup } from "./external/providers.js";
 import { signAsync } from "@noble/ed25519";
 import { AUTH_PROVIDERS, authProvider } from "./authProviders.js";
 import { attestationMessage, pageCommitment } from "./attestation.js";
@@ -118,9 +119,14 @@ it("limits an online key to the active standalone document and rejects stale ans
   });
   await submitPage(seals[0]);
   const { onExternalKeys } = update.mock.lastCall[4];
-  const plan = { provider: "did:web", host: "records.example", did: "did:web:records.example" };
+  const plan = planLookup("did:web:records.example");
   const keys = [{ id: plan.did + "#one", algorithm: "Ed25519", publicKey }];
   const { signal } = new AbortController();
+  // A matching short key ID must not override the controller or fragment the reader approved.
+  for (const id of ["did:web:other.example#one", plan.did + "#two"]) {
+    expect(await onExternalKeys([{ ...keys[0], id }], planLookup(plan.did + "#one"), signal)).toBe(false);
+    expect(update.mock.lastCall[0][0].status).toBe("UNVERIFIED");
+  }
   expect(await onExternalKeys(keys, plan, signal)).toBe(true);
   expect(update.mock.lastCall[0][0]).toMatchObject({ status: "VALID", externalSource: { id: keys[0].id } });
   fireEvent.click(document.getElementById("btnNewScan"));

@@ -5,7 +5,7 @@
  * This file keeps only seal parsing, signature verification, and the public API facade.
  */
 import { decodePageEvidence } from "./pageEvidence.js";
-import { ED25519, isLocalSealVersion } from "./signatureProfile.js";
+import { ED25519 } from "./signatureProfile.js";
 import { verifySignature } from "./signingKeys.js";
 import { decompressBytes, MAX_SEAL_TEXT_BYTES } from "./sealCompression.js";
 import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
@@ -15,6 +15,7 @@ import { qredPayloadFromScanResult } from "./qr/qrPayload.js";
 import { tokenizeDocumentText, compareWordSequences, compareDocumentText } from "./qr/qrTextDiff.js";
 import { attestationMessage, pageCommitment } from "./attestation.js";
 import { decodeDocumentBundle } from "./documentBundle.js";
+import { matchesFingerprint, sealKeyReference } from "./external/keyReference.js";
 import { lookupScope } from "./external/nativeKey.js";
 import { accountIssuer } from "./registry/accountIssuer.js";
 import trustedAuthorities from "./trustedAuthorities.json";
@@ -147,8 +148,9 @@ async function verifyPageEnvelope(metadata, documentId, sealSheet, publicKey, au
   if (!publicKey?.trim()) return missing();
   let isValid = false;
   try {
-    const keyMatches = await computeKeyId(publicKey) === metadata.key_id;
-    if (!keyMatches && defaultKey && isLocalSealVersion(metadata.version)) return missing();
+    const reference = sealKeyReference(metadata);
+    const keyMatches = reference ? await matchesFingerprint(reference, publicKey) : await computeKeyId(publicKey) === metadata.key_id;
+    if (!keyMatches && defaultKey && reference) return missing();
     const message = metadata.version === "4"
       ? attestationMessage(metadata, await pageCommitment(metadata, body))
       : sealSignatureMessage(metadata, body);

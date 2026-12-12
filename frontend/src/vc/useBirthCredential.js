@@ -1,7 +1,7 @@
 import { isLicenseBarcode } from "../qr/qrPayload.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getRegistrySnapshot } from "../registry/sync.js";
-import { lookupIdentifier, publishedKey } from "./issuerKey.js";
+import { credentialPlan, publishedKey } from "./issuerKey.js";
 import { MAX_SCAN_PHOTO_BYTES, snapshotScanPhoto } from "../verifier/scanPhotos.js";
 
 async function captureFrame(frame) {
@@ -34,17 +34,20 @@ export function useBirthCredential() {
       const verify = isLicenseBarcode(text) ? verifier.verifyLicenseCredential : verifier.verifyBirthCredential;
       const result = await verify(text);
       if (id !== revision.current) return;
-      async function onKeys(keys, { provider, host }, signal) {
-        const current = () => id === revision.current && !signal.aborted && publishedKey(result, getRegistrySnapshot(), keys);
+      async function onKeys(keys, plan, signal) {
+        const snapshot = getRegistrySnapshot();
+        const current = () => id === revision.current && !signal.aborted && getRegistrySnapshot()?.version === snapshot?.version;
         if (!current()) return false;
-        const checked = result.proofValid ? result : await verify(text, getRegistrySnapshot(), keys);
+        const key = await publishedKey(result, snapshot, keys, plan);
+        if (!current() || !key) return false;
+        const checked = result.proofValid ? result : await verify(text, snapshot, keys);
         if (!current() || checked.proofValid === null) return false;
         setCredential(checked.proofValid
-          ? { id, state: "signed", frame: file, result: { ...checked, source: { provider, host } } }
+          ? { id, state: "signed", frame: file, result: { ...checked, source: key.source } }
           : { id, state: "invalid" });
         return checked.proofValid;
       }
-      const lookup = lookupIdentifier(result, getRegistrySnapshot()) ? onKeys : undefined;
+      const lookup = credentialPlan(result, getRegistrySnapshot()) ? onKeys : undefined;
       setCredential(result.proofValid === true
         ? { id, state: "signed", result, frame: file, onKeys: lookup }
         : result.noCredential ? { id, state: "no-credential" }

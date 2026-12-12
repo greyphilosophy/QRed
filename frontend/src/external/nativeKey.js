@@ -1,4 +1,5 @@
-import { computeKeyId } from "../sealSignature.js";
+import { planForKey, selectPublishedKey } from "./keyResolution.js";
+import { sealKeyReference } from "./keyReference.js";
 import { isLocalSealVersion } from "../signatureProfile.js";
 
 export function lookupScope(page) {
@@ -10,17 +11,13 @@ export function lookupScope(page) {
 export function lookupTarget(results) {
   const scope = lookupScope(results[0]);
   if (!scope || !results.every(page => page.status === "UNVERIFIED" && lookupScope(page) === scope)) return null;
-  const { algorithm, key_id, issuer_did } = results[0];
-  return { scope, algorithm, key_id, issuer_did };
+  const reference = sealKeyReference(results[0]);
+  const plan = planForKey(reference);
+  if (reference.issuer && !plan) return null;
+  return { scope, reference, plan };
 }
 
 export async function matchingKey(target, keys, plan) {
-  if (target.issuer_did && target.issuer_did !== (plan.keyId || plan.did)) return null;
-  const matches = [];
-  for (const key of keys) {
-    if (key.algorithm === target.algorithm && await computeKeyId(key.publicKey) === target.key_id) matches.push(key);
-  }
-  if (matches.length !== 1) return null;
-  const [{ id, publicKey }] = matches;
-  return { scope: target.scope, publicKey, source: { id, provider: plan.provider, host: plan.host } };
+  const match = await selectPublishedKey(target.reference, keys, plan);
+  return match && { scope: target.scope, ...match };
 }

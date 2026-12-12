@@ -4,9 +4,9 @@ import { decodeBase64Url, encodeBase64Url } from "../byteCodec.js";
 import { token } from "../registry/identifiers.js";
 import { ED25519, ML_DSA_44, ML_DSA_65 } from "../signatureProfile.js";
 import { normalizeSigningKey } from "../signingKeys.js";
+import { P256 } from "./keyReference.js";
 
 const MAX_METHODS = 64;
-const P256 = "P-256";
 
 function check(value) {
   if (!value) throw Error("Invalid DID document");

@@ -189,10 +189,12 @@ claimed issuer publishes that same key.
    This could reveal which issuer or document you are checking. Your files,
    photos and text stay on the device. Choose **Continue offline** to skip
    the request. You can still open a local public key file for a QRed seal.
-3. Read the source shown with a successful signature match. Confirm
-   separately who controls the identifier and whether the signer may issue
-   the document. A missing key may reflect a network problem, a changed key
-   or a site that blocks browser requests. Never rely on a failed signature.
+3. Read the source shown with a successful signature match. For a W3C
+   barcode, expand **Signing key** to see which published key matched.
+   Confirm separately who controls the identifier and whether the signer
+   may issue the document. A lookup can fail if several keys match, the
+   key changed, the network is unavailable or the site blocks browser
+   requests. Never rely on a failed signature.
 
 The [lookup guide](EXTERNAL_KEYS.md) lists supported identifier and key
 formats. A lookup applies only to this check. For sensitive or offline

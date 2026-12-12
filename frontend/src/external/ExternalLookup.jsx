@@ -4,14 +4,14 @@ import { supportedDidMethods } from "./providers.js";
 import { lookupKeys, planLookup } from "./lookup.js";
 import "./externalLookup.css";
 
-export function ExternalLookup({ identifier, onKeys }) {
+export function ExternalLookup({ plan: suggested, onKeys }) {
   const [input, setInput] = useState("");
   const [status, setStatus] = useState("");
   const request = useRef(null);
-  const plan = planLookup(identifier || input.trim());
+  const plan = suggested ?? planLookup(input.trim());
   const loading = status === "loading";
 
-  useEffect(() => () => request.current?.abort(), [identifier]);
+  useEffect(() => () => request.current?.abort(), [suggested?.url, suggested?.keyId]);
 
   function decline() {
     request.current?.abort();
@@ -37,14 +37,13 @@ export function ExternalLookup({ identifier, onKeys }) {
     }
   }
 
-  if (identifier && !plan) return null;
   if (status === "offline") return <div className="external-lookup declined">
     <button type="button" onClick={() => setStatus("")}>Show online lookup</button>
   </div>;
 
   return <section className="external-lookup" aria-label="Online key lookup">
     <h3>Look up the signing key online?</h3>
-    {!identifier && <>
+    {!suggested && <>
       <p>This seal has no online address. If the issuer gave you a public identifier, enter it here.</p>
       <label>Issuer DID
         <input type="text" autoCapitalize="none" spellCheck={false} autoComplete="off" maxLength={MAX_ISSUER_DID_BYTES}

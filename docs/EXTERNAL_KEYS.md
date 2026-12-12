@@ -73,6 +73,32 @@ identify a document or its recipient.
    failed lookup supplies no trust. Do not try another service automatically.
    An unavailable key and a failed signature are distinct outcomes.
 
+### Shared key reference
+
+The [format adapters](../frontend/src/external/keyReference.js) read five
+values from existing records. This in-memory reference adds no bytes to
+either barcode format.
+
+| Value | Local QRed seal | Supported W3C credential |
+| --- | --- | --- |
+| Format | `qred` | `w3c` |
+| Issuer | DID portion of the optional signed `issuer_did` | Exact credential issuer, including any HTTPS path |
+| Verification method | Full `issuer_did` when it names a fragment | Proof’s `verificationMethod` |
+| Algorithm | Set by the seal version | P-256 for these profiles |
+| Fingerprint | Eight-byte `key_id` | Full multibase public key if available |
+
+The [shared resolver](../frontend/src/external/keyResolution.js) derives
+the destination and any required method from this reference. A manually
+supplied DID stays separate from the signed data. Only the public address
+is needed to retrieve the record. The fingerprint stays on the device.
+
+The resolver checks the approved source, controller, algorithm, exact
+method when specified and any known fingerprint. It requires one matching
+assertion method. If two methods publish the same key and the record names
+neither, QRed leaves the source unconfirmed. Each format checks its own
+signature with the full key. An embedded key can be compared with a
+published key only after its proof verifies locally.
+
 ### Address rules
 
 QRed accepts identifiers for new seals and online lookups only for supported
@@ -157,7 +183,8 @@ the shared modules. A new key format or credential profile requires separate
 review. Reject ambiguous identifiers and overlapping provider grammars.
 
 Extend the [provider tests](../frontend/src/external/lookup.test.js) and
-check a fictional identifier end to end with a mocked network response and
+[shared resolution tests](../frontend/src/external/keyResolution.test.js).
+Check a fictional identifier end to end with a mocked network response and
 a real signature. Cover refusal, wrong controller, incompatible keys,
 malformed responses and late results after clearing. Update the disclosure
 for each new destination and explain exactly which identifier it receives.
