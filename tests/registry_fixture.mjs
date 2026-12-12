@@ -26,7 +26,8 @@ const snapshot = {
   issuers: [{
     id: "https://hospital.example/issuer", organization: "Utopia Hospital", domain: "hospital.example",
     jurisdiction: "Utopia", credentialTypes: ["BirthCertificateCredential"], ...validity,
-    keys: [{ id: "did:key:" + publicKeyMultibase, publicKeyMultibase, ...validity }],
+    keys: [{ id: "did:key:" + publicKeyMultibase, publicKeyMultibase,
+      effectiveAt: validity.effectiveAt, expiresAt: validity.expiresAt, ...(schema < 3 && { state: "active" }) }],
   }],
 };
 const signed = await new CompactSign(Buffer.from(JSON.stringify(snapshot)))

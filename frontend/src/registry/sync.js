@@ -31,14 +31,14 @@ function freeze(value) {
 }
 
 function advances(previous, next) {
-  return !previous || (next.version > previous.version && (previous.schema !== 2 || next.schema === 2) &&
+  return !previous || (next.version > previous.version && (next.schema ?? 1) >= (previous.schema ?? 1) &&
     Date.parse(next.issuedAt) >= Date.parse(previous.issuedAt));
 }
 
 async function checkpoint(next, token) {
   const { version, issuedAt } = next;
   const hash = bytesToHex(await sha256(utf8.encode(token.slice(0, token.lastIndexOf(".")))));
-  return { version, issuedAt, hash, ...(next.schema === 2 && { schema: 2 }) };
+  return { version, issuedAt, hash, schema: next.schema };
 }
 
 function permits(floor, next) {
@@ -99,7 +99,7 @@ export function startRegistrySync() {
   }
 
   async function checkPublication(next, stamp, bytes, token, signal) {
-    if (next.schema !== 2 || pending || published?.hash !== stamp.hash) return;
+    if (next.schema < 2 || pending || published?.hash !== stamp.hash) return;
     const checked = { ...next };
     await confirmPublication(checked, bytes, { ...requestOptions, signal });
     if (signal.aborted || pending || published?.hash !== stamp.hash || !registryClock(checked).checkedAt) return;
@@ -122,7 +122,7 @@ export function startRegistrySync() {
       const token = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
       const next = await authenticateRegistry(token, registryConfig);
       const stamp = await checkpoint(next, token);
-      const eligible = () => (advances(snapshot, next) || (next.schema === 2 && published?.hash === stamp.hash)) &&
+      const eligible = () => (advances(snapshot, next) || (next.schema >= 2 && published?.hash === stamp.hash)) &&
         ["current", "stale"].includes(freshness(next));
       if (!eligible()) return;
       verified = stamp;

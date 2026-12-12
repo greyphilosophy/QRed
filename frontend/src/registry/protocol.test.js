@@ -153,3 +153,20 @@ it("rejects unsupported policy, ambiguous identities, aliases, unsafe controller
     { keys: [{ ...key, state: "expired" }] }, { keys: [{ ...key, effectiveAt: dates.expiresAt }] },
   ]) expect(() => validateSnapshot({ ...sample, issuers: [{ ...record, ...changes }] })).toThrow();
 });
+
+it("accepts only ordered key windows without status metadata in schema 3", () => {
+  const key = { ...record.keys[0] };
+  delete key.state;
+  const snapshot = { schema: 3, version: 3, authority: sample.authority, issuedAt: sample.issuedAt,
+    issuers: [{ ...record, keys: [key] }] };
+  expect(validateSnapshot(snapshot)).toEqual(snapshot);
+  const empty = { ...key, expiresAt: key.effectiveAt };
+  const withKey = entry => ({ ...snapshot, issuers: [{ ...record, keys: [entry] }] });
+  expect(validateSnapshot(withKey(empty))).toEqual(withKey(empty));
+  for (const invalid of [{ ...key, state: "active" }, { ...key, reason: "private" },
+    { ...key, expiresAt: "2025-12-31T23:59:59Z" }]) expect(() => validateSnapshot(withKey(invalid))).toThrow();
+  expect(() => validateSnapshot({ ...snapshot, schema: 2 })).toThrow();
+  expect(() => validateSnapshot({ ...snapshot, issuers: [...snapshot.issuers,
+    { ...record, id: record.id + ":other", keys: [{ ...empty, id: record.id + ":other#key" }] }],
+  })).toThrow(/conflicting key exclusion/);
+});

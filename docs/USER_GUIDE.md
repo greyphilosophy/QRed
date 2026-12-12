@@ -196,7 +196,11 @@ With only the QR in view, you will need to compare the paper yourself.
 2. Check the claimed issuer and its authority to issue birth certificates.
    A listed organization can still use an unauthorized key or have its
    authorization suspended or revoked. Check the list's update time.
-   A stale, expired or unavailable list cannot establish current authority.
+   A key can expire after a document was signed. A date inside its former
+   authorization period does not prove when the signature was made.
+   If the list excludes a key for every date, contact the issuer even if
+   the signature matches. A stale, expired or unavailable list cannot
+   establish current authority.
    QRed's first list has no approved issuers. While online, the app checks for
    updates at startup and hourly, independently of scans.
    **Issuer list updated** shows when the authority signed the list.

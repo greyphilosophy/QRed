@@ -12,6 +12,8 @@ const outcomes = {
   type: "This issuer is not authorized to issue birth certificates.",
   suspended: "The issuer’s authorization is suspended.",
   revoked: "The issuer’s authorization has been revoked.",
+  excluded: "The saved issuer list excludes this key for every signing date.",
+  historical: "The claimed signing date falls within this key’s former authorization period. The date is not independently verified.",
   retired: "The signature matches a retired key. Current authorization is unconfirmed.",
   "key-revoked": "This signing key has been revoked.",
   dates: "The issuer or key is outside its authorization dates.",
@@ -62,14 +64,14 @@ export function IssuerStatus({ result }) {
       <p className="issuer-outcome" aria-live="polite">{result.credentialType === "AamvaDriversLicenseScannableInformation" && reason === "authorized"
         ? "Authorized to issue driver’s license credentials." : result.credentialType === "AamvaDriversLicenseScannableInformation" && reason === "type"
           ? "This issuer is not authorized to issue driver’s license credentials." : outcomes[reason]}</p>
-      {state !== "current" && ["revoked", "suspended"].includes(issuerState) &&
+      {(state !== "current" || reason === "excluded") && ["revoked", "suspended"].includes(issuerState) &&
         <p>Last listed authorization was {issuerState}.</p>}
       <p>Individual credential · <span>Revocation status unavailable</span></p>
       {snapshot && <p className="issuer-update">Issuer list updated <time dateTime={snapshot.issuedAt}>
         {new Date(snapshot.issuedAt).toLocaleString()}</time> · {state}</p>}
       {checkedAt && <p>List checked <time dateTime={new Date(checkedAt).toISOString()}>
         {new Date(checkedAt).toLocaleString()}</time>. Later changes may be missing.</p>}
-      {snapshot?.schema === 2 && state !== "current" &&
+      {snapshot?.schema >= 2 && state !== "current" &&
         <p>Couldn’t confirm the latest list. Check your connection and device clock, then reopen QRed.</p>}
       <details><summary>Signing key</summary><code>{result.keyId}</code></details>
     </div>

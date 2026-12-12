@@ -117,17 +117,17 @@ no live certificate directory, CRL or OCSP service.
 
 All properties listed for each record are required. Unknown fields and
 schema versions are rejected. A new security policy, algorithm, key format
-or identifier profile needs a coordinated schema change. Both schemas can
+or identifier profile needs a coordinated schema change. All schemas can
 carry additional credential type names without enabling new parsers.
 The schema number is independent of the authority's publication sequence.
 
 | Snapshot field | Constraint |
 | --- | --- |
-| `schema` | Integer 2 for new signatures. Integer 1 for legacy snapshots. |
+| `schema` | Integer 3 for new signatures. Integers 1 and 2 for legacy snapshots. |
 | `authority` | Operator token, independent of issuer IDs |
 | `version` | Strictly increasing positive integer through 2^53 − 1, including across signing-key changes |
 | `issuedAt` | UTC time the authority signed this version |
-| `refreshAfter`, `expiresAt` | Required only in schema 1, strictly after issue and in increasing order, total span at most 31 days. Forbidden in schema 2. |
+| `refreshAfter`, `expiresAt` | Required only in schema 1, strictly after issue and in increasing order, total span at most 31 days. Forbidden in schemas 2 and 3. |
 | `issuers` | Array of 0–4096 issuer records, unique exact IDs |
 
 All dates use `YYYY-MM-DDTHH:mm:ssZ` with optional 1–3 fractional second
@@ -150,8 +150,19 @@ type, DID path segments and fragments) match
 | --- | --- |
 | `id` | Bare `did:key:` plus the exact multibase value, or a web DID with a required `#fragment`. Method IDs must not map to conflicting public material across the list. |
 | `publicKeyMultibase` | `z` and 48 base58btc characters encoding the P-256 multicodec prefix 0x80 0x24 and a compressed SEC1 point (0x02 or 0x03 and 32 bytes). The CLI checks curve membership during enrollment. The reader requires a usable key to verify a proof. |
-| `effectiveAt`, `expiresAt` | Increasing timestamps for the key |
-| `state` | `active`, `retired` or `revoked` |
+| `effectiveAt`, `expiresAt` | Start inclusive, end exclusive. Schema 3 permits equal dates. Reversed dates are invalid. |
+
+Schema 3 uses exactly these four key fields. An empty interval excludes
+every claimed signing date, including backdated signatures. Keep the
+public key available for mathematical verification. All aliases of the
+same public material must agree on exclusion. No incident details or
+per-key status flags travel with the list. A normal end date preserves
+the earlier window. A claimed signing date in that window is not
+independent evidence of when the signature was made or the page printed.
+
+Schemas 1 and 2 require strictly increasing dates and a fifth key field
+`state` (`active`, `retired` or `revoked`). All schemas keep the separate
+issuer state and require strictly increasing issuer dates.
 
 The [did:web](https://w3c-ccg.github.io/did-method-web/) subset accepts
 `did:web:domain` and up to eight colon-separated path tokens. No encoded
@@ -173,8 +184,8 @@ Locks and writable local storage. A per-authority lock serializes the
 version comparison and one storage write. The key is
 `qred.registry.v1.<authority>`. The normal entry contains only the JWS, its
 version and issue time, plus 192 bytes of reserved whitespace for new writes. A replacement needs a higher version and a
-nondecreasing issue time. Once a schema 2 copy or checkpoint is installed,
-a schema 1 update cannot replace it. Reauthenticating the same header and payload
+nondecreasing issue time. The schema number cannot decrease, even across
+key changes or pending updates. Reauthenticating the same header and payload
 can repair a damaged signature. A failed update retains the prior
 authenticated copy. Downloaded expired or future snapshots cannot replace it.
 
@@ -186,7 +197,7 @@ of the same signed content or a later publication can restore authorization.
 A completely inaccessible store can enforce this restriction only in the
 open tab. Restore access and synchronize before relying on another session.
 
-### Schema 2 freshness
+### Publication freshness for schemas 2 and 3
 
 The offline signature authenticates the complete list until superseded.
 An issuer, authorization or key change requires a higher signed version.
@@ -227,8 +238,8 @@ lookup. Current authority also needs a successful background check.
 
 | Evidence | Decision |
 | --- | --- |
-| Current, confirmed schema 2 or schema 1 before its signed refresh deadline | Evaluate exact issuer, method, key material, credential type, dates and states |
-| Stale, missing or aged schema 2 confirmation or schema 1 from refresh deadline | Historical information only, even when the network is down |
+| Current, confirmed schema 2 or 3, or schema 1 before its signed refresh deadline | Evaluate exact issuer, method, key material, credential type, dates and states |
+| Stale, missing or aged schema 2 or 3 confirmation or schema 1 from refresh deadline | Historical information only, even when the network is down |
 | Expired, schema 1 from signed expiration | Cached records may explain a signature. Current authorization is unknown. |
 | Unavailable, including missing pins, no authenticated copy or clock before issue | No affirmative recognition. Self-contained keys may still verify signatures. |
 
@@ -257,7 +268,7 @@ The issuer list has no effect on QRed-native seals or account trust.
 | Signature downgrade | An ML-DSA-65 verifier accepts only ML-DSA-65 pins and signatures, including on cache restore. The registry signature protects the issuer list. Each credential retains its own proof algorithm. |
 | Malicious mirror, tampering or rollback | Pinned JWS, version floor, atomic publication and local high-water mark. A captured response cannot answer a new challenge. A compromised HTTPS origin can conceal updates or misstate time, even with a nonce. It cannot sign new records using the freshness endpoint. Monitor the actual published hash through an independent channel. The first install and a full storage reset retain only the release floor. |
 | Lost or corrupted cache | Inconsistent metadata blocks updates. Recover with a verified release whose minimum version is raised to the latest verified publication before clearing the affected entry and reloading. Browser storage cannot resist full replacement by a local attacker. |
-| Wrong clock, suspended tab, offline emergency | Schema 1 uses device time and retains its signed deadlines. Schema 2 bounds live decisions by the server check and monotonic clock. A compromised browser or coordinated manipulation of both clocks is outside this defense. Revocations can remain unseen between checks and during disconnection. Require a fresh release and synchronization after compromise. |
+| Wrong clock, suspended tab, offline emergency | Schema 1 uses device time and retains its signed deadlines. Schemas 2 and 3 bound live decisions by the server check and monotonic clock. A compromised browser or coordinated manipulation of both clocks is outside this defense. Revocations can remain unseen between checks and during disconnection. Require a fresh release and synchronization after compromise. |
 | Compromised app host or workstation | A hostile app can replace its own pins or UI. Protect releases independently, restrict administrator access, retain independent journal checkpoints, and follow the [rotation and recovery procedure](REGISTRY_ADMIN.md). |
 | Scan tracking or copied paper | Public refresh is independent of scanning. Cold browsers can still request ordinary app, OCR or PDF resources. Prepare offline checking before sensitive work. A copied QR and matching subset of fields cannot authenticate an entire sheet. |
 

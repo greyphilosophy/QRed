@@ -75,14 +75,34 @@ function header(pin) {
   return { alg: registryAlgorithm(pin), typ: "qred-issuer-registry+jws", kid: pin.kid };
 }
 
-function candidate(state, now, schema = 2) {
+function publicIssuers({ approved, retiredAt }) {
+  const issuers = [...approved.values()];
+  const excluded = new Set();
+  const records = issuers.map(issuer => ({
+    ...issuer,
+    keys: issuer.keys.map(({ id, publicKeyMultibase, effectiveAt, expiresAt, state }) => {
+      const cutoff = retiredAt.get(issuer.id)?.get(id);
+      if (cutoff < Date.parse(expiresAt)) expiresAt = date(cutoff);
+      if (state === "revoked" || Date.parse(expiresAt) <= Date.parse(effectiveAt)) excluded.add(publicKeyMultibase);
+      return { id, publicKeyMultibase, effectiveAt, expiresAt };
+    }),
+  }));
+  for (const { keys } of records) {
+    for (const key of keys) {
+      if (excluded.has(key.publicKeyMultibase)) key.expiresAt = key.effectiveAt;
+    }
+  }
+  return records;
+}
+
+function candidate(state, now, schema = 3) {
   const { authority, version, approved } = state;
   check(!state.last || Date.parse(state.last.issuedAt) <= now, "Clock predates the last signed version");
   check(schema >= (state.last?.schema ?? 1), "Registry schema downgrade");
   const legacyDates = schema === 1 ?
     { refreshAfter: date(now + 86400000), expiresAt: date(now + 7 * 86400000) } : {};
   const snapshot = { schema, authority, version: version + 1, issuedAt: date(now),
-    ...legacyDates, issuers: [...approved.values()] };
+    ...legacyDates, issuers: schema === 3 ? publicIssuers(state) : [...approved.values()] };
   validateSnapshot(snapshot);
   const encoded = value => Math.ceil(Buffer.byteLength(JSON.stringify(value)) * 4 / 3);
   const pin = state.pins.at(-1);
@@ -96,9 +116,12 @@ function checkHistory(previous, replacement) {
   for (const old of previous.keys) {
     const key = replacement.keys.find(entry => entry.id === old.id);
     check(key && key.publicKeyMultibase === old.publicKeyMultibase && key.effectiveAt === old.effectiveAt &&
-      Date.parse(key.expiresAt) <= Date.parse(old.expiresAt) &&
-      (key.state === old.state || key.state === "revoked" || old.state === "active"),
-      "Preserve historical key material, dates and retirement or revocation");
+      Date.parse(key.expiresAt) <= Date.parse(old.expiresAt), "Preserve historical key material and dates");
+    if (old.state === "revoked") {
+      check(key.state === "revoked" || Date.parse(key.expiresAt) === Date.parse(key.effectiveAt),
+        "Preserve historical key revocation");
+    }
+    check(old.state !== "retired" || key.state !== "active", "Preserve historical key retirement");
   }
 }
 
@@ -118,7 +141,7 @@ async function apply(state, event) {
     case "add":
     case "update":
     case "rotate":
-      validateIssuer(issuer);
+      validateIssuer(issuer, "admin");
       for (const key of issuer.keys) {
         ECDH.convertKey(fromBase58(key.publicKeyMultibase.slice(1)).slice(2), "prime256v1");
       }
@@ -129,6 +152,11 @@ async function apply(state, event) {
     case "approve":
       check(pending.has(id) && digest(pending.get(id)) === event.digest, "Review the current proposal before approving");
       approved.set(id, pending.get(id));
+      if (!state.retiredAt.has(id)) state.retiredAt.set(id, new Map());
+      for (const key of approved.get(id).keys) {
+        const times = state.retiredAt.get(id);
+        if (key.state === "retired" && !times.has(key.id)) times.set(key.id, Date.parse(at));
+      }
       candidate(state, Date.parse(at));
       pending.delete(id);
       break;
@@ -162,7 +190,7 @@ async function apply(state, event) {
 }
 
 async function readJournal(dir, requested) {
-  const state = { approved: new Map(), pending: new Map(), pins: [], events: [], requested, head: null };
+  const state = { approved: new Map(), pending: new Map(), retiredAt: new Map(), pins: [], events: [], requested, head: null };
   for (const name of readdirSync(dir).filter(n => n.endsWith(".json")).sort()) {
     const { event, hash } = readJson(join(dir, name));
     check(name === eventName(state) && event.previous === state.head && hash === digest(event),
@@ -192,9 +220,10 @@ function rotation(approved, id, oldId, file, now) {
   const issuer = structuredClone(approved.get(id));
   const old = issuer?.keys.find(key => key.id === oldId);
   const next = readJson(file);
-  check(old?.state === "active" && next.state === "active" && Date.parse(next.effectiveAt) <= now &&
+  check(old && (!old.state || old.state === "active") && Date.parse(old.effectiveAt) < now &&
+    Date.parse(old.effectiveAt) < Date.parse(old.expiresAt) && (next.state ?? "active") === "active" && Date.parse(next.effectiveAt) <= now &&
     now < Date.parse(next.expiresAt), "Rotate an active key to a currently effective active key");
-  old.state = "retired";
+  if (old.state) old.state = "retired";
   if (now < Date.parse(old.expiresAt)) old.expiresAt = date(now);
   issuer.keys.push(next);
   return issuer;
@@ -251,7 +280,7 @@ export async function administer(action, path, ...args) {
     case "validate":
       return { candidate: candidate(state, now), pending: [...state.pending.keys()], head: state.head };
     case "export":
-      check(state.latest && (state.last.schema === 2 ? Date.parse(state.last.issuedAt) <= now :
+      check(state.latest && (state.last.schema >= 2 ? Date.parse(state.last.issuedAt) <= now :
         freshness(state.last, now) === "current"),
         "Sign a fresh snapshot of all approved changes before export");
       check(a.endsWith(".jws"));

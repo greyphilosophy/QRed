@@ -27,7 +27,7 @@ asks how third parties can consume, audit and operate the registry.
 | Who approves an issuer? | An independent authority can review records locally, approve explicit credential types, rotate keys and suspend or revoke authorization. The signed record binds an exact identifier to a domain, jurisdiction, organization, dates and public keys. | NAPHSIS would define eligibility, verify statutory authority and key possession out of band, approve changes under separation of duties, publish versioned policy and handle appeals. A domain alone grants no issuance rights. |
 | Who signs the list? | The authority can hold the registry key separately from the app host, sign a versioned ML-DSA-65 JWS (ES256 for legacy deployments) and give the host only public files. Verifiers pin authority keys and a minimum version independently. | Establish hardware custody, key ceremonies, authenticated distribution of pins, emergency replacement and independent retention of historical snapshots, policy and administrative evidence. A local journal alone cannot prove completeness to outsiders. |
 | Can vendors change? | A static HTTPS GET of `/registry/issuers.jws` supplies the full list. [Schema, validation and administration](TRUSTED_ISSUERS.md) describe the QRed-specific JSON payload and signature. A verifier can implement those rules independently. No public verification database is required. | Supply independent conformance vectors, integration assistance, a sandbox and migration rehearsal. Transfer signed history and public configuration, preserve version floors and compare both hosts before cutover. Keep private keys under authority control. Software reuse remains subject to the [license](../LICENSE). |
-| How current is an offline result? | A configured app checks on startup and periodically, independently of scans. Schema 2 separates event-driven offline signing from an HTTPS nonce and digest check. A successful check lasts up to one hour in that tab. A cold offline restart can verify saved evidence but cannot establish current authorization. | Offline clients cannot know the latest published version. Set policy for trusted publication services, independent monitoring, clock integrity, browser storage loss, emergency updates and acceptable exposure between publications. |
+| How current is an offline result? | A configured app checks on startup and periodically, independently of scans. Schemas 2 and 3 separate event-driven offline signing from an HTTPS nonce and digest check. A successful check lasts up to one hour in that tab. A cold offline restart can verify saved evidence but cannot establish current authorization. | Offline clients cannot know the latest published version. Set policy for trusted publication services, independent monitoring, clock integrity, browser storage loss, emergency updates and acceptable exposure between publications. |
 
 ### Registry and verifier boundaries
 
@@ -41,7 +41,7 @@ flowchart TD
   Authority -->|Signed list| Host["Static host"]
   Host -->|Scheduled download| Sync["Verify signature and version"]
   Release --> Sync
-  Host -->|Schema 2 challenge| Time["Confirm published hash and time"]
+  Host -->|Publication challenge| Time["Confirm published hash and time"]
   Time --> Policy
   Sync --> Cache["Local issuer records"]
   Cache -->|Web DID keys| Proof["W3C proof check"]
