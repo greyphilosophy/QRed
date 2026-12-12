@@ -2,7 +2,7 @@ import { bytesEqual, CHUNK_HEADER_BYTES, concatenate, decodeEnvelope, decodeTran
   MAX_CHUNKS, MAX_ENVELOPE_BYTES, MAX_QR_PAYLOAD_BYTES, MAX_SEAL_TEXT_BYTES, qrPayloadBytes, sealString, sha256 } from "./sealFormat.js";
 import { decompressBytes, encodedBodyCandidates, selectBodyEncoding } from "./sealCompression.js";
 
-// The outer transport is not a signature. Each embedded QRS3/QRS4 record keeps
+// The outer transport is not a signature. Each embedded QRS3/QRS4/QRS6 record keeps
 // its original signature, page evidence, identity and document membership.
 // Normalize bodies before compression so repeated words across pages can share
 // one dictionary instead of recompressing independent compressed streams.

@@ -1,7 +1,7 @@
 # Compressed seals: zlib and gzip
 
 The current binary record and chunk format is documented in
-[Compact seals v3](COMPACT_SEALS_V3.md). The older QRG1 carrier with URL metadata
+[Compact seals v3 and v6](COMPACT_SEALS_V3.md). The older QRG1 carrier with URL metadata
 has been removed, along with issuer-name fields and redundant page-hash text.
 
 The uncompressed signed page body (canonical UTF-8 text and any binary evidence) is compressed once per page, using the browser's

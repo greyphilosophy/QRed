@@ -6,7 +6,7 @@ QRed is an experimental, publicly documented document-sealing format and source-
 
 ## Format and trust contracts
 
-- **Compact signed records:** [docs/COMPACT_SEALS_V3.md](docs/COMPACT_SEALS_V3.md). QRS3/QRS4 records use Ed25519 signatures, signed metadata, canonical page text and/or binary page evidence, bounded decompression, and standard binary QR byte segments.
+- **Compact signed records:** [docs/COMPACT_SEALS_V3.md](docs/COMPACT_SEALS_V3.md). QRS3/QRS4 use Ed25519 and QRS6 uses ML-DSA-65. All sign metadata and canonical text or binary evidence, use bounded decompression and travel in standard binary QR byte segments.
 - **Evidence and page membership:** [docs/PAGE_REFERENCES.md](docs/PAGE_REFERENCES.md), [docs/FINAL_PDF_RECEIPTS.md](docs/FINAL_PDF_RECEIPTS.md). Distinguish signed page evidence from exact-file receipt checks.
 - **Appended multi-page bundles:** [docs/DOCUMENT_BUNDLES_V5.md](docs/DOCUMENT_BUNDLES_V5.md). QRED5 transports compressed signed page records on separate seal sheets, with digest-checked reassembly.
 - **Printed geometry and optical recovery:** [docs/WATERMARK_READABILITY_REQUIREMENTS.md](docs/WATERMARK_READABILITY_REQUIREMENTS.md) and [docs/WATERMARK_DECODING.md](docs/WATERMARK_DECODING.md). Rectangular pale watermarks are an experimental recovery method, distinct from the standard binary QR payload.

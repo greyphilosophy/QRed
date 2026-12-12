@@ -1,6 +1,6 @@
 # QRed Business Rules
 
-See [Compact seals v3](COMPACT_SEALS_V3.md),
+See [Compact seals v3 and v6](COMPACT_SEALS_V3.md),
 [account attestations](ACCOUNT_ATTESTATION.md), [final PDF receipts](FINAL_PDF_RECEIPTS.md),
 and [watermark recovery](WATERMARK_DECODING.md) for protocol details.
 
@@ -17,18 +17,18 @@ and [watermark recovery](WATERMARK_DECODING.md) for protocol details.
 1. The UI prepares one selected PDF at a time. Supported form fields are flattened before extraction; unsupported forms, inconsistent appearances and missing required fonts stop sealing.
 2. Text canonicalization removes trailing whitespace, collapses repeated blank lines and removes leading/trailing blank lines. It does not preserve every visual feature of the source PDF.
 3. Before sealing, local OCR adds confidently readable image lettering to embedded PDF text. Qualifying native-line misreadings and line positions are required signed evidence. A second independent pass on eligible pages captures disputed or unassigned words (not all matching OCR words), with confidence, location and exact image hashes. This optional baseline may be omitted under documented bounds or layout constraints; compact format 3 preserves the same logical observations when smaller after compression. Verification recognizes pixels independently before comparison. Pages without recognized lettering use visual or explicit blank evidence. See [page references](PAGE_REFERENCES.md) for evidence selection, bounds and fallback.
-4. Local seals use Ed25519 and compact v3 records. Account-backed v4 seals bind a page commitment to provider identity, authority key ID and server time. Their signature is checked with a bundled trusted authority key.
+4. Local seals use Ed25519 (v3, default) or ML-DSA-65 (v6, multiple QR codes). The verifier requires the key type specified by the record version. Account-backed v4 seals bind a page commitment to provider identity, authority key ID and server time. Their signature is checked with a bundled trusted authority key.
 5. Multipage seals include signed page position/count and a shared document root. These support grouping and detection of mixed documents; they do not prove every printed page is present until collection is complete.
 6. A key ID is eight SHA-256 digest bytes, displayed as 16 lowercase hexadecimal characters. Private keys are never included in seals.
 7. Local seals omit a freeform issuer name. Account seals include provider, profile name, email, provider-scoped account identifier and attestation time. Anyone with a copy can recover this evidence; compression and signing do not encrypt it.
-8. After all PDF rendering, new outputs receive a separate final-file signature binding the complete finished bytes and ordered page records. The printed v3/v4 records do not change. Account finalization derives the expected record binding from the original session and completes before cleanup within its existing five-minute deadline. Failure stops the download; it does not silently produce a receipt-free new output.
+8. After all PDF rendering, new outputs receive a separate final-file signature binding the complete finished bytes and ordered page records. The receipt uses the same algorithm and key as the printed records. Account finalization derives the expected record binding from the original session and completes before cleanup within its existing five-minute deadline. Failure stops the download; it does not silently produce a receipt-free new output.
 
 ## QR transport and compatibility
 
 1. Each payload QR contains one ordinary byte segment with a binary record or chunk. It contains no navigation URL, and no application data follows the QR terminator.
 2. Version 40-L holds at most 2,953 message bytes, including any QRed chunk header. Chunk indices and a record digest support reconstruction; duplicate identical scans are harmless, but conflicting chunks are rejected.
 3. Automatic encoding compares plaintext and zlib by QR count, then payload bytes, preferring plaintext on a tie. It tries gzip if zlib compression is unavailable. Explicit compression remains an API option; the UI uses automatic selection.
-4. Copyable v3/v4 seal strings remain supported. QR images using the retired post-terminator padding layout are not supported and must be re-sealed. Deploy the stamper and both verifier routes together and refresh offline copies.
+4. Copyable seal strings identify the transport version, including QRED6 for ML-DSA-65 chunks. QR images using the retired post-terminator padding layout are not supported and must be re-sealed. Deploy the stamper and both verifier routes together and refresh offline copies.
 5. A separate navigation QR opens qred.org from the first stamped page or an appended seal sheet. It is required in first-page footer layouts and optional over a watermark. Every sealed document includes a visible verification instruction.
 6. Rectangular watermark cells and reconstructed quiet zones are experimental geometry for QRed's scanner. Standard message encoding is not a claim of full JIS/ISO symbol conformance or generic-camera readability. See [licensing and compatibility](LICENSING_AND_COMPATIBILITY.md).
 

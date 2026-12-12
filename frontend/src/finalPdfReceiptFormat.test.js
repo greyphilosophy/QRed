@@ -25,6 +25,29 @@ describe("final PDF receipt wire format", () => {
     expect(MAX_FINAL_PDF_BASE_BYTES + FINAL_PDF_RECEIPT_LINE_BYTES).toBe(MAX_FINAL_PDF_BYTES);
   });
 
+  it("binds the ML-DSA-65 receipt and page signatures to separate v2 domains within the PDF limit", async () => {
+    const a = new Uint8Array(3309).fill(5), b = new Uint8Array(3309).fill(6);
+    const count = new Uint8Array([0, 0, 0, 2]), digest = new Uint8Array(32).fill(7);
+    const recordRoot = await finalPdfRecordRoot([a, b], 6);
+    expect(recordRoot).toEqual(await sha256(concatenate([
+      utf8.encode("QRed final PDF ordered page records v2\0"), count, a, b,
+    ])));
+    await expect(finalPdfRecordRoot([a, b.slice(0, 64)], 6)).rejects.toThrow("page signature");
+    const fields = { ...parameters, mode: 6, recordRoot, pdfLength: MAX_FINAL_PDF_BYTES - 4906 };
+    const header = finalPdfReceiptHeader(fields);
+    expect(finalPdfReceiptMessage(header, digest)).toEqual(concatenate([
+      utf8.encode("QRed final PDF receipt v2\0"), header, digest,
+    ]));
+    const encoded = encodeFinalPdfReceipt(header, a);
+    expect(encoded).toHaveLength(3366);
+    expect(decodeFinalPdfReceipt(encoded)).toEqual({ ...fields, header, signature: a });
+    expect(() => finalPdfReceiptHeader({ ...fields, pdfLength: fields.pdfLength + 1 })).toThrow("length");
+    expect(() => encodeFinalPdfReceipt(header, a.slice(0, 64))).toThrow("signature");
+    expect(() => decodeFinalPdfReceipt(encoded.slice(0, 121))).toThrow();
+    encoded[0] = 3;
+    expect(() => decodeFinalPdfReceipt(encoded)).toThrow();
+  });
+
   it("binds an explicit record count and ordered fixed-width page signatures", async () => {
     const a = new Uint8Array(64).fill(1), b = new Uint8Array(64).fill(2), count = new Uint8Array([0, 0, 0, 2]);
     expect(await finalPdfRecordRoot([a, b])).toEqual(await sha256(concatenate([

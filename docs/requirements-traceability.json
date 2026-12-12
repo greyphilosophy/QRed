@@ -30,6 +30,7 @@
       "id": "BR-03",
       "contract": "docs/PAGE_REFERENCES.md",
       "tests": [
+        "frontend/src/pageEvidence.test.js",
         "frontend/src/pdf/sourceOcr.test.js",
         "frontend/src/pdfInputIntegrity.test.js",
         "frontend/src/pdfVisualEvidence.test.js"
@@ -53,6 +54,8 @@
         "tests/test_vc_birth_credential.py",
         "frontend/src/vc/verify.test.js",
         "frontend/src/vc/BirthCredential.test.jsx",
+        "frontend/src/signingKeys.test.js",
+        "frontend/src/sealFormat.test.js",
         "frontend/src/qredVerifier.test.js",
         "frontend/src/sealCollection.test.js",
         "frontend/src/SealVerification.test.jsx",
@@ -89,6 +92,8 @@
       "id": "BR-06",
       "contract": "docs/FINAL_PDF_RECEIPTS.md",
       "tests": [
+        "frontend/src/finalPdfReceiptFormat.test.js",
+        "tests/test_key_management.py",
         "frontend/src/pdfClientSeal.receipt.test.js",
         "frontend/src/pdf/finalPdfReceipt.test.js",
         "frontend/src/verifier/pdfFileCheck.test.js",

@@ -14,7 +14,7 @@ describe("QRed public assets and routing", () => {
     expect(config).toContain("strict: true");
     for (const pattern of [".env", ".env.*", "*.{crt,pem}", "**/.git/**",
       "**/.dev.vars", "**/.dev.vars.*", "**/*.private-key.txt",
-      "**/qred-ed25519-private-key*.txt", "**/test-artifacts/**"]) {
+      "**/qred-ed25519-private-key*.txt", "**/qred-ml-dsa-65-private-key*.txt", "**/test-artifacts/**"]) {
       expect(config).toContain(JSON.stringify(pattern));
     }
   });

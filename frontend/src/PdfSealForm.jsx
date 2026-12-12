@@ -7,6 +7,7 @@ import { createSealingAttempt } from "./pdf/sealingAttempt.js";
 import { PdfToolsLoadError } from "./pdf/loadPdfTools.js";
 import { usePreparedAccountSeal } from "./pdf/usePreparedAccountSeal.js";
 import { deriveSigningPublicKey, validateSigningKeyPair } from "./signingKeys.js";
+import { ED25519, ML_DSA_65 } from "./signatureProfile.js";
 import { useSigningKeys } from "./useSigningKeys.js";
 import { checkAccountSignInStatus, attestPagesWithAccount } from "./accountSealing.js";
 import { AUTH_PROVIDERS, authProvider } from "./authProviders.js";
@@ -391,6 +392,17 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
         <div className="seal-key-start-actions">
           <label htmlFor="signing-private-key-file">Open private key file</label>
           <input id="signing-private-key-file" type="file" accept=".txt,text/plain" onChange={openKeyFile} disabled={keys.busy || loading} />
+          <label htmlFor="signing-algorithm">New key algorithm</label>
+          <select id="signing-algorithm" disabled={keys.busy || loading} value={keys.newAlgorithm}
+            onChange={event => keys.setNewAlgorithm(event.target.value)} aria-describedby="signing-algorithm-help">
+            <option value={ED25519}>Ed25519 · Compact</option>
+            <option value={ML_DSA_65}>ML-DSA-65 · Post-quantum</option>
+          </select>
+          <small className="seal-key-help" id="signing-algorithm-help" aria-live="polite">
+            {(keys.newAlgorithm === ML_DSA_65 || keys.algorithm === ML_DSA_65) &&
+              "ML-DSA-65 needs at least two QR codes and may add seal sheets. "}
+            {keys.algorithm && keys.newAlgorithm !== keys.algorithm && "Generate a new pair to switch algorithms."}
+          </small>
           <button type="button" className="seal-secondary-action" onClick={keys.generate} disabled={keys.busy || loading}>
             {keys.busy ? "Preparing keys..." : "Generate key pair"}
           </button>
@@ -409,7 +421,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           spellCheck={false}
           disabled={keys.busy || loading}
         />
-        <small id="private-key-help" className="seal-key-help">Keep secret. Raw 32-byte Ed25519 seed in Base64 or Base64URL; PEM and hex are unsupported.</small>
+        <small id="private-key-help" className="seal-key-help">Keep secret. Raw 32-byte Ed25519 seed in Base64 or Base64URL, or a QRed ML-DSA-65 private key including its prefix.</small>
         <div className="seal-key-actions">
           <button type="button" className="seal-secondary-action" onClick={keys.toggleVisibility}>
             {keys.visible ? "Hide private key" : "Show private key"}
@@ -423,6 +435,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           {onUsePublicKey && <button type="button" className="seal-secondary-action" onClick={keys.useForVerification} disabled={!keys.publicKey.trim() || keys.busy || loading}>Use public key to verify</button>}
         </div>
         {keys.status && <p id="signing-key-status" role="status" className={`seal-status${keys.error ? " seal-status-error" : ""}`}>{keys.status}</p>}
+        {keys.algorithm && <strong aria-live="polite">Signing with {keys.algorithm}.</strong>}
         <button type="button" className="seal-primary-action seal-save-action" onClick={() => sealPdf()}
           disabled={loading || keys.busy} aria-busy={loading}>
           {loading ? "Sealing..." : "Seal and save PDF"}

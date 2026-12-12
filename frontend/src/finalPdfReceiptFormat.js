@@ -1,16 +1,35 @@
 import {
   bytesToHex, concatenate, encodeBase64Url, hexToBytes, sha256, utf8,
-} from "./sealFormat.js";
+} from "./byteCodec.js";
+import { signatureBytes } from "./signatureProfile.js";
 
 // A separate final-file signature leaves the existing printed QR formats
 // unchanged. These byte-only helpers are shared by the browser and authority.
-const SIGNATURE_DOMAIN = utf8.encode("QRed final PDF receipt v1\0");
-const RECORD_DOMAIN = utf8.encode("QRed final PDF ordered page records v1\0");
-export const FINAL_PDF_RECEIPT_PREFIX = "%QRED-FINAL-PDF-1 ";
 export const FINAL_PDF_RECEIPT_HEADER_BYTES = 57;
-export const FINAL_PDF_RECEIPT_BYTES = FINAL_PDF_RECEIPT_HEADER_BYTES + 64;
-export const FINAL_PDF_RECEIPT_ENCODED_LENGTH = Math.ceil(FINAL_PDF_RECEIPT_BYTES * 4 / 3);
-export const FINAL_PDF_RECEIPT_LINE_BYTES = FINAL_PDF_RECEIPT_PREFIX.length + FINAL_PDF_RECEIPT_ENCODED_LENGTH + 1;
+
+function profile(revision, version, lineChars) {
+  const prefix = `%QRED-FINAL-PDF-${revision} `;
+  const signatureLength = signatureBytes(version);
+  const bytes = FINAL_PDF_RECEIPT_HEADER_BYTES + signatureLength;
+  const encodedLength = Math.ceil(bytes * 4 / 3);
+  const lines = Math.ceil(encodedLength / lineChars);
+  return Object.freeze({ revision, prefix, signatureLength, bytes, encodedLength, lineChars, lines,
+    addedBytes: encodedLength + lines * (prefix.length + 1) });
+}
+
+const ed25519 = profile(1, "3", 162);
+const mlDsa65 = profile(2, "6", 204);
+
+export function finalPdfReceiptProfile(mode) {
+  if (mode === 3 || mode === 4) return ed25519;
+  if (mode === 6) return mlDsa65;
+  throw new Error("Unsupported final PDF receipt mode");
+}
+
+export const FINAL_PDF_RECEIPT_PREFIX = ed25519.prefix;
+export const FINAL_PDF_RECEIPT_BYTES = ed25519.bytes;
+export const FINAL_PDF_RECEIPT_ENCODED_LENGTH = ed25519.encodedLength;
+export const FINAL_PDF_RECEIPT_LINE_BYTES = ed25519.addedBytes;
 export const MAX_FINAL_PDF_BYTES = 128 * 1024 * 1024;
 export const MAX_FINAL_PDF_BASE_BYTES = MAX_FINAL_PDF_BYTES - FINAL_PDF_RECEIPT_LINE_BYTES;
 export const MAX_FINAL_PDF_ORIGINAL_PAGES = 65535;
@@ -24,19 +43,21 @@ function fixedBytes(value, length, label) {
 }
 
 function validateParameters({ mode, pdfLength, originalPages, finalPages }) {
-  if (mode !== 3 && mode !== 4) throw new Error("Unsupported final PDF receipt mode");
-  if (!Number.isSafeInteger(pdfLength) || pdfLength < 32 || pdfLength > MAX_FINAL_PDF_BASE_BYTES) throw new Error("Unsupported final PDF byte length");
+  const maximum = MAX_FINAL_PDF_BYTES - finalPdfReceiptProfile(mode).addedBytes;
+  if (!Number.isSafeInteger(pdfLength) || pdfLength < 32 || pdfLength > maximum) throw new Error("Unsupported final PDF byte length");
   if (!Number.isInteger(originalPages) || originalPages < 1 || originalPages > MAX_FINAL_PDF_ORIGINAL_PAGES ||
       !Number.isInteger(finalPages) || finalPages < originalPages || finalPages > MAX_FINAL_PDF_PAGES) throw new Error("Unsupported final PDF page counts");
 }
 
-export async function finalPdfRecordRoot(orderedSignatures) {
+export async function finalPdfRecordRoot(orderedSignatures, mode = 3) {
   if (!Array.isArray(orderedSignatures) || !orderedSignatures.length || orderedSignatures.length > MAX_FINAL_PDF_ORIGINAL_PAGES) throw new Error("Missing ordered page signatures");
-  const signatures = orderedSignatures.map(value => fixedBytes(value, 64, "page signature"));
+  const { signatureLength, revision } = finalPdfReceiptProfile(mode);
+  const signatures = orderedSignatures.map(value => fixedBytes(value, signatureLength, "page signature"));
   if (new Set(signatures.map(encodeBase64Url)).size !== signatures.length) throw new Error("Duplicate signed page record");
   const count = new Uint8Array(4);
   new DataView(count.buffer).setUint32(0, signatures.length);
-  return sha256(concatenate([RECORD_DOMAIN, count, ...signatures]));
+  const domain = utf8.encode(`QRed final PDF ordered page records v${revision}\0`);
+  return sha256(concatenate([domain, count, ...signatures]));
 }
 
 export function finalPdfReceiptHeader(parameters) {
@@ -64,17 +85,18 @@ export function decodeFinalPdfReceiptHeader(value) {
 }
 
 export function finalPdfReceiptMessage(header, pdfDigest) {
-  decodeFinalPdfReceiptHeader(header);
-  return concatenate([SIGNATURE_DOMAIN, header, fixedBytes(pdfDigest, 32, "final PDF digest")]);
+  const { mode } = decodeFinalPdfReceiptHeader(header);
+  const domain = utf8.encode(`QRed final PDF receipt v${finalPdfReceiptProfile(mode).revision}\0`);
+  return concatenate([domain, header, fixedBytes(pdfDigest, 32, "final PDF digest")]);
 }
 
 export function encodeFinalPdfReceipt(header, signature) {
-  decodeFinalPdfReceiptHeader(header);
-  return concatenate([header, fixedBytes(signature, 64, "final PDF signature")]);
+  const { mode } = decodeFinalPdfReceiptHeader(header);
+  return concatenate([header, fixedBytes(signature, finalPdfReceiptProfile(mode).signatureLength, "final PDF signature")]);
 }
 
 export function decodeFinalPdfReceipt(value) {
-  const bytes = fixedBytes(value, FINAL_PDF_RECEIPT_BYTES, "final PDF receipt");
+  const bytes = fixedBytes(value, finalPdfReceiptProfile(value?.[0]).bytes, "final PDF receipt");
   const header = bytes.slice(0, FINAL_PDF_RECEIPT_HEADER_BYTES);
   return { ...decodeFinalPdfReceiptHeader(header), header, signature: bytes.slice(FINAL_PDF_RECEIPT_HEADER_BYTES) };
 }

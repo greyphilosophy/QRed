@@ -10,6 +10,8 @@ import { AUTH_PROVIDERS, authProvider } from "./authProviders.js";
 import { attestationMessage, pageCommitment } from "./attestation.js";
 import { decodeBase64Url, encodeBase64Url } from "./sealFormat.js";
 import { createQRedSeals } from "./qredSealer.js";
+import { generateSigningKeyPair } from "./signingKeys.js";
+import { createDocumentBundle } from "./documentBundle.js";
 import App from "./App.jsx";
 import { useSealVerification } from "./SealVerification.jsx";
 import { decodeSeal } from "./qredVerifier.js";
@@ -261,6 +263,28 @@ it("opens an issuer key locally and rechecks collected seals, preserving the key
   selectKey(publicKey);
   expect(await screen.findByRole("heading", { name: "Seal authenticated", hidden: true })).toBeTruthy();
   expect(fetch.mock.calls.length).toBe(requestsBefore);
+});
+
+it.each(["page", "bundle"])("requests an ML-DSA-65 key for a %s even with a preloaded demo key", async transport => {
+  const demo = publicKey.replace(/=$/, "");
+  fetch.mockResolvedValue({ ok: true, json: async () => ({ public_key: demo, source: "static-demo" }) });
+  const keys = await generateSigningKeyPair("ML-DSA-65");
+  const page = await createQRedSeals({ content: "Post-quantum delivery", ...keys,
+    pageContext: { pageNumber: 1, pageCount: 1 } });
+  const { seals } = transport === "page" ? page : await createDocumentBundle([page]);
+  renderCameraApp();
+  await waitFor(() => expect(verificationView.props.verification.publicKey).toBe(demo));
+  const requests = fetch.mock.calls.length;
+  await scanSeals(seals);
+  await screen.findByRole("heading", { name: "UNVERIFIED", hidden: true });
+  expect(document.getElementById("issuer-key-options").open).toBe(true);
+  // Explicit selection of the same incompatible key is a failed verification.
+  selectKey(demo);
+  await screen.findByRole("heading", { name: "INVALID", hidden: true });
+  selectKey(keys.publicKey);
+  await screen.findByRole("heading", { name: "Seal authenticated", hidden: true });
+  expect(screen.getByText("Signature algorithm: ML-DSA-65")).toBeTruthy();
+  expect(fetch.mock.calls.length).toBe(requests);
 });
 
 it("verifies with a recognized private file locally and retains only its public key", async () => {

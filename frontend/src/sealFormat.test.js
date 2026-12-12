@@ -1,8 +1,12 @@
+import { createPublicKey, verify as verifyNode } from "node:crypto";
+import { generateSigningKeyPair } from "./signingKeys.js";
+import { createDocumentBundle } from "./documentBundle.js";
+import { qredPayloadFromScanResult } from "./qr/qrPayload.js";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 import { createQRedSeals } from "./qredSealer.js";
 import { decodeSeal, verifyQRedSeals } from "./qredVerifier.js";
-import { decodeEnvelope, decodeTransport, encodeChunk, encodeEnvelope, encodeMetadata, qrPayloadBytes, sealString, strictUtf8 } from "./sealFormat.js";
+import { concatenate, decodeEnvelope, decodeTransport, encodeChunk, encodeEnvelope, encodeMetadata, qrPayloadBytes, sealSheetString, sealString, sha256, strictUtf8, utf8 } from "./sealFormat.js";
 
 const keys = { privateKey: "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes=", publicKey: "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q=" };
 const metadata = { timestamp: "2026-10-20T17:55:14.123Z", key_id: "0011223344556677" };
@@ -104,6 +108,83 @@ describe("signed multipage context", () => {
     for (const [index, page] of pages.entries()) {
       expect(qrPayloadBytes(page.seals[0]).length - qrPayloadBytes(single.seals[0]).length).toBe(36);
       expect(await verifyQRedSeals(page.seals, keys.publicKey)).toMatchObject({ status: "VALID", content: text, page_number: index + 1, page_count: 2, document_root: "a1".repeat(32) });
+    }
+  });
+});
+
+describe("QRS6 local signatures", () => {
+  const content = "Fictional delivery year 2037";
+  const options = { content, timestamp: metadata.timestamp, encodingStrategy: "plaintext" };
+  const assemble = seals => concatenate(seals.map(seal => decodeSeal(seal).data));
+
+  it("verifies independently with OpenSSL and round-trips both QR byte and text inputs", async () => {
+    const pair = await generateSigningKeyPair("ML-DSA-65");
+    const result = await createQRedSeals({ ...options, privateKey: pair.privateKey });
+    expect(result).toMatchObject({ version: "6", algorithm: "ML-DSA-65", total_seals: 2 });
+    const record = assemble(result.seals);
+    expect(strictUtf8.decode(record.slice(0, 4))).toBe("QRS6");
+    const pub = pair.publicKey.split(":")[1];
+    const key = createPublicKey({ key: { kty: "AKP", alg: "ML-DSA-65", pub }, format: "jwk" });
+    const message = concatenate([utf8.encode("QRed signed document v6\0"), record.slice(4, 21), utf8.encode(content)]);
+    expect(verifyNode(null, message, key, record.slice(21, 3330))).toBe(true);
+    for (const seal of result.seals) {
+      expect(seal).toContain("#QRED6:");
+      expect(qredPayloadFromScanResult({ binaryData: qrPayloadBytes(seal) })).toBe(seal);
+      expect(qredPayloadFromScanResult({ data: seal })).toBe(seal);
+      expect(decodeSeal(seal.replace("QRED6:", "QRED3:"))).toBeNull();
+    }
+    const reversed = result.seals.map(sealSheetString).reverse();
+    expect(await verifyQRedSeals(reversed, pair.publicKey)).toMatchObject({
+      status: "VALID", signature_valid: true, metadata_authenticated: true, content, algorithm: "ML-DSA-65",
+    });
+    expect(await verifyQRedSeals(reversed.slice(1), pair.publicKey)).toMatchObject({ status: "INCOMPLETE" });
+    expect(await verifyQRedSeals(reversed)).toMatchObject({ status: "UNVERIFIED", signature_valid: false });
+    for (const wrong of [keys.publicKey, (await generateSigningKeyPair("ML-DSA-65")).publicKey]) {
+      expect(await verifyQRedSeals(reversed, wrong)).toMatchObject({ status: "INVALID", signature_valid: false });
+    }
+  });
+
+  it("rejects changed year, timestamp, page, signature and version even with a fresh transport digest", async () => {
+    const pair = await generateSigningKeyPair("ML-DSA-65");
+    const { seals } = await createQRedSeals({ ...options, ...pair,
+      pageContext: { pageNumber: 1, pageCount: 2, documentRoot: "11".repeat(32) } });
+    const record = assemble(seals);
+    // Rebuild the unsigned outer digest so this exercises signature verification.
+    async function repack(bytes, version = "6") {
+      const digest = await sha256(bytes);
+      return [bytes.slice(0, 1700), bytes.slice(1700)].map((part, index) =>
+        sealString(encodeChunk(digest, index, 2, part, version)));
+    }
+    expect(await verifyQRedSeals(await repack(record), pair.publicKey)).toMatchObject({ status: "VALID" });
+    for (const offset of [record.length - 1, 12, 22, 25, 57]) {
+      const changed = record.slice();
+      changed[offset] ^= offset === record.length - 1 ? 5 : 1;
+      expect(await verifyQRedSeals(await repack(changed), pair.publicKey)).toMatchObject({
+        status: "INVALID", signature_valid: false, metadata_authenticated: false,
+      });
+    }
+    expect(await verifyQRedSeals(await repack(record, "3"), pair.publicKey)).toMatchObject({ status: "ERROR" });
+    expect(() => decodeEnvelope(record.slice(0, 57 + 3309))).toThrow(/truncated/i);
+    expect(() => encodeEnvelope({ ...metadata, version: "6" }, new Uint8Array(64), utf8.encode(content), "plaintext")).toThrow();
+    expect(() => encodeEnvelope({ ...metadata, version: "3", algorithm: "ML-DSA-65" }, new Uint8Array(64), utf8.encode(content), "plaintext")).toThrow();
+  });
+
+  it("preserves ML-DSA-65 page signatures in compressed document bundles and separates demo trust", async () => {
+    const pair = await generateSigningKeyPair("ML-DSA-65");
+    const pages = await Promise.all([1, 2].map(pageNumber => createQRedSeals({
+      ...pair, timestamp: metadata.timestamp, content: content.repeat(80), encodingStrategy: "gzip",
+      pageContext: { pageNumber, pageCount: 2, documentRoot: "11".repeat(32) },
+    })));
+    const { seals } = await createDocumentBundle(pages);
+    const demo = await verifyQRedSeals(seals, keys.publicKey, undefined, { demoKeyOnly: true });
+    expect(demo.status).toBe("UNVERIFIED");
+    const checked = await verifyQRedSeals(seals, pair.publicKey);
+    expect(checked.status).toBe("VALID");
+    expect(checked.pages.map(page => page.page_number)).toEqual([1, 2]);
+    for (const [i, page] of checked.pages.entries()) {
+      expect(page).toMatchObject({ version: "6", signature_valid: true, content: content.repeat(80) });
+      expect(page.record_id).toBe((await verifyQRedSeals(pages[i].seals, pair.publicKey)).record_id);
+      expect(page.document_id).toMatch(/^H-[a-f0-9]{64}$/);
     }
   });
 });

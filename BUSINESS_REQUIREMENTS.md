@@ -28,6 +28,8 @@ Contract: [PAGE_REFERENCES](docs/PAGE_REFERENCES.md).
 
 Authenticate complete signed records using an independently trusted issuer public key or bundled account authority. Missing, conflicting, invalid or untrusted evidence cannot establish complete authentication. Key IDs and provider profile identities are not legal identity or organizational authority.
 
+Support local signing with Ed25519 by default and ML-DSA-65 by choice. Both verifier routes must check each record with the algorithm specified by its version and a matching independent public key. Use the same algorithm and key for the finished PDF. If the chosen signature and required evidence cannot fit, offer layout recovery without changing the signing algorithm.
+
 Show signer information as the first step before page review and repeat it in the review summary. Identify an account only when its attestation authenticates. Attribute QRed account attestations to QRed only when the verified signing key matches the full bundled entry and the independent account pin. For local signatures, show the key ID and explain that it cannot identify a person on its own. Continuing to page review records no trust decision or reading assessment.
 
 For each authenticated account, emphasize the full email address alongside the display name and its source. Explain that the name alone cannot establish identity. Ask **Do you recognize this email address?** before page review, in the summary and directly on exact PDF results. Keep optional answers editable for this check only. **No** or **Not sure** prompts independent confirmation through a trusted channel. Answers do not affect authentication or count as page review decisions.

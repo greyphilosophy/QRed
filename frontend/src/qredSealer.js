@@ -1,11 +1,11 @@
 import { PageLayoutError } from "./pdf/pageLayoutError.js";
 import { MAX_PDF_SEALS, recordQrCount } from "./sealBudget.js";
 import { decodePageEvidence } from "./pageEvidence.js";
-import { signAsync as signEd25519 } from "@noble/ed25519";
+import { signatureAlgorithm } from "./signatureProfile.js";
 import { qredPayloadCapacity } from "./qredQr.js";
 import { encodedBodyCandidates, selectBodyEncoding } from "./sealCompression.js";
 import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
-import { deriveSigningPublicKey, validateSigningKeyPair } from "./signingKeys.js";
+import { deriveSigningPublicKey, signLocal, validateSigningKeyPair } from "./signingKeys.js";
 import { attestationMessage, pageCommitment, decodeFixedBase64 } from "./attestation.js";
 import { verifyAsync } from "@noble/ed25519";
 import { chunkHeaderBytes, DEFAULT_BOOTSTRAP_URL, MAX_CHUNKS, MAX_SEAL_TEXT_BYTES,
@@ -64,8 +64,10 @@ export async function createQRedSeals({
   const textBytes = pageEvidence || utf8.encode(canonical);
   if (textBytes.length > MAX_SEAL_TEXT_BYTES) throw new Error("Seal text exceeds the 8 MiB limit");
   if (!attestation && !publicKey) publicKey = await deriveSigningPublicKey(privateKey);
+  const local = attestation ? null : await validateSigningKeyPair({ privateKey, publicKey });
+  const version = local ? local.version : "4";
   const metadata = {
-    version: attestation ? "4" : "3", algorithm: "Ed25519", timestamp: attestation?.timestamp || timestamp,
+    version, algorithm: signatureAlgorithm(version), timestamp: attestation?.timestamp || timestamp,
     key_id: attestation?.key_id || await computeKeyId(publicKey),
     ...(evidence ? { page_evidence: true } : {}),
     pdf: Boolean(pageContext), page_number: pageContext?.pageNumber ?? null,
@@ -82,8 +84,7 @@ export async function createQRedSeals({
       throw new Error("QRed attestation does not match this page");
     }
   } else {
-    const { privateBytes } = await validateSigningKeyPair({ privateKey, publicKey });
-    signature = await signEd25519(sealSignatureMessage(metadata, textBytes), privateBytes);
+    signature = await signLocal(sealSignatureMessage(metadata, textBytes), local.privateBytes, version);
   }
   const { candidates, failures } = await encodedBodyCandidates(textBytes, encodingStrategy, async (body, encoding) => {
     const chunks = await splitRecord(encodeEnvelope(metadata, signature, body, encoding), metadata.version,

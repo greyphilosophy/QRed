@@ -9,7 +9,8 @@ import { flattenPdfForSealing } from "./pdf/flattenPdf.js";
 import { loadPdfTools } from "./pdf/loadPdfTools.js";
 import { sealingCheckpoint } from "./pdf/sealingProgress.js";
 import { attachFinalPdfReceipt } from "./pdf/finalPdfReceipt.js";
-import { deriveSigningPublicKey } from "./signingKeys.js";
+import { deriveSigningPublicKey, signingKeyAlgorithm } from "./signingKeys.js";
+import { localSealVersion } from "./signatureProfile.js";
 import { verifyQRedSeals } from "./qredVerifier.js";
 
 export async function qrPngBytes(value) {
@@ -55,7 +56,9 @@ async function documentMerkleRoot(pageTexts) {
 
 async function preparePageSealing(options) {
   const { privateKey, publicKey, bootstrapUrl, encodingStrategy, attested, pageScalingStrategy, pageLayouts, signal, onProgress } = options;
-  const plans = await prepareEvidence(options);
+  const version = attested ? "4" : localSealVersion(signingKeyAlgorithm(privateKey));
+  const plans = await prepareEvidence({ file: options.file, source: options.source, preparationCache: options.preparationCache,
+    version, encodingStrategy, pageScalingStrategy, pageLayouts, signal, onProgress });
   const layouts = resolveLayouts(plans.length, pageScalingStrategy, pageLayouts);
   signal?.throwIfAborted();
   const merkleRoot = await documentMerkleRoot(plans.map(page => page.body));

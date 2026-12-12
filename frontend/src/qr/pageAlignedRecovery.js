@@ -132,7 +132,7 @@ function geometry(map, size) {
 }
 
 // Called only by the bounded static-photo/manual-capture recovery fallback.
-// Each code remains subject to normal byte-payload and Ed25519 verification.
+// The payload and signature checks run after optical recovery.
 export function recoverSampledQrMatrix(sampled, moduleMap, version, options = {}) {
   if (versionDistance(sampled.bits, version) > 3) return null;
   const imageQr = raster(sampled);

@@ -1,10 +1,11 @@
 import { PDFDocument } from "pdf-lib";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sealPdfInBrowser } from "../pdfClientSeal.js";
+import { generateSigningKeyPair } from "../signingKeys.js";
 import { verifySealCollection } from "../sealCollection.js";
 import { inspectFinalPdfReceipt, verifyFinalPdfReceipt } from "./finalPdfReceipt.js";
 import { renderPdfPage, withPdfDocument } from "./readPdfText.js";
-import { scanPdfPage } from "../verifier/scanPdf.js";
+import { scanPdfPage, scanPdfSeals } from "../verifier/scanPdf.js";
 import { resolveLayouts } from "./pageLayouts.js";
 
 beforeEach(() => vi.setSystemTime(new Date("2026-10-22T06:00:00Z")));
@@ -92,6 +93,40 @@ it("keeps a first-page QR and inherited watermark on their original pages and is
   expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({ stage: "recognizing", pageNumber: 1 }));
   const [newPage] = await verifySealCollection(replacement.pageSealStrings.flat(), keys.publicKey);
   expect(newPage.content).toContain("Delivery 509");
+}, 90000);
+
+it("replans when the signing algorithm changes and authenticates ML-DSA-65 pages from a backup sheet", async () => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage([300, 340]).drawText("Delivery 2037", { x: 25, y: 306, size: 10 });
+  pdf.addPage([300, 340]);
+  const file = new File([await pdf.save()], "fictional-ticket.pdf", { type: "application/pdf" });
+  const manual = { mode: "visible", box: { x: 42, y: 82, size: 216 } };
+  const settings = { file, preparationCache: {}, pageLayouts: { 1: manual, 2: sheet } };
+  await sealPdfInBrowser({ ...settings, ...keys });
+  const pair = await generateSigningKeyPair("ML-DSA-65");
+  // Reusing the Ed25519 page's cached evidence would bypass the one-code
+  // placement check even though the signature alone now exceeds its capacity.
+  await expect(sealPdfInBrowser({ ...settings, ...pair })).rejects.toMatchObject({
+    pageProblems: [{ pageNumber: 1, reason: expect.stringMatching(/ML-DSA-65.*appended seal sheets/) }],
+  });
+
+  const result = await sealPdfInBrowser({ file, preparationCache: settings.preparationCache, ...pair });
+  expect(result.pageSealStrings[0]).toHaveLength(4);
+  expect(result.sheetCount).toBe(1);
+  // A lone readable quadrant on this small page would add an INCOMPLETE
+  // record alongside the complete backup, preventing an exact-file match.
+  const seals = [];
+  const summary = await scanPdfSeals(result.blob, { onSeal: seal => seals.push(seal) });
+  expect(summary).toMatchObject({ originalPages: [1, 2], failedPages: [], pagesWithSeals: 1 });
+  expect(seals.toSorted()).toEqual(result.sheetSeals.toSorted());
+  const verifiedPages = await verifySealCollection(seals.toReversed(), pair.publicKey);
+  expect(verifiedPages).toMatchObject([
+    { version: "6", status: "VALID", page_number: 1, content: "Delivery 2037" },
+    { version: "6", status: "VALID", page_number: 2, evidence: { blank: true } },
+  ]);
+  const receipt = inspectFinalPdfReceipt(new Uint8Array(await result.blob.arrayBuffer()));
+  expect(await verifyFinalPdfReceipt(receipt, { publicKey: pair.publicKey, verifiedPages }))
+    .toMatchObject({ status: "matched", mode: 6 });
 }, 90000);
 
 it("reports narrow receipts and short pages together before their footer codes can be clipped", async () => {

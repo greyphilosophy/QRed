@@ -37,7 +37,7 @@ noninfringement. These source-code licenses are distinct from the
 
 | Component | Current behavior | Compatibility boundary |
 | --- | --- | --- |
-| Payload message | A v3/v4 binary record or chunk in one ordinary QR byte segment, with normal terminator and padding | A standard decoder can return the message bytes; QRed interprets and verifies them. A camera app need not display binary contents usefully. |
+| Payload message | A v3, v4 or v6 page record or chunk, or a v5 bundle piece in one ordinary QR byte segment, with normal terminator and padding | A standard decoder can return the message bytes; QRed interprets and verifies them. A camera app need not display binary contents usefully. |
 | Footer seals | Square Model 2 QR matrices with four-module quiet zones | Intended for conventional QR decoding; actual print size, contrast and camera conditions still matter. |
 | Full-page watermarks | Model 2 matrices stretched independently in X and Y, with pale rectangular cells and quiet zones reconstructed during scanning | Experimental geometry for QRed's scanner; not represented as JIS/ISO-conformant printed symbols or rMQR codes. |
 | Navigation overlay | A separate URL QR with its own quiet zone, optionally over a watermark on page one | Accepted only after the navigation code and all signed chunks pass recovery checks. Recoverability does not establish patent permission. |

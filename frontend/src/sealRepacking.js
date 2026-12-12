@@ -1,3 +1,4 @@
+import { isLocalSealVersion } from "./signatureProfile.js";
 import { bytesEqual, concatenate, decodeEnvelope, decodeTransport, encodeChunk,
   MAX_ENVELOPE_BYTES, MAX_QR_PAYLOAD_BYTES, qrPayloadBytes, sealString, sha256 } from "./sealFormat.js";
 
@@ -7,7 +8,7 @@ export async function inspectPageSealEnvelope(seals) {
   }
   const chunks = seals.map(seal => decodeTransport(qrPayloadBytes(seal)));
   const first = chunks[0], unique = new Map();
-  if (first.document_bundle || first.seal_sheet || !["3", "4"].includes(first.version)) {
+  if (first.document_bundle || first.seal_sheet || (first.version !== "4" && !isLocalSealVersion(first.version))) {
     throw new Error("Expected original-page seals");
   }
   let length = 0;

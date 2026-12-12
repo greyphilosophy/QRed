@@ -103,7 +103,7 @@
       "path": "docs/COMPACT_SEALS_V3.md",
       "category": "protocol",
       "status": "current",
-      "purpose": "compact seals v3"
+      "purpose": "Compact local seals v3 and v6"
     },
     {
       "path": "docs/DEPLOYMENT.md",

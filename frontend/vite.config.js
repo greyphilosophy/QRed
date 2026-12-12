@@ -27,7 +27,7 @@ export default defineConfig({
       // Preserve Vite's default deny patterns; extend them to QRed's exports.
       deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**",
         "**/.dev.vars", "**/.dev.vars.*", "**/*.private-key.txt",
-        "**/qred-ed25519-private-key*.txt", "**/test-artifacts/**"],
+        "**/qred-ed25519-private-key*.txt", "**/qred-ml-dsa-65-private-key*.txt", "**/test-artifacts/**"],
     },
   },
   preview: { host: "localhost" },

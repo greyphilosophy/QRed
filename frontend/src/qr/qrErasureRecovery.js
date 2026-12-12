@@ -1,7 +1,7 @@
 // Reed-Solomon erasure recovery for QRed's page-aligned QR matrix decoder.
 // Unlike unknown bit errors, confidently identified opaque foreground can
 // supply erasure positions: the location of missing information is known.
-// This module NEVER bypasses QR parity, document digest or Ed25519 validation.
+// QR parity is checked here. Document digests and signatures are checked after recovery.
 import Utils from "qrcode/lib/core/utils";
 import ECCode from "qrcode/lib/core/error-correction-code";
 import ECLevel from "qrcode/lib/core/error-correction-level";

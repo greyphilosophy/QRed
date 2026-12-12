@@ -4,7 +4,7 @@
 
 QRed carries cryptographically signed page evidence in one or more **ordinary QR binary byte segments**. A **separate** navigation QR, or a readable navigation caption when placement is constrained, directs the user to qred.org. Pale full-page watermark geometry is experimental and requires QRed-aware optical recovery.
 
-- [Compact signed QRS3/QRS4 records and chunking](docs/COMPACT_SEALS_V3.md)
+- [Compact signed QRS3/QRS4/QRS6 records and chunking](docs/COMPACT_SEALS_V3.md)
 - [QRED5 appended document bundles](docs/DOCUMENT_BUNDLES_V5.md)
 - [Page evidence and OCR semantics](docs/PAGE_REFERENCES.md)
 - [Digital PDF receipts and exact-file verification](docs/FINAL_PDF_RECEIPTS.md)

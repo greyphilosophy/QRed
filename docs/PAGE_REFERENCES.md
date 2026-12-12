@@ -42,7 +42,9 @@ detected page boundary retains precedence.
 
 The planner measures the compressed or plaintext size of the page text, legacy
 OCR readings and the full line boxes needed to locate those readings.
-Each page has its own budget. A manually placed square holds one code.
+Each page has its own budget. The planner reserves the signature size
+before adding optional evidence. A manually placed square holds one code,
+which rules out ML-DSA-65 because the signature alone occupies 3,309 bytes.
 A footer or auto-positioned watermark can carry up to four. Pages using
 seal sheets have a larger budget and reserve space for an eligible format-2
 or compact format-3 baseline. If the document includes an appendix, its
@@ -74,8 +76,8 @@ not proof that no subpixel, transparent, or otherwise invisible PDF object exist
 
 ## Binary body format 1
 
-Envelope flag bit 4 identifies page evidence in both QRS3 and QRS4. It is included
-in the signed metadata and Google commitment, and requires the PDF flag. The
+Envelope flag bit 4 identifies page evidence in QRS3, QRS4 and QRS6. It is included
+in the signed metadata and account commitment, and requires the PDF flag. The
 signature and Merkle leaf cover the complete **uncompressed** binary body. Existing
 text-only seals remain readable. Old clients reject the new flag; update every
 verifier route and saved offline copy together.
