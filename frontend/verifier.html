@@ -553,13 +553,13 @@
     // Camera handling
     var btnScan = document.getElementById("btnScan");
     var btnCapture = document.getElementById("btnCapture");
-    var shortLandscape = window.matchMedia("(orientation: landscape) and (max-height: 500px)");
+    var shortLandscape = window.matchMedia?.("(orientation: landscape) and (max-height: 500px)");
     function showLandscapeCamera() {
-      if (shortLandscape.matches && !btnCapture.hidden) {
+      if (shortLandscape?.matches && !btnCapture.hidden) {
         document.getElementById("viewfinder").scrollIntoView({ block: "start", behavior: "instant" });
       }
     }
-    shortLandscape.addEventListener("change", showLandscapeCamera);
+    shortLandscape?.addEventListener?.("change", showLandscapeCamera);
     var btnSavePhoto = document.getElementById("btnSavePhoto");
     function offerFailedPhoto(photo) {
       btnSavePhoto.hidden = !photo;
