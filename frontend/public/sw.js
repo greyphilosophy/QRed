@@ -33,7 +33,7 @@ function isNavigationRequest(request) {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
+  if (request.method !== "GET" || request.cache === "no-store") return;
   const url = new URL(request.url);
 
   // API calls: bypass SW entirely — verifier fetches /api/keys/* fresh

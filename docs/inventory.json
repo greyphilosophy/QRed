@@ -124,6 +124,12 @@
       "purpose": "document bundles v5"
     },
     {
+      "path": "docs/EXTERNAL_KEYS.md",
+      "category": "security",
+      "status": "current",
+      "purpose": "Optional public key lookup, trust limits and provider integration"
+    },
+    {
       "path": "docs/FINAL_PDF_RECEIPTS.md",
       "category": "protocol",
       "status": "current",

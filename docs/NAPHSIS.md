@@ -1,6 +1,6 @@
 # NAPHSIS Digital Issuance Framework compatibility
 
-**Assessment date 11 December 2026.** On a prepared device, QRed can check
+**Assessment date 12 December 2026.** On a prepared device, QRed can check
 a W3C birth certificate QR and the issuer-signed contents of an ISO mdoc.
 Operators can distribute W3C issuer authorizations in a signed registry and
 install mdoc issuing-authority certificates in the verifier release.
@@ -72,7 +72,7 @@ describe the target profile and operational recommendations.
 
 | Area | Assessment |
 | --- | --- |
-| Identifiers (C pp. 1, 7–8) | QRed supports a constrained `did:web` profile including government `.gov` names. It uses approved public keys from the signed snapshot. Scans never resolve a [DID document](https://w3c-ccg.github.io/did-method-web/) over the network. A NAPHSIS deployment would need to enforce its government-domain profile and validate DID documents, controllers and assertion methods during enrollment and rotation. General DID 1.1 resolution is outside this implementation. Existing HTTPS issuer and `did:key` support remains available. |
+| Identifiers (C pp. 1, 7–8) | QRed supports a constrained `did:web` profile including government `.gov` names. It uses approved public keys from the signed snapshot. With explicit consent, [optional lookup](EXTERNAL_KEYS.md) can retrieve a public signing key via did:web or cheqd. This supplies no authority to issue vital records. A NAPHSIS deployment would need to enforce its government-domain profile and validate DID documents, controllers and assertion methods during enrollment and rotation. General DID 1.1 resolution is outside this implementation. Existing HTTPS issuer and `did:key` support remains available. |
 | Data and transport (C pp. 1–5, D pp. 1–4) | The [reader](ARCHITECTURE.md#birth-certificate-qr) checks VC Data Model v2 contexts and a pinned vital-records vocabulary subset using VC1-R, Base45 and CBOR-LD registry 1. It reads that signed payload from QR or PDF417 using the camera, images and single-page PDFs. Support for the [W3C license PDF417 profile](ARCHITECTURE.md#w3c-pdf417-barcodes) is separate. Remaining gaps include biometric payloads, the full 24-field model and deceased/amended indicators. NAPHSIS would need to host its vocabulary, downloadable verifier and issuance barcode software. D recommends a `.us` verifier site, distinct from jurisdictional `.gov` identifiers. |
 | Proof and disclosure (C pp. 5–8) | The reader checks one P-256 `ecdsa-rdfc-2019` assertion. The registry authority signs snapshots separately using ML-DSA-65 or legacy ES256. Neither implements selective disclosure. C p. 6 names `ecdsa-sd-2023` and SD-JWT, while its p. 8 table says `ecdsa-rdfc-2023`. Resolve this discrepancy with NAPHSIS before selecting a profile. [W3C §3.6](https://www.w3.org/TR/vc-di-ecdsa/#ecdsa-sd-2023) describes `ecdsa-sd-2023`. |
 | Lifecycle and wallets (C pp. 2–5, D p. 1) | No wallet is required to read paper. VCALM, OAuth-protected lifecycle APIs, OpenID4VCI, general OpenID4VP requests, multi-wallet interoperability testing and system-to-system verification APIs remain outside the reader. |
@@ -83,7 +83,7 @@ adapter should synchronize approved, shared lists independently of presentations
 Authenticate each list's issuer, purpose, validity and version, bound decompression
 and check the index locally. Missing or stale evidence must remain explicit.
 Jurisdictions would need a separate agreed signal for amendments and recalls.
-A credential-supplied URL must never select a network destination.
+A credential-supplied URL must never select a status list destination.
 
 ### Can the printed barcode include a biometric image?
 
@@ -131,7 +131,8 @@ asks what leaves the verifier.
 
 | Data | Destination, purpose and retention |
 | --- | --- |
-| Documents, camera frames, QR contents, OCR, signed fields and review decisions | The birth reader processes these on device in the active session. It sends no scan report or issuer callback. Finish & clear releases session state. Users control original files and any saved copies. Browser or OS copies may remain. |
+| Documents, camera frames, QR contents, OCR, signed fields and review decisions | The birth reader processes these on device in the active session. It sends no scan report. Automatic registry updates are independent of scans. Finish & clear releases session state. Users control original files and any saved copies. Browser or OS copies may remain. |
+| Optional public key lookup | With consent, the displayed did:web host or cheqd resolver sees the requested identifier or path, IP address and time. A unique path may identify the document. QRed retains results only for this check. Evaluate the destination’s logging policy before use. |
 | Public app resources and signed registry | Offline resources and the public snapshot can persist in browser storage. Clearing site data removes cached trust and local version history. Reprepare before relying on offline checks. |
 | Ordinary connection metadata | App delivery and scheduled registry GETs can expose IP, timing and requested public paths to infrastructure operators. Hosts must specify retention, access and deletion policies. The freshness request carries a new random challenge. Neither registry request contains credential identifiers or a status index. |
 

@@ -1,0 +1,160 @@
+# Optional public key lookup
+
+A decentralized identifier (DID) can tell a reader where to find a public
+key. It cannot establish that the party behind the identifier is the
+organization the reader expects. Confirm the identifier through an
+independent channel. In particular, anyone can publish their own key and
+print a matching seal.
+
+The [user guide](USER_GUIDE.md#look-up-a-public-key) explains the consent
+prompt. [Signed issuer lists](TRUSTED_ISSUERS.md) remain the independent
+source of W3C issuer authorization. An online lookup never changes those
+lists, account pins or mdoc trust anchors.
+
+## Publish a did:web key
+
+Suppose your organization controls `records.example`. Publish a public DID
+document at `https://records.example/.well-known/did.json`. Serve the JSON
+directly over HTTPS, without a login or redirect. Allow cross-origin reads
+from your verifier's origin, for example with
+`Access-Control-Allow-Origin: https://qred.org` for QRed.org.
+
+This example uses a **public test key**. Replace the host and the `x` value
+with your own domain and Ed25519 public key before use. The value is the
+unpadded Base64URL encoding of the 32 public bytes. Never publish a private
+key or seed.
+
+```json
+{
+  "id": "did:web:records.example",
+  "verificationMethod": [{
+    "id": "did:web:records.example#signing",
+    "controller": "did:web:records.example",
+    "type": "JsonWebKey",
+    "publicKeyJwk": {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+    }
+  }],
+  "assertionMethod": ["did:web:records.example#signing"]
+}
+```
+
+Enter `did:web:records.example#signing` with the matching local private
+key when sealing. Replacing the signing key clears the identifier.
+Check an exported PDF in a separate browser session
+without the key. Verify the named destination and approve the request.
+Test refusal, a changed public key and an unavailable server as well.
+Keep providing independently authenticated key files for offline users.
+Use a stable public identifier shared across documents. A unique path can
+identify a document or its recipient.
+
+## How a lookup works
+
+1. Try local verification first. The optional signed [v3/v6 identifier](COMPACT_SEALS_V3.md#record-layout)
+   or a recipient-supplied DID provides a lookup address. The native
+   eight-byte key ID alone cannot locate a DID. Account seals and mdocs
+   have separate trust mechanisms.
+2. [Prepare the request](../frontend/src/external/providers.js) without
+   making a network call. Show the recipient the destination and identifier.
+   The identifier read from a seal is untrusted when the browser asks for
+   permission. A sender could control even a plausible-looking domain.
+3. Only after consent, [fetch the public record](../frontend/src/external/lookup.js)
+   from that one destination. The browser makes an HTTPS GET with CORS,
+   omits credentials and referrer, disables caching and rejects redirects.
+   Require HTTP 200, a 10-second timeout, at most 128 KiB of decoded response
+   bytes and UTF-8 JSON with unique object fields. No key file, image,
+   document signature, OCR text or document hash accompanies the request.
+   The server sees network metadata including IP address, request time
+   and possibly browser origin. Cancelling cannot retract a sent request.
+4. [Select assertion keys](../frontend/src/external/assertionKeys.js) from
+   the returned DID document and check the signature in the browser. A
+   failed lookup supplies no trust. Do not try another service automatically.
+   An unavailable key and a failed signature are distinct outcomes.
+
+### Address rules
+
+QRed accepts identifiers for new seals and online lookups only for supported
+providers. A [well-formed signed identifier](COMPACT_SEALS_V3.md#record-layout)
+for another method still allows offline verification with the signer's
+public key. QRed offers no network lookup for that identifier.
+
+The identifier is at most 256 ASCII characters, including any `#fragment`.
+The fragment selects one method locally and stays on the device. Each
+fragment or web path segment must start with a letter or digit and contain
+at most 64 letters, digits, periods, underscores or hyphens.
+
+| Identifier | Request |
+| --- | --- |
+| `did:web:records.example` | `https://records.example/.well-known/did.json` |
+| `did:web:records.example:office:west#key1` | `https://records.example/office/west/did.json` |
+| `did:cheqd:mainnet:<id>#key1` | `https://resolver.cheqd.net/1.0/identifiers/did:cheqd:mainnet:<id>` |
+
+The [web method](https://w3c-ccg.github.io/did-method-web/) uses QRed's
+[restricted syntax](TRUSTED_ISSUERS.md#payload-schema) with additional
+local hostname exclusions. It contacts the displayed host directly.
+Use lowercase DNS names. IP literals, ports and encoded delimiters are
+unsupported. Hostname checks cannot guarantee public DNS routing.
+The [cheqd resolver](https://docs.cheqd.io/product/advanced/did-resolver)
+takes an explicit mainnet DID with a lowercase UUID or Base58 identifier
+encoding 16 bytes. QRed reads the returned `didDocument` and rejects resolver
+errors and deactivated records. The browser relies on the HTTPS response
+and does not independently validate ledger consensus or accreditations.
+Neither source guarantees availability. QRed has no required subscription
+or API key for these reads.
+
+### Key and proof checks
+
+Require an active document with the requested DID and an active method
+controlled by the same DID. Accept a method embedded in
+[`assertionMethod`](https://www.w3.org/TR/did-core/#assertion) or referenced
+there by full ID or local fragment. A key listed only for authentication
+does not qualify. Limit each list and the total number of method
+definitions to 64.
+Never follow service endpoints, remote contexts or additional key URLs.
+
+| Key | Accepted representation | Use |
+| --- | --- | --- |
+| Ed25519 | Multikey, Ed25519VerificationKey2020, Ed25519VerificationKey2018 or OKP JWK | Native v3 |
+| ML-DSA-65 | AKP JWK with `alg` set to `ML-DSA-65` and a public `pub` value | Native v6 |
+| P-256 | Multikey or EC JWK | Supported W3C proofs |
+
+JWK methods use `JsonWebKey` or `JsonWebKey2020`. Native seals require the
+record's algorithm, exactly one matching key ID and a valid signature
+under the full key. Success establishes a match with the key published
+by that source.
+Key rotation or removal can prevent verification of older documents.
+A match alone does not establish the key's history or ownership.
+
+For W3C birth and license credentials, a missing method must identify the
+issuer DID and a specific fragment. A supported HTTPS birth issuer can map
+to the corresponding `did:web` host and path. A birth credential whose
+embedded `did:key` already verified can instead check whether that exact
+key appears under the claimed issuer. License credentials whose issuer is
+itself a `did:key` have no domain or cheqd address to contact. Existing
+issuer, method or key matches in the signed list take precedence, including
+suspensions and exclusions. Failed proofs do not trigger a lookup. Only a
+valid proof opens the signed fields for review.
+
+## Add another provider
+
+For a source that returns DID documents, add one entry to `providers` in
+[providers.js](../frontend/src/external/providers.js).
+
+| Field | Contract |
+| --- | --- |
+| `provider` | Unique name shown to the reader |
+| `method` | Identifier prefix shown in the input hints |
+| `address(did)` | Accept only this provider’s identifier grammar. Return a direct HTTPS URL or `null`. Do no I/O. |
+| `document(body)` | Extract the DID document from the parsed response. Reject errors and deactivated records. |
+
+Keep consent, network requests, key parsing and local proof verification in
+the shared modules. A new key format or credential profile requires separate
+review. Reject ambiguous identifiers and overlapping provider grammars.
+
+Extend the [provider tests](../frontend/src/external/lookup.test.js) and
+check a fictional identifier end to end with a mocked network response and
+a real signature. Cover refusal, wrong controller, incompatible keys,
+malformed responses and late results after clearing. Update the disclosure
+for each new destination and explain exactly which identifier it receives.

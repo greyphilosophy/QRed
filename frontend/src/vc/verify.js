@@ -5,13 +5,14 @@ import { readBirthProfile } from "./birthProfile.js";
 import { registryClock } from "../registry/clock.js";
 import { getRegistrySnapshot } from "../registry/sync.js";
 import { assessIssuer } from "./authorization.js";
+import { issuerKey } from "./issuerKey.js";
 
-export async function verifyBirthCredential(text, snapshot = getRegistrySnapshot()) {
+export async function verifyBirthCredential(text, snapshot = getRegistrySnapshot(), externalKeys) {
   const credential = await decodeBarcode(text);
   const profile = readBirthProfile(credential);
   const { issuer, proof: { verificationMethod: keyId } } = credential;
   const publicKeyMultibase = keyId.startsWith("did:key:") ? keyId.slice("did:key:".length) :
-    snapshot?.issuers.find(entry => entry.id === issuer)?.keys.find(key => key.id === keyId)?.publicKeyMultibase;
+    issuerKey(issuer, keyId, snapshot, externalKeys);
   if (!publicKeyMultibase) return { proofValid: null, issuer, keyId };
   if (!await checkProof(credential, publicKeyMultibase)) return { proofValid: false };
   const { now } = registryClock(snapshot);

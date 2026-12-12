@@ -73,6 +73,32 @@ function offline() {
   return upload();
 }
 
+it("adds only a valid optional public key identifier without looking it up at sealing time", async () => {
+  expect(screen.queryByLabelText("Public key identifier (optional)")).toBeNull();
+  offline();
+  const input = screen.getByLabelText("Public key identifier (optional)");
+  expect(input.value).toBe("");
+  for (const value of ["https://issuer.example/did.json", "did:future:records:1a#signing"]) {
+    fireEvent.change(input, { target: { value } });
+    expect(button("Seal and save PDF").disabled).toBe(true);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+  }
+  const issuerDid = "did:web:issuer.example#one";
+  fireEvent.change(input, { target: { value: issuerDid } });
+  fireEvent.click(button("Seal and save PDF"));
+  await screen.findByText(/Download started/);
+  expect(sealPdfInBrowser).toHaveBeenCalledWith(expect.objectContaining({ issuerDid }));
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("clears the optional public identifier when the signing key changes", () => {
+  offline();
+  const input = screen.getByLabelText("Public key identifier (optional)");
+  fireEvent.change(input, { target: { value: "did:web:issuer.example#one" } });
+  fireEvent.change(screen.getByLabelText("Private Key"), { target: { value: "A".repeat(43) } });
+  expect(input.value).toBe("");
+});
+
 it("retries the failed pages with the new draft, previous choices and same private preparation cache", async () => {
   const file = offline();
   fireEvent.click(button("Edit page layouts"));

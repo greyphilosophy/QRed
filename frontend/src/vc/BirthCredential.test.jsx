@@ -1,5 +1,13 @@
 /* @vitest-environment jsdom */
-import { webcrypto } from "node:crypto";
+import { createHash, generateKeyPairSync, sign, webcrypto } from "node:crypto";
+import { Buffer } from "node:buffer";
+import { encode } from "@digitalbazaar/cborld";
+import { encode as base58 } from "base58-universal";
+import { contexts } from "@digitalbazaar/credentials-context";
+import { createCryptosuite } from "@digitalbazaar/ecdsa-xi-2023-cryptosuite";
+import barcodeContext from "./barcodesContext.json";
+import { BirthCredential } from "./BirthCredential.jsx";
+import { useBirthCredential } from "./useBirthCredential.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -156,4 +164,110 @@ it("withholds fields and issuer trust when the local list lacks the requested we
   expect(screen.getByRole("alert").textContent).toContain("Signature unchecked");
   expect(screen.queryByText("Issuer recognized")).toBeNull();
   expect(screen.queryByText("Signed fields")).toBeNull();
+});
+
+async function signedLicense(issuer) {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const key = { type: "JsonWebKey2020", id: issuer + "#one", controller: issuer, publicKeyJwk: publicKey.export({ format: "jwk" }) };
+  const vc = "https://www.w3.org/ns/credentials/v2", context = "https://w3id.org/vc-barcodes/v1";
+  const documentLoader = async url => ({ contextUrl: null, documentUrl: url, document: url === vc ? contexts.get(vc) : barcodeContext });
+  const typeTableLoader = async () => new Map([
+    ["context", new Map([[vc, 32768], [context, 32769]])],
+    ["https://w3id.org/security#cryptosuiteString", new Map([["ecdsa-xi-2023", 4]])],
+  ]);
+  const document = { "@context": [vc, context], type: ["VerifiableCredential", "OpticalBarcodeCredential"], issuer,
+    credentialSubject: { type: "AamvaDriversLicenseScannableInformation", protectedComponentIndex: "ugAAA" } };
+  const proof = { type: "DataIntegrityProof", cryptosuite: "ecdsa-xi-2023", proofPurpose: "assertionMethod", verificationMethod: key.id };
+  const suite = createCryptosuite({ extraInformation: createHash("sha256").update("DACAVERY\n").digest() });
+  const message = await suite.createVerifyData({ cryptosuite: suite, document, proof, documentLoader });
+  proof.proofValue = "z" + base58(new Uint8Array(sign("sha256", message, { key: privateKey, dsaEncoding: "ieee-p1363" })));
+  const bytes = await encode({ jsonldDocument: { ...document, proof }, documentLoader, typeTableLoader, registryEntryId: 100 });
+  const dl = "DLDACAVERY\nDCSEXAMPLE\r", zz = "ZZZZA" + Buffer.from(bytes).toString("base64url") + "\r";
+  const size = value => String(value).padStart(4, "0");
+  const barcode = "@\n\x1e\rANSI 999999100002DL0041" + size(dl.length) + "ZZ" + size(41 + dl.length) + size(zz.length) + dl + zz;
+  return { barcode, keys: { id: issuer, assertionMethod: [key] } };
+}
+
+function Check({ barcode }) {
+  const { credential, checkCredential, clearCredential } = useBirthCredential();
+  return <>
+    <button onClick={() => checkCredential(barcode)}>Check barcode</button>
+    {credential && <BirthCredential active key={credential.id} credential={credential} onFinish={clearCredential} />}
+  </>;
+}
+
+const cheqdId = "did:cheqd:mainnet:194f52e8-5e1b-49f0-b396-3b0bddbd5304";
+
+it.each([
+  ["did:web:records.example:licensing", "https://records.example/licensing/did.json"],
+  [cheqdId, "https://resolver.cheqd.net/1.0/identifiers/" + cheqdId],
+])("only reveals the license fields after opt-in and local verification against %s", async (issuer, url) => {
+  const { barcode, keys } = await signedLicense(issuer);
+  const response = issuer === cheqdId ? { didDocument: keys } : keys;
+  fetch.mockImplementation(async () => Response.json(response));
+  const view = render(<Check barcode={barcode} />);
+  const start = () => fireEvent.click(screen.getByText("Check barcode"));
+  start();
+  await screen.findByText(/Signature unchecked/);
+  expect(document.body.textContent).not.toContain("AVERY");
+  expect(document.body.textContent).toContain(new URL(url).hostname);
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Look up key" }));
+  expect(await screen.findByText("AVERY")).toBeTruthy();
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(url, expect.objectContaining({ credentials: "omit" }));
+  expect(screen.getByText("Issuer authority unconfirmed")).toBeTruthy();
+  expect(screen.getByText(/Signature matches a key published/).textContent).toContain(new URL(url).hostname);
+  expect(screen.getByText("Outside signature coverage (1)")).toBeTruthy();
+  expect(screen.queryByText("Look up key")).toBeNull();
+  view.rerender(<Check barcode={barcode.replace("AVERY", "AVERI")} />);
+  start();
+  await screen.findByText(/Signature unchecked/);
+  fireEvent.click(screen.getByRole("button", { name: "Look up key" }));
+  expect(await screen.findByText(/Signature check failed/)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/AVERI|AVERY/);
+  expect(screen.queryByText("Look up key")).toBeNull();
+});
+
+it("keeps the locally verified birth fields and decisions when a matching key is found online", async () => {
+  render(<Check barcode={text} />);
+  fireEvent.click(screen.getByText("Check barcode"));
+  await screen.findByText("Signature matches the key in this barcode.");
+  fireEvent.click(screen.getByText("Difference found"));
+  const issuer = "did:web:hospital.example:issuer";
+  const { publicKeyMultibase } = await verifier.verifyBirthCredential(text);
+  fetch.mockResolvedValueOnce(Response.json({ id: issuer, assertionMethod: [
+    { type: "Multikey", id: "#key", controller: issuer, publicKeyMultibase },
+  ] }));
+  const summary = screen.getByText("Signing key · Check online");
+  expect(summary.closest("details").open).toBe(false);
+  fireEvent.click(summary);
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Look up key" }));
+  await screen.findByText(/Signature matches a key published/);
+  expect(screen.getByText("Issuer authority unconfirmed")).toBeTruthy();
+  expect(screen.getByText("1/11 reviewed")).toBeTruthy();
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("https://hospital.example/issuer/did.json", expect.anything());
+});
+
+it("keeps a missing key unchecked offline and cancels its lookup when a new scan starts", async () => {
+  const { barcode, keys } = await signedLicense("did:web:office.example");
+  const pending = Promise.withResolvers();
+  fetch.mockReturnValueOnce(pending.promise);
+  const view = render(<Check barcode={barcode} />);
+  const start = () => fireEvent.click(screen.getByText("Check barcode"));
+  start();
+  fireEvent.click(await screen.findByRole("button", { name: "Continue offline" }));
+  expect(fetch).not.toHaveBeenCalled();
+  expect(screen.getByText(/Signature unchecked/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("AVERY");
+  fireEvent.click(screen.getByText("Show online lookup"));
+  fireEvent.click(screen.getByText("Look up key"));
+  const { signal } = fetch.mock.calls[0][1];
+  view.rerender(<Check barcode={text} />);
+  start();
+  await screen.findByText("Signature matches the key in this barcode.");
+  expect(signal.aborted).toBe(true);
+  await act(async () => pending.resolve(Response.json(keys)));
+  expect(document.body.textContent).not.toContain("AVERY");
+  expect(screen.getByText("Issuer authority unconfirmed")).toBeTruthy();
 });

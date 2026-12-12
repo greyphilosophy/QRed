@@ -10,6 +10,8 @@ QRed makes printed and shared documents tamper-evident through signed evidence, 
 
 Seal one selected PDF in the browser. Original files, pixels, recognized text and local private keys stay on-device. Local sealing and checking work offline once required resources and trust keys are available.
 
+Before any [external key lookup](docs/EXTERNAL_KEYS.md), show the identifier and destination, explain the disclosure and obtain consent for that request. Keep a local path available and discard external lookup results when the check ends. Never send the seal, signature, key files, page images or text to a key service.
+
 Contract: [BUSINESS_RULES](docs/BUSINESS_RULES.md).
 
 ### BR-02 — Discovery and recovery
@@ -29,6 +31,8 @@ Contract: [PAGE_REFERENCES](docs/PAGE_REFERENCES.md).
 Authenticate complete signed records using an independently trusted issuer public key or bundled account authority. Missing, conflicting, invalid or untrusted evidence cannot establish complete authentication. Key IDs and provider profile identities are not legal identity or organizational authority.
 
 Support local signing with Ed25519 by default and ML-DSA-65 by choice. Both verifier routes must check each record with the algorithm specified by its version and a matching independent public key. Use the same algorithm and key for the finished PDF. If the chosen signature and required evidence cannot fit, offer layout recovery without changing the signing algorithm.
+
+Allow an optional signed issuer identifier in local seals. Check available keys locally first. For an unknown key, a recipient can use an independently confirmed identifier to retrieve a candidate key from a supported did:web host or cheqd. Verify the original signature locally and name the source. A lookup cannot establish identity, grant authority, replace a failed signature or override an exclusion.
 
 Show signer information as the first step before page review and repeat it in the review summary. Identify an account only when its attestation authenticates. Attribute QRed account attestations to QRed only when the verified signing key matches the full bundled entry and the independent account pin. For local signatures, show the key ID and explain that it cannot identify a person on its own. Continuing to page review records no trust decision or reading assessment.
 

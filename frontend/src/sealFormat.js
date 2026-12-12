@@ -1,4 +1,5 @@
 import { isLocalSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
+import { isSealDid, MAX_ISSUER_DID_BYTES } from "./registry/identifiers.js";
 import { decodeIdentity, encodeIdentity } from "./identityCodec.js";
 import { bytesToHex, concatenate, decodeBase64Url, encodeBase64Url, hexToBytes, strictUtf8, utf8 } from "./byteCodec.js";
 
@@ -16,15 +17,24 @@ export const ATTESTED_CHUNK_HEADER_BYTES = 24;
 export const chunkHeaderBytes = version => version === "4" ? ATTESTED_CHUNK_HEADER_BYTES : CHUNK_HEADER_BYTES;
 export const MAX_CHUNKS = 4096;
 const MAGIC_BYTES = 4;
+const ISSUER_DID_FLAG = 0x20;
 const metadataByteLength = (multiple, attested = false) => attested ? 15 + (multiple ? 20 : 0) : 17 + (multiple ? 36 : 0);
 
-// Shared by the wire encoder and the optional-evidence budget planner.
-export function sealEnvelopeOverhead({ attested = false, version = attested ? "4" : "3", multiple = false, identityBytes = 0 } = {}) {
-  return MAGIC_BYTES + metadataByteLength(multiple, version === "4") + signatureBytes(version)
-    + (version === "4" ? identityBytes : 0);
+function issuerDidHeaderLength(issuerDid, attested) {
+  if (issuerDid === undefined) return 0;
+  if (attested || !isSealDid(issuerDid)) {
+    throw new Error("Invalid public key identifier");
+  }
+  return 1 + issuerDid.length;
 }
 
-export const MAX_ENVELOPE_BYTES = MAX_COMPRESSED_BYTES + sealEnvelopeOverhead({ version: "6", multiple: true });
+// Shared by the wire encoder and the optional-evidence budget planner.
+export function sealEnvelopeOverhead({ attested = false, version = attested ? "4" : "3", multiple = false, identityBytes = 0, issuerDid } = {}) {
+  return MAGIC_BYTES + metadataByteLength(multiple, version === "4") + signatureBytes(version)
+    + (version === "4" ? identityBytes : 0) + issuerDidHeaderLength(issuerDid, version === "4");
+}
+
+export const MAX_ENVELOPE_BYTES = MAX_COMPRESSED_BYTES + 1 + MAX_ISSUER_DID_BYTES + sealEnvelopeOverhead({ version: "6", multiple: true });
 
 function pageVersion(bytes, type, firstByte = 81) {
   if (bytes[0] !== firstByte || bytes[1] !== 82 || bytes[2] !== type.charCodeAt(0)) return null;
@@ -43,10 +53,17 @@ export function encodeMetadata(metadata) {
   if (pdf && (!Number.isInteger(pageCount) || pageCount < 1 || pageCount > 65535 ||
     !Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pageCount)) throw new Error("Invalid PDF page position/count");
   const multiple = pdf && pageCount > 1;
-  const bytes = new Uint8Array(metadataByteLength(multiple, attested));
+  const fixed = metadataByteLength(multiple, attested);
+  const locator = issuerDidHeaderLength(metadata.issuer_did, attested);
+  const bytes = new Uint8Array(fixed + locator);
   const view = new DataView(bytes.buffer);
   if (metadata.page_evidence && !pdf) throw new Error("Page evidence requires PDF page context");
   bytes[0] = (pdf ? 2 : 0) | (multiple ? 4 : 0) | (metadata.page_evidence ? 16 : 0);
+  if (locator) {
+    bytes[0] |= ISSUER_DID_FLAG;
+    bytes[fixed] = metadata.issuer_did.length - 1;
+    bytes.set(utf8.encode(metadata.issuer_did), fixed + 1);
+  }
   if (attested) {
     // Compact account attestations keep millisecond precision for ~8900 years.
     view.setUint32(1, Math.floor(milliseconds / 65536));
@@ -99,10 +116,19 @@ export function decodeEnvelope(bytes) {
   const attested = version === "4";
   if (!version || bytes.length <= sealEnvelopeOverhead({ version }) || bytes.length > MAX_ENVELOPE_BYTES) throw new Error("Invalid or truncated seal record");
   const flags = bytes[4];
-  if ((flags & ~31) || ((flags & 9) === 9) || ((flags & 20) && !(flags & 2))) throw new Error("Unsupported seal flags");
+  const allowed = attested ? 31 : 31 | ISSUER_DID_FLAG;
+  if ((flags & ~allowed) || ((flags & 9) === 9) || ((flags & 20) && !(flags & 2))) throw new Error("Unsupported seal flags");
   const multiple = Boolean(flags & 4);
   let signatureOffset = MAGIC_BYTES + metadataByteLength(multiple, attested);
-  let identity;
+  let identity, issuerDid;
+  if (flags & ISSUER_DID_FLAG) {
+    const start = signatureOffset + 1;
+    const end = start + bytes[signatureOffset] + 1;
+    if (end > bytes.length) throw new Error("Truncated public key identifier");
+    issuerDid = strictUtf8.decode(bytes.subarray(start, end));
+    if (!isSealDid(issuerDid)) throw new Error("Invalid public key identifier");
+    signatureOffset = end;
+  }
   if (attested) {
     const decoded = decodeIdentity(bytes, signatureOffset);
     identity = decoded.identity;
@@ -129,6 +155,7 @@ export function decodeEnvelope(bytes) {
     document_root: multiple ? bytesToHex(bytes.subarray(attested ? 23 : 25, attested ? 39 : 57)) : null,
     signature: bytes.slice(signatureOffset, bodyOffset), encoding, data,
     ...(attested ? { identity } : {}),
+    ...(issuerDid ? { issuer_did: issuerDid } : {}),
     ...(flags & 16 ? { page_evidence: true } : {}),
   };
 }

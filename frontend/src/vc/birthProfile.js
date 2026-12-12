@@ -1,4 +1,4 @@
-import { isWebDid, isWebMethod } from "../registry/protocol.js";
+import { isIssuerDid, isIssuerMethod } from "./issuerKey.js";
 
 function check(condition) {
   if (!condition) throw new Error("Unsupported birth certificate profile");
@@ -26,7 +26,7 @@ export function readBirthProfile(credential) {
   record(credential, ["@context", "type", "issuer", "credentialSubject", "validFrom", "proof"], ["validUntil"]);
   const { type, issuer, credentialSubject: subject, proof } = credential;
   check(Array.isArray(type) && type.length === 2 && type[0] === "VerifiableCredential" && type[1] === "BirthCertificateCredential");
-  if (!isWebDid(plain(issuer))) {
+  if (!isIssuerDid(plain(issuer))) {
     const url = new URL(issuer);
     check(url.protocol === "https:" && !url.username && !url.password && !url.hash &&
       (url.href === issuer || url.origin === issuer));
@@ -35,7 +35,7 @@ export function readBirthProfile(credential) {
   check(proof.type === "DataIntegrityProof" && proof.cryptosuite === "ecdsa-rdfc-2019" &&
     proof.proofPurpose === "assertionMethod");
   const method = plain(proof.verificationMethod);
-  check(/^did:key:z[1-9A-HJ-NP-Za-km-z]{48}$/.test(method) || isWebMethod(method));
+  check(/^did:key:z[1-9A-HJ-NP-Za-km-z]{48}$/.test(method) || isIssuerMethod(method));
   check(/^z[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(plain(proof.proofValue)));
   const from = timestamp(credential.validFrom), created = timestamp(proof.created);
   const until = credential.validUntil === undefined ? Infinity : timestamp(credential.validUntil);

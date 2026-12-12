@@ -1,9 +1,10 @@
+import { lookupScope } from "./external/nativeKey.js";
 import { decodeSeal, verifyQRedSeals } from "./qredVerifier.js";
 
 function documentMembership(result) {
   return result.pdf && Number.isInteger(result.page_number)
     && result.document_root && result.key_id && result.timestamp
-    ? JSON.stringify([result.version, result.document_root, result.key_id, result.timestamp, result.page_count, result.identity])
+    ? JSON.stringify([result.version, result.document_root, result.key_id, result.timestamp, result.page_count, result.identity, result.issuer_did])
     : null;
 }
 
@@ -19,7 +20,7 @@ export function orderSealResults(results) {
   return [...documents.values()].flatMap(pages => [...pages].sort((a, b) => a.page_number - b.page_number));
 }
 
-export async function verifySealCollection(seals, publicKey, verify = verifyQRedSeals) {
+export async function verifySealCollection(seals, publicKey, verify = verifyQRedSeals, externalKey) {
   const groups = new Map();
   for (const seal of seals) {
     const id = decodeSeal(seal)?.document_id || "";
@@ -28,7 +29,10 @@ export async function verifySealCollection(seals, publicKey, verify = verifyQRed
   }
   const results = (await Promise.all([...groups].map(async ([id, group]) => {
     try {
-      const result = await verify(group, publicKey);
+      let result = await verify(group, publicKey);
+      if (externalKey && result.status === "UNVERIFIED" && lookupScope(result.pages?.[0] || result) === externalKey.scope) {
+        result = await verifyQRedSeals(group, "", undefined, { externalKey });
+      }
       return result.document_bundle && result.pages ? result.pages : [{ ...result, document_id: result.document_id || id }];
     } catch (error) {
       return [{ status: "ERROR", document_id: id, error_message: error.message || String(error) }];
@@ -88,7 +92,7 @@ export function sealCollectionProgress(seals, results = []) {
   if (result.pdf && result.page_count > 1) {
     const members = results.filter(item => (item.status === "VALID" || item.status === "UNVERIFIED")
       && item.pdf && item.version === result.version && item.document_root === result.document_root && item.key_id === result.key_id
-      && item.timestamp === result.timestamp && item.page_count === result.page_count
+      && item.issuer_did === result.issuer_did && item.timestamp === result.timestamp && item.page_count === result.page_count
       && JSON.stringify(item.identity) === JSON.stringify(result.identity));
     const pages = new Set(members.map(item => item.page_number));
     const complete = pages.size === result.page_count;

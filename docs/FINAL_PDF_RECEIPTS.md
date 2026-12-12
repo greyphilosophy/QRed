@@ -8,7 +8,7 @@ as the signed page records.
 ## Result and scope
 
 **Exact sealed PDF — unchanged** means the complete issued PDF and the ordered
-page records from that upload authenticate with the appropriate trusted key.
+page records from that upload authenticate with the same signing key.
 The preview uses the immutable authenticated PDF body. This covers all output
 pages, watermarks, navigation panels, graphics and appended seal sheets.
 
@@ -94,7 +94,10 @@ timestamp and ordered page count. Account records also require authenticated,
 matching provider identity. Their signature commitment must match the receipt.
 The parsed final page count must match the signed count.
 
-Local receipts use the selected external public key. Account receipts use the
+Local receipts use the key that verified the local page records. A key
+from an [optional lookup](EXTERNAL_KEYS.md) can verify file integrity.
+Confirm the identifier independently before attributing the file to its
+claimed issuer. Account receipts use the
 bundled authority key identified by the authenticated record context. A key
 inside an untrusted document cannot establish its own trust. A receipt valid
 under another selected key must not be described as file tampering merely
@@ -106,8 +109,9 @@ that exact-file success can bypass.
 
 ## Lifecycle and fallback
 
-Opening a whole PDF starts a new check while retaining the selected trusted
-key. Inspection, optical recovery, record authentication and receipt checking
+Opening a whole PDF starts a new check while retaining a manually selected
+key. An externally fetched key applies only to its matching records in the
+current check. Inspection, optical recovery, record authentication and receipt checking
 share an upload generation and cancellation signal. No page enters the OCR
 queue while that decision is pending. Successful proof publishes an explicit
 file result and renders the authenticated PDF, with no fabricated OCR match.

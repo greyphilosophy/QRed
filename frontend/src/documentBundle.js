@@ -34,7 +34,7 @@ async function pageEnvelope(seals) {
 
 function checkMembership(pages) {
   const first = pages[0];
-  const membership = page => JSON.stringify([page.version, page.key_id, page.timestamp, page.document_root, page.identity]);
+  const membership = page => JSON.stringify([page.version, page.key_id, page.timestamp, page.document_root, page.identity, page.issuer_did]);
   const seen = new Set();
   for (const page of pages) {
     if (!page.pdf || page.page_count !== pages.length || membership(page) !== membership(first) || seen.has(page.page_number)) {

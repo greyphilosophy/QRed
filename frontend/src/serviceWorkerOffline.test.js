@@ -10,9 +10,9 @@ function setup({ cached, put = vi.fn().mockResolvedValue() } = {}) {
   vm.runInNewContext(source, { URL, fetch, caches: { open: vi.fn().mockResolvedValue(cache) }, self: {
     location: { origin: "https://qred.test" }, addEventListener: (name, handler) => { handlers[name] = handler; },
   } });
-  function request(path) {
+  function request(path, options) {
     let promise;
-    handlers.fetch({ request: new Request(`https://qred.test${path}`), respondWith: value => { promise = value; } });
+    handlers.fetch({ request: new Request(`https://qred.test${path}`, options), respondWith: value => { promise = value; } });
     return promise;
   }
   return { request, cache, fetch, response };
@@ -54,5 +54,11 @@ it("leaves registry refresh and authenticated offline storage to the registry cl
   const test = setup();
   expect(test.request("/registry/issuers.jws")).toBeUndefined();
   expect(test.request("/api/registry/freshness")).toBeUndefined();
+  expect(test.fetch).not.toHaveBeenCalled();
+});
+
+it("bypasses the offline cache for a no-store key request even on the verifier's own domain", () => {
+  const test = setup();
+  expect(test.request("/.well-known/did.json", { cache: "no-store" })).toBeUndefined();
   expect(test.fetch).not.toHaveBeenCalled();
 });

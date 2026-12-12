@@ -116,7 +116,7 @@ function authenticatedPages(pages, mode, keyId, count) {
   for (const [index, page] of pages.entries()) {
     if (page.status !== "VALID" || page.signature_valid !== true || page.metadata_authenticated !== true ||
         page.version !== String(mode) || page.pdf !== true || page.key_id !== keyId ||
-        page.page_number !== index + 1 || page.page_count !== count ||
+        page.page_number !== index + 1 || page.page_count !== count || page.issuer_did !== first.issuer_did ||
         typeof page.document_root !== "string" || !/^[0-9a-f]{32}(?:[0-9a-f]{32})?$/u.test(page.document_root) ||
         mode !== 4 && page.document_root.length !== 64 ||
         page.document_root !== first.document_root || typeof page.timestamp !== "string" || page.timestamp !== first.timestamp ||

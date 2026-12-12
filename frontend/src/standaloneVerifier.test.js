@@ -105,6 +105,30 @@ it("retains known PDF page bounds when routing imported pages into standalone te
   expect(update.mock.lastCall[2].photos).toMatchObject([{ pdfPage: true, documentId: verifier.decodeSeal(seals[0]).document_id }]);
 });
 
+it("limits an online key to the active standalone document and rejects stale answers", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ clearRect() {} });
+  const { seals } = await createQRedSeals({ content: "Older seal", privateKey, publicKey });
+  const update = vi.fn();
+  let submitPage;
+  loadStandalone({
+    mountPdfSealInput: (_element, callback) => { submitPage = callback; return { update: vi.fn() }; },
+    mountPhotoTextVerification: () => ({ update, prepare: vi.fn().mockResolvedValue(), clear: vi.fn() }),
+  });
+  await submitPage(seals[0]);
+  const { onExternalKeys } = update.mock.lastCall[4];
+  const plan = { provider: "did:web", host: "records.example", did: "did:web:records.example" };
+  const keys = [{ id: plan.did + "#one", algorithm: "Ed25519", publicKey }];
+  const { signal } = new AbortController();
+  expect(await onExternalKeys(keys, plan, signal)).toBe(true);
+  expect(update.mock.lastCall[0][0]).toMatchObject({ status: "VALID", externalSource: { id: keys[0].id } });
+  fireEvent.click(document.getElementById("btnNewScan"));
+  await submitPage(seals[0]);
+  expect(await onExternalKeys(keys, plan, signal)).toBe(false);
+  expect(update.mock.lastCall[0][0].status).toBe("UNVERIFIED");
+});
+
 it("publishes exact-file state in standalone, rechecks trust, and clears it before camera preparation", async () => {
   vi.stubGlobal("crypto", webcrypto); vi.stubGlobal("Blob", NodeBlob);
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));

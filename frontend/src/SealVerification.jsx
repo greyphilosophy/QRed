@@ -25,9 +25,10 @@ export function useSealVerification() {
   const snapshot = useSyncExternalStore(collection.subscribe, collection.getSnapshot);
   const [publicKey, setPublicKeyState] = useState("");
   const publicKeyRef = useRef("");
-  const demoKeyOnly = useRef(false);
+  const keyOrigin = useRef("selected");
+  const [defaultChecked, setDefaultChecked] = useState(false);
   const verifyPage = useCallback((seals, key) =>
-    verifyQRedSeals(seals, key, undefined, { demoKeyOnly: demoKeyOnly.current }), []);
+    verifyQRedSeals(seals, key, undefined, { defaultKey: keyOrigin.current !== "selected", demoKeyOnly: keyOrigin.current === "demo" }), []);
   const [notice, setNotice] = useState("");
   const [hasActivity, setHasActivity] = useState(false);
   const [scanImages, setScanImages] = useState({ photos: [], notice: "" });
@@ -37,13 +38,13 @@ export function useSealVerification() {
   const { credential, checkCredential, clearCredential } = useBirthCredential();
   const [paperCandidate, setPaperCandidate] = useState(null);
   const { mdoc, clearMdoc, checkMdoc, attachPaper } = useMdoc();
-  const beginNewDocument = useCallback(({ file } = {}) => {
+  const beginNewDocument = useCallback(({ file, reason } = {}) => {
     setPaperCandidate(isPaperFile(file) ? file : null);
     captureEpoch.current += 1; setSourceEpoch(captureEpoch.current);
-    clearCredential(); clearMdoc(); textChecks.clear(); photoCollection.clear(); collection.reset();
+    clearCredential(); clearMdoc(); textChecks.clear(); photoCollection.clear(); collection.reset({ retainKey: reason === "trust" });
     setHasActivity(true); setNotice(""); setScanningState(false);
   }, [clearCredential, clearMdoc, textChecks, photoCollection, collection]);
-  const [pdfFileCheck] = useState(() => createPdfFileCheck({ getPublicKey: () => publicKeyRef.current, verifyPage,
+  const [pdfFileCheck] = useState(() => createPdfFileCheck({ getPublicKey: () => publicKeyRef.current, verifyPage, getExternalKey: collection.getExternalKey,
     onBegin: beginNewDocument,
     onCredential: (text, frame) => { void checkCredential(text, frame); },
     onComplete: ({ seals, results, images }) => {
@@ -66,10 +67,11 @@ export function useSealVerification() {
     if (value) beginPhotoCheck();
     setScanningState(value);
   }, [beginPhotoCheck]);
-  const setPublicKey = useCallback((value, demo = false) => {
+  const setPublicKey = useCallback((value, source = "selected") => {
     const next = typeof value === "function" ? value(publicKeyRef.current) : value;
-    if (next === publicKeyRef.current && demoKeyOnly.current === demo) return;
-    demoKeyOnly.current = demo;
+    if (next === publicKeyRef.current && keyOrigin.current === source && !collection.getExternalKey()) return;
+    collection.forgetExternalKey();
+    keyOrigin.current = source;
     publicKeyRef.current = next; setPublicKeyState(next);
     if (pdfFileCheck.hasSource()) return pdfFileCheck.reverify();
     textChecks.clear();
@@ -98,11 +100,11 @@ export function useSealVerification() {
     fetch("/api/keys/default", { signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
       .then((keys) => {
-        if (cancelled || publicKeyRef.current || !keys?.public_key) return;
-        setPublicKey(keys.public_key, keys.source !== "worker-environment");
+        if (cancelled || controller.signal.aborted || publicKeyRef.current || !keys?.public_key) return;
+        return setPublicKey(keys.public_key, keys.source === "worker-environment" ? "configured" : "demo");
       })
       .catch(() => {})
-      .finally(() => clearTimeout(timer));
+      .finally(() => { clearTimeout(timer); if (!cancelled) setDefaultChecked(true); });
     return () => { cancelled = true; controller.abort(); clearTimeout(timer); };
   }, [setPublicKey]);
 
@@ -138,6 +140,8 @@ export function useSealVerification() {
   }, [photoCollection, collection, snapshot.session, sourceEpoch, markActivity, beginPhotoCheck, checkCredential, verifyPage]);
 
   return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages, credential, mdoc, openMdoc, attachPaper, paperCandidate,
+    selectedKey: publicKey && keyOrigin.current === "selected",
+    onExternalKeys: defaultChecked ? (keys, plan, signal) => collection.useExternalKey(snapshot.results, keys, plan, signal, pdfFileCheck) : undefined,
     scanning, setScanning, textChecks, clear, hasActivity, markActivity, pdfFileCheck, pdfCheck, beginPhotoCheck, sourceEpoch,
     replacePhoto: (id, file) => {
       if (collection.getSnapshot().session === snapshot.session && captureEpoch.current === sourceEpoch) {
@@ -259,7 +263,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     {notice && notice !== "Check cleared. Camera off." && <p role="status">{notice}</p>}
     {mdoc ? <MdocResult key={verification.sourceEpoch} check={mdoc} active={active} onPaper={verification.attachPaper} onFinish={onFinish || verification.clear} /> : credential ? <BirthCredential key={credential.id} active={active} credential={credential} onFinish={onFinish || verification.clear} /> :
     <PhotoTextVerification active={active} publicKey={publicKey} results={results} seals={seals} session={verification.session} checks={verification.textChecks}
-      pdfCheck={verification.pdfCheck}
+      pdfCheck={verification.pdfCheck} onExternalKeys={!openingKey && !photoScan.busy && verification.onExternalKeys}
       scanPhotos={verification.scanImages?.photos} captureNotice={verification.scanImages?.notice}
       collectionProgress={verification.progress}
       onScanMore={onScanMore} onChooseMore={onChooseMore} addingPage={photoScan.busy}
@@ -277,7 +281,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
         : "If the issuer supplied a public key, you can open it here."}</p>
       <label htmlFor="issuer-public-key-file">Open issuer public key file</label>
       <input id="issuer-public-key-file" type="file" accept=".txt,text/plain" onChange={openPublicKeyFile} disabled={openingKey} />
-      <p role="status">{keyFileStatus}</p>
+      <p role="status">{keyFileStatus || (verification.selectedKey && "Using the public key selected in this tab.")}</p>
       <p className="verification-note">Obtain the key from the issuer through a trusted channel. The default demo key is public test data and proves no issuer identity.</p>
     </details>}
     <details className="verification-details" ref={fileDetails}><summary>Open a document file</summary>

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { signAsync } from "@noble/ed25519";
 import { AUTH_PROVIDERS, authProvider } from "./authProviders.js";
 import { attestationMessage, pageCommitment } from "./attestation.js";
-import { decodeBase64Url, encodeBase64Url } from "./sealFormat.js";
+import { decodeBase64Url, encodeBase64Url, qrPayloadBytes, sealString } from "./sealFormat.js";
 import { createQRedSeals } from "./qredSealer.js";
 import { generateSigningKeyPair } from "./signingKeys.js";
 import { createDocumentBundle } from "./documentBundle.js";
@@ -116,6 +116,101 @@ it("opens the issuer key inside a document check before the first camera scan an
   expect(signer.textContent).not.toContain(publicKey);
   expect(signer.textContent).not.toContain(privateKey);
   expect(within(signer).queryByRole("radio")).toBeNull();
+});
+
+const did = "did:web:records.example";
+const issuerDid = did + "#doc";
+const lookupUrl = "https://records.example/.well-known/did.json";
+
+function publishKey(key = publicKey) {
+  const jwk = key.startsWith("QRed-ML-DSA-65-public:")
+    ? { kty: "AKP", alg: "ML-DSA-65", pub: key.split(":")[1] }
+    : { kty: "OKP", crv: "Ed25519", x: key.replace(/=$/, "") };
+  return Response.json({ id: did, assertionMethod: [
+    { id: "#doc", type: "JsonWebKey", controller: did, publicKeyJwk: jwk },
+  ] });
+}
+
+it.each(["Ed25519", "ML-DSA-65"])("rechecks %s signatures locally only after consent and never saves the key", async algorithm => {
+  const keys = await generateSigningKeyPair(algorithm);
+  const record = await createQRedSeals({ content: "Private text", ...keys, issuerDid,
+    pageContext: { pageNumber: 1, pageCount: 1 } });
+  const { seals } = algorithm === "Ed25519" ? record : await createDocumentBundle([record]);
+  const requests = [];
+  fetch.mockImplementation(async url => {
+    if (url === "/api/keys/default") return Response.json({ public_key: publicKey, source: "worker-environment" });
+    if (url !== lookupUrl) throw Error("Offline");
+    requests.push(url);
+    return publishKey(keys.publicKey);
+  });
+  renderCameraApp();
+  await waitFor(() => expect(verificationView.props.verification.publicKey).toBe(publicKey));
+  await scanSeals(seals);
+  fireEvent.click(await screen.findByRole("button", { name: "Continue offline" }));
+  expect(verificationView.props.verification.results[0].status).toBe("UNVERIFIED");
+  fireEvent.click(screen.getByRole("button", { name: "Show online lookup" }));
+  expect(requests).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Look up key" }));
+  await screen.findByText("Signer identity unconfirmed.");
+  expect(verificationView.props.verification.results[0]).toMatchObject({
+    status: "VALID", signature_valid: true, externalSource: { id: issuerDid, host: "records.example", provider: "did:web" },
+  });
+  expect(verificationView.props.verification.publicKey).toBe(publicKey);
+  fireEvent.click(screen.getByRole("button", { name: "Finish & clear" }));
+  await scanSeals(seals);
+  await screen.findByRole("button", { name: "Look up key" });
+  expect(requests).toEqual([lookupUrl]);
+});
+
+it("waits for the native key check before offering to contact an outside source", async () => {
+  const { seals } = await createQRedSeals({ content: "Private text", privateKey, publicKey, issuerDid });
+  let resolve;
+  const pending = new Promise(done => { resolve = done; });
+  fetch.mockImplementation(url => url === "/api/keys/default" ? pending : Promise.reject(Error("offline")));
+  renderCameraApp();
+  await scanSeals(seals);
+  await screen.findByRole("heading", { name: "UNVERIFIED", hidden: true });
+  expect(screen.queryByRole("button", { name: "Look up key" })).toBeNull();
+  await act(async () => resolve(Response.json({ public_key: publicKey, source: "worker-environment" })));
+  await screen.findByRole("heading", { name: "Seal authenticated", hidden: true });
+  expect(screen.queryByRole("button", { name: "Look up key" })).toBeNull();
+  expect(fetch.mock.calls.some(([url]) => url === lookupUrl)).toBe(false);
+});
+
+it("keeps a failed signature invalid even when the source publishes the intended key", async () => {
+  const { seals } = await createQRedSeals({ content: "Private text", privateKey, publicKey, issuerDid });
+  const bytes = qrPayloadBytes(seals[0]);
+  bytes[bytes.length - 1] ^= 1;
+  renderCameraApp();
+  await scanSeals([sealString(bytes)]);
+  const lookup = await screen.findByRole("button", { name: "Look up key" });
+  fetch.mockResolvedValueOnce(publishKey());
+  fireEvent.click(lookup);
+  await screen.findByRole("heading", { name: "INVALID", hidden: true });
+  expect(verificationView.props.verification.results[0].externalSource).toBeUndefined();
+  expect(screen.queryByRole("button", { name: "Look up key" })).toBeNull();
+});
+
+it("discards an outstanding answer when the user chooses a different local key", async () => {
+  const { seals } = await createQRedSeals({ content: "Private text", privateKey, publicKey, issuerDid });
+  renderCameraApp();
+  await scanSeals(seals);
+  const lookup = await screen.findByRole("button", { name: "Look up key" });
+  let resolve;
+  fetch.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  fireEvent.click(lookup);
+  const [url, { signal }] = fetch.mock.lastCall;
+  expect(url).toBe(lookupUrl);
+  selectKey("Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI=");
+  await screen.findByRole("heading", { name: "INVALID", hidden: true });
+  expect(signal.aborted).toBe(true);
+  await act(async () => resolve(publishKey()));
+  expect(verificationView.props.verification.results[0].status).toBe("INVALID");
+  expect(screen.queryByRole("button", { name: "Look up key" })).toBeNull();
+  selectKey(publicKey);
+  await screen.findByRole("heading", { name: "Seal authenticated", hidden: true });
+  expect(verificationView.props.verification.results[0].externalSource).toBeUndefined();
+  expect(screen.queryByRole("button", { name: "Look up key" })).toBeNull();
 });
 
 it("passes a key opened before any seal to the first selected-photo worker", async () => {

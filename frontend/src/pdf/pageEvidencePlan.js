@@ -37,8 +37,8 @@ function readableFooterCapacity(page, count, version) {
 export async function planPageEvidence(page, options = {}) {
   const { version = options.attested ? "4" : "3", multiple = false, encodingStrategy = "automatic",
     maxPageSeals = MAX_PDF_SEALS, compactWatermarks = false } = options;
-  const minimumHeader = sealEnvelopeOverhead({ version, multiple });
-  const maximumHeader = sealEnvelopeOverhead({ version, multiple, identityBytes: MAX_ENCODED_IDENTITY_BYTES });
+  const minimumHeader = sealEnvelopeOverhead({ version, multiple, issuerDid: options.issuerDid });
+  const maximumHeader = sealEnvelopeOverhead({ version, multiple, issuerDid: options.issuerDid, identityBytes: MAX_ENCODED_IDENTITY_BYTES });
   const capacity = recordCapacity(maxPageSeals, version);
   if (minimumHeader >= capacity) {
     throw new PageLayoutError([{ pageNumber: page.pageNumber || 1,

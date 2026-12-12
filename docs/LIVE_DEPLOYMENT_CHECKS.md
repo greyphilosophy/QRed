@@ -37,5 +37,17 @@ unconfirmed. Once all required redirects and hosts pass, start with a
 short HSTS lifetime before increasing it; do not enable preload or
 includeSubDomains without a broader domain audit.
 
+## Optional public key lookup
+
+Use a disposable test key and a public test identifier you control.
+[Publish the matching key](EXTERNAL_KEYS.md#publish-a-didweb-key) for
+assertions. In a fresh browser session inspect outbound requests while
+checking a fictional seal. Verify that declining makes no external request.
+Approve a lookup, confirm a single GET to the displayed destination
+without the fragment, and check that the matching signature retains its
+external source. Test each provider you plan to use from the deployed
+origin. A successful visit to a resolver in a browser tab does not
+establish that it permits cross-origin reads from QRed.
+
 Scheduled test success is not proof of physical print/phone acceptance.
 See [physical benchmark](PHYSICAL_PRINT_BENCHMARK.md).

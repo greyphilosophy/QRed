@@ -11,6 +11,7 @@ and [watermark recovery](WATERMARK_DECODING.md) for protocol details.
 3. Local-key sealing works offline after required resources load. Optional account sealing requires an online provider and QRed Worker attestation for each document.
 4. Account sealing sends deterministic, unsalted SHA-256 page commitments, a finished-file fingerprint, byte length, original/final page counts, and account metadata to the Worker, not PDF bytes, filenames, extracted text or the raw document root. A party with access to requests could correlate fingerprints or test guesses about known contents.
 5. Google, Microsoft and Amazon are independently configured. Document-bound sign-in sessions expire five minutes after creation; polling and retries do not extend that deadline.
+6. [Online key lookup](EXTERNAL_KEYS.md) requires consent for each request to the named host. The requested identifier and connection metadata can reveal the issuer and time of a check. Keep document files, page text, signatures and key files on the device.
 
 ## Evidence and signatures
 
@@ -20,7 +21,7 @@ and [watermark recovery](WATERMARK_DECODING.md) for protocol details.
 4. Local seals use Ed25519 (v3, default) or ML-DSA-65 (v6, multiple QR codes). The verifier requires the key type specified by the record version. Account-backed v4 seals bind a page commitment to provider identity, authority key ID and server time. Their signature is checked with a bundled trusted authority key.
 5. Multipage seals include signed page position/count and a shared document root. These support grouping and detection of mixed documents; they do not prove every printed page is present until collection is complete.
 6. A key ID is eight SHA-256 digest bytes, displayed as 16 lowercase hexadecimal characters. Private keys are never included in seals.
-7. Local seals omit a freeform issuer name. Account seals include provider, profile name, email, provider-scoped account identifier and attestation time. Anyone with a copy can recover this evidence; compression and signing do not encrypt it.
+7. Local seals omit a freeform issuer name and may carry a signed public key identifier. Account seals include provider, profile name, email, provider-scoped account identifier and attestation time. Anyone with a copy can recover this evidence; compression and signing do not encrypt it.
 8. After all PDF rendering, new outputs receive a separate final-file signature binding the complete finished bytes and ordered page records. The receipt uses the same algorithm and key as the printed records. Account finalization derives the expected record binding from the original session and completes before cleanup within its existing five-minute deadline. Failure stops the download; it does not silently produce a receipt-free new output.
 
 ## QR transport and compatibility
@@ -49,13 +50,13 @@ and [watermark recovery](WATERMARK_DECODING.md) for protocol details.
 
 1. Both verifier routes read camera frames, selected photos and PDFs locally. Reconstructed evidence still needs signature verification.
 2. **INCOMPLETE** means chunks are missing; **ERROR** means malformed/unsupported data or a decoding failure; **UNVERIFIED** means no trusted key is available. Invalid signatures or conflicting seal sets cannot produce **VALID**.
-3. **VALID** means the reconstructed signed evidence verifies with the selected trusted key. It does not automatically authenticate every visible mark, prove legal identity or establish organizational signing authority.
-4. Recipients obtain local issuer public keys independently through a trusted channel. Account seals select a bundled authority key by ID. An unknown authority remains unverified; a key embedded by an untrusted sender would not establish trust.
+3. **VALID** means the reconstructed signed evidence verifies with the selected key. It does not automatically authenticate every visible mark, prove legal identity or establish organizational signing authority.
+4. Recipients confirm the local issuer public key or its public identifier through a trusted channel. A lookup shows where the key was published. An unknown organization remains unconfirmed. Account seals select a bundled authority key by ID. An unknown authority remains unverified; a key embedded by an untrusted sender would not establish trust.
 5. There is no public issuer-registration service or live revocation service. Offline copies cannot learn about changed trust keys until updated.
 6. Recipients compare signed text and visual references with the document. OCR and lossy images can miss changes; altering paper while leaving its QR intact does not itself invalidate the QR signature.
 7. Live scanning prefers the main rear camera at 1×, uses a page guide and bounded worker attempts, and leaves lengthy refinement to selected images or explicit photo capture. Photo recovery is cancellable. Hardware support varies by browser.
-8. **Exact sealed PDF — unchanged** requires a valid final-file receipt, the complete authenticated ordered page records from that upload, and the appropriate external trust. It uses the authenticated file for its preview and finishes without OCR or review items. This proves issued bytes and saved appearances, not source OCR correctness, truthful statements, or identical interactive behavior in every viewer.
-9. Opening a whole PDF starts a fresh document check while preserving the selected trusted key. File or photo replacement, key changes, cancellation, clearing and page disposal revoke previous file proof. Missing/unsupported receipts retain content comparison; invalid receipts never produce exact success. A content match cannot upgrade to an exact-file result. Removing a receipt is not always distinguishable from a legacy file.
+8. **Exact sealed PDF — unchanged** requires a valid final-file receipt, the complete authenticated ordered page records from that upload, and the same verification key for both. It uses the authenticated file for its preview and finishes without OCR or review items. This proves issued bytes and saved appearances, not source OCR correctness, truthful statements, or identical interactive behavior in every viewer.
+9. Opening a whole PDF starts a fresh document check while preserving the manually selected key. Keep online keys only for the current check. File or photo replacement, key changes, cancellation, clearing and page disposal revoke previous file proof. Missing/unsupported receipts retain content comparison; invalid receipts never produce exact success. A content match cannot upgrade to an exact-file result. Removing a receipt is not always distinguishable from a legacy file.
 
 ## Security and disclosure boundaries
 

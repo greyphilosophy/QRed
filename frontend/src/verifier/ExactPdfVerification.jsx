@@ -16,7 +16,7 @@ export function ExactPdfVerification({ proof, results = [], renderPage = renderP
   const { url, error } = usePdfPagePreview(proof.verifiedFile, pageNumber, renderPage);
   return <section className="exact-pdf-check" aria-label="PDF file verification" data-status="matched">
     <h2>Exact sealed PDF — unchanged</h2>
-    <VerificationOutcome kind="exact" signerConcern={signers.concern} />
+    <VerificationOutcome kind="exact" signerConcern={signers.concern} externalKey={signers.external} />
     <SignerInformation info={signers} />
     <section aria-label="Authenticated PDF preview">
       <h3>Authenticated PDF{proof.finalPages === 1 && " · 1 page"}</h3>
