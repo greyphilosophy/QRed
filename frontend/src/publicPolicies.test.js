@@ -34,10 +34,12 @@ describe("public QRed policy and security pages", () => {
     expect(html).toContain("hosting infrastructure");
   });
 
-  it.each(["privacy", "security"])("%s distinguishes a voluntary DID request from the public list refresh", slug => {
+  it.each(["privacy", "security"])("%s distinguishes a voluntary key request from the public list refresh", slug => {
     const html = readProjectFile("../public/" + slug + ".html");
     expect(html).toContain("did:web");
     expect(html).toContain("resolver.cheqd.net");
+    expect(html).toContain("api.github.com");
+    expect(html).toContain("gitlab.com");
     expect(html).toMatch(/only (?:if|after) you (?:choose|approve)/i);
     expect(html).toContain("IP address");
     expect(html).not.toContain("Scans never send an issuer name");

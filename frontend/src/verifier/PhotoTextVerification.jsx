@@ -285,7 +285,7 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
     disabled={addingPage} scanning={scanning} />;
   return <section ref={checkStart} className="photo-check" aria-label="Document check">
     <h2>Document check</h2>
-    {target && <ExternalLookup key={target.scope} plan={target.plan} onKeys={onExternalKeys} />}
+    {target && <ExternalLookup key={target.scope} plan={target.plan} algorithm={target.reference.algorithm} onKeys={onExternalKeys} />}
     {!pages.length && !target && unauthenticated && !scanning && !verifying && <VerificationOutcome kind="unauthenticated"
       pagesAuthenticated={validPages.length} pagesExpected={expectedPages} />}
     {collectionProgress?.documentWarning && !verifying && <p className="photo-summary" role="alert">{collectionProgress.documentWarning}</p>}

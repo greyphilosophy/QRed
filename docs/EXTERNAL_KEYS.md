@@ -1,10 +1,8 @@
 # Optional public key lookup
 
-A decentralized identifier (DID) can tell a reader where to find a public
-key. It cannot establish that the party behind the identifier is the
-organization the reader expects. Confirm the identifier through an
-independent channel. In particular, anyone can publish their own key and
-print a matching seal.
+A decentralized identifier (DID) or a GitHub or GitLab username can tell
+a reader where to find a public key. Confirm the identifier through an
+independent channel. Anyone can publish a key and print a matching seal.
 
 The [user guide](USER_GUIDE.md#look-up-a-public-key) explains the consent
 prompt. [Signed issuer lists](TRUSTED_ISSUERS.md) remain the independent
@@ -50,11 +48,27 @@ Keep providing independently authenticated key files for offline users.
 Use a stable public identifier shared across documents. A unique path can
 identify a document or its recipient.
 
+## GitHub and GitLab signing keys
+
+For local Ed25519 seals, [publish the exported public key](USER_GUIDE.md#publish-an-ed25519-key-on-github-or-gitlab)
+as a signing key on a user account. QRed signs `github:Example` or
+`gitlab:Example` into the seal if the signer includes that identifier.
+For a seal without an identifier, the recipient can supply one manually.
+The [identifier syntax](COMPACT_SEALS_V3.md#record-layout) excludes URLs,
+repository paths and key fragments.
+
+This is a directory lookup. A match means the named account currently
+lists a key that verifies the signature. A username can change hands and
+public keys can be copied. Confirm who controls the key independently.
+The provider does not authenticate the signer to QRed or attest to the seal.
+This option is unavailable for ML-DSA, account attestations, W3C
+credentials and mdocs.
+
 ## How a lookup works
 
 1. Try local verification first. The optional signed [v3/v6/v7 identifier](COMPACT_SEALS_V3.md#record-layout)
-   or a recipient-supplied DID provides a lookup address. The native
-   eight-byte key ID alone cannot locate a DID. Account seals and mdocs
+   or a recipient-supplied identifier provides a lookup address. The native
+   eight-byte key ID alone cannot locate a key source. Account seals and mdocs
    have separate trust mechanisms.
 2. [Prepare the request](../frontend/src/external/providers.js) without
    making a network call. Show the recipient the destination and identifier.
@@ -68,9 +82,10 @@ identify a document or its recipient.
    document signature, OCR text or document hash accompanies the request.
    The server sees network metadata including IP address, request time
    and possibly browser origin. Cancelling cannot retract a sent request.
-4. [Select assertion keys](../frontend/src/external/assertionKeys.js) from
-   the returned DID document and check the signature in the browser. A
-   failed lookup supplies no trust. Do not try another service automatically.
+4. Select [DID assertion keys](../frontend/src/external/assertionKeys.js)
+   or [SSH signing keys](../frontend/src/external/sshKeys.js) from the
+   response and check the signature in the browser. A failed lookup
+   supplies no trust. Do not try another service automatically.
    An unavailable key and a failed signature are distinct outcomes.
 
 ### Shared key reference
@@ -82,19 +97,19 @@ either barcode format.
 | Value | Local QRed seal | Supported W3C credential |
 | --- | --- | --- |
 | Format | `qred` | `w3c` |
-| Issuer | DID portion of the optional signed `issuer_did` | Exact credential issuer, including any HTTPS path |
+| Issuer | DID without its fragment or the full GitHub or GitLab identifier, if present | Exact credential issuer, including any HTTPS path |
 | Verification method | Full `issuer_did` when it names a fragment | Proof’s `verificationMethod` |
 | Algorithm | Set by the seal version | P-256 for these profiles |
 | Fingerprint | Eight-byte `key_id` | Full multibase public key if available |
 
 The [shared resolver](../frontend/src/external/keyResolution.js) derives
 the destination and any required method from this reference. A manually
-supplied DID stays separate from the signed data. Only the public address
+supplied identifier stays separate from the signed data. Only the public address
 is needed to retrieve the record. The fingerprint stays on the device.
 
-The resolver checks the approved source, controller, algorithm, exact
-method when specified and any known fingerprint. It requires one matching
-assertion method. If two methods publish the same key and the record names
+The resolver checks the approved source, algorithm and any known fingerprint.
+For a DID it also checks the controller and the exact method when specified.
+It requires a single eligible match. If two methods publish the same key and the record names
 neither, QRed leaves the source unconfirmed. Each format checks its own
 signature with the full key. An embedded key can be compared with a
 published key only after its proof verifies locally.
@@ -116,6 +131,8 @@ at most 64 letters, digits, periods, underscores or hyphens.
 | `did:web:records.example` | `https://records.example/.well-known/did.json` |
 | `did:web:records.example:office:west#key1` | `https://records.example/office/west/did.json` |
 | `did:cheqd:mainnet:<id>#key1` | `https://resolver.cheqd.net/1.0/identifiers/did:cheqd:mainnet:<id>` |
+| `github:Example` | `https://api.github.com/users/Example/ssh_signing_keys?per_page=100` |
+| `gitlab:Example` | `https://gitlab.com/api/v4/users/Example/keys?per_page=100` |
 
 The [web method](https://w3c-ccg.github.io/did-method-web/) uses QRed's
 [restricted syntax](TRUSTED_ISSUERS.md#payload-schema) with additional
@@ -127,12 +144,22 @@ takes an explicit mainnet DID with a lowercase UUID or Base58 identifier
 encoding 16 bytes. QRed reads the returned `didDocument` and rejects resolver
 errors and deactivated records. The browser relies on the HTTPS response
 and does not independently validate ledger consensus or accreditations.
-Neither source guarantees availability. QRed has no required subscription
-or API key for these reads.
+QRed needs no subscription or API key for these reads. Providers can
+limit or refuse requests.
 
 ### Key and proof checks
 
-Require an active document with the requested DID and an active method
+For [GitHub](https://docs.github.com/en/rest/users/ssh-signing-keys),
+query only the public SSH signing keys endpoint. For
+[GitLab](https://docs.gitlab.com/api/user_keys/), filter the public keys
+to entries with `usage_type` of `signing` or `auth_and_signing`.
+Exclude expired and revoked keys. Request up to 100 entries from the
+chosen account. Reject a full page or any indication of another page.
+Never follow pagination links. Only standard `ssh-ed25519` keys qualify. Compare the eight-byte
+key ID locally and require exactly one eligible match. Verify the QRed
+signature using the full Ed25519 public key.
+
+For DIDs, require an active document with the requested DID and an active method
 controlled by the same DID. Accept a method embedded in
 [`assertionMethod`](https://www.w3.org/TR/did-core/#assertion) or referenced
 there by full ID or local fragment. A key listed only for authentication

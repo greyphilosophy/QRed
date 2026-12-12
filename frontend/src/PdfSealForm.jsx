@@ -8,7 +8,7 @@ import { PdfToolsLoadError } from "./pdf/loadPdfTools.js";
 import { usePreparedAccountSeal } from "./pdf/usePreparedAccountSeal.js";
 import { deriveSigningPublicKey, validateSigningKeyPair } from "./signingKeys.js";
 import { ED25519, ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
-import { planLookup, supportedDidMethods } from "./external/providers.js";
+import { planNativeLookup, supportedDidMethods } from "./external/providers.js";
 import { useSigningKeys } from "./useSigningKeys.js";
 import { checkAccountSignInStatus, attestPagesWithAccount } from "./accountSealing.js";
 import { AUTH_PROVIDERS, authProvider } from "./authProviders.js";
@@ -35,11 +35,29 @@ function PageLayoutDraft({ pageLayouts, problems, offline, onApply, ...props }) 
     onDone={() => onApply(draft)} />;
 }
 
+function IdentifierHelp({ plan, algorithm, invalid }) {
+  if (plan?.accountId) return <>
+    Use a dedicated QRed key. Paste the .pub file’s contents into {plan.provider} as an SSH key for signing only.
+    Anyone can read your username in the seal. Older QRed versions cannot read this seal.
+  </>;
+  const options = algorithm === ED25519
+    ? `github:username, gitlab:username, or a ${supportedDidMethods} identifier`
+    : `a ${supportedDidMethods} identifier`;
+  if (invalid) return <span className="seal-status-error">
+    {algorithm !== ED25519 && "GitHub and GitLab require Ed25519. "}
+    Enter {options} (up to 256 characters) or leave this blank.
+  </span>;
+  return <>Enter {options} so readers can choose to look up your public key.
+    Anyone can read the identifier in the seal. Sealing stays offline.</>;
+}
+
 export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active = true }) {
   const [file, setFile] = useState(null);
   const keys = useSigningKeys(onUsePublicKey);
   const { issuerDid, setIssuerDid } = keys;
-  const invalidDid = issuerDid !== "" && !planLookup(issuerDid);
+  const lookupAlgorithm = keys.algorithm ?? keys.newAlgorithm;
+  const lookupPlan = planNativeLookup(issuerDid, lookupAlgorithm);
+  const invalidIdentifier = issuerDid !== "" && !lookupPlan;
   const [message, setMessage] = useState("");
   const [pageScalingStrategy, setPageScalingStrategy] = useState(DEFAULT_PAGE_LAYOUT);
   const [pageLayouts, setPageLayouts] = useState({});
@@ -216,7 +234,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
       setMessage("Choose one of the prepared sign-in links.");
       return;
     }
-    if (invalidDid) return;
+    if (invalidIdentifier) return;
     const request = attempt.reserve();
     if (!request) return;
     const { controller } = request;
@@ -445,18 +463,21 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           {onUsePublicKey && <button type="button" className="seal-secondary-action" onClick={keys.useForVerification} disabled={!keys.publicKey.trim() || keys.busy || loading}>Use public key to verify</button>}
         </div>
         <label className="seal-key-label" htmlFor="signing-issuer-did">Public key identifier (optional)</label>
-        <input id="signing-issuer-did" type="text" aria-describedby="issuer-did-help" aria-invalid={invalidDid}
+        <input id="signing-issuer-did" type="text" aria-describedby="issuer-did-help" aria-invalid={invalidIdentifier}
           value={issuerDid} onChange={event => setIssuerDid(event.target.value)}
           placeholder="did:web:issuer.example#key-1" autoComplete="off" autoCapitalize="none"
           spellCheck={false} disabled={keys.busy || loading} />
         <small id="issuer-did-help" className="seal-key-help">
-          {invalidDid ? <span className="seal-status-error">Enter a valid {supportedDidMethods} identifier up to 256 characters, or leave this blank.</span>
-            : `If you publish this key using ${supportedDidMethods}, include its identifier so readers can choose to look it up. Anyone can read it in the seal. Sealing stays offline.`}
+          <IdentifierHelp plan={lookupPlan} algorithm={lookupAlgorithm} invalid={invalidIdentifier} />
         </small>
+        {keys.algorithm === ED25519 && <div>
+          <button type="button" className="seal-inline-action" onClick={keys.saveSshPublicKey}
+            disabled={keys.busy || loading}>Save SSH public key</button>
+        </div>}
         {keys.status && <p id="signing-key-status" role="status" className={`seal-status${keys.error ? " seal-status-error" : ""}`}>{keys.status}</p>}
         {keys.algorithm && <strong aria-live="polite">Signing with {keys.algorithm}.</strong>}
         <button type="button" className="seal-primary-action seal-save-action" onClick={() => sealPdf()}
-          disabled={loading || keys.busy || invalidDid} aria-busy={loading}>
+          disabled={loading || keys.busy || invalidIdentifier} aria-busy={loading}>
           {loading ? "Sealing..." : "Seal and save PDF"}
         </button>
         <details className="seal-help-details">

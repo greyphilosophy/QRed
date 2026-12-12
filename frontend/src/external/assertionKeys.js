@@ -12,7 +12,7 @@ function check(value) {
   if (!value) throw Error("Invalid DID document");
 }
 
-function ed25519(bytes) {
+export function ed25519(bytes) {
   const point = Point.fromBytes(bytes, false);
   check(!point.isSmallOrder() && point.isTorsionFree());
   return { algorithm: ED25519, publicKey: encodeBase64Url(bytes) };

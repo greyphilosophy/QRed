@@ -10,6 +10,25 @@ export function isSealDid(value) {
     /^did:[a-z0-9]+(?::[a-zA-Z0-9][a-zA-Z0-9._-]*)+$/.test(did);
 }
 
+// Native account locators share the signed identifier slot but are separate from DIDs.
+export function signingAccount(value) {
+  if (typeof value !== "string" || value.length > MAX_ISSUER_DID_BYTES) return null;
+  const [scheme, username, extra] = value.split(":");
+  if (!username || extra !== undefined) return null;
+  if (scheme === "github" && username.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(username)) {
+    return { provider: "GitHub", username, accountId: value };
+  }
+  if (scheme === "gitlab" && username.length >= 2 && /^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/.test(username)
+      && !/^\d+$/.test(username) && !/\.(git|atom)$/i.test(username)) {
+    return { provider: "GitLab", username, accountId: value };
+  }
+  return null;
+}
+
+export function isSealIdentifier(value, version) {
+  return version !== "4" && (isSealDid(value) || (version === "3" && !!signingAccount(value)));
+}
+
 export function domainName(name) {
   return typeof name === "string" && name.length <= 253 && /\.[a-z]{2,63}$/.test(name) &&
     name.split(".").every(part => !part.startsWith("xn--") && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part));

@@ -32,8 +32,9 @@ Both verifier routes check local v3/v6/v7 records. The main app also
 checks supported W3C barcodes. Both formats produce a
 [shared key reference](EXTERNAL_KEYS.md#shared-key-reference) for address
 planning and key selection. After consent the browser retrieves one
-public record. The resolver binds a single matching method to the approved
-source. Each format verifies its own signature locally. The public key file, signed issuer
+DID document or, for local v3 only, a GitHub or GitLab signing key list.
+The resolver binds a single matching key to the approved source. Each
+format verifies its own signature locally. The public key file, signed issuer
 list, account pins and mdoc certificate store retain their own trust rules.
 An external lookup neither writes to them nor authorizes an issuer.
 
