@@ -2,6 +2,7 @@ import { checkProof } from "./checkProof.js";
 import { decodeBarcode } from "./credentialBarcode.js";
 export { verifyLicenseCredential } from "./verifyLicense.js";
 import { readBirthProfile } from "./birthProfile.js";
+import { registryClock } from "../registry/clock.js";
 import { getRegistrySnapshot } from "../registry/sync.js";
 import { assessIssuer } from "./authorization.js";
 
@@ -13,7 +14,7 @@ export async function verifyBirthCredential(text, snapshot = getRegistrySnapshot
     snapshot?.issuers.find(entry => entry.id === issuer)?.keys.find(key => key.id === keyId)?.publicKeyMultibase;
   if (!publicKeyMultibase) return { proofValid: null, issuer, keyId };
   if (!await checkProof(credential, publicKeyMultibase)) return { proofValid: false };
-  const now = Date.now();
+  const { now } = registryClock(snapshot);
   const notYetValid = now < profile.from || now < profile.created;
   const expired = now >= profile.until;
   const result = { proofValid: true, status: "unavailable", issuer, keyId, publicKeyMultibase,

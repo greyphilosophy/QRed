@@ -1,6 +1,7 @@
-import { generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import { CompactSign } from "jose";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import worker from "../../worker/index.js";
 import { freshness, MAX_BYTES } from "./protocol.js";
 
 const authority = "example", key = "qred.registry.v1." + authority;
@@ -47,7 +48,7 @@ async function tab(pins = config(original)) {
   const sync = await import("./sync.js");
   const stop = sync.startRegistrySync();
   cleanup.push(stop);
-  return { ...sync, stop, refresh: setInterval.mock.calls.at(-1)?.[0] };
+  return { ...sync, ...await import("./protocol.js"), ...await import("../vc/authorization.js"), stop, refresh: setInterval.mock.calls.at(-1)?.[0] };
 }
 
 it("does not request or restore a registry in an unconfigured build", async () => {
@@ -276,4 +277,164 @@ it("cancels outstanding work on teardown", async () => {
   await refresh;
   expect(page.getRegistrySnapshot().version).toBe(3);
   expect(JSON.parse(localStorage.getItem(key)).version).toBe(3);
+});
+
+const method = "did:web:records.example#first";
+const multibase = "zDnaecXrk39P2eHA5XS373bZ4uDdKmahSmfckK2UnCx7dsYZR";
+const active = { state: "active", effectiveAt: date(-5000), expiresAt: date(0.25) };
+const office = { ...active, organization: "Example Registrar", id: "did:web:records.example",
+  domain: "records.example", jurisdiction: "Fiction", credentialTypes: ["BirthCertificateCredential"],
+  keys: [{ ...active, id: method, publicKeyMultibase: multibase }] };
+const proof = { issuer: office.id, keyId: method, proofValid: true, publicKeyMultibase: multibase,
+  credentialType: office.credentialTypes[0], from: now - hour, created: now - hour, until: now + hour };
+
+function publication(version = 7, overrides = {}, pair = pq) {
+  return signed(version, { schema: 2, issuedAt: date(-4000), refreshAfter: undefined, expiresAt: undefined,
+    issuers: [office], ...overrides }, pair);
+}
+
+function serve(token, respond) {
+  fetch.mockResolvedValueOnce(new Response(token)).mockImplementationOnce(async (path, options) => {
+    const request = new Request(new URL(path, "https://example.org"), options);
+    if (respond) return respond(request.headers.get("X-QRed-Nonce"));
+    return worker.fetch(request, { ASSETS: { fetch: async () => new Response(token) } });
+  });
+}
+
+it("checks unchanged signed content with the actual Worker, ages it on a monotonic clock and never restores live trust", async () => {
+  vi.stubGlobal("isSecureContext", true);
+  let elapsed = 0;
+  vi.stubGlobal("performance", { now: () => elapsed });
+  const token = await publication();
+  serve(token);
+  const page = await tab(config(pq));
+  const decision = () => page.assessIssuer(proof, page.getRegistrySnapshot());
+  await vi.waitFor(() => expect(decision().issuerTrusted).toBe(true));
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const nonce = fetch.mock.calls[1][1].headers["X-QRed-Nonce"];
+  expect(nonce).toMatch(/^[0-9a-f]{64}$/);
+  expect(fetch.mock.calls[1]).toEqual(["/api/registry/freshness", {
+    headers: { "X-QRed-Nonce": nonce }, signal: expect.any(AbortSignal), mode: "same-origin",
+    redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
+  }]);
+  const cached = localStorage.getItem(key);
+  expect(JSON.parse(cached)).toEqual({ version: 7, token, issuedAt: date(-4000) });
+  const first = page.getRegistrySnapshot();
+  expect(page.freshness(first)).toBe("current");
+  // A small wall-clock rewind must not extend the issuer's signed lifetime.
+  elapsed = hour / 4;
+  vi.setSystemTime(now + elapsed - 5000);
+  expect(decision()).toMatchObject({ issuerTrusted: false, reason: "dates" });
+  elapsed = hour;
+  vi.setSystemTime(now + elapsed - 5000);
+  expect(page.freshness(first)).toBe("stale");
+  fetch.mockRejectedValueOnce(Error("no network"));
+  await page.refresh();
+  expect(page.getRegistrySnapshot()).toBe(first);
+  expect(decision()).toMatchObject({ issuerTrusted: false, recognized: true, reason: "listed" });
+  serve(token);
+  await page.refresh();
+  expect(fetch.mock.calls.at(-1)[1].headers["X-QRed-Nonce"]).not.toBe(nonce);
+  expect(page.freshness(page.getRegistrySnapshot())).toBe("current");
+  expect(localStorage.setItem).toHaveBeenCalledOnce();
+  expect(decision().reason).toBe("dates");
+  vi.setSystemTime(now);
+  expect(page.freshness(page.getRegistrySnapshot())).toBe("stale");
+  vi.setSystemTime(now + elapsed);
+  expect(page.freshness(page.getRegistrySnapshot())).toBe("stale");
+  page.stop();
+
+  navigator.onLine = false;
+  vi.setSystemTime(now);
+  localStorage.setItem(key, JSON.stringify({ ...JSON.parse(cached), checkedAt: now }));
+  const offline = await tab(config(pq));
+  await vi.waitFor(() => expect(offline.getRegistrySnapshot()?.version).toBe(7));
+  expect(offline.assessIssuer(proof, offline.getRegistrySnapshot())).toMatchObject({ issuerTrusted: false, reason: "listed" });
+  for (const altered of [{ proofValid: false }, { publicKeyMultibase: "wrong" }, { credentialType: "other" }]) {
+    expect(offline.assessIssuer({ ...proof, ...altered }, offline.getRegistrySnapshot()).reason).toBe("stale");
+  }
+});
+
+it("withholds current authority for replayed, substituted, delayed or unavailable publication evidence", async () => {
+  vi.stubGlobal("isSecureContext", true);
+  let elapsed = 0;
+  vi.stubGlobal("performance", { now: () => elapsed });
+  const token = await publication();
+  const sha256 = createHash("sha256").update(token).digest("hex");
+  const response = (nonce, changes = {}) => Response.json({ nonce, checkedAt: now, sha256, ...changes });
+  let replay;
+  serve(token, nonce => {
+    replay = nonce;
+    return response(nonce, { sha256: "f".repeat(64) });
+  });
+  const page = await tab(config(pq));
+  const current = () => page.freshness(page.getRegistrySnapshot());
+  await vi.waitFor(() => expect(replay).toBeDefined());
+  await fetch.mock.results.at(-1).value;
+  await vi.waitFor(() => expect(current()).toBe("stale"));
+  for (const check of [
+    () => response(replay),
+    nonce => response(nonce, { checkedAt: now - hour }),
+    nonce => response(nonce, { checkedAt: now + hour }),
+    nonce => response(nonce, { sha256: "0".repeat(64) }),
+    nonce => response(nonce, { data: "x".repeat(512) }),
+    () => new Response(null, { status: 503 }),
+    () => { throw Error("offline"); },
+    nonce => { elapsed += 12001; return response(nonce); },
+  ]) {
+    serve(token, check);
+    await page.refresh();
+    expect(current()).toBe("stale");
+    expect(page.getRegistrySnapshot().version).toBe(7);
+  }
+  expect(fetch).toHaveBeenCalledTimes(18);
+  serve(token);
+  await page.refresh();
+  expect(current()).toBe("current");
+  // A later signed suspension takes effect even if the live endpoint goes down.
+  serve(await publication(8, { issuers: [{ ...office, state: "suspended" }] }), () => { throw Error("offline"); });
+  await page.refresh();
+  expect(current()).toBe("stale");
+  expect(page.assessIssuer(proof, page.getRegistrySnapshot())).toMatchObject({ issuerState: "suspended", issuerTrusted: false });
+  const calls = fetch.mock.calls.length;
+  for (const invalid of [token, await signed(9, {}, pq), await publication(8), await publication(9, { issuedAt: date(1) }),
+    await publication(9, {}, original)]) {
+    fetch.mockResolvedValueOnce(new Response(invalid));
+    await page.refresh();
+    expect(page.getRegistrySnapshot().version).toBe(8);
+    expect(page.getRegistrySnapshot().issuers[0].state).toBe("suspended");
+  }
+  expect(fetch).toHaveBeenCalledTimes(calls + 5);
+});
+
+it("withholds authority across uncertain expiration and discards a late confirmation after a concurrent update", async () => {
+  vi.stubGlobal("isSecureContext", true);
+  let elapsed = 0;
+  vi.stubGlobal("performance", { now: () => elapsed });
+  const token = await publication(), pending = Promise.withResolvers();
+  const sha256 = createHash("sha256").update(token).digest("hex");
+  serve(token, nonce => {
+    elapsed += 3000;
+    return Response.json({ nonce, checkedAt: now, sha256 });
+  });
+  const page = await tab(config(pq));
+  await vi.waitFor(() => expect(page.freshness(page.getRegistrySnapshot())).toBe("current"));
+  const beforeExpiry = { ...proof, until: now + 2000 };
+  expect(page.assessIssuer(beforeExpiry, page.getRegistrySnapshot())).toMatchObject({
+    issuerTrusted: false, reason: "credential-dates",
+  });
+  expect(page.assessIssuer(proof, page.getRegistrySnapshot()).issuerTrusted).toBe(true);
+  serve(token, async nonce => {
+    await pending.promise;
+    return Response.json({ nonce, checkedAt: now, sha256 });
+  });
+  const refresh = page.refresh();
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+  const next = await publication(8, { issuers: [{ ...office, state: "revoked" }] });
+  localStorage.setItem(key, JSON.stringify({ version: 8, token: next, issuedAt: date(-4000) }));
+  // A queued storage event can arrive after the old challenge completes.
+  // Recheck the durable token before publishing any live decision.
+  pending.resolve();
+  await refresh;
+  expect(page.assessIssuer(proof, page.getRegistrySnapshot())).toMatchObject({ issuerState: "revoked", issuerTrusted: false });
 });

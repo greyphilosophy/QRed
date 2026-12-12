@@ -1,13 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
+import { createHash, createPrivateKey, generateKeyPairSync } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { execPath, platform } from "node:process";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CompactSign } from "jose";
 import { encode } from "base58-universal";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { administer } from "../../scripts/issuerRegistry.mjs";
 import { authenticateRegistry } from "./protocol.js";
 
@@ -162,4 +163,35 @@ it("migrates an existing ES256 journal, preserves signed history and refuses a d
   await expect(run("authority", json(other))).rejects.toThrow(/downgrade/);
   expect(await run("audit", "25")).toMatchObject({ version: 25 });
   expect(await run("audit", "26")).toMatchObject({ version: 26 });
+});
+
+it("replays an expired schema 1 journal and exports the next signed change months later with the original key", async () => {
+  const start = Date.parse("2026-12-01T00:00:00Z"), day = 86400000;
+  const date = n => new Date(start + n * day).toISOString();
+  const first = { schema: 1, authority, version: 25, issuedAt: date(0), refreshAfter: date(1),
+    expiresAt: date(7), issuers: [] };
+  const jws = await new CompactSign(Buffer.from(JSON.stringify(first)))
+    .setProtectedHeader({ alg: "ML-DSA-65", typ: "qred-issuer-registry+jws", kid: pin.kid })
+    .sign(createPrivateKey(readFileSync(key)));
+  const event = { previous: (await run("audit")).head, at: first.issuedAt, actor: "operator", action: "sign", jws };
+  const hash = createHash("sha256").update(JSON.stringify(event)).digest("hex");
+  writeFileSync(join(journal, "0000000002.json"), JSON.stringify({ event, hash }));
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(start + 60 * day);
+    expect(await run("audit", "25")).toEqual(first);
+    await expect(run("export", path("expired.jws"))).rejects.toThrow(/fresh/);
+    await run("add", json(issuer));
+    await approve();
+    await run("sign", key);
+    vi.setSystemTime(start + 365 * day);
+    const file = path("next.jws");
+    await run("export", file);
+    expect(await verify(file)).toEqual({ schema: 2, authority, version: 26, issuedAt: date(60), issuers: [issuer] });
+    expect(await run("audit", "25")).toEqual(first);
+    vi.setSystemTime(start + 59 * day);
+    await expect(run("export", path("future.jws"))).rejects.toThrow(/fresh/);
+  } finally {
+    vi.useRealTimers();
+  }
 });

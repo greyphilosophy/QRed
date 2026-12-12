@@ -12,6 +12,37 @@ including its CRLF line endings, is
 The [bundled account entry](TRUSTED_ISSUERS.md#bundled-account-issuers)
 uses its own Ed25519 pin.
 
+## Continue an existing registry
+
+**Sign on changes only.** New signatures use schema 2. Keep the current
+journal, pin, private key and authority name. Do not repeat `keygen` or
+`init`. The CLI verifies older signatures with their original deadlines.
+An expired schema 1 publication can still be audited and followed by a
+schema 2 publication. The public QRed version 1 has zero credential issuers.
+Letting it expire leaves current credential authority unconfirmed and
+does not affect account attestations or printed seals.
+
+For the first transition, deploy the updated verifier and freshness route
+first. At the next authorized change (or once to migrate an unchanged
+list), review and sign using the existing journal. Verify the new schema
+and version and raise the release floor to the first schema 2 version
+when publishing. A previously cached verifier may need an online reload.
+
+For an existing Windows VeraCrypt installation:
+
+1. While online, prepare the reviewed new release and its dependencies
+   in `frontend` with the pinned Node version. Keep the volume closed.
+2. Turn on airplane mode and disconnect Ethernet before mounting the
+   existing encrypted volume. Inspect its `QRed-Registry` folder.
+   Use its `journal` and `registry-signing-key.pem`. Check `audit`
+   against your protected checkpoint, then review any changes.
+3. Run `validate`, `sign`, `audit` and `export` as below. Confirm the
+   next sequential version, schema 2 and expected issuer list. Copy
+   only the new public JWS out of the volume for publication.
+4. Dismount the volume and verify that its drive is gone before
+   reconnecting. Update the encrypted backup and independent checkpoint.
+   Keep the key, passphrase, journal and container private.
+
 ## Set up an isolated authority
 
 Use the release pinned in [`.node-version`](../.node-version) and run
@@ -99,11 +130,10 @@ reg audit "$dir" 1
 ## Publish and maintain the list
 
 1. Check the complete candidate, pending IDs, journal head and sequence.
-   `sign` assigns the next version, UTC issue time, refresh deadline in
-   24 hours and expiration in seven days. It verifies the JWS against the
-   selected authority pin before recording it. `export` writes only the
-   latest current signed result to a **new** file. Approved changes and
-   authority rotation require signing again.
+   `sign` assigns the next version and UTC issue time. It verifies the JWS
+   against the selected authority pin before recording it. `export` writes
+   only the latest approved signed result to a **new** file. Approved
+   changes and authority rotation require signing again.
 2. Deliver the public pin, authority name and minimum accepted version to
    distributors over an independently authenticated channel. For an isolated
    build set `registryConfig` in
@@ -118,14 +148,12 @@ reg audit "$dir" 1
    `frontend/public/registry/issuers.jws` before a Cloudflare build. Use
    atomic releases, no redirects, no authentication and no caching of this
    path. Verify the downloaded bytes, signature and version independently
-   from a clean client. Test offline use, then monitor refresh deadlines,
-   propagation, integrity and availability from outside the serving region.
-4. Repeat validation, signing and publication well before each refresh
-   deadline even without changes. Use the existing journal and key to sign
-   the next version and export to a new file. Replace only the published
-   JWS for ordinary renewals. The CLI sets a 24-hour refresh deadline and
-   seven-day expiry. Browser downloads cannot extend either date.
-   Block parallel publishers and compare
+   from a clean client. Check the [freshness route](TRUSTED_ISSUERS.md#schema-2-freshness),
+   propagation and integrity from outside the serving region. Monitor
+   actual issuer and key expirations. Test an offline restart.
+4. Repeat signing and publication on authorization, key or policy changes.
+   Publish suspensions and revocations promptly. The online freshness
+   service never needs the signing key. Block parallel publishers and compare
    the journal head immediately before deployment. A publication cannot
    reach disconnected clients until they synchronize.
 

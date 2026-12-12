@@ -27,7 +27,7 @@ asks how third parties can consume, audit and operate the registry.
 | Who approves an issuer? | An independent authority can review records locally, approve explicit credential types, rotate keys and suspend or revoke authorization. The signed record binds an exact identifier to a domain, jurisdiction, organization, dates and public keys. | NAPHSIS would define eligibility, verify statutory authority and key possession out of band, approve changes under separation of duties, publish versioned policy and handle appeals. A domain alone grants no issuance rights. |
 | Who signs the list? | The authority can hold the registry key separately from the app host, sign a versioned ML-DSA-65 JWS (ES256 for legacy deployments) and give the host only public files. Verifiers pin authority keys and a minimum version independently. | Establish hardware custody, key ceremonies, authenticated distribution of pins, emergency replacement and independent retention of historical snapshots, policy and administrative evidence. A local journal alone cannot prove completeness to outsiders. |
 | Can vendors change? | A static HTTPS GET of `/registry/issuers.jws` supplies the full list. [Schema, validation and administration](TRUSTED_ISSUERS.md) describe the QRed-specific JSON payload and signature. A verifier can implement those rules independently. No public verification database is required. | Supply independent conformance vectors, integration assistance, a sandbox and migration rehearsal. Transfer signed history and public configuration, preserve version floors and compare both hosts before cutover. Keep private keys under authority control. Software reuse remains subject to the [license](../LICENSE). |
-| How current is an offline result? | A configured app checks on startup and periodically, independently of scans. Only authenticated updates can replace the local snapshot. The UI distinguishes stale, expired and unavailable information. | Offline clients cannot know the latest published version. Set policy for refresh deadlines, clock integrity, browser storage loss, emergency updates and acceptable exposure between publications. |
+| How current is an offline result? | A configured app checks on startup and periodically, independently of scans. Schema 2 separates event-driven offline signing from an HTTPS nonce and digest check. A successful check lasts up to one hour in that tab. A cold offline restart can verify saved evidence but cannot establish current authorization. | Offline clients cannot know the latest published version. Set policy for trusted publication services, independent monitoring, clock integrity, browser storage loss, emergency updates and acceptable exposure between publications. |
 
 ### Registry and verifier boundaries
 
@@ -41,6 +41,8 @@ flowchart TD
   Authority -->|Signed list| Host["Static host"]
   Host -->|Scheduled download| Sync["Verify signature and version"]
   Release --> Sync
+  Host -->|Schema 2 challenge| Time["Confirm published hash and time"]
+  Time --> Policy
   Sync --> Cache["Local issuer records"]
   Cache -->|Web DID keys| Proof["W3C proof check"]
   Scan["QR and page pixels"] --> Proof
@@ -110,7 +112,7 @@ The [mdoc reader](ARCHITECTURE.md#iso-mdoc)
 verifies issuer signatures, validity dates and individually disclosed elements
 from a saved credential. A deployment can scope its issuing authority
 certificates to document types and namespaces. These certificates travel with
-the verifier release. The v1 registry has no mdoc trust records. A file import
+the verifier release. The signed registry has no mdoc trust records. A file import
 cannot establish holder possession. A recipient can pair the credential with
 a page photo or PDF and compare disclosed printable fields through the same
 local review interface as a W3C barcode. An agreement describes only the
@@ -131,7 +133,7 @@ asks what leaves the verifier.
 | --- | --- |
 | Documents, camera frames, QR contents, OCR, signed fields and review decisions | The birth reader processes these on device in the active session. It sends no scan report or issuer callback. Finish & clear releases session state. Users control original files and any saved copies. Browser or OS copies may remain. |
 | Public app resources and signed registry | Offline resources and the public snapshot can persist in browser storage. Clearing site data removes cached trust and local version history. Reprepare before relying on offline checks. |
-| Ordinary connection metadata | App delivery and scheduled registry GETs can expose IP, timing and requested public paths to infrastructure operators. Hosts must specify retention, access and deletion policies. The registry request contains no credential identifiers or status index. |
+| Ordinary connection metadata | App delivery and scheduled registry GETs can expose IP, timing and requested public paths to infrastructure operators. Hosts must specify retention, access and deletion policies. The freshness request carries a new random challenge. Neither registry request contains credential identifiers or a status index. |
 
 Paper can be checked without handing over a holder's device. A reusable QR
 still exposes its full contents and can be correlated across verifiers.

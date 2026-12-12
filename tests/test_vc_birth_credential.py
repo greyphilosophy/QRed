@@ -1,7 +1,9 @@
 """Offline checks of the actual W3C QR, synthetic print and an altered credential."""
 import base64
+import hashlib
 import io
 import json
+import re
 import subprocess
 from datetime import datetime, timezone
 from functools import partial
@@ -270,30 +272,52 @@ def test_automatic_birth_year_review_uses_visible_pixels_offline(offline_page):
         _finish(page)
 
 
-@pytest.fixture
-def registry_site(tmp_path):
-    site = tmp_path / "site"
-    subprocess.run(["node", "tests/registry_fixture.mjs", str(site)], cwd=ROOT, check=True)
-    handler = partial(SimpleHTTPRequestHandler, directory=str(site))
+@pytest.fixture(params=[1, 2], ids=["signed-lifetime", "change-driven"])
+def registry_site(tmp_path, request):
+    site, schema = tmp_path / "site", request.param
+    subprocess.run(["node", "tests/registry_fixture.mjs", str(site), str(schema)], cwd=ROOT, check=True)
+    challenges = []
+    clock = datetime(2026, 12, 2 if schema == 1 else 22, tzinfo=timezone.utc)
+
+    class RegistryHandler(SimpleHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/api/registry/freshness":
+                return super().do_GET()
+            nonce = self.headers["X-QRed-Nonce"]
+            assert re.fullmatch("[a-f0-9]{64}", nonce)
+            assert not self.headers.get("Referer") and not self.headers.get("Cookie")
+            challenges.append(nonce)
+            self.send_response(200)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({
+                "nonce": nonce, "checkedAt": int(clock.timestamp() * 1000),
+                "sha256": hashlib.sha256((site / "registry/issuers.jws").read_bytes()).hexdigest(),
+            }).encode())
+
+    handler = partial(RegistryHandler, directory=str(site))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            yield f"http://127.0.0.1:{server.server_port}", site
+            yield f"http://127.0.0.1:{server.server_port}", site, schema, clock, challenges
         finally:
             server.shutdown()
             thread.join()
 
 
 def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(browser, registry_site):
-    origin, site = registry_site
+    origin, site, schema, clock, challenges = registry_site
     source = fixture_path("w3c-birth-certificate", "example-1-qr.gif")
     context = browser.new_context(service_workers="allow", viewport={"width": 390, "height": 844},
                                   is_mobile=True, has_touch=True)
     try:
         guard = OfflineNetworkGuard(context, origin, build=site)
+        if schema == 2:
+            guard.public_paths.add("/api/registry/freshness")
         page = context.new_page()
-        page.clock.set_fixed_time(datetime(2026, 12, 2, tzinfo=timezone.utc))
+        page.clock.set_fixed_time(clock)
         # Sync must run before the user selects any file. Reload once online
         # under service-worker control to cache the HTML and initial JS too.
         with page.expect_response(origin + "/registry/issuers.jws") as sync:
@@ -317,13 +341,21 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
             guard.block(offline=year == 2022)
             assert page.evaluate("navigator.onLine") == (year == 2023)
             result = _open_file(page, _certificate(source, year, pdf=False))
-            expect(result.get_by_text("Issuer recognized", exact=True)).to_be_visible(timeout=20000)
-            expect(result.get_by_text("Utopia Hospital")).to_be_visible()
-            expect(result.get_by_text("Authorized to issue birth certificates.")).to_be_visible()
+            historical = schema == 2 and year == 2022
+            expect(result.get_by_text("Utopia Hospital")).to_be_visible(timeout=20000)
+            if historical:
+                expect(result.get_by_text("Issuer authority unconfirmed", exact=True)).to_be_visible()
+                expect(result.get_by_text("The saved list includes this issuer and key", exact=False)).to_be_visible()
+                expect(result.get_by_text("Authorized to issue birth certificates.")).to_have_count(0)
+            else:
+                expect(result.get_by_text("Issuer recognized", exact=True)).to_be_visible()
+                expect(result.get_by_text("Authorized to issue birth certificates.")).to_be_visible()
+                if schema == 2:
+                    expect(result.get_by_text("List checked", exact=False)).to_be_visible()
             expect(result.get_by_text("Signature matches the key in this barcode.")).to_be_visible()
             expect(result.get_by_text("Revocation status unavailable")).to_be_visible()
             updated = result.get_by_text("Issuer list updated")
-            expect(updated).to_contain_text("current")
+            expect(updated).to_contain_text("stale" if historical else "current")
             expect(updated.locator("time")).to_have_attribute("datetime", "2026-12-01T00:00:00Z")
             if year == 2023:
                 expect(result.locator(".birth-field[data-status=match]")).to_have_count(11, timeout=30000)
@@ -331,6 +363,15 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
                 expect(result.locator(".birth-match")).to_be_visible()
                 expect(result.get_by_text("Issuer recognized", exact=True)).to_be_in_viewport()
                 expect(result.get_by_role("button", name="Check another document")).to_be_in_viewport(ratio=1)
+                if schema == 2:
+                    # A clock rollback in a still-open review must withdraw the
+                    # live decision without sending any request about the page.
+                    page.clock.set_fixed_time(datetime(2026, 12, 15, tzinfo=timezone.utc))
+                    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+                    expect(result.get_by_text("Issuer authority unconfirmed", exact=True)).to_be_visible()
+                    expect(result.get_by_text("Authorized to issue birth certificates.")).to_have_count(0)
+                    expect(updated).to_contain_text("stale")
+                    expect(result.get_by_text("Signature matches the key in this barcode.")).to_be_visible()
             else:
                 # A trusted issuer and unchanged QR must still leave changed
                 # paper pixels to independent OCR and human review.
@@ -341,6 +382,7 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
             _finish(page)
             page.wait_for_load_state("networkidle")
             guard.assert_quiet()
+            assert len(challenges) == len(set(challenges)) == (2 if schema == 2 else 0)
     finally:
         context.close()
 

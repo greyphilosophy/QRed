@@ -1,3 +1,4 @@
+import { CHECK_PATH, fingerprint, LIST_PATH, MAX_BYTES, NONCE_HEADER, readBounded } from "../src/registry/transport.js";
 import { handleAccountAuth } from "./accountAuth.js";
 
 /**
@@ -81,6 +82,20 @@ async function defaultPublicKey(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === CHECK_PATH) {
+      const nonce = request.headers.get(NONCE_HEADER);
+      if (request.method !== "GET" || url.search || !/^[a-f0-9]{64}$/.test(nonce)) {
+        return json({ error: "Invalid registry challenge" }, 400);
+      }
+      try {
+        const asset = await env.ASSETS.fetch(new Request(new URL(LIST_PATH, url).href));
+        const sha256 = await fingerprint(await readBounded(asset, MAX_BYTES));
+        return json({ nonce, sha256, checkedAt: Date.now() });
+      } catch {
+        return json({ error: "Registry unavailable" }, 503);
+      }
+    }
 
     if (url.pathname.startsWith("/api/auth/") || url.pathname.startsWith("/api/attest/")) {
       return handleAccountAuth(request, env);

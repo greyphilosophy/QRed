@@ -198,8 +198,12 @@ With only the QR in view, you will need to compare the paper yourself.
    authorization suspended or revoked. Check the list's update time.
    A stale, expired or unavailable list cannot establish current authority.
    QRed's first list has no approved issuers. While online, the app checks for
-   updates at startup and hourly, independently of scans. Reconnect and reopen before relying on
-   an out-of-date result. **Revocation status unavailable** refers to the
+   updates at startup and hourly, independently of scans.
+   **Issuer list updated** shows when the authority signed the list.
+   For newer lists, **List checked** shows when QRed confirmed the
+   published copy. A saved entry can still explain a signature offline.
+   If current authority is unknown, check your device clock, reconnect
+   and reopen QRed before relying on it. **Revocation status unavailable** refers to the
    individual certificate. Check with the issuing office if needed.
 3. After the signature passes, QRed automatically reads the page on your
    device. When all fields match, **Review summary** opens automatically.
