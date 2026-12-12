@@ -170,6 +170,8 @@ def test_main_camera_at_one_times_zoom_with_optional_flashlight(browser, path):
             paper = page.locator(".page-scan-guide").bounding_box()
             shutter = page.get_by_role("button", name="Capture now", exact=True).bounding_box()
             assert shutter["x"] >= paper["x"] + paper["width"]
+            for box in (paper, shutter):
+                assert 0 <= box["y"] <= 320 - box["height"], box
         page.evaluate("clearInterval(cameraTest.timer)")
         page.evaluate("setCameraTestHidden(true)")
         assert page.locator("video").evaluate("video => video.srcObject === null")

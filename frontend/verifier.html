@@ -553,6 +553,13 @@
     // Camera handling
     var btnScan = document.getElementById("btnScan");
     var btnCapture = document.getElementById("btnCapture");
+    var shortLandscape = window.matchMedia("(orientation: landscape) and (max-height: 500px)");
+    function showLandscapeCamera() {
+      if (shortLandscape.matches && !btnCapture.hidden) {
+        document.getElementById("viewfinder").scrollIntoView({ block: "start", behavior: "instant" });
+      }
+    }
+    shortLandscape.addEventListener("change", showLandscapeCamera);
     var btnSavePhoto = document.getElementById("btnSavePhoto");
     function offerFailedPhoto(photo) {
       btnSavePhoto.hidden = !photo;
@@ -841,6 +848,7 @@
       state.liveScan = liveScan;
       state.isScanning = true;
       updatePhotoComparison();
+      showLandscapeCamera();
       function cancelPhoto({ resumeCamera = false } = {}) {
         offerFailedPhoto(null);
         photoScanProgress.clear(); liveProgress = null;
