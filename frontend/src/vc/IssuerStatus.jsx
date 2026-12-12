@@ -3,7 +3,7 @@ import { registryClock } from "../registry/clock.js";
 import { freshness } from "../registry/protocol.js";
 import { getLastRegistryCheck, getRegistrySnapshot, subscribeRegistry } from "../registry/sync.js";
 import { ExternalLookup } from "../external/ExternalLookup.jsx";
-import { lookupIdentifier } from "./issuerKey.js";
+import { credentialPlan } from "./issuerKey.js";
 import { assessIssuer } from "./authorization.js";
 
 const outcomes = {
@@ -49,7 +49,7 @@ function useReviewTime(snapshot, result) {
 
 export function IssuerStatus({ result, onKeys }) {
   const snapshot = useSyncExternalStore(subscribeRegistry, getRegistrySnapshot);
-  const lookup = onKeys && lookupIdentifier(result, snapshot);
+  const lookup = onKeys && credentialPlan(result, snapshot);
   const { now, checkedAt } = useReviewTime(snapshot, result);
   const lastCheck = checkedAt ?? getLastRegistryCheck(snapshot);
   const state = freshness(snapshot, now);
@@ -63,7 +63,7 @@ export function IssuerStatus({ result, onKeys }) {
     license && reason === "type" ? "This issuer is not authorized to issue driver’s license credentials." : outcomes[reason];
   const heading = issuerTrusted ? "Issuer recognized" :
     saved ? "Issuer recognized in saved list" : "Issuer authority unconfirmed";
-  const offer = lookup && <ExternalLookup key={lookup} identifier={lookup} onKeys={onKeys} />;
+  const offer = lookup && <ExternalLookup key={lookup.keyId || lookup.did} plan={lookup} onKeys={onKeys} />;
   return <>
     <div className="birth-issuer" data-recognized={issuerTrusted || saved} data-current={issuerTrusted}>
       <strong role="status">{heading}</strong>
@@ -86,9 +86,10 @@ export function IssuerStatus({ result, onKeys }) {
       {lastCheck != null && <p className="issuer-update">List checked <time dateTime={new Date(lastCheck).toISOString()}>
         {new Date(lastCheck).toLocaleString()}</time></p>}
       {state === "stale" && <p className="issuer-update">Later changes may be missing.</p>}
-      <details key={lookup || "local"}>
+      <details key={lookup?.keyId || lookup?.did || "local"}>
         <summary>{lookup && !unavailable ? "Signing key · Check online" : "Signing key"}</summary>
         <code>{result.keyId}</code>
+        {result.source?.id && result.source.id !== result.keyId && <p>Published method · <bdi>{result.source.id}</bdi></p>}
         {!unavailable && offer}
       </details>
     </div>

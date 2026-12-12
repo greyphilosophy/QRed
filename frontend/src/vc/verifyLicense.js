@@ -61,14 +61,12 @@ export async function verifyLicenseCredential(text, snapshot = getRegistrySnapsh
   requireLicense(proof.type === "DataIntegrityProof" && proof.cryptosuite === "ecdsa-xi-2023" &&
     proof.proofPurpose === "assertionMethod" && typeof proof.proofValue === "string" && /^z[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(proof.proofValue));
   const keyId = proof.verificationMethod;
-  let publicKeyMultibase;
   if (typeof issuer === "string" && /^did:key:z[1-9A-HJ-NP-Za-km-z]{48}$/.test(issuer)) {
-    publicKeyMultibase = issuer.slice(8);
-    requireLicense(keyId === issuer + "#" + publicKeyMultibase);
+    requireLicense(keyId === issuer + "#" + issuer.slice(8));
   } else {
     requireLicense(isIssuerDid(issuer) && isIssuerMethod(keyId) && keyId.split("#")[0] === issuer);
-    publicKeyMultibase = issuerKey(issuer, keyId, snapshot, externalKeys);
   }
+  const publicKeyMultibase = await issuerKey(issuer, keyId, snapshot, externalKeys);
   const from = credential.validFrom === undefined ? -Infinity : timestamp(credential.validFrom);
   const until = credential.validUntil === undefined ? Infinity : timestamp(credential.validUntil);
   const created = proof.created === undefined ? undefined : timestamp(proof.created);

@@ -11,8 +11,7 @@ export async function verifyBirthCredential(text, snapshot = getRegistrySnapshot
   const credential = await decodeBarcode(text);
   const profile = readBirthProfile(credential);
   const { issuer, proof: { verificationMethod: keyId } } = credential;
-  const publicKeyMultibase = keyId.startsWith("did:key:") ? keyId.slice("did:key:".length) :
-    issuerKey(issuer, keyId, snapshot, externalKeys);
+  const publicKeyMultibase = await issuerKey(issuer, keyId, snapshot, externalKeys);
   if (!publicKeyMultibase) return { proofValid: null, issuer, keyId };
   if (!await checkProof(credential, publicKeyMultibase)) return { proofValid: false };
   const { now } = registryClock(snapshot);

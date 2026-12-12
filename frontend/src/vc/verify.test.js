@@ -11,7 +11,7 @@ import { readFixture } from "../testSupport/fixtureFiles.js";
 import { digest } from "../verifier/testSupport/sealingOcrTrace.js";
 import { barcodeBytes, decodeBarcode, documentLoader } from "./credentialBarcode.js";
 import { verifyBirthCredential } from "./verify.js";
-import { lookupIdentifier, publishedKey } from "./issuerKey.js";
+import { credentialPlan, publishedKey } from "./issuerKey.js";
 import { validateSnapshot } from "../registry/protocol.js";
 import { assessIssuer } from "./authorization.js";
 
@@ -298,7 +298,12 @@ it.each([webId, cheqdId])("checks an exact assertion key for %s without granting
   const text = await signedBarcode(signer, issuer);
   const pending = await verifyBirthCredential(text, null);
   expect(pending).toEqual({ proofValid: null, issuer, keyId: key.id });
-  expect(lookupIdentifier(pending, null)).toBe(key.id);
+  expect(credentialPlan(pending, null)).toMatchObject({ did: issuer, keyId: key.id });
+  // A source that supplies conflicting material under the same method cannot choose by ordering.
+  const conflict = externalKey(disposableKey(key.id).key);
+  for (const keys of [[key, conflict], [conflict, key]]) {
+    expect(await verifyBirthCredential(text, null, keys)).toEqual(pending);
+  }
   const result = await verifyBirthCredential(text, null, [key]);
   expect(result).toMatchObject({ proofValid: true, issuerTrusted: false, recognized: false });
   expect(result.fields[0].value).toBe("Avery Example");
@@ -316,10 +321,10 @@ it("keeps issuer conflicts, known keys and locally excluded material out of exte
   const text = await signedBarcode(signer, webId);
   const missing = await verifyBirthCredential(text, null);
   const record = issuerRecord(disposableKey(webId + "#two").key, { id: webId, domain: "fictional-records.gov" });
-  expect(lookupIdentifier({ ...missing, issuer: webId + ":other" }, null)).toBeNull();
+  expect(credentialPlan({ ...missing, issuer: webId + ":other" }, null)).toBeNull();
   for (const state of ["active", "revoked", "suspended"]) {
     const local = snapshot({ ...record, state });
-    expect(lookupIdentifier(missing, local)).toBeNull();
+    expect(credentialPlan(missing, local)).toBeNull();
     expect(await verifyBirthCredential(text, local, [key])).toEqual(missing);
   }
   // An external source may return the same material under another ID after compromise.
@@ -332,12 +337,14 @@ it("keeps issuer conflicts, known keys and locally excluded material out of exte
 it("matches an embedded birth key only under the exact issuer DID, preserving the issuer path", async () => {
   const signed = await verifyBirthCredential(example, null);
   const did = "did:web:hospital.example:issuer";
-  expect(lookupIdentifier(signed, null)).toBe(did);
+  const plan = credentialPlan(signed, null);
+  expect(plan).toMatchObject({ did, keyId: "" });
   const key = { algorithm: "P-256", id: did + "#one", publicKey: signed.publicKeyMultibase };
-  expect(publishedKey(signed, null, [key])).toBe(key.publicKey);
-  expect(publishedKey(signed, null, [{ ...key, id: "did:web:hospital.example#one" }])).toBeUndefined();
-  expect(publishedKey(signed, null, [{ ...key, publicKey: disposableKey().key.publicKeyMultibase }])).toBeUndefined();
+  expect(await publishedKey(signed, null, [key], plan)).toMatchObject({ publicKey: key.publicKey, source: { id: key.id } });
+  expect(await publishedKey(signed, null, [{ ...key, id: "did:web:hospital.example#one" }], plan)).toBeUndefined();
+  expect(await publishedKey(signed, null, [{ ...key, publicKey: disposableKey().key.publicKeyMultibase }], plan)).toBeUndefined();
+  expect(await publishedKey(signed, null, [key, { ...key, id: did + "#two" }], plan)).toBeUndefined();
   for (const issuer of ["https://host.example/?query", "https://host.example/secret:id", "https://host.example:444"]) {
-    expect(lookupIdentifier({ ...signed, issuer }, null)).toBeNull();
+    expect(credentialPlan({ ...signed, issuer }, null)).toBeNull();
   }
 });

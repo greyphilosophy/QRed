@@ -42,6 +42,10 @@ export function planLookup(input) {
   return null;
 }
 
+export function samePlan(expected, supplied) {
+  return Boolean(expected && supplied && Object.keys(expected).every(field => expected[field] === supplied[field]));
+}
+
 export function providerDocument(plan, body) {
   return providers.find(entry => entry.provider === plan.provider).document(body);
 }

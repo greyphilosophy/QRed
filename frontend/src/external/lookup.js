@@ -1,7 +1,7 @@
 import { strictUtf8 } from "../byteCodec.js";
 import { readBounded } from "../registry/transport.js";
 import { assertionKeys } from "./assertionKeys.js";
-import { planLookup, providerDocument } from "./providers.js";
+import { planLookup, providerDocument, samePlan } from "./providers.js";
 
 export { planLookup };
 const MAX_BYTES = 128 * 1024;
@@ -26,7 +26,7 @@ function parseDocument(bytes) {
 
 export async function lookupKeys(plan, { signal } = {}) {
   const request = planLookup(plan?.keyId || plan?.did);
-  if (!request || Object.keys(request).some(field => request[field] !== plan[field])) throw Error("Invalid lookup plan");
+  if (!samePlan(request, plan)) throw Error("Invalid lookup plan");
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (signal?.aborted) throw Error("Lookup cancelled");

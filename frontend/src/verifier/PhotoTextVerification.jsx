@@ -4,7 +4,6 @@ import { PageEvidenceVerification } from "./PageEvidenceVerification.jsx";
 import { PageCameraCapture } from "./PageCameraCapture.jsx";
 import { createPageTextChecks } from "./pageTextChecks.js";
 import { ExternalLookup } from "../external/ExternalLookup.jsx";
-import { planLookup } from "../external/providers.js";
 import { lookupTarget } from "../external/nativeKey.js";
 import { decodeSeal } from "../qredVerifier.js";
 import { photoProcessingMessage } from "./photoStatus.js";
@@ -279,15 +278,14 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
     : validPages.reduce((max, result) => Math.max(max, result.page_count || 0), 0) > validPages.length;
   const needsMorePages = unscanned || results.some(result => result.status === "INCOMPLETE");
   const unauthenticated = results.some(result => !["VALID", "INCOMPLETE"].includes(result.status));
-  const candidate = active && !scanning && !verifying && onExternalKeys && lookupTarget(results);
-  const target = candidate?.issuer_did && !planLookup(candidate.issuer_did) ? null : candidate;
+  const target = active && !scanning && !verifying && onExternalKeys && lookupTarget(results);
   const expectedPages = Math.max(validPages.length, Number(collectionProgress?.pagesTotal) || 0,
     ...results.map(result => Number(result.page_count) || 0));
   const addPageActions = needsMorePages && <AddPageActions onScan={onScanMore} onChoose={onChooseMore}
     disabled={addingPage} scanning={scanning} />;
   return <section ref={checkStart} className="photo-check" aria-label="Document check">
     <h2>Document check</h2>
-    {target && <ExternalLookup key={target.scope} identifier={target.issuer_did} onKeys={onExternalKeys} />}
+    {target && <ExternalLookup key={target.scope} plan={target.plan} onKeys={onExternalKeys} />}
     {!pages.length && !target && unauthenticated && !scanning && !verifying && <VerificationOutcome kind="unauthenticated"
       pagesAuthenticated={validPages.length} pagesExpected={expectedPages} />}
     {collectionProgress?.documentWarning && !verifying && <p className="photo-summary" role="alert">{collectionProgress.documentWarning}</p>}

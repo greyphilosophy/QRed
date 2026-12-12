@@ -7,6 +7,7 @@
       "contract": "docs/BUSINESS_RULES.md",
       "tests": [
         "frontend/src/publicPolicies.test.js",
+        "frontend/src/external/keyResolution.test.js",
         "frontend/src/external/lookup.test.js",
         "tests/test_external_lookup.py",
         "tests/test_iso_mdoc.py",
@@ -44,6 +45,7 @@
       "id": "BR-04",
       "contract": "docs/COMPACT_SEALS_V3.md",
       "tests": [
+        "frontend/src/external/keyResolution.test.js",
         "frontend/src/external/lookup.test.js",
         "tests/test_external_lookup.py",
         "frontend/src/SealPageRecovery.test.jsx",
