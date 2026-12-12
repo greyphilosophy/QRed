@@ -115,7 +115,7 @@ function locatePaperAtResolution(image, shouldContinue = () => true) {
     for (let y = 0; y < height - 3; y++) if (brightRunY(x, y, 1)) { lo = y; break; }
     if (lo < 0) continue;
     for (let y = height - 1; y >= 3; y--) if (brightRunY(x, y, -1)) { hi = y; break; }
-    if (hi - lo < height * 0.40) continue;
+    if (hi - lo < widthForEdges * 0.40) continue;
     top.push([x, lo]);
     bottom.push([x, hi]);
   }
@@ -134,7 +134,7 @@ function locatePaperAtResolution(image, shouldContinue = () => true) {
   const [tl, tr, br, bl] = quad;
   const pageWidth = (distance(tl, tr) + distance(bl, br)) / 2;
   const pageHeight = (distance(tl, bl) + distance(tr, br)) / 2;
-  if (pageWidth < widthForEdges * 0.35 || pageHeight < height * 0.35 ||
+  if (pageWidth < widthForEdges * 0.35 || pageHeight < widthForEdges * 0.35 ||
       pageWidth > width * 1.15 || pageHeight > height * 1.15) return null;
   return quad;
 }

@@ -1,3 +1,4 @@
+import { detectPhotoTurns, drawPhotoRegion, photoBlob } from "./photoOrientation.js";
 import { createWorker } from "tesseract.js";
 import { DOCUMENT_OCR_PARAMETERS, openLocalOcrWorker, recognizedWords } from "../ocrEngine.js";
 import { preparePhotoReading } from "./photoReading.js";
@@ -44,6 +45,11 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
 
   return {
     prepare,
+    async detectTurns(canvas, signal) {
+      const current = await prepare();
+      signal?.throwIfAborted();
+      return detectPhotoTurns(canvas, current, prepareImage, signal);
+    },
     async read(canvas, onProgress = () => {}, reference = {}) {
       const epoch = generation;
       let pass = 0;
@@ -119,7 +125,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
               if (worker === current) await current.setParameters(parameters);
             },
             loadSource: async deadline => {
-              if (!source) source = await openPhotoSource(reference.file, { signal: controller.signal, deadline });
+              if (!source) source = await openPhotoSource(reference.file, { turns: reference.turns, signal: controller.signal, deadline });
               return source;
             },
           });
@@ -132,7 +138,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
           const maxPixels = Math.max(0, TEXT_RETRY_PIXELS - retryPixels);
           try {
             if (reference.file && !source && maxPixels > 0 && performance.now() < deadline) {
-              source = await openPhotoSource(reference.file, { signal: controller.signal, deadline });
+              source = await openPhotoSource(reference.file, { turns: reference.turns, signal: controller.signal, deadline });
               controller.signal.throwIfAborted();
             }
             const sx = (source?.width || canvas.width) / canvas.width;
@@ -144,7 +150,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
                 tile.width = width; tile.height = height;
                 try {
                   const context = tile.getContext("2d", { willReadFrequently: true });
-                  context.drawImage(source.image, x, y, width, height, 0, 0, width, height);
+                  drawPhotoRegion(context, source.image, x, y, width, height, 0, 0, width, height);
                   return context.getImageData(0, 0, width, height);
                 } finally { tile.width = tile.height = 0; }
               },
@@ -186,7 +192,7 @@ export function createPhotoOcrReader(workerFactory = createWorker, prepareImage 
   };
 }
 
-async function openPhotoSource(file, { signal, deadline = Infinity } = {}) {
+async function openPhotoSource(file, { turns = 0, signal, deadline = Infinity } = {}) {
   signal?.throwIfAborted();
   if (performance.now() >= deadline) return null;
   if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) {
@@ -215,8 +221,9 @@ async function openPhotoSource(file, { signal, deadline = Infinity } = {}) {
     if (!decoded || performance.now() >= deadline) { release(); return null; }
     const pixels = image.naturalWidth * image.naturalHeight;
     if (!pixels || pixels > 60_000_000) throw new Error("Choose a photo with at most 60 megapixels.");
-    return { image, width: image.naturalWidth, height: image.naturalHeight,
-      release };
+    const { naturalWidth: width, naturalHeight: height } = image;
+    return { image: turns ? { original: image, turns } : image,
+      width: turns % 2 ? height : width, height: turns % 2 ? width : height, release };
   } catch (error) { release(); throw error; }
   finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
 }
@@ -238,9 +245,6 @@ export async function openPagePhoto(file) {
   } finally { source.release(); }
 }
 
-export function photoPreviewUrl(canvas) {
-  return new Promise((resolve, reject) => canvas.toBlob(blob => {
-    if (!blob) reject(new Error("This browser cannot display the page photo."));
-    else resolve(URL.createObjectURL(blob));
-  }, "image/png"));
+export async function photoPreviewUrl(canvas) {
+  return URL.createObjectURL(await photoBlob(canvas));
 }

@@ -4,11 +4,12 @@ import { renderVisualReference } from "../pageEvidence.js";
 import { openPagePhoto, photoPreviewUrl } from "./photoOcr.js";
 import { renderPdfPagePhoto } from "./pdfPagePhoto.js";
 
-function EvidencePage({ page, captures, onRetake }) {
+function EvidencePage({ page, captures, onRetake, reading }) {
   const { evidence } = page;
   const id = useId(), canvas = useRef(null), generation = useRef(0), currentUrl = useRef(null);
   const [line, setLine] = useState(-1), [photo, setPhoto] = useState(null), [error, setError] = useState("");
-  const firstCapture = captures[0];
+  const firstCapture = captures.find(capture => capture.id === reading?.captureId) ?? captures[0];
+  const preview = reading?.url || photo;
   const lines = evidence.text.split("\n").filter(text => text.trim());
   const position = evidence.layout?.lines[line];
   useEffect(() => {
@@ -20,14 +21,14 @@ function EvidencePage({ page, captures, onRetake }) {
     context.putImageData(pixels, 0, 0);
   }, [evidence.visual]);
   useEffect(() => {
-    if (firstCapture) loadPhoto(firstCapture);
+    if (firstCapture && !reading?.url) loadPhoto(firstCapture);
     else {
       generation.current++;
       if (currentUrl.current) URL.revokeObjectURL(currentUrl.current);
       currentUrl.current = null;
       setPhoto(null);
     }
-  }, [firstCapture?.id]);
+  }, [firstCapture?.id, reading?.url]);
   useEffect(() => {
     const reference = canvas.current;
     return () => {
@@ -72,7 +73,7 @@ function EvidencePage({ page, captures, onRetake }) {
         {evidence.visual && <p className="photo-note">{evidence.visual.columns * 4} × {evidence.visual.rows * 4} pixels, reconstructed from the seal.</p>}
       </figure>
       <figure><figcaption>Page photo for comparison</figcaption>
-        {photo ? <img className="evidence-photo" src={photo} alt="Page photo beside the signed visual reference" />
+        {preview ? <img className="evidence-photo" src={preview} alt="Page photo beside the signed visual reference" />
           : <p>{page.seal_sheet ? "Photograph the numbered original page to compare it with this reference."
             : "Scan images appear here when available. Use Retake this page to capture the entire page."}</p>}
       </figure>
@@ -94,7 +95,7 @@ function EvidencePage({ page, captures, onRetake }) {
   </>;
 }
 
-export function PageEvidenceVerification({ results = [], scanPhotos = [], session = 0, onRetake }) {
+export function PageEvidenceVerification({ readings = [], results = [], scanPhotos = [], session = 0, onRetake }) {
   const id = useId(), [selected, setSelected] = useState("");
   const pages = results.filter(result => result.status === "VALID" && result.signature_valid === true && result.evidence)
     .sort((a, b) => (a.page_number || 0) - (b.page_number || 0));
@@ -107,6 +108,6 @@ export function PageEvidenceVerification({ results = [], scanPhotos = [], sessio
     <select id={`${id}-page`} value={page.document_id} onChange={event => setSelected(event.target.value)}>
       {pages.map(result => <option key={result.document_id} value={result.document_id}>Page {result.page_number} of {result.page_count}</option>)}
     </select>
-    <EvidencePage key={`${session}:${page.document_id}:${page.key_id}:${page.page_hash}`} page={page} captures={captures} onRetake={onRetake} />
+    <EvidencePage key={`${session}:${page.document_id}:${page.key_id}:${page.page_hash}`} page={page} reading={readings.find(item => item.id === page.document_id)} captures={captures} onRetake={onRetake} />
   </section>;
 }

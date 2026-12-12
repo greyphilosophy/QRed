@@ -10,14 +10,14 @@ import { insideNavigationPanel, navigationPanelOverlaps } from "./photoNavigatio
 export async function preparePhotoReading(source, { signal } = {}) {
   signal?.throwIfAborted();
   const pixels = source.getContext("2d").getImageData(0, 0, source.width, source.height);
-  const { image, codes, corners } = await preparePhotoReadingInWorker(pixels, { signal });
+  const { image, codes, corners, qrTurns } = await preparePhotoReadingInWorker(pixels, { signal });
   let canvas;
   try {
     canvas = document.createElement("canvas");
     canvas.width = image.width; canvas.height = image.height;
     if (signal?.aborted) throw new DOMException("Reading cancelled", "AbortError");
     canvas.getContext("2d", { willReadFrequently: true }).putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
-    return { canvas, codes, corners };
+    return { canvas, codes, corners, qrTurns };
   } catch (error) {
     if (canvas) canvas.width = canvas.height = 0;
     throw error;

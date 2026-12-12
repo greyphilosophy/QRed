@@ -1,3 +1,4 @@
+import { orientPhoto, photoBlob } from "../verifier/photoOrientation.js";
 import { recognizedWords } from "../ocrEngine.js";
 import { createPhotoOcrReader, openPagePhoto } from "../verifier/photoOcr.js";
 import { MAX_PHOTO_TOKENS } from "../verifier/photoTextComparison.js";
@@ -17,7 +18,7 @@ function release(canvas) {
   if (canvas) canvas.width = canvas.height = 0;
 }
 
-export async function readBirthPage(file, { signal, onProgress } = {}) {
+export async function readBirthPage(file, { signal, onProgress, turns } = {}) {
   signal?.throwIfAborted();
   const reader = createPhotoOcrReader();
   let page, scan, cancel, timer, ended = false;
@@ -29,6 +30,9 @@ export async function readBirthPage(file, { signal, onProgress } = {}) {
 
   async function read() {
     page = await openPagePhoto(file);
+    if (ended) return release(page);
+    const oriented = await orientPhoto(page, reader, signal, turns);
+    page = oriented.canvas;
     if (ended) return release(page);
     const { width, height } = page;
     const scale = Math.max(1, Math.min(3, Math.floor(1600 / Math.max(width, height))));
@@ -47,7 +51,7 @@ export async function readBirthPage(file, { signal, onProgress } = {}) {
         word.bbox = { x0: x0 / scale, y0: y0 / scale, x1: x1 / scale, y1: y1 / scale };
       }
     }
-    return { width, height, words };
+    return { width, height, words, turns: oriented.turns, preview: oriented.turns ? await photoBlob(page) : file };
   }
 
   try {

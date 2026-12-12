@@ -241,6 +241,16 @@ all large seals in QRed. Read the whole sheet or use **Individual seal** to
 get closer. After bundle collection, photograph the originals.
 
 Keep four page corners visible in good light on a contrasting background.
+Turn the phone or the paper whichever way gives the clearest view. The guide
+adjusts to the shape of the sheet after its edges settle. On short landscape
+screens, look to the right of the preview for **Capture now**.
+
+QRed uses printed QR orientation and a small local text reading to choose
+which way up to show a photo. If it guesses wrong, choose **Rotate page**
+in **Full page** to turn it clockwise and read it again. This resets review
+decisions for that page. Sparse text and independently rotated codes can
+make orientation ambiguous.
+
 QRed prefers the main rear camera at 1× when available. Use flashlight,
 flash or the phone-camera fallback when supported. Automatic capture waits
 for sharp framing; **Capture now** overrides readiness, not verification.

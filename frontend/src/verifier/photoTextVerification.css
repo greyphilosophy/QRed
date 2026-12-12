@@ -187,3 +187,10 @@
 
 /* Once the review is clean, the next document becomes the primary action. */
 .photo-check .qred-outcome-next { background: #1e4cbd; border: 1px solid #1e4cbd; color: #fff; font-weight: 700; }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .page-camera { display: grid; grid-template-columns: minmax(0, 1fr) 10rem; max-width: none; column-gap: .75rem; }
+  .page-camera > * { grid-column: 1; }
+  .page-camera .photo-actions { grid-area: 1 / 2 / span 5; flex-direction: column; align-self: start; }
+  .page-camera .photo-actions > :is(button, select) { flex: none; min-height: 44px; }
+}

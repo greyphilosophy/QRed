@@ -82,6 +82,8 @@ Contract: [ACCOUNT_ATTESTATION](docs/ACCOUNT_ATTESTATION.md).
 
 ### BR-10 — Bounded workflows
 
+Support tall and wide paper in either camera orientation. Adapt the guide to stable page edges and keep capture controls clear of the sheet. Orient photographed text for local reading and review, allow a manual quarter-turn, and keep highlights aligned with the photographed words.
+
 Bound scanner, decompression and OCR resources; support cancellation, retakes and cleanup. Let users dismiss failed scans in the main camera without closing it or triggering another capture. Explain incomplete, uncertain and unauthenticated outcomes. Do not persist document evidence in browser storage or promise forensic erasure.
 
 Contract: [SCANNER_ACCEPTANCE](docs/SCANNER_ACCEPTANCE.md).

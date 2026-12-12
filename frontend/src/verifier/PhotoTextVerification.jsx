@@ -342,6 +342,8 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
         {(page.url || page.pdfFile) && <section className="photo-full-page" aria-label="Full page photo">
           <div className="photo-overview-header">
             <h4 ref={overviewHeading} tabIndex={-1}>Full page</h4>
+            {page.file && !page.pdfPage && !page.pdfFile && <button type="button" disabled={page.state === "reading"}
+              onClick={() => checks.rotate(page.id)}>Rotate page</button>}
             {items.length > 0 && <button type="button" onClick={() => selectFinding(activeFinding)}>Back to reading</button>}
           </div>
           {pdfPreview.error && <p role="alert">{pdfPreview.error}</p>}
@@ -367,7 +369,7 @@ function PageChecks({ receiptHeading, results = EMPTY, seals = EMPTY, scanPhotos
       initialMode={viewer.mode} opener={viewer.opener} onClose={() => setViewer(null)} />}
     {!showSigner && validPages.some(result => result.evidence) && <details open={!pages.length}>
       <summary>Compare the signed visual reference</summary>
-      <PageEvidenceVerification results={results} scanPhotos={scanPhotos} session={session} onRetake={onReplacePhoto ? setRetake : undefined} />
+      <PageEvidenceVerification readings={pages} results={results} scanPhotos={scanPhotos} session={session} onRetake={onReplacePhoto ? setRetake : undefined} />
     </details>}
     {active && !showSigner && retake && <PageCameraCapture pageLabel={pageName(retake)} separateOriginal={Boolean(retake.seal_sheet)} publicKey={publicKey} onClose={() => setRetake(null)}
       seals={seals.filter(seal => decodeSeal(seal)?.document_id === retake.document_id)}

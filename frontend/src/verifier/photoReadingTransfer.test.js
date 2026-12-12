@@ -65,7 +65,8 @@ it("finds the navigation link behind an ordinary QR without masking either in th
   const source = photograph(), original = Buffer.from(pixels(source));
   const mask = vi.spyOn(masking, "maskQrCode");
   const buffers = connect(source, () => createCanvas(1, 1));
-  const { codes, canvas } = await preparePhotoReading(source);
+  const { codes, canvas, qrTurns } = await preparePhotoReading(source);
+  expect(qrTurns).toBe(0);
   expect(mask.mock.calls.map(call => call[3].data)).toEqual(["EXAMPLE.ORG", ENTRY_URL]);
   expect(codes.map(code => code.kind)).toEqual(["navigation"]);
   const search = mask.mock.calls[0][0];

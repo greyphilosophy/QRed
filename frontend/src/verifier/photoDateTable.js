@@ -1,3 +1,4 @@
+import { drawPhotoRegion } from "./photoOrientation.js";
 import { isDateReading } from "./photoDateField.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
 import { assignPhotoLines } from "./photoTextLayout.js";
@@ -65,7 +66,7 @@ export function contrastCropCanvas(source, box, sx, sy, pixelLimit, gain = 1.8) 
   canvas.width = w + pad * 2; canvas.height = h + pad * 2;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   ctx.fillStyle = "white"; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(source, box.x0 * sx, box.y0 * sy, width * sx, height * sy, pad, pad, w, h);
+  drawPhotoRegion(ctx, source, box.x0 * sx, box.y0 * sy, width * sx, height * sy, pad, pad, w, h);
   const image = ctx.getImageData(pad, pad, w, h), bytes = image.data;
   const histogram = new Uint32Array(256);
   for (let i = 0; i < bytes.length; i += 4) {

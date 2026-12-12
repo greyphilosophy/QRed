@@ -118,7 +118,7 @@ collected from these two files remain assigned to the same five CI jobs.
 | `test_qr_image_uploads.py` | Rendered QR recovery |
 | `test_camera_scanning.py` | Frame capture and continuous collection |
 | `test_qred_deployment.py` | Static deployment endpoint checks |
-| `test_photo_ocr_accuracy.py` | Curled forms and numeric OCR accuracy |
+| `test_photo_ocr_accuracy.py` | Quarter-turn landscape forms, curled forms and numeric OCR accuracy |
 | `test_photo_offline.py` | Offline photo input and missing OCR resources |
 | `test_photo_review_workflow.py` | Guided review, privacy and navigation |
 | `test_photo_printed_documents.py` | Freshly sealed document photo acceptance |

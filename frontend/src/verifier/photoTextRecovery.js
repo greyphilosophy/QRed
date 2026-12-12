@@ -1,3 +1,4 @@
+import { drawPhotoRegion } from "./photoOrientation.js";
 import { comparePageReading } from "./photoReading.js";
 import { indicesInsidePhotoCrop, signedPhotoLines } from "./photoTextLayout.js";
 import { applyTextRetries, planTextRetries, MAX_TEXT_RETRIES, TEXT_RETRY_MS, TEXT_RETRY_PIXELS } from "./photoOcrRetry.js";
@@ -120,7 +121,7 @@ export async function runPhotoTextRetries(canvas,
           if (pixels > TEXT_RETRY_PIXELS) { detail.width = detail.height = 0; break; }
           try {
             const context = detail.getContext("2d", { willReadFrequently: true });
-            context.drawImage(input, box.x0 * sx, box.y0 * sy, width * sx, height * sy,
+            drawPhotoRegion(context, input, box.x0 * sx, box.y0 * sy, width * sx, height * sy,
               0, 0, detail.width, detail.height);
             if (candidate.solidFill) {
               const pixels = context.getImageData(0, 0, detail.width, detail.height);

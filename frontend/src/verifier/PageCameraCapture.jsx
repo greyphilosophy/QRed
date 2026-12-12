@@ -47,7 +47,7 @@ export function PageCameraCapture({ pageLabel, seals = [], publicKey = "", separ
     const stopGuide = observePageScanGuide(video.current, guideArea.current, guide.current);
     live.current = createLiveScanWorker({ returnPayload: true, getPublicKey: () => publicKeyRef.current, requirePageQuality: true,
       onQuality: value => {
-        if (epoch === generation.current && !busyRef.current) { lastQuality.current = { state: value.state }; setQuality(value); }
+        if (epoch === generation.current && !busyRef.current) { lastQuality.current = { state: value.state }; stopGuide.observeQuality?.(value); setQuality(value); }
       },
       onCaptured: ({ captureOnly } = {}) => {
         if (epoch !== generation.current || busyRef.current || autoPaused.current) return;
