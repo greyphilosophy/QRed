@@ -1,1 +1,3 @@
 *.pdf binary
+frontend/src/registry/registry-public-pin.json -text whitespace=cr-at-eol
+frontend/public/registry/issuers.jws -text

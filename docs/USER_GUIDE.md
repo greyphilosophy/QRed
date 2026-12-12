@@ -197,8 +197,8 @@ With only the QR in view, you will need to compare the paper yourself.
    A listed organization can still use an unauthorized key or have its
    authorization suspended or revoked. Check the list's update time.
    A stale, expired or unavailable list cannot establish current authority.
-   The default app has no approved birth certificate issuers. Configured apps update at
-   startup and hourly while open. Reconnect and reopen before relying on
+   QRed's first list has no approved issuers. While online, the app checks for
+   updates at startup and hourly, independently of scans. Reconnect and reopen before relying on
    an out-of-date result. **Revocation status unavailable** refers to the
    individual certificate. Check with the issuing office if needed.
 3. After the signature passes, QRed automatically reads the page on your

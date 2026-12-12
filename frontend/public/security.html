@@ -22,7 +22,7 @@
   <p class="kicker">System design & due diligence</p>
   <h1>Security & Architecture</h1>
   <p class="lead">Data flows, trust boundaries, offline capability, and limitations for organizational security reviews.</p>
-  <p class="meta">Last updated: December 3, 2026</p>
+  <p class="meta">Last updated: December 11, 2026</p>
   
 <div class="note"><p><strong>Architecture overview, not an audit:</strong> this is a logical diagram of the current source-available implementation, not a guarantee about every network packet, a penetration-test report, a security certification, or approval to process CJI.</p></div>
 <section aria-labelledby="s1"><h2 id="s1">1. Logical network and data-flow diagram</h2>
@@ -33,7 +33,7 @@
 <h3>Trust boundaries</h3>
 <p><strong>Verification capture lifecycle:</strong> whole-page camera frames are used temporarily for seal recovery and text comparison. Retakes replace prior frames. Finish &amp; clear cancels ongoing work, releases image and text references, and stops capture. QRed does not persist document images or recognized/signed text in browser storage, save them to the photo library, or upload them. Public software/OCR assets may be cached. This application-level cleanup cannot promise forensic erasure by the device or browser.</p>
 <p><strong>User-controlled device:</strong> original PDF files, camera photos, extracted text, signing keys, and the sealed output are handled in the browser by the current document workflow. Device security and any downloads or onward sharing are the user's responsibility.</p>
-<p><strong>QRed's Cloudflare deployment:</strong> serves application resources and exposes a small Worker API for public configuration, key information, sign-in, and account-backed attestations. Its authority signing seed is a configured Worker secret and is not returned to browsers.</p>
+<p><strong>QRed's Cloudflare deployment:</strong> serves application resources and exposes a small Worker API for public configuration, key information, sign-in, and account-backed attestations. The account attestation signing seed is a Worker secret. The registry authority keeps its separate ML-DSA-65 signing key offline.</p>
 <p><strong>External identity providers:</strong> Google, Microsoft, and Amazon handle sign-in under their own systems. These providers do not receive the original document or its page commitments from QRed's sign-in requests.</p>
 <p><strong>Recipients:</strong> obtain printed or digital sealed documents through whatever channels the sender chooses. They may verify signed payloads using QRed's bundled authority trust anchors or independently obtained local signer public keys.</p></section>
 <section aria-labelledby="s2"><h2 id="s2">2. Actual information flows</h2>
@@ -42,7 +42,7 @@
 <tbody>
 <tr><td>Open QRed website</td><td>Normal HTTPS requests for site, code, fonts/model resources, and related hosting metadata</td><td>Files not yet chosen; locally selected documents</td></tr>
 <tr><td>Local-key sealing</td><td>No server-side signing request required once application resources are available</td><td>Private key, PDF bytes, extracted text, sealing and output</td></tr>
-<tr><td>Birth certificate issuer list (when configured)</td><td>At startup and hourly, download the entire public signed list. The app pins its authority independently.</td><td>Signature checks, issuer and key lookup, and comparison of signed fields with visible print. Individual certificate status remains unavailable.</td></tr>
+<tr><td>W3C credential issuer list</td><td>At startup and hourly while online, the app downloads the entire <a href="/registry/issuers.jws">signed issuer list</a>. The verifier includes the authority's public key.</td><td>Signature checks, issuer and key lookup, and comparison of signed fields with visible print. Individual credential status remains unavailable.</td></tr>
 <tr><td>Verify a saved/printed seal</td><td>May operate offline once required resources and trust anchors are loaded; connected mode may fetch site resources and the default public key</td><td>Page photos, recognized text, recovered seal evidence, comparison</td></tr>
 <tr><td>Account sign-in</td><td>OAuth redirect, short-lived state/PKCE information, identity tokens or profiles according to provider; QRed Worker processes provider identity</td><td>Original PDF and document text</td></tr>
 <tr><td>Account-backed attestation</td><td>Deterministic SHA-256 page commitments, finished-file fingerprint, byte length, original/final page counts, and bounded account/session metadata sent to the QRed Worker; page and final-file signatures returned</td><td>Original document, filename, raw document root and final PDF bytes</td></tr>

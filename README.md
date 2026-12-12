@@ -43,9 +43,9 @@ seals use bundled authority keys.
 For a [W3C short-form birth certificate QR](docs/USER_GUIDE.md#check-a-birth-certificate-qr),
 include the full page in the scan. If the signature passes, QRed reads
 the page on your device and flags differences from the signed fields for
-review. This experimental reader ships with no approved birth certificate
-issuers. A deployment can use a [signed issuer list](docs/TRUSTED_ISSUERS.md)
-for offline authorization. Individual certificate revocation remains unavailable.
+review. The app downloads QRed’s [signed issuer list](docs/TRUSTED_ISSUERS.md)
+at startup and hourly while online, independently of scans. The first signed
+list contains no approved issuers. Individual certificate revocation remains unavailable.
 See [registry administration](docs/REGISTRY_ADMIN.md) and the
 [NAPHSIS compatibility assessment](docs/NAPHSIS.md).
 

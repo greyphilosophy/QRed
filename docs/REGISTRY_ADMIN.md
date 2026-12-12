@@ -3,10 +3,14 @@
 Use the [registry protocol](TRUSTED_ISSUERS.md) and the [local CLI](../frontend/scripts/issuerRegistry.mjs)
 on an authority-controlled workstation. The host receives public snapshots.
 The authority sets issuer policy, controls signing keys and independently
-communicates public pins and version floors to verifier distributors. QRed's
-default build has no registry signing pins. Its [bundled account
-entry](TRUSTED_ISSUERS.md#bundled-account-issuers) uses the existing
-Ed25519 pin and is managed with the verifier release.
+communicates public pins and version floors to verifier distributors.
+QRed's release pins authority `qred`, key `qred-registry-2026-01` and
+minimum version 1. The SHA-256 of the original
+[public pin file](../frontend/src/registry/registry-public-pin.json),
+including its CRLF line endings, is
+`fe0d282bcf31250c73f9e1e9257ba6348ee1a917f9106b97acc61fbd2fa614df`.
+The [bundled account entry](TRUSTED_ISSUERS.md#bundled-account-issuers)
+uses its own Ed25519 pin.
 
 ## Set up an isolated authority
 
@@ -105,8 +109,10 @@ reg audit "$dir" 1
    build set `registryConfig` in
    [config.js](../frontend/src/registry/config.js) to
    `{ authority: "fictional-county", minimumVersion: 1, anchors: [pin] }`
-   with the actual reviewed public object substituted for `pin`. Build on
-   a separate host. Never include private files in CI or an asset directory.
+   with the operator's independently verified public file imported as `pin`.
+   Replace the QRed-specific fingerprint and expected authority in the
+   release tests for that deployment. Build on a separate host. Keep
+   private files outside CI and asset directories.
 3. Publish only the exported bytes at `/registry/issuers.jws` on the app's
    HTTPS origin, for example by staging that single file at
    `frontend/public/registry/issuers.jws` before a Cloudflare build. Use
@@ -115,7 +121,11 @@ reg audit "$dir" 1
    from a clean client. Test offline use, then monitor refresh deadlines,
    propagation, integrity and availability from outside the serving region.
 4. Repeat validation, signing and publication well before each refresh
-   deadline even without changes. Block parallel publishers and compare
+   deadline even without changes. Use the existing journal and key to sign
+   the next version and export to a new file. Replace only the published
+   JWS for ordinary renewals. The CLI sets a 24-hour refresh deadline and
+   seven-day expiry. Browser downloads cannot extend either date.
+   Block parallel publishers and compare
    the journal head immediately before deployment. A publication cannot
    reach disconnected clients until they synchronize.
 

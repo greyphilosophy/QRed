@@ -8,15 +8,20 @@ npm run build:pages
 The build outputs static assets to `frontend/build/` and bundles the Worker into `frontend/build/_worker.js`. This is the Pages-compatible build; it does not deploy anything. See the Workers and Pages options below.
 
 
-## Optional trusted issuer list
+## Trusted issuer list
 
-The build publishes [QRed’s account entry](TRUSTED_ISSUERS.md#bundled-account-issuers)
-at `/registry/account-issuers.json`. No signed-list pins or birth certificate
-issuers are configured by default. For an independently
-operated registry, follow the [administrator guide](REGISTRY_ADMIN.md).
-Only a reviewed public pin belongs in a verifier build. Distribute the signed
-list on the same origin under `/registry/issuers.jws`. Keep all administrative
-data and signing secrets outside both the application and the Worker.
+Both builds copy the signed snapshot to `/registry/issuers.jws`. The verifier
+bundles QRed's public ML-DSA-65 pin independently. After deployment, check
+that an anonymous GET returns the exact exported bytes with status 200,
+`Content-Type: application/jose` and `Cache-Control: no-store`. Check that a
+fresh browser caches the authenticated version at startup. Publish the next
+signed snapshot before its predecessor's `refreshAfter` deadline.
+
+For another authority, replace the public pin, authority ID, version floor
+and signed file together using the [administrator guide](REGISTRY_ADMIN.md).
+Keep the journal and private signing keys off the host and out of CI.
+The separate [account entry](TRUSTED_ISSUERS.md#bundled-account-issuers)
+is available at `/registry/account-issuers.json`.
 
 ## Production deployment for qred.org
 
