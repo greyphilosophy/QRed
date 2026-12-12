@@ -1,9 +1,10 @@
 import { strictUtf8 } from "../byteCodec.js";
 import { readBounded } from "../registry/transport.js";
 import { assertionKeys } from "./assertionKeys.js";
-import { planLookup, providerDocument, samePlan } from "./providers.js";
+import { lookupIdentifier, planNativeLookup, providerDocument, samePlan } from "./providers.js";
+import { accountKeys } from "./sshKeys.js";
 
-export { planLookup };
+export { planLookup } from "./providers.js";
 const MAX_BYTES = 128 * 1024;
 const TIMEOUT = 10000;
 
@@ -25,7 +26,7 @@ function parseDocument(bytes) {
 }
 
 export async function lookupKeys(plan, { signal } = {}) {
-  const request = planLookup(plan?.keyId || plan?.did);
+  const request = planNativeLookup(lookupIdentifier(plan));
   if (!samePlan(request, plan)) throw Error("Invalid lookup plan");
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -38,7 +39,12 @@ export async function lookupKeys(plan, { signal } = {}) {
       cache: "no-store", redirect: "error", signal: controller.signal,
     });
     const body = parseDocument(await readBounded(response, MAX_BYTES));
-    const keys = await assertionKeys(request, providerDocument(request, body));
+    if (request.accountId && (response.headers.get("x-next-page") ||
+        /\brel\s*=\s*"?next\b/i.test(response.headers.get("link") ?? ""))) {
+      throw Error("Incomplete account key list");
+    }
+    const keys = request.accountId ? accountKeys(request, body)
+      : await assertionKeys(request, providerDocument(request, body));
     if (controller.signal.aborted) throw Error("Lookup cancelled");
     return keys;
   } catch {

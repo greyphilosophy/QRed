@@ -22,8 +22,9 @@ and checking work offline once required resources and trust keys are available.
    Ed25519 (the default) for the smallest seals. For post-quantum signatures,
    ML-DSA-44 can fit a small page in one QR code. ML-DSA-65 offers a higher
    security category and needs multiple codes. Save the private key securely
-   and share only its public key. If you [publish that key](docs/EXTERNAL_KEYS.md#publish-a-didweb-key),
-   you can include its public identifier in the seal.
+   and share only its public key. If you [publish that key](docs/EXTERNAL_KEYS.md),
+   you can include its public identifier in the seal. With Ed25519 you
+   can also [publish a signing key on GitHub or GitLab](docs/USER_GUIDE.md#publish-an-ed25519-key-on-github-or-gitlab).
 4. Save the sealed PDF. New outputs include a final-file receipt.
 
 ### Check a printed document or PDF
@@ -34,8 +35,9 @@ key, open the independently trusted key inside the document check. Account
 seals use bundled authority keys.
 
 If QRed lacks a key, you may be able to [look it up](docs/USER_GUIDE.md#look-up-a-public-key).
-Only with your approval, the browser contacts the displayed did:web domain
-or cheqd resolver. The host sees the requested identifier and your IP address.
+Only with your approval, the browser contacts the displayed did:web domain,
+cheqd resolver, GitHub or GitLab. The host sees the requested identifier
+or username and your IP address.
 Confirm the identifier independently. A signature match alone cannot identify
 the signer or authorize an issuer.
 

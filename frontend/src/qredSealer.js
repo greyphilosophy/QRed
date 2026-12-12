@@ -1,5 +1,5 @@
 import { PageLayoutError } from "./pdf/pageLayoutError.js";
-import { planLookup } from "./external/providers.js";
+import { planNativeLookup } from "./external/providers.js";
 import { MAX_PDF_SEALS, recordQrCount } from "./sealBudget.js";
 import { decodePageEvidence } from "./pageEvidence.js";
 import { signatureAlgorithm } from "./signatureProfile.js";
@@ -57,7 +57,6 @@ export async function createQRedSeals({
   timestamp = new Date().toISOString(), bootstrapUrl = DEFAULT_BOOTSTRAP_URL, encodingStrategy = "automatic",
   preferFourQrPage = false, maxPageSeals = MAX_PDF_SEALS,
 }) {
-  if (issuerDid !== undefined && (attestation || !planLookup(issuerDid))) throw new Error("Invalid public key identifier");
   const canonical = canonicalizeText(content);
   const evidence = pageEvidence ? decodePageEvidence(pageEvidence) : null;
   if (evidence && (evidence.text !== canonical || !pageContext)) throw new Error("Page evidence does not match the page text");
@@ -68,6 +67,9 @@ export async function createQRedSeals({
   if (!attestation && !publicKey) publicKey = await deriveSigningPublicKey(privateKey);
   const local = attestation ? null : await validateSigningKeyPair({ privateKey, publicKey });
   const version = local ? local.version : "4";
+  if (issuerDid !== undefined && (attestation || !planNativeLookup(issuerDid, signatureAlgorithm(version)))) {
+    throw new Error("Invalid public key identifier");
+  }
   const metadata = {
     version, algorithm: signatureAlgorithm(version), timestamp: attestation?.timestamp || timestamp,
     key_id: attestation?.key_id || await computeKeyId(publicKey),

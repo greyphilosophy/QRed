@@ -48,17 +48,35 @@ in browser storage. Signing leaves the document and seal contents readable.
 
 Key files have a 4 KiB limit. ML-DSA files carry a [QRed prefix](COMPACT_SEALS_V3.md#local-key-files)
 that must stay intact. Existing Ed25519 files contain one raw 32-byte seed
-or public key in Base64URL or standard Base64. PEM, SSH, hex and expanded
-private keys are unsupported.
+or public key in Base64URL or standard Base64. QRed cannot import PEM,
+SSH, hex or expanded private keys. Use the ordinary **Save public key**
+file for offline verification.
 
 If your organization already [publishes a signing key](EXTERNAL_KEYS.md#publish-a-didweb-key),
 you can fill in **Public key identifier (optional)**. Enter a supported
 decentralized identifier (DID) such as `did:web:records.example#signing`
-or a cheqd mainnet DID. QRed signs the identifier into each local seal.
+or a cheqd mainnet DID. Ed25519 also supports the account identifiers
+below. QRed signs the identifier into each local seal.
 It stays in memory while you use the form. QRed does not save it as a
 preference. Anyone with the seal can read it. Use an identifier shared across documents
 and keep private details out of it. Sealing makes no lookup. Recipients
 need an updated verifier to read seals with this extra field.
+
+### Publish an Ed25519 key on GitHub or GitLab
+
+1. In **Private key (offline)**, generate a dedicated Ed25519 pair in
+   QRed or open your existing QRed private key. Keep the private key safe.
+2. Choose **Save SSH public key**. Open `qred-ed25519.pub` as text and
+   copy the entire line beginning with `ssh-ed25519`.
+3. Add that line in your account’s SSH key settings. Choose **Signing Key**
+   on [GitHub](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account)
+   or **Signing** on [GitLab](https://docs.gitlab.com/user/ssh/). Only
+   publish the public key. QRed never signs in to either service for you.
+4. In **Public key identifier (optional)**, enter `github:Example` or
+   `gitlab:Example`. Replace `Example` with your username without the `@`.
+   Older QRed readers reject seals with these account identifiers. If you
+   need compatibility, leave the field blank and share the identifier
+   separately with recipients who have an updated reader.
 
 ### Account signing
 
@@ -172,10 +190,11 @@ receipt does not by itself establish tampering. See [final PDF receipts](FINAL_P
 ### Look up a public key
 
 QRed checks available keys first. When a local seal needs a public key,
-you can look it up in the app or standalone verifier. For older seals
-without a lookup identifier, enter the **Issuer DID** supplied by the
-issuer through a trusted channel. A short signing key ID alone cannot tell
-QRed where to look. The main app can also offer this check for supported
+you can look it up in the app or standalone verifier. If the seal has no
+identifier, enter a DID supplied through a trusted channel. For Ed25519,
+**Issuer DID or account** also accepts `github:Example` or `gitlab:Example`.
+A short signing key ID alone cannot tell QRed where to look.
+The main app can also offer DID lookup for supported
 W3C birth certificates and license barcodes. If a barcode already supplied
 a working key, expand **Signing key · Check online** to see whether the
 claimed issuer publishes that same key.
@@ -184,12 +203,16 @@ claimed issuer publishes that same key.
    already trust. Anyone can print a seal that points to their own website.
 2. Choose **Look up key** to contact the displayed host once. For `did:web`,
    your browser contacts the domain in the identifier. For cheqd, it asks
-   `resolver.cheqd.net` for that mainnet identifier. The host sees your IP
-   address, the requested identifier or path and the time of your request.
+   `resolver.cheqd.net` for that mainnet identifier. For GitHub or GitLab,
+   it sends the username to `api.github.com` or `gitlab.com`, respectively,
+   to retrieve public keys. The host sees your IP address, the requested
+   identifier or path and the time of your request.
    This could reveal which issuer or document you are checking. Your files,
    photos and text stay on the device. Choose **Continue offline** to skip
    the request. You can still open a local public key file for a QRed seal.
-3. Read the source shown with a successful signature match. For a W3C
+3. Read the source shown with a successful signature match. A GitHub or
+   GitLab match tells you which account currently lists the signing key.
+   Usernames can change or be reassigned. For a W3C
    barcode, expand **Signing key** to see which published key matched.
    Confirm separately who controls the identifier and whether the signer
    may issue the document. A lookup can fail if several keys match, the
@@ -357,7 +380,7 @@ Your answer stays on this device for this check only. QRed keeps it separate
 from seal authentication, file verification and page review decisions.
 
 For a local signature, the short key ID helps select a key. Confirm the
-public key or the full issuer DID through a trusted channel.
+public key or the full lookup identifier through a trusted channel.
 
 If the document needs page review, choose **Continue to page review**.
 You can leave the email question unanswered. The **Review summary** shows

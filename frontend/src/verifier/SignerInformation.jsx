@@ -65,9 +65,17 @@ function Signer({ group: { identity, issuer, source, timestamp, algorithm, keyId
       <div className="signer-name">Signing key ID{keyId && <> · <code>{keyId}</code></>}</div>
       {algorithm && <div className="photo-note">Signature algorithm · {algorithm}</div>}
       {source ? <>
-        <p>Signature matches a key from <strong>{source.provider} · <bdi>{source.host}</bdi></strong>.</p>
-        <div className="photo-note"><bdi>{source.id}</bdi></div>
-        <p className="signer-warning"><strong>Signer identity unconfirmed.</strong> Check this identifier with the issuer through a trusted channel.</p>
+        {source.account ? <>
+          <p>Signature matches a key listed by <strong>{source.provider} <bdi dir="ltr">@{source.account}</bdi></strong>.</p>
+          <div className="photo-note">Key source · <bdi>{source.host}</bdi></div>
+        </> : <>
+          <p>Signature matches a key from <strong>{source.provider} · <bdi>{source.host}</bdi></strong>.</p>
+          <div className="photo-note"><bdi>{source.id}</bdi></div>
+        </>}
+        <p className="signer-warning"><strong>Signer identity unconfirmed.</strong>{" "}
+          {source.account
+            ? "Check the account independently. A key listing cannot prove who signed or whether they may issue this document."
+            : "Check this identifier with the issuer through a trusted channel."}</p>
       </> : <p>This key alone cannot identify a person. Confirm who supplied the public key through a trusted channel.</p>}
     </>}
     {timestamp && <p className="photo-note">Sealed <time dateTime={timestamp}>{sealTime.format(new Date(timestamp))}</time>

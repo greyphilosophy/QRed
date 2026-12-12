@@ -4,6 +4,8 @@ import { encode as toBase58 } from "base58-universal";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { generateSigningKeyPair } from "../signingKeys.js";
 import { lookupKeys, planLookup } from "./lookup.js";
+import { planNativeLookup } from "./providers.js";
+import { sshPublicKey } from "./sshKeys.js";
 
 const web = "did:web:records.example";
 const cheqd = "did:cheqd:mainnet:194f52e8-5e1b-49f0-b396-3b0bddbd5304";
@@ -182,4 +184,55 @@ it("aborts on timeout or cancellation and ignores a late response after the user
   await expect(lookupKeys(plan, { signal: controller.signal })).rejects.toThrow();
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it("keeps native usernames distinct from DIDs, URL parameters and numeric GitLab account IDs", () => {
+  for (const name of ["github:1", "github:" + "a".repeat(39), "gitlab:x1", "gitlab:a.B_c-2", "gitlab:" + "x".repeat(249)]) {
+    expect(planNativeLookup(name, "Ed25519")?.accountId).toBe(name);
+    expect(planNativeLookup(name, "ML-DSA-65")).toBeNull();
+    expect(planNativeLookup(name, "ML-DSA-44")).toBeNull();
+    expect(planLookup(name)).toBeNull();
+  }
+  for (const input of ["github:" + "a".repeat(40), "github:one.two", "github:one_two", "github:a--b", "github:@user",
+    "gitlab:x", "gitlab:123", "gitlab:" + "b".repeat(250), "gitlab:a..b", "gitlab:x.git", "gitlab:x.ATOM",
+    "github:user#key", "github:u:two", "GitHub:user", "gitlab:@user", "gitlab:-user", "gitlab:user.",
+    "gitlab:x.json/keys", "github:x%2Fy", "github:x?per_page=1", "gitlab:üser", "gitlab:a\nb", "github:foo\n"]) {
+    expect(planNativeLookup(input), input).toBeNull();
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["github:Example-1", "GitHub", "https://api.github.com/users/Example-1/ssh_signing_keys?per_page=100"],
+  ["gitlab:Example_2", "GitLab", "https://gitlab.com/api/v4/users/Example_2/keys?per_page=100"],
+])("fetches %s only from the approved signing-key endpoint and refuses incomplete lists", async (accountId, provider, url) => {
+  const plan = planNativeLookup(accountId);
+  expect(plan).toEqual({ accountId, provider, username: accountId.split(":")[1], host: new URL(url).host, url });
+  for (const field of Object.keys(plan)) {
+    await expect(lookupKeys({ ...plan, [field]: "github:Alternate" })).rejects.toThrow();
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  const entries = [{ id: 123, key: sshPublicKey(ed.x), ...(provider === "GitLab" && { usage_type: "signing" }) }];
+  fetch.mockResolvedValueOnce(Response.json(entries));
+  expect(await lookupKeys(plan)).toEqual([{ id: accountId + "#123", algorithm: "Ed25519", publicKey: ed.x }]);
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(url, {
+    mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
+    redirect: "error", signal: expect.any(AbortSignal),
+  });
+  // An additional page could contain a conflicting key. Do not follow a provider-supplied link.
+  for (const headers of [{ Link: '<https://other.example/page2>; rel="next"' }, { "X-Next-Page": "2" }]) {
+    fetch.mockResolvedValueOnce(Response.json(entries, { headers }));
+    await expect(lookupKeys(plan)).rejects.toThrow();
+  }
+  // CORS can hide pagination headers even when there is a next page.
+  const page = [...entries, ...Array.from({ length: 99 }, (_, i) => ({
+    ...entries[0], id: i + 1, key: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQAB",
+  }))];
+  fetch.mockResolvedValueOnce(Response.json(page.slice(0, 99)));
+  expect(await lookupKeys(plan)).toHaveLength(1);
+  fetch.mockResolvedValueOnce(Response.json(page));
+  await expect(lookupKeys(plan)).rejects.toThrow();
+  fetch.mockResolvedValueOnce(new Response(JSON.stringify(entries).replace('"id":123', '"id":42,"id":123')));
+  await expect(lookupKeys(plan)).rejects.toThrow();
+  expect(fetch.mock.calls.map(([address]) => address)).toEqual(Array(6).fill(url));
 });

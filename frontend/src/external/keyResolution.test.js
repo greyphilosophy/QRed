@@ -96,3 +96,33 @@ it("keeps account pins, incomplete checks, mixed collections and unsupported sig
   expect(lookupTarget([page, { ...page, issuer_did: issuer + "#other" }])).toBeNull();
   expect(sealKeyReference({ ...page, version: "4" })).toBeNull();
 });
+
+it.each(["github:Example-Signer", "gitlab:Example.signer_2"])("binds %s to the signed account and document", async accountId => {
+  const page = await seal(accountId);
+  const target = lookupTarget([page]);
+  const { plan } = target;
+  expect(plan.accountId).toBe(accountId);
+  expect(planLookup(accountId)).toBeNull();
+  const key = { ...nativeKey, id: accountId + "#12" };
+  expect(await matchingKey(target, [key], plan)).toMatchObject({
+    publicKey: key.publicKey, scope: target.scope, source: { account: plan.username, id: key.id },
+  });
+  for (const other of ["github:Other", "gitlab:Other", issuer]) {
+    const different = lookupTarget([await seal(other)]);
+    // Knowing the right public key must not let a response change the account that was printed.
+    const alternate = { ...key, id: other + "#12" };
+    expect(await matchingKey(target, [alternate], different.plan)).toBeUndefined();
+    expect(await matchingKey(target, [alternate], plan)).toBeUndefined();
+    expect(lookupTarget([page, { ...page, issuer_did: other }])).toBeNull();
+  }
+  expect(await matchingKey(target, [key, { ...key, id: accountId + "#34" }], plan)).toBeUndefined();
+  expect(await matchingKey(target, [{ ...key, algorithm: "P-256" }], plan)).toBeUndefined();
+  const unlocated = lookupTarget([await seal()]);
+  expect(await matchingKey(unlocated, [key], plan)).toMatchObject({ source: { account: plan.username } });
+  for (const version of ["6", "7"]) {
+    const mlDsa = { ...page, version };
+    expect(lookupTarget([mlDsa])).toBeNull();
+    expect(planForKey(sealKeyReference({ ...mlDsa, issuer_did: undefined }), null, accountId)).toBeNull();
+  }
+  expect(credentialPlan({ issuer: accountId, keyId: key.id, proofValid: null }, null)).toBeNull();
+});

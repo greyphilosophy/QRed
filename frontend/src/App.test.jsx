@@ -361,6 +361,15 @@ describe("App PDF signing keys", () => {
     fireEvent.change(selector, { target: { value: "Ed25519" } });
     expect(screen.getByText(`Signing with ${algorithm}.`)).toBeTruthy();
     expect(screen.getByText(/Generate a new pair to switch algorithms/).textContent).toContain(algorithm);
+    expect(screen.queryByRole("button", { name: "Save SSH public key" })).toBeNull();
+    const identifier = screen.getByLabelText("Public key identifier (optional)");
+    for (const value of ["github:Example", "gitlab:Example"]) {
+      fireEvent.change(identifier, { target: { value } });
+      expect(screen.getByText(/GitHub and GitLab require Ed25519/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Seal and save PDF" }).disabled).toBe(true);
+    }
+    fireEvent.change(identifier, { target: { value: "did:web:issuer.example" } });
+    expect(screen.getByRole("button", { name: "Seal and save PDF" }).disabled).toBe(false);
     // Drain both delayed key downloads here so their releases cannot hit a later PDF test's URL mock.
     vi.useFakeTimers();
     try {
@@ -479,6 +488,27 @@ describe("App PDF signing keys", () => {
       "qred-ed25519-public-key.txt", "qred-ed25519-private-key.txt",
     ]);
     expect(screen.getByText(/This file is unencrypted/)).toBeTruthy();
+  });
+
+  it("exports only the current Ed25519 public key in OpenSSH format for signing", async () => {
+    render(<PdfSealForm />);
+    chooseOfflineSealing();
+    fireEvent.change(screen.getByLabelText("Private Key"), { target: { value: privateKey } });
+    await screen.findByText("Signing with Ed25519.");
+    fireEvent.change(screen.getByLabelText("New key algorithm"), { target: { value: "ML-DSA-65" } });
+    const save = screen.getByRole("button", { name: "Save SSH public key" });
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(save);
+      vi.advanceTimersByTime(1000);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(HTMLAnchorElement.prototype.click.mock.instances.map(link => link.download)).toEqual(["qred-ed25519.pub"]);
+    // The SSH download is meant for a public profile. Check the entire file against the fixture's public key.
+    expect(await readBlob(URL.createObjectURL.mock.calls[0][0]))
+      .toBe("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHguFWX4ta8MJyhfpuR9MIOZCfThnjYT3Xba9skCOYtE\n");
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("restores an existing private key and derives its public key before sealing", async () => {

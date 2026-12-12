@@ -1,5 +1,8 @@
 import { decode as fromBase58 } from "base58-universal";
-import { domainName, isSealDid, isWebDid } from "../registry/identifiers.js";
+import { ED25519 } from "../signatureProfile.js";
+import { domainName, isSealDid, isWebDid, signingAccount } from "../registry/identifiers.js";
+
+export const ACCOUNT_PAGE_SIZE = 100;
 
 function webAddress(did) {
   if (!isWebDid(did)) return null;
@@ -40,6 +43,20 @@ export function planLookup(input) {
     return Object.freeze({ did, keyId: fragment ? input : "", provider, host, url });
   }
   return null;
+}
+
+export function planNativeLookup(input, algorithm = ED25519) {
+  const account = algorithm === ED25519 && signingAccount(input);
+  if (!account) return planLookup(input);
+  const { provider, username } = account;
+  const url = provider === "GitHub"
+    ? `https://api.github.com/users/${username}/ssh_signing_keys?per_page=${ACCOUNT_PAGE_SIZE}`
+    : `https://gitlab.com/api/v4/users/${username}/keys?per_page=${ACCOUNT_PAGE_SIZE}`;
+  return Object.freeze({ ...account, host: new URL(url).hostname, url });
+}
+
+export function lookupIdentifier(plan) {
+  return plan?.accountId || plan?.keyId || plan?.did;
 }
 
 export function samePlan(expected, supplied) {

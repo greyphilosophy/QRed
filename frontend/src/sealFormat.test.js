@@ -89,7 +89,7 @@ describe("signed public key locator", () => {
   const issuerDid = "did:web:records.example#one";
   const options = { ...keys, content: "Fictional record", timestamp: metadata.timestamp, encodingStrategy: "plaintext" };
 
-  it("binds the locator and its presence to the signed message", async () => {
+  it.each([issuerDid, "github:Example-1", "gitlab:Example_2"])("binds %s and its presence to the signed message", async issuerDid => {
     const plain = await createQRedSeals(options);
     const signed = await createQRedSeals({ ...options, issuerDid });
     const bytes = qrPayloadBytes(signed.seals[0]);
@@ -110,6 +110,27 @@ describe("signed public key locator", () => {
         status: "INVALID", metadata_authenticated: false,
       });
     }
+  });
+
+  it("limits account identifiers to native Ed25519 at creation, encoding and decoding", async () => {
+    const account = "gitlab:" + "a".repeat(249);
+    const signed = await createQRedSeals({ ...options, issuerDid: account });
+    const bytes = qrPayloadBytes(signed.seals[0]);
+    expect(bytes[21]).toBe(255);
+    expect(decodeEnvelope(bytes).issuer_did).toBe(account);
+    for (const version of ["4", "6", "7"]) {
+      expect(() => encodeMetadata({ ...metadata, version, issuer_did: account })).toThrow(/identifier/);
+      if (version === "4") continue;
+      const algorithm = version === "6" ? "ML-DSA-65" : "ML-DSA-44";
+      const pair = await generateSigningKeyPair(algorithm);
+      await expect(createQRedSeals({ ...options, ...pair, issuerDid: account })).rejects.toThrow(/identifier/);
+      // Provide a full-size envelope so a truncated signature cannot mask acceptance of an SSH account.
+      const other = concatenate([bytes, new Uint8Array(3500)]);
+      other[3] = version.charCodeAt(0);
+      expect(() => decodeEnvelope(other)).toThrow(/identifier/);
+    }
+    bytes[22 + 7] = "/".charCodeAt(0);
+    expect(() => decodeEnvelope(bytes)).toThrow(/identifier/);
   });
 
   it("rejects malformed and oversized identifiers and never accepts them on account seals", async () => {

@@ -17,17 +17,19 @@ A local seal carries the complete signature and an eight-byte key ID.
 The verifier needs the full matching public key separately and never retries
 with another algorithm. Confirm the key or its [optional lookup identifier](EXTERNAL_KEYS.md)
 independently. The short key ID helps select a key without establishing
-ownership. Local seals carry no issuer name. Their timestamp comes from
+ownership. Local seals carry no freeform issuer name. Their timestamp comes from
 the signing device's clock and has no independent certification. [Account attestations](ACCOUNT_ATTESTATION.md)
 use their own v4 authority keys. The [issuer registry](TRUSTED_ISSUERS.md)
 uses separate keys and does not authorize local document signers.
 
 ## Local key files
 
-A QRed export is a text file with one key. The reader limits files to 4 KiB
+QRed key files contain one key each. The reader limits files to 4 KiB
 and trims surrounding whitespace and a leading BOM. Ed25519 retains the
 existing Base64 or Base64URL representation of a raw 32-byte private seed
-or public key, with optional padding.
+or public key, with optional padding. A separate [SSH public key export](USER_GUIDE.md#publish-an-ed25519-key-on-github-or-gitlab)
+wraps the same 32 public bytes for publication. QRed uses the raw key
+bytes for its key ID and signature verification.
 
 For ML-DSA the exact prefix is followed immediately by canonical unpadded
 Base64URL. The private file contains the seed used to generate the key pair.
@@ -53,18 +55,18 @@ The seal payload is a binary record. Integers are unsigned, big endian.
 | Field | Bytes | Meaning |
 | --- | ---: | --- |
 | Magic/version | 4 | ASCII `QRS3`, `QRS6` or `QRS7` |
-| Flags | 1 | Bits 0–5 select gzip, PDF, multipage PDF, zlib, binary page evidence and issuer DID respectively. Reject other bits and combined gzip and zlib |
+| Flags | 1 | Bits 0–5 select gzip, PDF, multipage PDF, zlib, binary page evidence and public key identifier respectively. Reject other bits and combined gzip and zlib |
 | Timestamp | 8 | Unix milliseconds; must be representable as a JavaScript date |
 | Key ID | 8 | First eight bytes of SHA-256 of the raw public key, excluding any text prefix |
 | Page index, if multipage | 2 | Zero based |
 | Page count, if multipage | 2 | 2–65,535; index must be below count |
 | Document root, if multipage | 32 | Full SHA-256 Merkle root |
 | Identifier length, if bit 5 | 1 | Number of identifier bytes minus one |
-| Issuer DID, if bit 5 | 1–256 | Canonical ASCII identifier including any method fragment |
+| Public key identifier, if bit 5 | 1–256 | ASCII DID including any method fragment, or a GitHub or GitLab identifier for v3 only |
 | Signature | 64, 3,309 or 2,420 | Raw signature for v3, v6 or v7 respectively |
 | Content | Remaining | UTF-8 text or binary page evidence, optionally one complete zlib/gzip stream |
 
-Without a DID, a text-only or single-page PDF record has 21 bytes of metadata
+Without an identifier, a text-only or single-page PDF record has 21 bytes of metadata
 and framing plus its signature before the content. Multipage context adds
 36 bytes per page. Single-page PDFs imply index zero and count one.
 The hash of the uncompressed page body serves as their document root.
@@ -75,12 +77,24 @@ Bit 5 (`0x20`) adds a length byte and a signed identifier immediately before
 the signature, adding up to 257 bytes per page. Reject the flag on account
 records (v4). A missing identifier leaves the original bytes unchanged.
 
-Encode the exact ASCII spelling of `did:<method>:<segment>[:<segment>…][#fragment]`
-without whitespace, escaping or normalization. The method contains one or
-more lowercase letters or digits. Each segment and the optional fragment
-starts with a letter or digit and may continue with letters, digits, periods,
-underscores or hyphens. The fragment is at most 64 characters. The entire
-identifier is at most 256 bytes.
+Encode the exact ASCII spelling without whitespace, escaping or normalization.
+The entire identifier is at most 256 bytes. The field retains the internal
+name `issuer_did` for both kinds of identifier.
+
+All three local versions accept `did:<method>:<segment>[:<segment>…][#fragment]`.
+Use one or more lowercase letters or digits for the method. Start each
+segment and any fragment with a letter or digit. Subsequent characters can
+be letters, digits, periods, underscores or hyphens. Limit the fragment
+to 64 characters.
+
+Version 3 alone also accepts GitHub and GitLab usernames. Use a lowercase
+prefix, preserve username case and omit fragments.
+
+- `github:<username>` accepts 1–39 ASCII letters or digits with single
+  interior hyphens. The limit includes the hyphens.
+- `gitlab:<username>` accepts 2–249 ASCII characters. Use letters or digits
+  with single interior periods, underscores or hyphens. Reject all-numeric
+  names and names ending in `.git` or `.atom` in any case.
 
 Readers preserve these bytes and can verify signatures offline even for
 unknown methods. QRed applies additional [provider rules](EXTERNAL_KEYS.md#address-rules)
@@ -112,7 +126,7 @@ Sign the concatenation of these bytes with the selected algorithm.
 
 The domain fixes the protocol version and algorithm. Compression and chunk
 boundaries may change without changing the signature. The timestamp, key ID,
-PDF context, page position/count, document root, issuer DID and recovered text cannot.
+PDF context, page position/count, document root, public key identifier and recovered text cannot.
 The signature and hashes are stored as bytes, without Base64/hex expansion.
 
 ## Appended seal sheets
@@ -140,7 +154,7 @@ determine the number of codes. Optional visual detail uses the remaining
 capacity. A multipart watermark uses four pieces. Collect all of them.
 
 The table gives the maximum **encoded content bytes** for a single-page
-record without a DID at QR version 40-L. ML-DSA-44 saves 889 signature
+record without an identifier at QR version 40-L. ML-DSA-44 saves 889 signature
 bytes per page compared with ML-DSA-65. Each code in a multipart set
 includes a 40-byte chunk header. These are transport limits. Placement and
 optical recovery may require more codes or an appended sheet.
@@ -151,7 +165,7 @@ optical recovery may require more codes or an appended sheet.
 | v6 ML-DSA-65 | 3,330 | Cannot fit | 2,496 | 8,322 |
 | v7 ML-DSA-44 | 2,441 | 512 | 3,385 | 9,211 |
 
-Subtract 36 bytes per record for multipage PDFs. For an issuer DID,
+Subtract 36 bytes per record for multipage PDFs. For a public key identifier,
 subtract one byte plus the length of the identifier. These deductions
 apply once per page, regardless of the number of chunks.
 
@@ -237,8 +251,9 @@ terminator, padding and error correction are additional. Byte savings need not
 reduce the QR version.
 
 Deploy the stamper and every verifier route together, and refresh offline copies.
-Readers predating the issuer DID flag reject records that include it, even
-in QRED5 bundles. Earlier v3 or v6 records without the flag still verify.
+Readers predating the public key identifier flag reject records that include it,
+even in QRED5 bundles. Readers that accept only DIDs reject v3 records
+with GitHub or GitLab identifiers. Earlier records without the flag still verify.
 Readers need support for each local record version even inside QRED5 bundles.
 An older reader that supports ML-DSA-65 still needs an update for ML-DSA-44.
 QR images from the retired post-terminator padding format are intentionally

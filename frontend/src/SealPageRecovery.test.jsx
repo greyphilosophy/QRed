@@ -73,18 +73,20 @@ function offline() {
   return upload();
 }
 
-it("adds only a valid optional public key identifier without looking it up at sealing time", async () => {
+it.each(["did:web:issuer.example#one", "github:Example", "gitlab:Example"])("validates %s offline when sealing", async issuerDid => {
   expect(screen.queryByLabelText("Public key identifier (optional)")).toBeNull();
   offline();
   const input = screen.getByLabelText("Public key identifier (optional)");
   expect(input.value).toBe("");
-  for (const value of ["https://issuer.example/did.json", "did:future:records:1a#signing"]) {
+  for (const value of ["https://issuer.example/did.json", "did:future:records:1a#signing", "github:", "gitlab:org/project"]) {
     fireEvent.change(input, { target: { value } });
     expect(button("Seal and save PDF").disabled).toBe(true);
     expect(input.getAttribute("aria-invalid")).toBe("true");
   }
-  const issuerDid = "did:web:issuer.example#one";
   fireEvent.change(input, { target: { value: issuerDid } });
+  if (!issuerDid.startsWith("did:")) {
+    expect(screen.getByText(/Older QRed versions/).textContent).toContain("signing only");
+  }
   fireEvent.click(button("Seal and save PDF"));
   await screen.findByText(/Download started/);
   expect(sealPdfInBrowser).toHaveBeenCalledWith(expect.objectContaining({ issuerDid }));

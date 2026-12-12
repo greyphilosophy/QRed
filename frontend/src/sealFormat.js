@@ -1,6 +1,6 @@
 import { sha256 as sha256Sync } from "@noble/hashes/sha2.js";
 import { ED25519, isLocalSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
-import { isSealDid, MAX_ISSUER_DID_BYTES } from "./registry/identifiers.js";
+import { isSealIdentifier, MAX_ISSUER_DID_BYTES } from "./registry/identifiers.js";
 import { decodeIdentity, encodeIdentity } from "./identityCodec.js";
 import { bytesToHex, concatenate, decodeBase64Url, encodeBase64Url, hexToBytes, strictUtf8, utf8 } from "./byteCodec.js";
 
@@ -18,12 +18,12 @@ export const ATTESTED_CHUNK_HEADER_BYTES = 24;
 export const chunkHeaderBytes = version => version === "4" ? ATTESTED_CHUNK_HEADER_BYTES : CHUNK_HEADER_BYTES;
 export const MAX_CHUNKS = 4096;
 const MAGIC_BYTES = 4;
-const ISSUER_DID_FLAG = 0x20;
+const KEY_IDENTIFIER_FLAG = 0x20;
 const metadataByteLength = (multiple, attested = false) => attested ? 15 + (multiple ? 20 : 0) : 17 + (multiple ? 36 : 0);
 
-function issuerDidHeaderLength(issuerDid, attested) {
+function identifierLength(issuerDid, version) {
   if (issuerDid === undefined) return 0;
-  if (attested || !isSealDid(issuerDid)) {
+  if (!isSealIdentifier(issuerDid, version)) {
     throw new Error("Invalid public key identifier");
   }
   return 1 + issuerDid.length;
@@ -32,7 +32,7 @@ function issuerDidHeaderLength(issuerDid, attested) {
 // Shared by the wire encoder and the optional-evidence budget planner.
 export function sealEnvelopeOverhead({ attested = false, version = attested ? "4" : "3", multiple = false, identityBytes = 0, issuerDid } = {}) {
   return MAGIC_BYTES + metadataByteLength(multiple, version === "4") + signatureBytes(version)
-    + (version === "4" ? identityBytes : 0) + issuerDidHeaderLength(issuerDid, version === "4");
+    + (version === "4" ? identityBytes : 0) + identifierLength(issuerDid, version);
 }
 
 export const MAX_ENVELOPE_BYTES = MAX_COMPRESSED_BYTES + 1 + MAX_ISSUER_DID_BYTES + sealEnvelopeOverhead({ version: "6", multiple: true });
@@ -55,13 +55,13 @@ export function encodeMetadata(metadata) {
     !Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pageCount)) throw new Error("Invalid PDF page position/count");
   const multiple = pdf && pageCount > 1;
   const fixed = metadataByteLength(multiple, attested);
-  const locator = issuerDidHeaderLength(metadata.issuer_did, attested);
+  const locator = identifierLength(metadata.issuer_did, metadata.version ?? "3");
   const bytes = new Uint8Array(fixed + locator);
   const view = new DataView(bytes.buffer);
   if (metadata.page_evidence && !pdf) throw new Error("Page evidence requires PDF page context");
   bytes[0] = (pdf ? 2 : 0) | (multiple ? 4 : 0) | (metadata.page_evidence ? 16 : 0);
   if (locator) {
-    bytes[0] |= ISSUER_DID_FLAG;
+    bytes[0] |= KEY_IDENTIFIER_FLAG;
     bytes[fixed] = metadata.issuer_did.length - 1;
     bytes.set(utf8.encode(metadata.issuer_did), fixed + 1);
   }
@@ -117,17 +117,17 @@ export function decodeEnvelope(bytes) {
   const attested = version === "4";
   if (!version || bytes.length <= sealEnvelopeOverhead({ version }) || bytes.length > MAX_ENVELOPE_BYTES) throw new Error("Invalid or truncated seal record");
   const flags = bytes[4];
-  const allowed = attested ? 31 : 31 | ISSUER_DID_FLAG;
+  const allowed = attested ? 31 : 31 | KEY_IDENTIFIER_FLAG;
   if ((flags & ~allowed) || ((flags & 9) === 9) || ((flags & 20) && !(flags & 2))) throw new Error("Unsupported seal flags");
   const multiple = Boolean(flags & 4);
   let signatureOffset = MAGIC_BYTES + metadataByteLength(multiple, attested);
   let identity, issuerDid;
-  if (flags & ISSUER_DID_FLAG) {
+  if (flags & KEY_IDENTIFIER_FLAG) {
     const start = signatureOffset + 1;
     const end = start + bytes[signatureOffset] + 1;
     if (end > bytes.length) throw new Error("Truncated public key identifier");
     issuerDid = strictUtf8.decode(bytes.subarray(start, end));
-    if (!isSealDid(issuerDid)) throw new Error("Invalid public key identifier");
+    if (!isSealIdentifier(issuerDid, version)) throw new Error("Invalid public key identifier");
     signatureOffset = end;
   }
   if (attested) {

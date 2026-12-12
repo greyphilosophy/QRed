@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { deriveSigningPublicKey, generateSigningKeyPair, normalizeSigningKey, readSigningKeyFile, signingKeyAlgorithm } from "./signingKeys.js";
 import { ED25519 } from "./signatureProfile.js";
+import { sshPublicKey } from "./external/sshKeys.js";
 
 function saveText(text, filename) {
   const url = URL.createObjectURL(new Blob([text + "\n"], { type: "text/plain;charset=utf-8" }));
@@ -118,10 +119,19 @@ export function useSigningKeys(onUsePublicKey) {
     }
   }
 
+  function saveSshPublicKey() {
+    try {
+      saveText(sshPublicKey(publicKey), "qred-ed25519.pub");
+      reportStatus("Add the .pub file’s contents to GitHub or GitLab as a signing key. Keep your private key secret.");
+    } catch (error) {
+      reportStatus(error.message, true);
+    }
+  }
+
   return {
     privateKey, publicKey, issuerDid, setIssuerDid, algorithm, newAlgorithm, setNewAlgorithm, status, error, busy, visible,
     setPrivateKey(value) { setPrivateKeyValue(value); reportStatus(""); },
     toggleVisibility() { setVisible(value => !value); },
-    generate, openFile, save, useForVerification,
+    generate, openFile, save, saveSshPublicKey, useForVerification,
   };
 }
