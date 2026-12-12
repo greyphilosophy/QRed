@@ -1,22 +1,24 @@
-# Compact local seals v3 and v6
+# Compact local seals v3, v6 and v7
 
 The signing key determines the local record version. Ed25519 remains the
-default. Version 6 uses pure ML-DSA-65 with an empty context as specified in
-[NIST FIPS 204](https://csrc.nist.gov/pubs/fips/204/final), including the key
-and signature sizes in Table 2. The signature protects authenticity and
-integrity. The page contents remain readable.
+default. Both post-quantum options use pure ML-DSA with an empty context.
+ML-DSA-44 targets security category 2 and ML-DSA-65 targets category 3.
+See [NIST FIPS 204](https://csrc.nist.gov/pubs/fips/204/final), Tables 1 and 2,
+for security categories and sizes.
+Signatures protect authenticity and integrity. The page contents remain readable.
 
 | Record | Algorithm | Raw public key | Signature | Chunk | Copyable prefix |
 | --- | --- | ---: | ---: | --- | --- |
 | `QRS3` | Ed25519 | 32 bytes | 64 bytes | `QRC3` | `QRED3:` |
 | `QRS6` | ML-DSA-65 | 1,952 bytes | 3,309 bytes | `QRC6` | `QRED6:` |
+| `QRS7` | ML-DSA-44 | 1,312 bytes | 2,420 bytes | `QRC7` | `QRED7:` |
 
-The verifier requires the record's algorithm and a matching public key.
-It never retries with another algorithm. Confirm the key or its
-[optional lookup identifier](EXTERNAL_KEYS.md) independently. The short
-key ID helps select a key without establishing ownership. Local seals carry no issuer
-name. Their timestamp comes from the signing device's clock and has no
-independent certification. [Account attestations](ACCOUNT_ATTESTATION.md)
+A local seal carries the complete signature and an eight-byte key ID.
+The verifier needs the full matching public key separately and never retries
+with another algorithm. Confirm the key or its [optional lookup identifier](EXTERNAL_KEYS.md)
+independently. The short key ID helps select a key without establishing
+ownership. Local seals carry no issuer name. Their timestamp comes from
+the signing device's clock and has no independent certification. [Account attestations](ACCOUNT_ATTESTATION.md)
 use their own v4 authority keys. The [issuer registry](TRUSTED_ISSUERS.md)
 uses separate keys and does not authorize local document signers.
 
@@ -27,11 +29,15 @@ and trims surrounding whitespace and a leading BOM. Ed25519 retains the
 existing Base64 or Base64URL representation of a raw 32-byte private seed
 or public key, with optional padding.
 
-For ML-DSA-65 the exact prefix is followed immediately by canonical unpadded
+For ML-DSA the exact prefix is followed immediately by canonical unpadded
 Base64URL. The private file contains the seed used to generate the key pair.
+Generate a new pair to change algorithms. All three use 32-byte seeds, so
+removing or changing a private key prefix can select a different algorithm.
 
 | Export | Prefix | Encoded material |
 | --- | --- | --- |
+| `qred-ml-dsa-44-private-key.txt` | `QRed-ML-DSA-44-private:` | 32-byte seed |
+| `qred-ml-dsa-44-public-key.txt` | `QRed-ML-DSA-44-public:` | 1,312-byte public key |
 | `qred-ml-dsa-65-private-key.txt` | `QRed-ML-DSA-65-private:` | 32-byte seed |
 | `qred-ml-dsa-65-public-key.txt` | `QRed-ML-DSA-65-public:` | 1,952-byte public key |
 
@@ -46,7 +52,7 @@ The seal payload is a binary record. Integers are unsigned, big endian.
 
 | Field | Bytes | Meaning |
 | --- | ---: | --- |
-| Magic/version | 4 | ASCII `QRS3` or `QRS6` |
+| Magic/version | 4 | ASCII `QRS3`, `QRS6` or `QRS7` |
 | Flags | 1 | Bits 0–5 select gzip, PDF, multipage PDF, zlib, binary page evidence and issuer DID respectively. Reject other bits and combined gzip and zlib |
 | Timestamp | 8 | Unix milliseconds; must be representable as a JavaScript date |
 | Key ID | 8 | First eight bytes of SHA-256 of the raw public key, excluding any text prefix |
@@ -55,12 +61,12 @@ The seal payload is a binary record. Integers are unsigned, big endian.
 | Document root, if multipage | 32 | Full SHA-256 Merkle root |
 | Identifier length, if bit 5 | 1 | Number of identifier bytes minus one |
 | Issuer DID, if bit 5 | 1–256 | Canonical ASCII identifier including any method fragment |
-| Signature | 64 or 3,309 | Raw signature for the record version |
+| Signature | 64, 3,309 or 2,420 | Raw signature for v3, v6 or v7 respectively |
 | Content | Remaining | UTF-8 text or binary page evidence, optionally one complete zlib/gzip stream |
 
-Without a DID, a text-only or single-page PDF record has 85 bytes (v3) or 3,330 bytes (v6)
-before its content. Multipage context adds 36 bytes, giving 121 or 3,366 bytes
-per page respectively. Single-page PDFs imply index zero and count one.
+Without a DID, a text-only or single-page PDF record has 21 bytes of metadata
+and framing plus its signature before the content. Multipage context adds
+36 bytes per page. Single-page PDFs imply index zero and count one.
 The hash of the uncompressed page body serves as their document root.
 Readers compute page hashes directly from the body. Human-readable integrity
 labels are never prepended to the document content.
@@ -95,8 +101,9 @@ multipage document or establish a Merkle inclusion proof.
 
 Sign the concatenation of these bytes with the selected algorithm.
 
-1. UTF-8 `QRed signed document v3` for Ed25519 or `QRed signed document v6`
-   for ML-DSA-65, followed by one zero byte.
+1. The UTF-8 domain `QRed signed document v3` (Ed25519),
+   `QRed signed document v6` (ML-DSA-65) or `QRed signed document v7`
+   (ML-DSA-44), followed by one zero byte.
 2. The flags **with bits 0 and 3 cleared**, timestamp, key ID and conditional
    multipage fields (17 or 53 bytes), followed by the identifier length byte
    and the identifier itself if bit 5 is set.
@@ -114,9 +121,9 @@ New appendices use [compressed document bundles](DOCUMENT_BUNDLES_V5.md).
 Existing per-page seal sheets remain readable as follows.
 
 A per-page sheet carrier uses lowercase ASCII `q` as its first byte.
-Recognized tags are `qRS3`, `qRC3`, `qRS4`, `qRC4` and `qRC6`. Restore
-uppercase `Q` before interpreting the original record or comparing duplicate
-chunks. The placement hint occupies no additional bytes and conveys no trust.
+Recognized tags are `qRS3`, `qRC3`, `qRS4`, `qRC4`, `qRC6`, `qRS7` and `qRC7`.
+Restore uppercase `Q` before interpreting the original record or comparing
+duplicate chunks. The placement hint occupies no additional bytes and conveys no trust.
 All digest, signature, and page membership checks use the ordinary records.
 Earlier readers need an update to recognize these carriers.
 
@@ -130,8 +137,23 @@ A footer or watermark carries up to four codes on an original page. Explicit
 seal-sheet layouts can paginate additional chunks within the transport limits.
 The signature, page text, recorded OCR misreadings and required line boxes
 determine the number of codes. Optional visual detail uses the remaining
-capacity. Even the smallest v6 record requires at least two chunks. A
-multipart watermark uses four pieces. Collect all of them.
+capacity. A multipart watermark uses four pieces. Collect all of them.
+
+The table gives the maximum **encoded content bytes** for a single-page
+record without a DID at QR version 40-L. ML-DSA-44 saves 889 signature
+bytes per page compared with ML-DSA-65. Each code in a multipart set
+includes a 40-byte chunk header. These are transport limits. Placement and
+optical recovery may require more codes or an appended sheet.
+
+| Record | Bytes before content | One QR | Two QRs | Four QRs |
+| --- | ---: | ---: | ---: | ---: |
+| v3 Ed25519 | 85 | 2,868 | 5,741 | 11,567 |
+| v6 ML-DSA-65 | 3,330 | Cannot fit | 2,496 | 8,322 |
+| v7 ML-DSA-44 | 2,441 | 512 | 3,385 | 9,211 |
+
+Subtract 36 bytes per record for multipage PDFs. For an issuer DID,
+subtract one byte plus the length of the identifier. These deductions
+apply once per page, regardless of the number of chunks.
 
 First construct the complete record above. If it exceeds the maximum
 QR byte payload (2,953 bytes at version 40-L), split that record into raw byte chunks.
@@ -139,7 +161,7 @@ Every chunk has this header:
 
 | Field | Bytes | Meaning |
 | --- | ---: | --- |
-| Magic/version | 4 | ASCII `QRC3` for `QRS3`, `QRC6` for `QRS6` |
+| Magic/version | 4 | ASCII `QRC3` for `QRS3`, `QRC6` for `QRS6` or `QRC7` for `QRS7` |
 | Set digest | 32 | SHA-256 of the complete encoded record |
 | Chunk index | 2 | Zero based |
 | Chunk count | 2 | 2–4,096; index must be below count |
@@ -154,9 +176,11 @@ before interpreting or decompressing the reconstructed record, then verify its
 signature with the selected trusted key. A matching set digest alone is never
 authentication.
 
-Single-QR records need no stored grouping ID. Their displayed/collection ID is
-derived from the existing signature. Multipart IDs come from the set digest.
-Neither is an additional signed document-ID field.
+QRed uses `S-` plus the complete unpadded Base64URL signature as the
+internal record ID for deduplication and exact PDF verification. A single
+v3 QR uses that same ID for display. A single v7 QR uses `H-` followed by
+the lowercase hexadecimal SHA-256 digest of the raw signature for display.
+Multipart IDs come from the set digest. These IDs add no bytes to the seal.
 
 ## QR size, recovery, and copyable strings
 
@@ -183,20 +207,21 @@ layout and optical recovery. Navigation uses a separate `https://qred.org/` QR o
 its footer when using footer seals, or placed on its watermark when it fits.
 Every sealed page retains the “Verify at QRED.ORG” text.
 
-Copyable strings use `https://qred.org/#QRED3:<Base64URL-of-binary-payload>`
-or `https://qred.org/#QRED6:<Base64URL-of-binary-payload>`. A custom bootstrap
+Copyable strings use the prefix in the record table above, for example
+`https://qred.org/#QRED7:<Base64URL-of-binary-payload>`. A custom bootstrap
 URL changes only the copyable link. Image recovery returns the canonical
-default link. Bare strings starting with the corresponding `QRED3:` or
-`QRED6:` also work. Base64URL must be canonical and unpadded. The prefix,
-chunk version and reassembled record version must agree.
+default link. Bare strings starting with `QRED3:`, `QRED6:` or `QRED7:` also
+work. Base64URL must be canonical and unpadded. The prefix, chunk version
+and reassembled record version must agree.
 
 ## Bounds, compression, and compatibility
 
 Canonical text is limited to 8 MiB per page. Compressed input is limited to that
 size plus 64 KiB. Enforce decompression output bounds while streaming, validate
 the zlib Adler-32 or gzip CRC32/length, and reject malformed UTF-8, framing, flags, or indices.
-The largest full record is the compressed limit plus 121 bytes for v3 or
-3,366 bytes for v6, plus up to 257 bytes for the optional identifier.
+The largest full record is the compressed limit plus 121 bytes for v3,
+3,366 bytes for v6 or 2,477 bytes for v7, plus up to 257 bytes for the
+optional identifier.
 Automatic encoding compares plaintext and zlib by QR count, then actual binary
 payload bytes; plaintext wins a tie. Zlib adds 6 container bytes once per page,
 12 fewer than gzip's 18 bytes. The native browser compressor chooses the level.
@@ -214,7 +239,8 @@ reduce the QR version.
 Deploy the stamper and every verifier route together, and refresh offline copies.
 Readers predating the issuer DID flag reject records that include it, even
 in QRED5 bundles. Earlier v3 or v6 records without the flag still verify.
-Older verifiers cannot authenticate v6, including v6 records inside QRED5 bundles.
+Readers need support for each local record version even inside QRED5 bundles.
+An older reader that supports ML-DSA-65 still needs an update for ML-DSA-44.
 QR images from the retired post-terminator padding format are intentionally
 unsupported and must be re-sealed. Existing v3/v4 copyable strings can still be verified or re-encoded in ordinary
 byte-mode QRs. Current verifiers still
@@ -227,8 +253,9 @@ path remains. Unknown QR content can still be displayed without being verified.
 
 ## Verification coverage
 
-Tests include independent Node Ed25519 verification, timestamp/key/context/text
-tampering, replacement zlib/gzip streams, malformed headers, Unicode/BOM recovery,
+Node independently verifies Ed25519, ML-DSA-44 and ML-DSA-65 signatures.
+The suites cover timestamp/key/context/text tampering, replacement zlib/gzip
+streams, malformed headers, Unicode/BOM recovery,
 missing/duplicate/mixed chunks, forged grouping digests, identical PDF pages,
 capacity boundaries, saved-PDF recovery at 200/300 dpi, camera damage correction,
 all verifier routes, and workflows with network access blocked.

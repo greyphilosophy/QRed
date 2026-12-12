@@ -24,13 +24,13 @@ Account and private-key sealing share `pdf/sealingCompletion.js` for the final d
 
 `useSigningKeys.js` owns the form's in-memory key values, derivation, generation, import/export, replacement confirmation and status. `signingKeys.js` provides the underlying cryptographic and file-format operations. The form retains key-field rendering and validates the key pair again when sealing.
 
-`signatureProfile.js` maps record versions to algorithms and signature sizes. [Local key files](COMPACT_SEALS_V3.md#local-key-files) select Ed25519 (v3) or ML-DSA-65 (v6) for the page records and the final PDF receipt. Both verifiers require a matching key. Account attestations retain their separate Ed25519 trust path (v4).
+`signatureProfile.js` maps record versions to algorithms and signature sizes. [Local key files](COMPACT_SEALS_V3.md#local-key-files) select Ed25519 (v3), ML-DSA-65 (v6) or ML-DSA-44 (v7) for the page records and the final PDF receipt. Both verifiers require a matching key. Account attestations retain their separate Ed25519 trust path (v4).
 
 ### Optional public key discovery
 
 The [external key profile](EXTERNAL_KEYS.md) keeps address planning,
 consent, retrieval and assertion-key parsing separate from signature
-verification. Both verifier routes check local v3/v6 records and the main
+verification. Both verifier routes check local v3/v6/v7 records and the main
 app also checks supported W3C barcodes. The public key file, signed issuer
 list, account pins and mdoc certificate store retain their own trust rules.
 An external lookup neither writes to them nor authorizes an issuer.

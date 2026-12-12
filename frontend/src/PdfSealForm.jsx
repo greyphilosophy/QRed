@@ -7,7 +7,7 @@ import { createSealingAttempt } from "./pdf/sealingAttempt.js";
 import { PdfToolsLoadError } from "./pdf/loadPdfTools.js";
 import { usePreparedAccountSeal } from "./pdf/usePreparedAccountSeal.js";
 import { deriveSigningPublicKey, validateSigningKeyPair } from "./signingKeys.js";
-import { ED25519, ML_DSA_65 } from "./signatureProfile.js";
+import { ED25519, ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
 import { planLookup, supportedDidMethods } from "./external/providers.js";
 import { useSigningKeys } from "./useSigningKeys.js";
 import { checkAccountSignInStatus, attestPagesWithAccount } from "./accountSealing.js";
@@ -400,12 +400,18 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           <select id="signing-algorithm" disabled={keys.busy || loading} value={keys.newAlgorithm}
             onChange={event => keys.setNewAlgorithm(event.target.value)} aria-describedby="signing-algorithm-help">
             <option value={ED25519}>Ed25519 · Compact</option>
-            <option value={ML_DSA_65}>ML-DSA-65 · Post-quantum</option>
+            <optgroup label="Post-quantum">
+              <option value={ML_DSA_44}>ML-DSA-44 · Smaller signatures</option>
+              <option value={ML_DSA_65}>ML-DSA-65 · Higher security</option>
+            </optgroup>
           </select>
           <small className="seal-key-help" id="signing-algorithm-help" aria-live="polite">
-            {(keys.newAlgorithm === ML_DSA_65 || keys.algorithm === ML_DSA_65) &&
+            {keys.newAlgorithm === ML_DSA_44 &&
+              "With ML-DSA-44, a short record can fit in one QR code. Longer records may need extra codes or seal sheets. "}
+            {keys.newAlgorithm === ML_DSA_65 &&
               "ML-DSA-65 needs at least two QR codes and may add seal sheets. "}
-            {keys.algorithm && keys.newAlgorithm !== keys.algorithm && "Generate a new pair to switch algorithms."}
+            {keys.algorithm && keys.newAlgorithm !== keys.algorithm &&
+              `Your current key still uses ${keys.algorithm}. Generate a new pair to switch algorithms.`}
           </small>
           <button type="button" className="seal-secondary-action" onClick={keys.generate} disabled={keys.busy || loading}>
             {keys.busy ? "Preparing keys..." : "Generate key pair"}
@@ -425,7 +431,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           spellCheck={false}
           disabled={keys.busy || loading}
         />
-        <small id="private-key-help" className="seal-key-help">Keep secret. Raw 32-byte Ed25519 seed in Base64 or Base64URL, or a QRed ML-DSA-65 private key including its prefix.</small>
+        <small id="private-key-help" className="seal-key-help">Keep secret. Raw 32-byte Ed25519 seed in Base64 or Base64URL, or a QRed ML-DSA-44 or ML-DSA-65 private key including its prefix.</small>
         <div className="seal-key-actions">
           <button type="button" className="seal-secondary-action" onClick={keys.toggleVisibility}>
             {keys.visible ? "Hide private key" : "Show private key"}

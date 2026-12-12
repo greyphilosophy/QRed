@@ -120,9 +120,12 @@ describe("adaptive transport fallback accounting", () => {
     expect(first).toEqual(original);
   }, 20_000);
 
-  it("routes an oversized ML-DSA-65 record directly to the complete backup", async () => {
-    const pair = await generateSigningKeyPair("ML-DSA-65");
-    const content = "a".repeat(9000);
+  it.each([
+    ["ML-DSA-65", "6", 9000],
+    ["ML-DSA-44", "7", 9212],
+  ])("routes an oversized %s record directly to the complete backup", async (algorithm, version, length) => {
+    const pair = await generateSigningKeyPair(algorithm);
+    const content = "a".repeat(length);
     const first = await createQRedSeals({ ...pair, content, encodingStrategy: "plaintext",
       maxPageSeals: 4096, pageContext: { pageNumber: 1, pageCount: 1 } });
     expect(first.seals).toHaveLength(5);
@@ -131,7 +134,7 @@ describe("adaptive transport fallback accounting", () => {
     expect(preflight.checks).toEqual([]);
     expect(result.sheetCount).toBe(1);
     expect(await verifySealCollection(result.sheetSeals, pair.publicKey))
-      .toMatchObject([{ status: "VALID", version: "6", content }]);
+      .toMatchObject([{ status: "VALID", version, content }]);
   }, 20_000);
 
   // A sheet can expose only the first four of many chunks. Never turn

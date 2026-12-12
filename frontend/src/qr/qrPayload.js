@@ -1,5 +1,5 @@
 import { Inflate } from "pako/lib/inflate.js";
-import { decodeTransport, MAX_SEAL_TEXT_BYTES, qrPayloadBytes, qrPayloadText, strictUtf8 } from "../sealFormat.js";
+import { decodeTransport, isSealFragment, MAX_SEAL_TEXT_BYTES, qrPayloadBytes, qrPayloadText, strictUtf8 } from "../sealFormat.js";
 import { decodePageEvidence } from "../pageEvidence.js";
 
 export const QRED_ENTRY_TEXT = "QRED.ORG";
@@ -9,7 +9,7 @@ export function isQRedEntryLink(text) {
 }
 
 export function isQRedSealText(text) {
-  return typeof text === "string" && /^(?:[^#]*#)?QRED[3456]:/.test(text);
+  return typeof text === "string" && isSealFragment(text.slice(text.indexOf("#") + 1));
 }
 
 export function isMdocEngagement(text) {

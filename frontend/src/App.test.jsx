@@ -342,21 +342,25 @@ describe("App PDF signing keys", () => {
     expect(window.confirm).not.toHaveBeenCalled();
   });
 
-  it("keeps the ML-DSA-65 key label through downloads, import and local verification", async () => {
+  it.each([
+    ["ML-DSA-44", /can fit in one QR code/],
+    ["ML-DSA-65", /at least two QR codes/],
+  ])("keeps the %s key label through downloads, import and local verification", async (algorithm, sizeHint) => {
     const selectPublicKey = vi.fn();
     render(<PdfSealForm onUsePublicKey={selectPublicKey} />);
     chooseOfflineSealing();
     const selector = screen.getByLabelText("New key algorithm");
     expect(selector.value).toBe("Ed25519");
-    fireEvent.change(selector, { target: { value: "ML-DSA-65" } });
-    expect(screen.getByText(/at least two QR codes/)).toBeTruthy();
+    fireEvent.change(selector, { target: { value: algorithm } });
+    expect(screen.getByText(sizeHint)).toBeTruthy();
     const keys = await generateKeys();
-    expect(keys.privateKey).toMatch(/^QRed-ML-DSA-65-private:/);
-    expect(keys.publicKey).toMatch(/^QRed-ML-DSA-65-public:/);
+    expect(keys.privateKey.startsWith(`QRed-${algorithm}-private:`)).toBe(true);
+    expect(keys.publicKey.startsWith(`QRed-${algorithm}-public:`)).toBe(true);
 
     // Changing the next key's algorithm must never relabel the current seed.
     fireEvent.change(selector, { target: { value: "Ed25519" } });
-    expect(screen.getByText("Signing with ML-DSA-65.")).toBeTruthy();
+    expect(screen.getByText(`Signing with ${algorithm}.`)).toBeTruthy();
+    expect(screen.getByText(/Generate a new pair to switch algorithms/).textContent).toContain(algorithm);
     // Drain both delayed key downloads here so their releases cannot hit a later PDF test's URL mock.
     vi.useFakeTimers();
     try {
@@ -368,15 +372,15 @@ describe("App PDF signing keys", () => {
       vi.useRealTimers();
     }
     expect(HTMLAnchorElement.prototype.click.mock.instances.map(link => link.download))
-      .toEqual(["qred-ml-dsa-65-public-key.txt", "qred-ml-dsa-65-private-key.txt"]);
+      .toEqual(["public", "private"].map(kind => `qred-${algorithm.toLowerCase()}-${kind}-key.txt`));
     expect(await readBlob(URL.createObjectURL.mock.calls[0][0])).toBe(keys.publicKey + "\n");
     const saved = keyFile(URL.createObjectURL.mock.calls[1][0], "private.txt");
     cleanup();
     render(<PdfSealForm onUsePublicKey={selectPublicKey} />);
     chooseOfflineSealing();
     fireEvent.change(screen.getByLabelText("Open private key file"), { target: { files: [saved] } });
-    await screen.findByText("Signing with ML-DSA-65.");
-    expect(screen.getByLabelText("New key algorithm").value).toBe("ML-DSA-65");
+    await screen.findByText(`Signing with ${algorithm}.`);
+    expect(screen.getByLabelText("New key algorithm").value).toBe(algorithm);
     expect(screen.getByLabelText("Private Key").value).toBe(keys.privateKey);
     fireEvent.click(screen.getByRole("button", { name: "Use public key to verify" }));
     expect(selectPublicKey).toHaveBeenCalledWith(keys.publicKey);

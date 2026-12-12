@@ -110,8 +110,12 @@ class TestKeyGenerationImportAndSignatureVerification:
         expect(page.locator("#resultStatus")).to_have_text("Seal authenticated")
         expect(page.locator("#resultContent")).to_contain_text("Testing client-side sealing")
 
-    def test_ml_dsa_key_files_and_exact_pdf_offline(self, context, simple_pdf_path, tmp_path):
-        """Recover a multipart seal from PDF pixels before supplying the trusted key."""
+    @pytest.mark.parametrize("profile,version,receipt", [
+        ("ML-DSA-44", "7", b"%QRED-FINAL-PDF-3 "),
+        ("ML-DSA-65", "6", b"%QRED-FINAL-PDF-2 "),
+    ], ids=["ML-DSA-44", "ML-DSA-65"])
+    def test_ml_dsa_key_files_and_exact_pdf_offline(self, context, simple_pdf_path, tmp_path, profile, version, receipt):
+        """Recover one or more seals from PDF pixels before supplying the trusted key."""
         guard = OfflineNetworkGuard(context)
         page = context.new_page()
         page.goto(BASE_URL, wait_until="networkidle")
@@ -120,25 +124,33 @@ class TestKeyGenerationImportAndSignatureVerification:
         private_mode.click()
         algorithm = page.get_by_label("New key algorithm", exact=True)
         expect(algorithm).to_have_value("Ed25519")
-        algorithm.select_option("ML-DSA-65")
+        algorithm.select_option(profile)
         page.get_by_role("button", name="Generate key pair", exact=True).click()
         status = page.locator("#signing-key-status")
         expect(status).to_contain_text("Key pair generated.")
         for kind in ("private", "public"):
             with page.expect_download() as download:
                 page.get_by_role("button", name=f"Save {kind} key", exact=True).click()
-            assert download.value.suggested_filename == f"qred-ml-dsa-65-{kind}-key.txt"
+            assert download.value.suggested_filename == f"qred-{profile.lower()}-{kind}-key.txt"
             download.value.save_as(tmp_path / download.value.suggested_filename)
 
         page.get_by_role("button", name="Finish & clear", exact=True).click()
         show_sealer(page)
         private_mode.click()
-        page.get_by_label("Open private key file", exact=True).set_input_files(tmp_path / "qred-ml-dsa-65-private-key.txt")
+        page.get_by_label("Open private key file", exact=True).set_input_files(tmp_path / f"qred-{profile.lower()}-private-key.txt")
         expect(status).to_contain_text("Private key opened.")
+        expect(algorithm).to_have_value(profile)
+        # Changing the next key's settings must leave the imported pair in force.
+        algorithm.select_option("ML-DSA-65" if profile == "ML-DSA-44" else "ML-DSA-44")
+        expect(page.get_by_text(f"Signing with {profile}.", exact=True)).to_be_visible()
         sealed, result = stamp_and_save(page, simple_pdf_path, tmp_path / "sealed.pdf")
-        assert result["algorithm"] == "ML-DSA-65"
-        assert len(result["seals"]) >= 2
-        assert b"%QRED-FINAL-PDF-2 " in sealed.read_bytes()
+        assert result["algorithm"] == profile
+        assert result["version"] == version
+        if profile == "ML-DSA-44":
+            assert len(result["seals"]) == 1
+        else:
+            assert len(result["seals"]) >= 2
+        assert receipt in sealed.read_bytes()
         page.get_by_role("button", name="Finish & clear", exact=True).click()
 
         prepare_text_for_offline(page)
@@ -149,14 +161,16 @@ class TestKeyGenerationImportAndSignatureVerification:
         page.get_by_label("Open PDF to verify", exact=True).set_input_files(sealed)
         proof = page.get_by_role("region", name="PDF file verification", exact=True)
         expect(proof).to_have_attribute("data-status", "untrusted", timeout=90000)
+        if profile == "ML-DSA-44":
+            expect(page.get_by_text("Found 1 QRed seal across 1 of 1 PDF pages.", exact=True)).to_be_visible()
         expect(page.get_by_role("heading", name="UNVERIFIED", exact=True)).to_be_visible()
         key_picker = page.get_by_label("Open issuer public key file", exact=True)
         expect(key_picker).to_be_visible()
-        key_picker.set_input_files(tmp_path / "qred-ml-dsa-65-public-key.txt")
+        key_picker.set_input_files(tmp_path / f"qred-{profile.lower()}-public-key.txt")
         expect(proof).to_have_attribute("data-status", "matched", timeout=30000)
         signer = proof.get_by_role("region", name="Signer information")
         expect(signer).to_contain_text(result["key_id"])
-        expect(signer).to_contain_text("ML-DSA-65")
+        expect(signer).to_contain_text(profile)
         expect(page.locator(".verification-result pre")).to_contain_text("Testing client-side sealing")
 
         # A previously matched PDF must lose that verdict when the recipient

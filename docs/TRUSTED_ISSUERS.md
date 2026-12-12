@@ -29,7 +29,7 @@ attestation. It conveys no authority over the document's subject matter.
 After a native v4 signature verifies, [accountIssuer.js](../frontend/src/registry/accountIssuer.js)
 requires the exact key ID and full public key in both the entry and
 [installation pins](../frontend/src/trustedAuthorities.json). Exactly one
-active issuer and an active key must cover the signed time. Local v3 and v6 signatures
+active issuer and an active key must cover the signed time. Local v3, v6 and v7 signatures
 and W3C proofs never consult this list. Attestation attribution
 describes a historical signature and makes no claim of live status.
 

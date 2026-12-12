@@ -52,7 +52,7 @@ identify a document or its recipient.
 
 ## How a lookup works
 
-1. Try local verification first. The optional signed [v3/v6 identifier](COMPACT_SEALS_V3.md#record-layout)
+1. Try local verification first. The optional signed [v3/v6/v7 identifier](COMPACT_SEALS_V3.md#record-layout)
    or a recipient-supplied DID provides a lookup address. The native
    eight-byte key ID alone cannot locate a DID. Account seals and mdocs
    have separate trust mechanisms.
@@ -117,10 +117,13 @@ Never follow service endpoints, remote contexts or additional key URLs.
 | Key | Accepted representation | Use |
 | --- | --- | --- |
 | Ed25519 | Multikey, Ed25519VerificationKey2020, Ed25519VerificationKey2018 or OKP JWK | Native v3 |
-| ML-DSA-65 | AKP JWK with `alg` set to `ML-DSA-65` and a public `pub` value | Native v6 |
+| ML-DSA-44 | AKP JWK with `alg` set to `ML-DSA-44` and `pub` encoding the 1,312-byte public key | Native v7 |
+| ML-DSA-65 | AKP JWK with `alg` set to `ML-DSA-65` and `pub` encoding the 1,952-byte public key | Native v6 |
 | P-256 | Multikey or EC JWK | Supported W3C proofs |
 
-JWK methods use `JsonWebKey` or `JsonWebKey2020`. Native seals require the
+JWK methods use `JsonWebKey` or `JsonWebKey2020`. For ML-DSA, copy just the
+unpadded Base64URL text after the [public key prefix](COMPACT_SEALS_V3.md#local-key-files)
+into `pub`. Keep the private seed secret. Native seals require the
 record's algorithm, exactly one matching key ID and a valid signature
 under the full key. Success establishes a match with the key published
 by that source.

@@ -91,6 +91,23 @@ it("reads embedded, relative and referenced methods and normalizes keys for exis
   await expect(lookup(web + "#missing", doc)).resolves.toEqual([]);
 });
 
+it("requires the declared ML-DSA parameter set and canonical public JWK bytes", async () => {
+  const jwk = generateKeyPairSync("ml-dsa-44").publicKey.export({ format: "jwk" });
+  const resolve = publicKeyJwk => lookup(web + "#pq", {
+    id: web, assertionMethod: [{ id: "#pq", type: "JsonWebKey", controller: web, publicKeyJwk }],
+  });
+  await expect(resolve(jwk)).resolves.toEqual([
+    { id: web + "#pq", algorithm: "ML-DSA-44", publicKey: "QRed-ML-DSA-44-public:" + jwk.pub },
+  ]);
+  for (const change of [
+    { alg: "ML-DSA-65" }, { pub: [jwk.pub] }, { pub: jwk.pub + "\n" },
+    { pub: jwk.pub.slice(0, -1) + "B" }, { priv: "secret" },
+  ]) await expect(resolve({ ...jwk, ...change })).rejects.toThrow();
+  for (const change of [{ alg: undefined }, { alg: "ML-DSA-87" }, { kty: "OKP" }]) {
+    await expect(resolve({ ...jwk, ...change })).resolves.toEqual([]);
+  }
+});
+
 // An authentication key may enable sign-in without permission to issue signed assertions.
 it("requires an active assertion key belonging to the exact DID", async () => {
   const doc = record(web);

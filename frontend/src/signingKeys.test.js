@@ -48,8 +48,8 @@ describe("Ed25519 signing keys", () => {
     }
   });
 
-  it("keeps raw Ed25519 seeds whose Base64URL happens to start with the ML-DSA label", async () => {
-    const seed = "QRed-ML-DSA-65-".padEnd(43, "A");
+  it.each(["44", "65"])("keeps raw Ed25519 seeds whose Base64URL happens to start with the ML-DSA-%s label", async size => {
+    const seed = `QRed-ML-DSA-${size}-`.padEnd(43, "A");
     expect(decodeSigningKey(seed, "private")).toHaveLength(32);
     expect(await deriveSigningPublicKey(seed)).toHaveLength(43);
   });
@@ -177,25 +177,28 @@ describe("verification key files", () => {
   });
 });
 
-describe("ML-DSA-65 signing keys", () => {
+describe.each([
+  ["ML-DSA-44", 1312, "ML-DSA-65"],
+  ["ML-DSA-65", 1952, "ML-DSA-44"],
+])("%s signing keys", (algorithm, length, otherAlgorithm) => {
   it("imports an independent Node key pair and preserves the labels on both exports", async () => {
-    const { priv, pub } = generateKeyPairSync("ml-dsa-65").privateKey.export({ format: "jwk" });
-    const privateKey = "QRed-ML-DSA-65-private:" + priv, publicKey = "QRed-ML-DSA-65-public:" + pub;
-    const seed = new File(["\uFEFF" + privateKey + "\n"], "QRED-ML-DSA-65-PRIVATE-KEY (2).TXT");
+    const { priv, pub } = generateKeyPairSync(algorithm.toLowerCase()).privateKey.export({ format: "jwk" });
+    const privateKey = `QRed-${algorithm}-private:${priv}`, publicKey = `QRed-${algorithm}-public:${pub}`;
+    const seed = new File(["\uFEFF" + privateKey + "\n"], `QRED-${algorithm}-PRIVATE-KEY (2).TXT`);
     expect(await readSigningKeyFile(seed, "private")).toBe(privateKey);
     expect(await deriveSigningPublicKey(privateKey)).toBe(publicKey);
     expect(await readVerificationKeyFile(seed)).toEqual({ publicKey, derivedFromPrivateKey: true });
     expect(await readVerificationKeyFile(new File([publicKey], "issuer.txt"))).toEqual({ publicKey, derivedFromPrivateKey: false });
-    expect(decodeSigningKey(publicKey, "public")).toHaveLength(1952);
+    expect(decodeSigningKey(publicKey, "public")).toHaveLength(length);
     expect(decodeSigningKey(privateKey, "private")).toHaveLength(32);
   });
 
   it("keeps the algorithm and role bound to the key even for renamed files", async () => {
-    const pair = await generateSigningKeyPair("ML-DSA-65");
-    const other = await generateSigningKeyPair("ML-DSA-65");
+    const pair = await generateSigningKeyPair(algorithm);
+    const other = await generateSigningKeyPair(algorithm);
     expect(pair.privateKey).not.toBe(other.privateKey);
     await expect(generateSigningKeyPair("ML-KEM")).rejects.toThrow(/Unsupported/);
-    for (const wrong of [other.publicKey, publicKey]) {
+    for (const wrong of [other.publicKey, publicKey, (await generateSigningKeyPair(otherAlgorithm)).publicKey]) {
       await expect(validateSigningKeyPair({ ...pair, publicKey: wrong })).rejects.toThrow(/does not match/);
     }
     await expect(validateSigningKeyPair({ ...pair, privateKey })).rejects.toThrow(/does not match/);
@@ -203,11 +206,13 @@ describe("ML-DSA-65 signing keys", () => {
     await expect(readVerificationKeyFile(new File([pair.privateKey], "issuer.txt"))).rejects.toThrow(/public/);
     // A stripped ML-DSA seed is the same length as an Ed25519 seed.
     const stripped = pair.privateKey.split(":")[1];
-    const wrongName = "qred-ml-dsa-65-private-key.txt";
+    const wrongName = `qred-${algorithm.toLowerCase()}-private-key.txt`;
+    const switched = pair.privateKey.replace(algorithm, otherAlgorithm);
+    await expect(readSigningKeyFile(new File([switched], wrongName), "private")).rejects.toThrow(/algorithm/);
     await expect(readSigningKeyFile(new File([stripped], wrongName), "private")).rejects.toThrow(/algorithm/);
     await expect(readVerificationKeyFile(new File([pair.publicKey], "qred-ed25519-public-key.txt"))).rejects.toThrow(/algorithm/);
     for (const invalid of [pair.publicKey + "=", pair.publicKey.slice(0, -1), pair.publicKey.split(":")[1],
-      pair.publicKey.replace("65", "44"), pair.publicKey.slice(0, -1) + "B"]) {
+      pair.publicKey.replace(algorithm, otherAlgorithm), pair.publicKey.slice(0, -1) + "B"]) {
       expect(() => decodeSigningKey(invalid, "public")).toThrow();
     }
   });

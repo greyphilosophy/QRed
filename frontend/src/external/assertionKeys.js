@@ -2,7 +2,7 @@ import { Point } from "@noble/ed25519";
 import { decode as fromBase58, encode as toBase58 } from "base58-universal";
 import { decodeBase64Url, encodeBase64Url } from "../byteCodec.js";
 import { token } from "../registry/identifiers.js";
-import { ED25519, ML_DSA_65 } from "../signatureProfile.js";
+import { ED25519, ML_DSA_44, ML_DSA_65 } from "../signatureProfile.js";
 import { normalizeSigningKey } from "../signingKeys.js";
 
 const MAX_METHODS = 64;
@@ -44,9 +44,11 @@ function jwkKey(jwk) {
     check(alg === undefined || alg === "ES256");
     return p256(Uint8Array.of(4, ...coordinate(x), ...coordinate(y)));
   }
-  if (kty === "AKP" && alg === ML_DSA_65) {
-    check(typeof pub === "string" && pub.length === 2603);
-    return { algorithm: ML_DSA_65, publicKey: normalizeSigningKey("QRed-ML-DSA-65-public:" + pub, "public") };
+  if (kty === "AKP" && (alg === ML_DSA_44 || alg === ML_DSA_65)) {
+    check(typeof pub === "string");
+    const publicKey = `QRed-${alg}-public:${pub}`;
+    check(normalizeSigningKey(publicKey, "public") === publicKey);
+    return { algorithm: alg, publicKey };
   }
   return null;
 }

@@ -273,10 +273,10 @@ it.each([
   expect(document.getElementById("issuerKeyControls").open).toBe(false);
 });
 
-it("opens the standalone key picker and rechecks an ML-DSA-65 bundle without querying the demo key", async () => {
+it.each(["ML-DSA-44", "ML-DSA-65"])("opens the standalone key picker and rechecks a %s bundle without querying the demo key", async algorithm => {
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
-  const keys = await generateSigningKeyPair("ML-DSA-65");
+  const keys = await generateSigningKeyPair(algorithm);
   const page = await createQRedSeals({ content: "Fictional shipment", ...keys,
     pageContext: { pageNumber: 1, pageCount: 1 } });
   const { seals } = await createDocumentBundle([page]);
@@ -289,7 +289,7 @@ it("opens the standalone key picker and rechecks an ML-DSA-65 bundle without que
     { name: "issuer.txt", size: keys.publicKey.length, text: async () => keys.publicKey },
   ] } });
   expect(document.getElementById("resultStatus").textContent).toBe("Seal authenticated");
-  expect(document.getElementById("resultMeta").textContent).toContain("Signature algorithm: ML-DSA-65");
+  expect(document.getElementById("resultMeta").textContent).toContain(`Signature algorithm: ${algorithm}`);
   expect(document.getElementById("resultContent").textContent).toBe("Fictional shipment");
   expect(fetch).not.toHaveBeenCalled();
 });

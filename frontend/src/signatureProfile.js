@@ -1,24 +1,36 @@
 // The record version fixes one signature algorithm, including its wire size.
 // Version 5 is a transport for page records and has no signature of its own.
+export const ML_DSA_44 = "ML-DSA-44";
 export const ML_DSA_65 = "ML-DSA-65";
 export const ED25519 = "Ed25519";
 
+const localProfiles = new Map([
+  ["3", { algorithm: ED25519, bytes: 64 }],
+  ["6", { algorithm: ML_DSA_65, bytes: 3309 }],
+  ["7", { algorithm: ML_DSA_44, bytes: 2420 }],
+]);
+
 export function isLocalSealVersion(version) {
-  return version === "3" || version === "6";
+  return localProfiles.has(version);
 }
 
 export function localSealVersion(algorithm) {
-  if (algorithm === ED25519) return "3";
-  if (algorithm === ML_DSA_65) return "6";
+  for (const [version, profile] of localProfiles) {
+    if (profile.algorithm === algorithm) return version;
+  }
   throw new Error("Unsupported local signature algorithm");
 }
 
+function profileFor(version) {
+  const profile = localProfiles.get(version === "4" ? "3" : version);
+  if (!profile) throw new Error("Unsupported signature version");
+  return profile;
+}
+
 export function signatureAlgorithm(version) {
-  if (version === "3" || version === "4") return ED25519;
-  if (version === "6") return ML_DSA_65;
-  throw new Error("Unsupported signature version");
+  return profileFor(version).algorithm;
 }
 
 export function signatureBytes(version) {
-  return signatureAlgorithm(version) === ML_DSA_65 ? 3309 : 64;
+  return profileFor(version).bytes;
 }

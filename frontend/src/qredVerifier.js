@@ -5,11 +5,11 @@
  * This file keeps only seal parsing, signature verification, and the public API facade.
  */
 import { decodePageEvidence } from "./pageEvidence.js";
-import { isLocalSealVersion } from "./signatureProfile.js";
+import { ED25519, isLocalSealVersion } from "./signatureProfile.js";
 import { verifySignature } from "./signingKeys.js";
 import { decompressBytes, MAX_SEAL_TEXT_BYTES } from "./sealCompression.js";
 import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
-import { bytesEqual, bytesToHex, concatenate, decodeEnvelope, decodeTransport, encodeBase64Url, MAX_ENVELOPE_BYTES,
+import { bytesEqual, bytesToHex, concatenate, decodeEnvelope, decodeTransport, encodeBase64Url, isSealFragment, MAX_ENVELOPE_BYTES, pageDocumentId,
   qrPayloadBytes, sha256, strictUtf8 } from "./sealFormat.js";
 import { qredPayloadFromScanResult } from "./qr/qrPayload.js";
 import { tokenizeDocumentText, compareWordSequences, compareDocumentText } from "./qr/qrTextDiff.js";
@@ -71,7 +71,7 @@ export function qredPayloadFromPhotoScanResult(_imageData, _width, _height, scan
 export function decodeSeal(sealString) {
   if (typeof sealString !== "string") return null;
   const fragment = sealString.includes("#") ? sealString.slice(sealString.indexOf("#") + 1) : sealString;
-  if (!/^QRED[3456]:/.test(fragment)) return null;
+  if (!isSealFragment(fragment)) return null;
   try { return decodeTransport(qrPayloadBytes(sealString)); } catch { return null; }
 }
 
@@ -106,8 +106,7 @@ export async function verifyQRedSeals(seals, publicKey, authorities = trustedAut
         const metadataPages = await decodeDocumentBundle(record);
         const pages = [];
         for (const metadata of metadataPages) {
-          const id = metadata.version === "6" ? `H-${bytesToHex(await sha256(metadata.signature))}` : `S-${encodeBase64Url(metadata.signature)}`;
-          pages.push({ ...await verifyPageEnvelope(metadata, id, true, publicKey, authorities, options), bundle_id: first.document_id });
+          pages.push({ ...await verifyPageEnvelope(metadata, pageDocumentId(metadata), true, publicKey, authorities, options), bundle_id: first.document_id });
         }
         const status = pages.every(page => page.status === "VALID") ? "VALID"
           : pages.some(page => page.status === "INVALID" || page.status === "ERROR") ? "INVALID" : "UNVERIFIED";
@@ -143,7 +142,7 @@ async function verifyPageEnvelope(metadata, documentId, sealSheet, publicKey, au
   const external = !publicKey && externalKey?.scope && externalKey.scope === lookupScope(result);
   if (metadata.version === "4") publicKey = authorities[metadata.key_id];
   else if (external) publicKey = externalKey.publicKey;
-  else if (demoKeyOnly && metadata.version === "6") publicKey = "";
+  else if (demoKeyOnly && metadata.algorithm !== ED25519) publicKey = "";
   const missing = () => ({ ...result, status: "UNVERIFIED", error_message: "No trusted public key available for signature verification" });
   if (!publicKey?.trim()) return missing();
   let isValid = false;

@@ -95,6 +95,25 @@ it("keeps a first-page QR and inherited watermark on their original pages and is
   expect(newPage.content).toContain("Delivery 509");
 }, 90000);
 
+it("authenticates a single ML-DSA-44 seal from a rendered page without a backup sheet", async () => {
+  const file = await fixture(["Delivery 2037"]);
+  const pair = await generateSigningKeyPair("ML-DSA-44");
+  const result = await sealPdfInBrowser({ ...pair, file });
+  expect(result.sheetCount).toBe(0);
+  expect(result.watermarkLayout[0].boxes).toHaveLength(1);
+  expect(result.pageSealStrings[0]).toHaveLength(1);
+  const image = await withPdfDocument(result.blob, doc => renderPdfPage(doc, 1));
+  const { seals } = await scanPdfPage(image);
+  expect(seals).toEqual(result.pageSealStrings[0]);
+  const verifiedPages = await verifySealCollection(seals, pair.publicKey);
+  expect(verifiedPages).toMatchObject([
+    { version: "7", status: "VALID", signature_valid: true, page_number: 1, content: "Delivery 2037" },
+  ]);
+  const receipt = inspectFinalPdfReceipt(new Uint8Array(await result.blob.arrayBuffer()));
+  expect(await verifyFinalPdfReceipt(receipt, { publicKey: pair.publicKey, verifiedPages }))
+    .toMatchObject({ status: "matched", mode: 7, originalPages: 1, finalPages: 1 });
+}, 30_000);
+
 it("replans when the signing algorithm changes and authenticates ML-DSA-65 pages from a backup sheet", async () => {
   const pdf = await PDFDocument.create();
   pdf.addPage([300, 340]).drawText("Delivery 2037", { x: 25, y: 306, size: 10 });
