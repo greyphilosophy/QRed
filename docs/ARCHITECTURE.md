@@ -37,6 +37,10 @@ The resolver binds a single matching key to the approved source. Each
 format verifies its own signature locally. The public key file, signed issuer
 list, account pins and mdoc certificate store retain their own trust rules.
 An external lookup neither writes to them nor authorizes an issuer.
+Both verifier routes can use [remembered public keys](EXTERNAL_KEYS.md#remembered-public-keys)
+after separate opt-in. The full verified key travels with its page in memory
+under a symbol so JSON exports omit it. The personal list is independent of
+published authority pins and the temporary online result.
 
 ### Verify a saved PDF or photographed paper
 
@@ -194,7 +198,9 @@ the requesting origin, nonce and response key. See [OpenID4VP 1.0, Appendix
 B.2.6.2](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#section-B.2.6.2).
 
 Issuer authentication, trust and device possession are separate outcomes.
-File imports supply no live challenge. Revocation is unchecked. A verifier can
+File imports supply no live challenge. The [offline signer revocation check](TRUSTED_ISSUERS.md#mobile-license-signer-revocations)
+only applies to a matching authority and document signer certificate.
+Individual credential revocation is unchecked. A verifier can
 pair an mdoc with a separately supplied photo, camera capture or PDF page.
 The original-page camera is shared with detached QRed seal checks. The
 credential field-review screen is shared with the W3C reader. It runs OCR

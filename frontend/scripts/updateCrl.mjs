@@ -1,0 +1,200 @@
+import { createHash, X509Certificate } from "node:crypto";
+import { copyFileSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { Enumerated, fromBER, Integer } from "asn1js";
+import { Certificate, CertificateRevocationList } from "pkijs";
+import { parseJson } from "../src/parseJson.js";
+import { readBounded } from "../src/registry/transport.js";
+
+const directory = join(import.meta.dirname, "../src/registry/crl");
+const maxBytes = 128 * 1024;
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+const encode = value => Buffer.from(JSON.stringify(value, null, 2) + "\n");
+const read = path => readFileSync(join(directory, path));
+const publications = new Map([
+  ["aeca3c4494a6b66ad32805ce9391388fd3b4b0890e420ea62fc2b097cea23c5d",
+    "https://crl.dmv.ca.gov/iaca/root"],
+  ["6468ba616a6de1f543bf16e9c75882a64df2d0bb7e38b197caf2441dbc60e232",
+    "https://DWS.Colorado.Gov/Mobile/Revocations/4d2f1ad4680742d1966962ad8e3201af.crl"],
+  ["9181aaa38802325b25e6d5aac973370aafc1a1561c4f1bae03a8bcf0bdaac0fc",
+    "https://ws.drives.ga.gov/WebServices/NA/GSP/certificate/revocation/revocations.crl"],
+  ["df00a6e5292b5bd0975f6b08026f94e8399be13bb302a21255071b6127711209",
+    "https://ws.drives.ga.gov/WebServices/NA/GSp/crl/crl/revocations/91c5e8d55ef74536901c66f95d73e107.crl"],
+  ["d0f9f9ac7ec847c245b5d7ba106c31dd727b31c8c5e658a153bde83af5c347cf",
+    "https://cars.dojmt.gov/gwpub/MobileCredential/Certificates/Revocations/32596dd2d20f483c974a38ca107d543e.crl"],
+  ["c7878ed308233358da7055768a0c20a9dafeda0856eb88c330d2b6658460bce3",
+    "https://services.mvd.newmexico.gov/services/external/crl/getList/dae1a7ad12ff4b4ab00880244876d90f.crl"],
+  ["0d3985a06928690e240320838ea1d3b8bac183888254cc9fe25671c8f9ab4760",
+    "https://mdlcrl.dps.ohio.gov/crl/5fcbfff2-7ac0-48c0-ac96-ff2775ed2b44.crl"],
+]);
+
+function check(ok, reason) {
+  if (!ok) throw Error("CRL " + reason);
+}
+
+function parse(bytes, Type) {
+  check(bytes.length > 0 && bytes.length <= maxBytes, "size");
+  const asn = fromBER(bytes, { encodingRules: "DER", maxDepth: 24, maxNodes: 16384 });
+  check(asn.offset === bytes.length, "DER");
+  return new Type({ schema: asn.result });
+}
+
+function authorities() {
+  const originals = parseJson(read("../universal-verify/trust-list.json")).map(row => row.certificates[0].data);
+  const additions = parseJson(read("../state-mdl/authorities.json")).filter(row => row.certificate)
+    .map(row => Buffer.from(row.certificate, "base64"));
+  const roots = [...originals, ...additions].map(data => new X509Certificate(data));
+  return Array.from(publications, ([issuerSha256, source]) => {
+    const root = roots.find(candidate => sha256(candidate.raw) === issuerSha256);
+    check(root?.ca && root.checkIssued(root) && root.verify(root.publicKey), "missing pinned authority");
+    const cert = parse(root.raw, Certificate);
+    const extension = oid => cert.extensions.find(ext => ext.extnID === oid)?.parsedValue;
+    const points = extension("2.5.29.31").distributionPoints;
+    check(points.length === 1 && points[0].distributionPoint[0].value === source &&
+      (extension("2.5.29.15").valueBlock.valueHexView[0] & 2), "authority scope");
+    const key = extension("2.5.29.14").valueBlock.valueHexView;
+    const issuerId = "x509_aki:" + Buffer.from(key).toString("base64url");
+    const subject = oid => cert.subject.typesAndValues.find(field => field.type === oid)?.value.valueBlock.value;
+    const issuer = subject("2.5.4.10"), province = subject("2.5.4.8");
+    check(issuer && /^US-[A-Z]{2}$/.test(province), "authority identity");
+    return { cert, metadata: { issuer, issuerId, issuerSha256, province, source } };
+  });
+}
+
+function unsigned(integer) {
+  const bytes = integer?.valueBlock?.valueHexView;
+  check(integer instanceof Integer && bytes.length > 0 && bytes.length <= 20 && bytes[0] < 128, "integer");
+  return BigInt("0x" + Buffer.from(bytes).toString("hex"));
+}
+
+function serialsOf(list, issued) {
+  const serials = new Set();
+  for (const row of list.revokedCertificates ?? []) {
+    const serial = unsigned(row.userCertificate).toString(16);
+    check(serial !== "0" && !serials.has(serial) && row.revocationDate.value <= issued, "entry");
+    if (row.crlEntryExtensions) {
+      const extensions = row.crlEntryExtensions.extensions;
+      const [reason] = extensions;
+      check(extensions.length === 1 && !reason.critical && reason.extnID === "2.5.29.21" &&
+        reason.parsedValue instanceof Enumerated &&
+        [0, 1, 2, 3, 4, 5, 6, 9, 10].includes(reason.parsedValue.valueBlock.valueDec), "entry scope");
+    }
+    serials.add(serial);
+  }
+  return [...serials].sort();
+}
+
+export function inspectList(list, { cert, metadata }, checkedAt) {
+  check(list.version === 1 && list.signature.isEqual(list.signatureAlgorithm) &&
+    list.signature.algorithmId === "1.2.840.10045.4.3.2" && list.signature.algorithmParams === undefined &&
+    list.signatureValue.valueBlock.unusedBits === 0, "signature algorithm");
+  const extensions = list.crlExtensions?.extensions;
+  const aki = extensions?.find(e => e.extnID === "2.5.29.35")?.parsedValue;
+  const number = extensions?.find(e => e.extnID === "2.5.29.20")?.parsedValue;
+  check(extensions?.length === 2 && extensions.every(ext => !ext.critical) && aki?.keyIdentifier && number,
+    "expected complete direct list with a number and authority key identifier");
+  const key = Buffer.from(aki.keyIdentifier.valueBlock.valueHexView);
+  check(metadata.issuerId === "x509_aki:" + key.toString("base64url") && list.issuer.isEqual(cert.subject), "issuer");
+  if (aki.authorityCertSerialNumber || aki.authorityCertIssuer) {
+    check(aki.authorityCertSerialNumber?.isEqual(cert.serialNumber) && aki.authorityCertIssuer?.length === 1 &&
+      aki.authorityCertIssuer[0].value.isEqual(cert.issuer), "authority reference");
+  }
+  const issued = list.thisUpdate.value, expires = list.nextUpdate?.value;
+  const checked = new Date(checkedAt);
+  check(checked.toISOString() === checkedAt && cert.notBefore.value <= issued && expires <= cert.notAfter.value &&
+    issued <= checked && checked < expires && expires - issued <= 100 * 86400000, "time window");
+  return { ...metadata, thisUpdate: issued.toISOString(), nextUpdate: expires.toISOString(), checkedAt,
+    number: unsigned(number).toString(), serials: serialsOf(list, issued) };
+}
+
+async function authenticate(bytes, authority, checkedAt) {
+  const list = parse(bytes, CertificateRevocationList);
+  const details = inspectList(list, authority, checkedAt);
+  check(Buffer.from(list.toSchema(true).toBER()).equals(bytes) &&
+    await list.verify({ issuerCertificate: authority.cert }), "signature");
+  return { ...details, der: Buffer.from(bytes).toString("base64") };
+}
+
+export function readSnapshot() {
+  return { bytes: read("lists.json"), release: parseJson(read("release.json")) };
+}
+
+export async function checkSnapshot({ bytes, release }, roots = authorities()) {
+  check(release.sha256 === sha256(bytes) && new Date(release.checkedAt).toISOString() === release.checkedAt &&
+    Object.keys(release).length === 2, "release metadata");
+  const rows = parseJson(bytes);
+  check(Array.isArray(rows) && rows.length === roots.length, "missing source");
+  const verified = await Promise.all(roots.map((authority, index) => {
+    const row = rows[index];
+    check(typeof row.der === "string" && row.checkedAt <= release.checkedAt, "stored data");
+    return authenticate(Buffer.from(row.der, "base64"), authority, row.checkedAt);
+  }));
+  check(encode(verified).equals(bytes), "derived data mismatch");
+  return verified;
+}
+
+function toDer(bytes) {
+  if (bytes[0] === 0x30) return bytes;
+  const pem = /^-----BEGIN X509 CRL-----\r?\n([A-Za-z0-9+/\r\n]+={0,2})\r?\n-----END X509 CRL-----\s*$/.exec(
+    Buffer.from(bytes).toString("latin1"));
+  check(pem, "format");
+  const der = Buffer.from(pem[1], "base64");
+  check(der.toString("base64") === pem[1].replace(/[\r\n]/g, ""), "PEM data");
+  return der;
+}
+
+export function chooseNewer(previous, proposed) {
+  if (previous.der === proposed.der) return previous;
+  check(BigInt(proposed.number) > BigInt(previous.number) && proposed.thisUpdate > previous.thisUpdate,
+    "rollback or reissued number");
+  return proposed;
+}
+
+export async function update(current, fetcher = fetch, now = new Date(), warn = console.warn) {
+  const roots = authorities();
+  const previous = await checkSnapshot(current, roots);
+  const checkedAt = now.toISOString();
+  check(checkedAt >= current.release.checkedAt, "clock rollback");
+  const outcomes = await Promise.allSettled(roots.map(async (root, i) => {
+    const response = await fetcher(root.metadata.source, {
+      signal: AbortSignal.timeout(20000), credentials: "omit", redirect: "error",
+    });
+    const next = await authenticate(toDer(await readBounded(response, maxBytes)), root, checkedAt);
+    return chooseNewer(previous[i], next);
+  }));
+  const lists = outcomes.map((result, i) => {
+    if (result.status === "fulfilled") return result.value;
+    warn("::warning::Unavailable, stale or invalid CRL. Retaining reviewed copy for " + roots[i].metadata.source);
+    return previous[i];
+  });
+  check(outcomes.some(result => result.status === "fulfilled"), "all sources failed");
+  const bytes = encode(lists), release = { checkedAt, sha256: sha256(bytes) };
+  return release.sha256 === current.release.sha256 ? null : { bytes, release };
+}
+
+function save({ bytes, release }) {
+  const stage = mkdtempSync(join(directory, ".update-"));
+  const lists = join(directory, "lists.json");
+  try {
+    copyFileSync(lists, join(stage, "previous"));
+    writeFileSync(join(stage, "lists"), bytes);
+    writeFileSync(join(stage, "release"), encode(release));
+    renameSync(join(stage, "lists"), lists);
+    try { renameSync(join(stage, "release"), join(directory, "release.json")); }
+    catch (error) { renameSync(join(stage, "previous"), lists); throw error; }
+  } finally { rmSync(stage, { recursive: true, force: true }); }
+}
+
+if (import.meta.main) {
+  const mode = process.argv[2] ?? "--check";
+  check(process.argv.length <= 3 && ["--check", "--update"].includes(mode), "expected --check or --update");
+  if (mode === "--update") {
+    const next = await update(readSnapshot());
+    if (next) {
+      await checkSnapshot(next);
+      save(next);
+    }
+  }
+  const lists = await checkSnapshot(readSnapshot());
+  console.log("Verified", lists.length, "signed document signer revocation lists");
+}

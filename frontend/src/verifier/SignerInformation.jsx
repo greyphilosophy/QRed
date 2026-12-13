@@ -1,4 +1,7 @@
 import { useId, useMemo, useState } from "react";
+import { ExternalLookup } from "../external/ExternalLookup.jsx";
+import { lookupTarget, nativeVerificationKey } from "../external/nativeKey.js";
+import { RememberKey } from "../personal/RememberedKeys.jsx";
 import { DotGovContext } from "../registry/DotGovContext.jsx";
 import { IDENTITY_PROVIDERS } from "../authProviders.js";
 import "./signerInformation.css";
@@ -13,22 +16,25 @@ function signerInformation(results) {
     const timestamp = result.metadata_authenticated === true ? result.timestamp : null;
     const document = result.document_root ?? (identity ? result.record_id : null);
     const source = result.externalSource;
-    const scope = JSON.stringify([document, result.algorithm, result.key_id, timestamp, identity, issuer, source]);
-    if (!groups.has(scope)) groups.set(scope, { scope, identity, issuer, source, timestamp, algorithm: result.algorithm, keyId: result.key_id, pages: [] });
+    const key = result[nativeVerificationKey];
+    const scope = JSON.stringify([document, result.algorithm, result.key_id, timestamp, identity, issuer, source, key]);
+    if (!groups.has(scope)) groups.set(scope, { scope, identity, issuer, source, key, timestamp, algorithm: result.algorithm, keyId: result.key_id, pages: [] });
     groups.get(scope).pages.push(result.page_number);
     pageCount++;
   }
   return { groups: [...groups.values()], scope: JSON.stringify([...groups.keys()].sort()), pageCount };
 }
 
-export function useSignerReview(results) {
+export function useSignerReview(results, onExternalKeys) {
   const info = useMemo(() => signerInformation(results), [results]);
   const [answers, setAnswers] = useState(() => new Map());
   function answer(scope, value) {
     setAnswers(previous => new Map(previous).set(scope, value));
   }
   const concern = info.groups.some(group => needsConfirmation(answers.get(group.scope)));
-  return { ...info, answers, answer, concern, external: info.groups.some(group => group.source) };
+  const saved = info.groups.some(group => group.key?.remembered);
+  const recheck = saved && onExternalKeys && lookupTarget(results, { recheck: true });
+  return { ...info, answers, answer, concern, saved, recheck, onExternalKeys, external: info.groups.some(group => group.source) };
 }
 
 function needsConfirmation(answer) {
@@ -58,7 +64,7 @@ function Account({ identity, issuer, provider, answer, onAnswer }) {
   </>;
 }
 
-function Signer({ group: { identity, issuer, source, timestamp, algorithm, keyId, pages }, multiple, answer, onAnswer }) {
+function Signer({ group: { identity, issuer, source, key, timestamp, algorithm, keyId, pages }, multiple, answer, onAnswer }) {
   const provider = identity && IDENTITY_PROVIDERS[identity.provider]?.label;
   return <div className="signer-entry">
     {multiple && pages.every(Number.isInteger) && <strong>Page{pages.length === 1 ? "" : "s"} {pages.join(", ")}</strong>}
@@ -67,7 +73,7 @@ function Signer({ group: { identity, issuer, source, timestamp, algorithm, keyId
       ? <Account identity={identity} issuer={issuer} provider={provider} answer={answer} onAnswer={onAnswer} /> : <>
       <div className="signer-name">Signing key ID{keyId && <> · <code>{keyId}</code></>}</div>
       {algorithm && <div className="photo-note">Signature algorithm · {algorithm}</div>}
-      {source ? <>
+      {key?.remembered ? <p>Signature verified with a key remembered in this browser. Check the label with the signer. Current ownership and authority are unconfirmed.</p> : source ? <>
         {source.account ? <>
           <p>Signature matches a key listed by <strong>{source.provider} <bdi dir="ltr">@{source.account}</bdi></strong>.</p>
           <div className="photo-note">Key source · <bdi>{source.host}</bdi></div>
@@ -81,6 +87,7 @@ function Signer({ group: { identity, issuer, source, timestamp, algorithm, keyId
             ? "Check the account independently. A key listing cannot prove who signed or whether they may issue this document."
             : "Check this identifier with the issuer through a trusted channel."}</p>
       </> : <p>This key alone cannot identify a person. Confirm who supplied the public key through a trusted channel.</p>}
+      {key && <RememberKey publicKey={key.publicKey} savedOnly={key.remembered} source={source} />}
     </>}
     {timestamp && <p className="photo-note">Sealed <time dateTime={timestamp}>{sealTime.format(new Date(timestamp))}</time>
       {identity ? " (attestation server clock)" : " (signer’s clock)"}</p>}
@@ -94,6 +101,10 @@ export function SignerInformation({ info, headingRef, onContinue }) {
     {onContinue && !info.groups.some(group => group.identity) && <p>Check who sealed the document before reviewing {info.pageCount} authenticated page{info.pageCount === 1 ? "" : "s"}.</p>}
     {info.groups.map(group => <Signer key={group.scope} group={group} multiple={info.groups.length > 1}
       answer={info.answers.get(group.scope)} onAnswer={value => info.answer(group.scope, value)} />)}
+    {info.recheck && <details key={info.recheck.scope}>
+      <summary>Recheck key online</summary>
+      <ExternalLookup plan={info.recheck.plan} algorithm={info.recheck.reference.algorithm} onKeys={info.onExternalKeys} />
+    </details>}
     {onContinue && <button type="button" onClick={onContinue}>Continue to page review</button>}
   </section>;
 }

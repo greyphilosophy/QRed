@@ -402,7 +402,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [pdf-home, pdf-standalone, printed-visual-other, auth-and-corrupt, network-privacy, photo-intensive, photo-other, camera-capture, scanner-integration, scanner-workflow, sealing-ocr-browser, exact-pdf-browser, deployment-document, deployment-scanning-and-new-tests]
+        shard: [pdf-home, pdf-standalone, printed-visual-other, auth-and-corrupt, network-privacy, photo-intensive, photo-other, camera-capture, scanner-integration, scanner-workflow, sealing-ocr-browser, exact-pdf-browser, deployment-document, signing-keys, deployment-scanning-and-new-tests]
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
@@ -425,7 +425,7 @@ jobs:
           set -euo pipefail
           (
             case "$SHARD" in
-              auth-and-corrupt|photo-intensive|photo-other|camera-capture|sealing-ocr-browser|exact-pdf-browser|deployment-scanning-and-new-tests) exit 0 ;;
+              auth-and-corrupt|photo-intensive|photo-other|camera-capture|sealing-ocr-browser|exact-pdf-browser|signing-keys|deployment-scanning-and-new-tests) exit 0 ;;
             esac
             if ! command -v pdftoppm >/dev/null; then
               sudo apt-get install -y poppler-utils || {

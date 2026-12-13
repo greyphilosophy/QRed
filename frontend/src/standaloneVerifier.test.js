@@ -14,6 +14,7 @@ import { readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFa
 import { createQrFrameScanner } from "./qr/scanQrImage.js";
 import { createLiveScanWorker, scanPhotoInWorker } from "./qr/photoScanClient.js";
 import { mountPhotoScanProgress } from "./qr/mountPhotoScanProgress.js";
+import { rememberKey, rememberedKeyFor, rememberedKey, editRememberedKey } from "./personal/rememberedKeys.js";
 import { isHealthCardScan } from "./qr/qrPayload.js";
 import { qrFrameAction } from "./qr/decodePhoto.js";
 import * as verifier from "./qredVerifier.js";
@@ -69,7 +70,7 @@ function loadStandalone(overrides = {}) {
     terminate() { this.stopped = true; }
   });
   const bindings = {
-    isLocalSealVersion, isHealthCardScan,
+    isLocalSealVersion, isHealthCardScan, rememberedKeyFor,
     authProvider, startCameraSession, observePageScanGuide, createLiveScanWorker, readVerificationKeyFile, createVerificationSession, collectionProgressMessage, createPdfFileCheck, ...verifier, decodeQRedSeal: verifier.decodeSeal,
     preparePhotoScanner: vi.fn(), scanPhotoInWorker, readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto,
     createScanPhotoCollection: callback => createScanPhotoCollection(callback, async () => new Blob(["frame"], { type: "image/png" })),
@@ -105,6 +106,51 @@ it("retains known PDF page bounds when routing imported pages into standalone te
   });
   await submitPage(seals[0], { width: 400, height: 600 }, { pdfPage: true, replaceImage: true });
   expect(update.mock.lastCall[2].photos).toMatchObject([{ pdfPage: true, documentId: verifier.decodeSeal(seals[0]).document_id }]);
+});
+
+it.each(["photo", "pdf"])("removes a remembered %s result immediately and rechecks without a request", async kind => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("Blob", NodeBlob);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ clearRect() {} });
+  const canonical = publicKey.replace(/=$/, "");
+  const { seals } = await createQRedSeals({ content: "Parcel", privateKey, publicKey,
+    pageContext: { pageNumber: 1, pageCount: 1, documentRoot: "ba".repeat(32) } });
+  const update = vi.fn();
+  let submit, check;
+  loadStandalone({
+    mountPdfSealInput: (_element, callback) => { submit = callback; return { update: vi.fn() }; },
+    mountPhotoTextVerification: () => ({ update, prepare: vi.fn(), clear: vi.fn() }),
+    createPdfFileCheck: options => {
+      check = createPdfFileCheck({ ...options, scan: async (_file, callbacks) => {
+        await callbacks.onSeal(seals[0], null, { pdfPageNumber: 1 });
+        return { sealCount: 1, pagesWithSeals: 1, pageCount: 1, missingPages: [], failedPages: [] };
+      } });
+      return check;
+    },
+  });
+  try {
+    rememberKey(canonical, "Parcel office");
+    if (kind === "photo") await submit(seals[0]);
+    else {
+      const pdf = await PDFDocument.create();
+      pdf.addPage([300, 400]);
+      const file = await attachFinalPdfReceipt(await pdf.save(), { privateKey, publicKey,
+        verifiedPages: await verifySealCollection(seals, publicKey) });
+      await check.openFile(file);
+      expect(check.getSnapshot().receiptStatus).toBe("matched");
+    }
+    const status = document.getElementById("resultStatus");
+    expect(status.textContent).toBe("Seal authenticated");
+    editRememberedKey(rememberedKey(canonical), null);
+    // Removing the only saved key must clear the old conclusion before asynchronous rechecking.
+    const recheck = update.mock.lastCall[4].onKeyRemoved();
+    expect(status.textContent).toBe("");
+    expect(check.getSnapshot().proof).toBeNull();
+    await recheck;
+    expect(status.textContent).toBe("UNVERIFIED");
+    expect(fetch).not.toHaveBeenCalled();
+  } finally { localStorage.clear(); }
 });
 
 it("limits an online key to the active standalone document and rejects stale answers", async () => {

@@ -1,11 +1,14 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { fromBER, PrintableString } from "asn1js";
+import { fromBER, Integer, OctetString, PrintableString } from "asn1js";
 import { decode, encode, Tagged } from "cborg";
-import { AttributeTypeAndValue, Certificate, RelativeDistinguishedNames } from "pkijs";
+import { AttributeTypeAndValue, Certificate, CertificateRevocationList, RelativeDistinguishedNames } from "pkijs";
 import { afterEach, expect, it, vi } from "vitest";
 import { readFixture } from "../testSupport/fixtureFiles.js";
 import { readCbor } from "./cbor.js";
+import { checkDocumentSigner } from "./certificates.js";
+import { RevokedSignerError, signerRevocation } from "./signerRevocation.js";
+import * as stateMdl from "./stateMdl.js";
 import * as mobileTrustData from "./mobileTrustData.js";
 import { verifyMdoc, MAX_MDOC_BYTES } from "./verify.js";
 
@@ -64,15 +67,17 @@ function subject(name, state) {
 }
 
 // Issue a disposable chain for the Annex D public key, preserving the real signed MSO and disclosures.
-async function enrolledExample(state = "US-AZ") {
+async function enrolledExample(state = "US-AZ", serial, usage) {
   const { envelope, auth } = example();
   const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   const iaca = new Certificate({ schema: fromBER(root).result });
   iaca.subject = iaca.issuer = subject("Fictional IACA", state);
+  if (usage) iaca.extensions.find(ext => ext.extnID === "2.5.29.15").extnValue = new OctetString({ valueHex: usage });
   await iaca.subjectPublicKeyInfo.importKey(keys.publicKey);
   await iaca.sign(keys.privateKey, "SHA-256");
   const leaf = new Certificate({ schema: fromBER(auth[1].get(33)).result });
   leaf.subject = subject("Fictional signer", state);
+  if (serial) leaf.serialNumber = new Integer({ valueHex: serial });
   leaf.issuer = iaca.subject;
   await leaf.sign(keys.privateKey, "SHA-256");
   auth[1].set(33, new Uint8Array(leaf.toSchema().toBER()));
@@ -136,6 +141,24 @@ it("uses the direct state source when the same certificate also appears in Unive
   await expect(verifyMdoc(bytes, { now })).resolves.toMatchObject({ issuerTrusted: false });
   expect(network).not.toHaveBeenCalled();
 });
+
+it.each([["US-OH", 0], ["US-PR", 0], ["US-OH", 0x80]])(
+  "limits nine-bit Key Usage to pinned %s authorities with a clear ninth bit (%i)", async (province, ninth) => {
+    const { envelope, entry, certificate } = await enrolledExample(province, undefined, Uint8Array.of(3, 3, 7, 6, ninth));
+    const bytes = encode(envelope);
+    const state = mobileTrustData.stateAuthorities.find(row => row.province === province);
+    const sha256 = createHash("sha256").update(Buffer.from(certificate, "base64")).digest("hex");
+    vi.spyOn(mobileTrustData, "stateAuthorities", "get").mockReturnValue([{ ...state, issuerId: entry.issuer_id, sha256 }]);
+    vi.spyOn(mobileTrustData, "trustList", "get").mockReturnValue([{ ...entry, name: state.issuer }]);
+    // Fresh metadata alone cannot grant a replacement root the special encoding exception.
+    await expect(verifyMdoc(bytes, { now })).resolves.toMatchObject({ issuerTrusted: false });
+    vi.spyOn(stateMdl, "paddedUsagePins", "get").mockReturnValue({ [province]: sha256 });
+    await expect(verifyMdoc(bytes, { now })).resolves.toMatchObject(ninth ?
+      { issuerTrusted: false } : { issuerTrusted: true, issuerName: state.issuer, issuerSource: { sha256 } });
+    await expect(verifyMdoc(bytes, { now, trustAnchors: [{ ...anchor, certificate }] }))
+      .resolves.toMatchObject({ issuerTrusted: false });
+  }
+);
 
 it("withholds attribution when the authority and a valid chain belong to different states", async () => {
   const { envelope, entry } = await enrolledExample("US-CA");
@@ -265,4 +288,62 @@ it("bounds depth, aggregate CBOR tokens and declared lengths before processing c
   expect(() => readCbor(Buffer.concat([Buffer.alloc(32, 0x81), Buffer.of(0)]))).toThrow();
   expect(() => readCbor(Buffer.of(0x9a, 0xff, 0xff, 0xff, 0xff))).toThrow();
   expect(() => readCbor(encode(new Uint8Array(MAX_MDOC_BYTES)))).toThrow();
+});
+
+it("links every packaged signer list to its own issuer, including rotated roots", async () => {
+  expect(mobileTrustData.signerLists.length).toBeGreaterThan(0);
+  for (const list of mobileTrustData.signerLists) {
+    const roots = await stateMdl.publicMdlCandidates({ country: "US", province: list.province, docType, namespaces: [namespace] });
+    const authority = roots.find(row => row.issuerId === list.issuerId);
+    const crl = CertificateRevocationList.fromBER(Buffer.from(list.der, "base64"));
+    const serial = crl.revokedCertificates?.[0]?.userCertificate.valueBlock.valueHexView;
+    const check = await signerRevocation(authority, serial ?? Uint8Array.of(1), Date.parse(list.thisUpdate));
+    expect(check).toMatchObject({ source: list.source, status: serial ? "revoked" : "unlisted" });
+  }
+});
+
+it("checks the exact authority and full serial offline before releasing signed fields", async () => {
+  const network = vi.fn(() => { throw Error("Unexpected request"); });
+  vi.stubGlobal("fetch", network);
+  // The ASN.1 sign byte must not obscure the match. Converting these serials to Number would also lose the last bit.
+  const { envelope, auth, entry, certificate } = await enrolledExample("US-AZ",
+    Uint8Array.of(0, 0x80, 0, 0, 0, 0, 0, 0, 1));
+  const bytes = encode(envelope);
+  vi.spyOn(mobileTrustData, "trustList", "get").mockReturnValue([entry]);
+  const info = {
+    issuer: "Fictional IACA", source: "https://test.example/issuer.crl",
+    thisUpdate: "2021-01-01T00:00:00Z", nextUpdate: "2021-02-01T00:00:00Z",
+  };
+  const list = { ...info, issuerId: entry.issuer_id,
+    issuerSha256: createHash("sha256").update(Buffer.from(certificate, "base64")).digest("hex"),
+    serials: ["8000000000000000"] };
+  const source = vi.spyOn(mobileTrustData, "signerLists", "get").mockReturnValue([list]);
+  for (const [time, status] of [[now, "unlisted"], [now - 1, "future"], [Date.parse(info.nextUpdate), "stale"]]) {
+    const result = await verifyMdoc(bytes, { now: time });
+    expect(result.issuerTrusted).toBe(true);
+    expect(result.revocation).toEqual({ ...info, status });
+  }
+
+  const revoked = { ...list, serials: ["8000000000000001"] };
+  const rotated = { ...revoked, issuerSha256: "e".repeat(64) };
+  for (const other of [rotated, { ...revoked, issuerId: "x509_aki:other" }]) {
+    source.mockReturnValue([other]);
+    const result = await verifyMdoc(bytes, { now });
+    expect(result.issuerTrusted).toBe(true);
+    expect(result.revocation).toBeUndefined();
+  }
+  source.mockReturnValue([rotated, revoked]);
+  const leaf = auth[1].get(33);
+  const signer = await checkDocumentSigner([leaf], { docType, namespaces: [namespace], signed: now, now });
+  expect(signer).toMatchObject({ trusted: false, issuer: null, revocation: { status: "revoked" } });
+  for (const time of [now, now - 1, Date.parse(info.nextUpdate)]) {
+    // A stale list or an incorrect device clock cannot clear a known revocation.
+    await expect(verifyMdoc(bytes, { now: time })).rejects.toMatchObject({
+      revocation: { ...info, status: "revoked" },
+    });
+  }
+  await expect(verifyMdoc(bytes, { now })).rejects.toBeInstanceOf(RevokedSignerError);
+  auth[3][0] ^= 1;
+  await expect(verifyMdoc(encode(envelope), { now })).rejects.toMatchObject({ code: "signature" });
+  expect(network).not.toHaveBeenCalled();
 });

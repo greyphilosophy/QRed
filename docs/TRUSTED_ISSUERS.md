@@ -82,6 +82,26 @@ label boundary. CISA includes on-hold registrations. Its metadata says nothing
 about current control of a subdomain, the named individual, a signing key or
 the documents someone may issue. It never changes a trust decision.
 
+### Research Organization Registry
+
+The [ROR domain index](../frontend/src/registry/ror/domains.json) comes from the
+[public CC0 release](https://ror.readme.io/docs/data-dump). QRed uses the same
+verification conditions as for CISA. It matches a complete lower-case host
+against the `domains` field of active records, retains the display name and ROR
+ID and drops repeated domains. It never infers a domain from a website link,
+matches an unlisted subdomain or sends a request about a particular host.
+Keep the CISA parent registration separate when both apply. Organization
+metadata cannot establish identity, employment or authority.
+
+Run `node frontend/scripts/updateRor.mjs --update` using Node and Python 3.
+The updater resolves Zenodo concept 6347574 to a numeric release over HTTPS.
+It accepts open CC0 v2 releases and checks the version, size and published
+MD5 checksum before processing the ZIP's CSV with the Python standard library.
+The [release file](../frontend/src/registry/ror/release.json) records SHA-256
+digests of both the original archive and reduced index. These are reproducibility
+checks on unsigned data. An unchanged version requires only a metadata check.
+The offline `--check` and the app do not need Python.
+
 ### SMART Health Card directory
 
 `node frontend/scripts/updateVci.mjs --update` obtains the
@@ -159,21 +179,51 @@ To reproduce the checks from the repository root, use the pinned Node version.
 
 ### State certificate publications
 
-[Colorado](https://dmv.colorado.gov/applewallet) and
-[Georgia](https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id)
-publish public roots for mobile license verification. The [reviewed records](../frontend/src/registry/state-mdl/authorities.json)
-pin the source, publication month, archive and DER digests and key identifier.
-Colorado’s exact certificate is already in the Universal Verify source file.
-QRed independently checks it against the state pin. Georgia’s October 2026
+[Colorado](https://dmv.colorado.gov/applewallet),
+[Georgia](https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id),
+[Ohio](https://bmvonline.dps.ohio.gov/home/Certificate) and
+[Puerto Rico](https://www.idmovil.pr.gov/) publish mobile license roots.
+The [reviewed records](../frontend/src/registry/state-mdl/authorities.json)
+pin the source, available publication month, file and DER digests and key identifier.
+Colorado, Ohio and Puerto Rico reference certificates in Universal Verify.
+QRed independently verifies each against its jurisdiction’s pin.
+Ohio and Puerto Rico publish a nine-bit Key Usage field. Only those two
+exact DER digests may use that encoding, with only certificate signing and
+CRL signing set. This exception never applies to a leaf or local override. Georgia’s October 2026
 certificate supplements the prior listed root. The same document, namespace,
 jurisdiction, key and chain restrictions apply. A duplicate of the same
 certificate receives state attribution and counts once. Distinct matching
 roots leave the issuer unrecognized.
 
 `node frontend/scripts/updateStateMdl.mjs --update` compares the published
-links and archive hashes with the reviewed records. A changed link or archive
+links and download hashes with the reviewed records. A changed link or file
 requires independent inspection of the certificate, key identifier, validity
 and scope before updating the pins. The job cannot install a replacement.
+
+### Mobile license signer revocations
+
+The [offline lists](../frontend/src/registry/crl/lists.json) include each signed
+list in base64 DER and a reproducible index of document signer certificate
+serials. See the [release digest](../frontend/src/registry/crl/release.json).
+The initial sources cover California, Colorado, two Georgia authorities,
+Montana, New Mexico and Ohio. See About QRed for each source, publication,
+next scheduled update and inclusion dates.
+
+After installing frontend dependencies, run
+`node frontend/scripts/updateCrl.mjs --update`. Each HTTPS endpoint and
+authority digest is reviewed in [the updater](../frontend/scripts/updateCrl.mjs).
+Only complete, direct lists for that authority qualify. The updater checks
+authority identifiers, distribution point, signature, validity, number and
+serials. It rejects rollbacks. Failed sources retain their last reviewed
+copies while other sources can advance. If no source succeeds the job fails.
+The offline build rechecks the signed bytes and reproduces each index.
+No address from an imported document is fetched.
+
+A file or wallet result checks the verified signer certificate serial under
+the exact issuing root. Listed serials block disclosure, including when an
+update is overdue. The absence of a serial speaks only to that list as of
+publication. Future, outdated or missing lists leave current status unknown.
+Individual license revocation remains outside this check.
 
 ### Additional deployment authorities
 

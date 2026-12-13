@@ -1,6 +1,9 @@
 import { MobileTrustInfo } from "../mdoc/MobileTrustInfo.jsx";
 import { stateAuthorities, trustRelease } from "../mdoc/mobileTrustData.js";
+import lists from "./crl/lists.json" with { type: "json" };
+import revocations from "./crl/release.json" with { type: "json" };
 import domains from "./dotgov/release.json" with { type: "json" };
+import ror from "./ror/release.json" with { type: "json" };
 import vci from "./vci/release.json" with { type: "json" };
 
 const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
@@ -18,12 +21,35 @@ function Source({ title, links, children }) {
   </details>;
 }
 
+function UtcDate({ value }) {
+  return <time dateTime={value}>{date.format(new Date(value))}</time>;
+}
+
 function DirectoryDates({ release }) {
   return <p className="qred-directory-dates">
-    Published <time dateTime={release.publishedAt}>{date.format(new Date(release.publishedAt))}</time><br />
-    Checked for this QRed release <time dateTime={release.checkedAt}>{date.format(new Date(release.checkedAt))}</time><br />
+    {release.publishedAt && <>Published <UtcDate value={release.publishedAt} /><br /></>}
+    Checked for this QRed release <UtcDate value={release.checkedAt} /><br />
     List SHA-256<br /><code>{release.sha256}</code>
   </p>;
+}
+
+function RevocationLists() {
+  return <Source title="Mobile license signer revocations" links={[
+    ["/registry/crl/lists.json", "Signed lists and source records"],
+    ["/registry/crl/release.json", "Release and digest"],
+  ]}>
+    <p>These lists cover document signer certificates only. They cannot establish whether an individual license is valid.</p>
+    <p>QRed blocks listed certificates even after an update is due. Otherwise, a missing or out-of-date list leaves revocation status unknown.</p>
+    {lists.map(list => <p className="qred-directory-dates" key={list.issuerSha256}>
+      <strong><bdi>{list.issuer}</bdi></strong><br />
+      Root SHA-256 <code>{list.issuerSha256.slice(0, 12)}…</code> · List {list.number}<br />
+      Published <UtcDate value={list.thisUpdate} /><br />
+      Next update due <UtcDate value={list.nextUpdate} /><br />
+      Checked <UtcDate value={list.checkedAt} /><br />
+      <a href={list.source} target="_blank" rel="noopener noreferrer">Publisher’s list</a>
+    </p>)}
+    <DirectoryDates release={revocations} />
+  </Source>;
 }
 
 export function OfflineSources() {
@@ -40,14 +66,15 @@ export function OfflineSources() {
         <p>QRed uses selected authorities in this list for supported US mobile driver’s licenses. It checks signatures on this device without contacting the publisher.</p>
         <MobileTrustInfo provider="Universal Verify" release={trustRelease} />
       </Source>
-      <Source title="State sources for mobile licenses" links={[
+      <Source title="State and territory sources for mobile licenses" links={[
         ["/registry/state-mdl/authorities.json", "State records and digests"],
         ...stateAuthorities.map(state => [state.source, state.issuer]),
       ]}>
-        <p>QRed also checks certificates published directly by these states. A certificate present in both sources counts once.</p>
+        <p>QRed also checks certificates published directly by the issuing jurisdictions. A certificate present in both sources counts once.</p>
         {stateAuthorities.map(state =>
           <MobileTrustInfo key={state.sha256} provider={state.issuer} release={state} />)}
       </Source>
+      <RevocationLists />
       <Source title="SMART Health Card issuers" links={[
         ["/registry/vci/vci_snapshot.json", "Signed list"],
         ["/registry/vci/vci_snapshot.sig", "Signature"],
@@ -59,6 +86,15 @@ export function OfflineSources() {
         <p><strong>VCI Directory · The Commons Project</strong></p>
         <p>QRed checks the issuer address and signing key together using an unmodified copy of the signed directory. Individual entries can be older than the list. Your health card stays on this device.</p>
         <DirectoryDates release={vci} />
+      </Source>
+      <Source title="Organization domains" links={[
+        ["/registry/ror/domains.json", "Domain names and organizations"],
+        ["/registry/ror/release.json", "Release and digest"],
+        ["https://zenodo.org/records/" + ror.record, "ROR source on Zenodo (CC0)"],
+      ]}>
+        <p><strong>Research Organization Registry (ROR) v{ror.version}</strong></p>
+        <p>QRed shows an organization only when the exact domain matches a single active record. A match cannot establish employment, identity or permission to issue a document.</p>
+        <DirectoryDates release={ror} />
       </Source>
       <Source title="US government domains" links={[
         ["/registry/dotgov/domains.json", "Domain names and organizations"],

@@ -370,13 +370,13 @@
       <progress class="capture-readiness" id="captureReadiness" max="1" value="0" aria-label="Steady hold before automatic capture" hidden></progress>
 
       <div class="controls">
-        <button class="btn btn-primary" id="btnScan">Check document</button>
+        <button class="btn btn-primary" id="btnScan" disabled>Check document</button>
         <button class="btn btn-primary" id="btnCapture" hidden>Capture now</button>
         <select class="btn btn-secondary" id="scanTarget" aria-label="Scan target" hidden><option value="page">Whole page</option><option value="seal">Individual seal</option></select>
         <select class="btn btn-secondary" id="cameraFraming" aria-label="Camera framing" aria-describedby="cameraLightHint" hidden></select>
         <button class="btn btn-secondary" id="btnCameraLight" hidden aria-describedby="cameraLightHint">Flashlight off</button>
-        <button class="btn btn-secondary" id="btnChoosePhoto">Choose photo</button>
-        <button class="btn btn-secondary" id="btnBrowseFiles">Browse files</button>
+        <button class="btn btn-secondary" id="btnChoosePhoto" disabled>Choose photo</button>
+        <button class="btn btn-secondary" id="btnBrowseFiles" disabled>Browse files</button>
         <button class="btn btn-secondary" id="btnSavePhoto" hidden>Save scan photo</button>
         <input id="pagePhotoInput" type="file" accept="image/*" aria-label="Choose a high-resolution page photo" hidden>
       </div>
@@ -403,7 +403,7 @@
       <summary>Optional: issuer public key</summary>
       <p>If the issuer supplied a public key, open it before scanning or choosing a page. Obtain it through a trusted channel.</p>
       <label for="publicKeyFileInput" style="display:block; color: var(--text-dim); font-size: 0.85rem; margin-bottom: 0.35rem;">Open issuer public key file</label>
-      <input id="publicKeyFileInput" type="file" accept=".txt,text/plain" style="width:100%; margin-bottom:0.75rem;">
+      <input id="publicKeyFileInput" disabled type="file" accept=".txt,text/plain" style="width:100%; margin-bottom:0.75rem;">
       <p id="publicKeyFileStatus" role="status"></p>
     </details>
 
@@ -445,6 +445,7 @@
     import { createScanPhotoCollection } from "./src/verifier/scanPhotos.js";
     import { mountPdfSealInput } from "./src/verifier/mountPdfSealInput.jsx";
     import { readVerificationKeyFile } from "./src/signingKeys.js";
+    import { rememberedKeyFor } from "./src/personal/rememberedKeys.js";
     import { isHealthCardScan } from "./src/qr/qrPayload.js";
     import { isLocalSealVersion } from "./src/signatureProfile.js";
     import { authProvider } from "./src/authProviders.js";
@@ -500,6 +501,13 @@
       scanPhotos?.bindResults(snapshot.results);
       photoComparison.update(results || snapshot.results, snapshot.session, state.scanImages, state.isScanning, {
         pdfCheck: pdfFileCheck?.getSnapshot(),
+        onKeyRemoved: function() {
+          if (collection.getSnapshot().results !== snapshot.results) return;
+          clearResultDetails();
+          if (pdfFileCheck.hasSource()) return pdfFileCheck.reverify({ verify: verifyLocally });
+          photoComparison.clear();
+          return collection.verify(state.publicKey || state.defaultPublicKey || "", verifyLocally);
+        },
         onExternalKeys: publicKeyFileInput?.disabled ? undefined : (keys, plan, signal) => collection.useExternalKey(snapshot.results, keys, plan, signal, pdfFileCheck),
         verifying: snapshot.busy, publicKey: state.publicKey || state.defaultPublicKey || "",
         collectionProgress: snapshot.progress,
@@ -527,13 +535,16 @@
       });
     }
     updatePhotoComparison([]);
+    function clearResultDetails() {
+      ["resultStatus", "resultMeta", "resultContent", "errorMsg"].forEach(function(id) {
+        document.getElementById(id).textContent = "";
+      });
+    }
     function resetPdfResults({ retainKey = false } = {}) {
       state.captureEpoch++;
       photoComparison.clear(); scanPhotos.clear(); collection.reset({ retainKey });
       stopScanning();
-      ["resultStatus", "resultMeta", "resultContent", "errorMsg"].forEach(function(id) {
-        document.getElementById(id).textContent = "";
-      });
+      clearResultDetails();
       document.getElementById("resultView").classList.remove("visible");
       if (btnScan) btnScan.textContent = "Check document";
     }
@@ -653,9 +664,7 @@
       photoComparison.clear();
       stopScanning();
       btnScan.disabled = false;
-      ["resultStatus", "resultMeta", "resultContent", "errorMsg"].forEach(function(id) {
-        document.getElementById(id).textContent = "";
-      });
+      clearResultDetails();
       collection.clear();
       pdfInput.update(collection.getSnapshot().session);
       issuerKeyControls.open = false;
@@ -727,10 +736,14 @@
       return state.defaultKeysPromise;
     }
 
-    async function verifyWithDefaultKey(seals, publicKey) {
-      var result = await verifyQRedSeals(seals, publicKey, undefined, {
-        defaultKey: !state.publicKey, demoKeyOnly: !state.publicKey && state.demoKeyOnly,
+    function verifyLocally(seals, publicKey) {
+      return verifyQRedSeals(seals, publicKey, undefined, {
+        rememberedKeyFor, defaultKey: !state.publicKey, demoKeyOnly: !state.publicKey && state.demoKeyOnly,
       });
+    }
+
+    async function verifyWithDefaultKey(seals, publicKey) {
+      var result = await verifyLocally(seals, publicKey);
       if (publicKey || result.status !== "UNVERIFIED" || seals.some(function(seal) {
         return decodeQRedSeal(seal)?.version === "4";
       })) return result;
@@ -1140,6 +1153,10 @@
     function renderResultContent(rc, payload) {
       rc.textContent = payload.content || "(empty)";
     }
+
+    [btnScan, btnChoosePhoto, document.getElementById("btnBrowseFiles"), publicKeyFileInput].forEach(function(input) {
+      input.disabled = false;
+    });
 
     // ── Test API: exposed on window so page.evaluate() can call module-scoped code ──
     // NOTE: CI E2E tests call this hook with either:

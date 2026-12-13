@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../App.jsx";
 import { stateAuthorities, trustRelease } from "./mobileTrustData.js";
+import { RevokedSignerError } from "./signerRevocation.js";
 import { MAX_MDOC_BYTES, verifyMdoc } from "./verify.js";
 import { requestMdocAgeProof, supportsMdocWallet } from "./wallet.js";
 
@@ -167,4 +168,51 @@ it.each(["Finish & clear", "Back"])("cancels an outstanding wallet request on %s
   await act(async () => respond({ ...result, deviceAuthenticated: true }));
   expect(screen.queryByText(/wallet proved possession/)).toBeNull();
   expect(screen.queryByText("age_over_18")).toBeNull();
+});
+
+const list = {
+  issuer: "Fictional IACA", source: "https://issuer.example.test/mobile.crl",
+  thisUpdate: "2026-05-01T12:00:00Z", nextUpdate: "2026-06-15T12:00:00Z",
+};
+
+it.each([
+  ["unlisted", "not on the saved revocation list"],
+  ["future", "dated in the future"],
+  ["stale", "out of date"],
+])("distinguishes signer certificate status (%s) from individual credential status", async (status, message) => {
+  verifyMdoc.mockResolvedValue({ ...result, issuerTrusted: true, issuerName: "Example DMV", issuerSource,
+    revocation: { ...list, status } });
+  render(<App />);
+  const requests = fetch.mock.calls.length;
+  openFile({ name: "example.mdoc", size: 5, arrayBuffer: async () => new ArrayBuffer(5) });
+  await screen.findByText("Recognized issuer");
+  const check = screen.getByRole("region", { name: "ISO mdoc check" });
+  expect(check.textContent).toContain(message);
+  expect(check.textContent.includes("Signer certificate status is unknown")).toBe(status !== "unlisted");
+  expect(check.textContent).toContain("Individual credential status was not checked");
+  expect(check.textContent).not.toContain("Signer certificate revocation and individual credential status were not checked");
+  expect(check.textContent).toContain(list.issuer);
+  expect(check.textContent).toContain(list.source);
+  expect(check.querySelector('a[href="' + list.source + '"]')).toBeNull();
+  expect(check.querySelector('time[datetime="' + list.thisUpdate + '"]')).toBeTruthy();
+  expect(check.querySelector('time[datetime="' + list.nextUpdate + '"]')).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(requests);
+});
+
+it.each(["file", "wallet"])("withholds all fields on a revoked signer from a %s", async mode => {
+  supportsMdocWallet.mockReturnValue(true);
+  const error = new RevokedSignerError({ ...list, status: "revoked" });
+  verifyMdoc.mockRejectedValue(error);
+  requestMdocAgeProof.mockRejectedValue(error);
+  render(<App />);
+  const requests = fetch.mock.calls.length;
+  if (mode === "wallet") fireEvent.click(screen.getByRole("button", { name: "Check age 18+ with wallet" }));
+  else openFile({ name: "example.mdoc", size: 5, arrayBuffer: async () => new ArrayBuffer(5) });
+  expect((await screen.findByRole("alert")).textContent).toContain("Signer certificate revoked");
+  const check = screen.getByRole("region", { name: "ISO mdoc check" });
+  expect(check.textContent).toContain(list.issuer);
+  expect(check.textContent).toContain("May 1, 2026");
+  expect(check.textContent).toContain("Individual credential status was not checked");
+  expect(check.textContent).not.toMatch(/Age 18 or older|Recognized issuer|Issuer signature verified|Disclosed fields|Compare with paper/);
+  expect(fetch).toHaveBeenCalledTimes(requests);
 });

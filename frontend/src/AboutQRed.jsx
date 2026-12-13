@@ -1,3 +1,4 @@
+import { RememberedKeys } from "./personal/RememberedKeys.jsx";
 import { OfflineSources } from "./registry/OfflineSources.jsx";
 
 export function AboutQRed({ onPrepareOffline }) {
@@ -20,6 +21,7 @@ export function AboutQRed({ onPrepareOffline }) {
       </details>
       <details><summary>What happens to my files?</summary>
         <p>Your PDF, scan photos and SMART Health Cards are processed on your device. Creating seals with an online account sends your account details, fingerprints of the pages and finished file, file length, and page counts to QRed. The PDF itself stays on your device.</p>
+        <p>Only save a signing key on a device you trust. Anyone sharing this browser profile can see your labels. Finish &amp; clear leaves saved keys in place.</p>
         <p>If you approve an online key lookup, the displayed site can see the issuer identifier, your IP address and the time of the request. Confirm the identifier independently before you trust a signature.</p>
       </details>
       <details><summary>Can I use it offline?</summary>
@@ -27,6 +29,7 @@ export function AboutQRed({ onPrepareOffline }) {
         <button type="button" className="qred-secondary-action" onClick={onPrepareOffline}>Prepare for offline checking</button>
       </details>
     </div>
+    <RememberedKeys />
     <OfflineSources />
     <footer className="qred-policy-links" aria-label="QRed policies and project documentation">
       <nav aria-label="Policies and security information">

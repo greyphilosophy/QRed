@@ -4,7 +4,8 @@ import { PageEvidenceVerification } from "./PageEvidenceVerification.jsx";
 import { PageCameraCapture } from "./PageCameraCapture.jsx";
 import { createPageTextChecks } from "./pageTextChecks.js";
 import { ExternalLookup } from "../external/ExternalLookup.jsx";
-import { lookupTarget } from "../external/nativeKey.js";
+import { rememberedKeys, subscribeRememberedKeys } from "../personal/rememberedKeys.js";
+import { lookupTarget, nativeVerificationKey } from "../external/nativeKey.js";
 import { decodeSeal } from "../qredVerifier.js";
 import { photoProcessingMessage } from "./photoStatus.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
@@ -54,13 +55,20 @@ function documentReviewOrder(pages, queues, reviews) {
   return [...sealed, ...extra];
 }
 
-export function PhotoTextVerification({ session = 0, pdfCheck, ...props }) {
+export function PhotoTextVerification({ session = 0, pdfCheck, onKeyRemoved, ...props }) {
   const receiptHeading = useRef(null);
+  const saved = useSyncExternalStore(subscribeRememberedKeys, rememberedKeys);
+  const removed = props.results?.some(page => {
+    const key = page[nativeVerificationKey];
+    return key?.remembered && !saved.some(entry => entry.publicKey === key.publicKey);
+  });
+  useEffect(() => { if (removed) onKeyRemoved?.(); }, [removed, onKeyRemoved]);
+  if (removed) return <p role="status">This key is no longer saved. Checking the signature again…</p>;
   if (pdfCheck?.busy) return <section className="photo-check" aria-label="PDF file verification" data-status="pending">
     <h2>Document check</h2><p role="status">Checking this PDF before reading its page text…</p>
   </section>;
   if (pdfCheck?.proof?.status === "matched") return <ExactPdfVerification
-    key={`${session}:${pdfCheck.uploadId}:${pdfCheck.proof.sha256}`} proof={pdfCheck.proof} results={props.results} />;
+    key={`${session}:${pdfCheck.uploadId}:${pdfCheck.proof.sha256}`} proof={pdfCheck.proof} results={props.results} onExternalKeys={props.active !== false && props.onExternalKeys} />;
   const receiptNotice = pdfReceiptNotice(pdfCheck?.receiptStatus);
   return <>{pdfCheck?.receiptStatus && <section aria-label="PDF file verification" data-status={pdfCheck.receiptStatus}>
     {receiptNotice && <p ref={receiptHeading} className="photo-note" role={pdfCheck.receiptStatus === "invalid" ? "alert" : "status"}>{receiptNotice}</p>}
@@ -91,7 +99,7 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
   const pages = useMemo(() => [...snapshot.pages].sort((a, b) => (a.page.page_number ?? 0) - (b.page.page_number ?? 0)), [snapshot.pages]);
   const { reviews, saveReview, manualNavigation, decide, autoAdvance, onAutoAdvanceChange } = usePageReviews(active, pages);
   const page = pages.find(item => item.id === selected) || pages[0];
-  const signers = useSignerReview(results);
+  const signers = useSignerReview(results, active && !scanning && !verifying && onExternalKeys);
   const [reviewedScope, setReviewedScope] = useState(null);
   const signerHeading = useRef(null), checkStart = useRef(null);
   const showSigner = signers.pageCount > 0 && reviewedScope !== signers.scope;
@@ -412,7 +420,7 @@ function ReviewSummary({ signers, pages, queues, reviews, headingRef, incomplete
   const allClear = outcome === "reviewed";
   return <section className="review-summary" aria-label="Review summary">
     <h3 ref={headingRef} tabIndex={-1}>Review summary</h3>
-    {outcome && <VerificationOutcome kind={outcome} signerConcern={signers.concern} externalKey={signers.external} pagesAuthenticated={validCount}
+    {outcome && <VerificationOutcome kind={outcome} signerConcern={signers.concern} externalKey={signers.external} savedKey={signers.saved} pagesAuthenticated={validCount}
       pagesExpected={expectedPages} attentionCount={total.differs + total.unsure + total.pending} />}
     <SignerInformation info={signers} />
     <p className="review-summary-status" role="status">{title}</p>

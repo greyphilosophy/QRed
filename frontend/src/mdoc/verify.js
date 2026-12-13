@@ -2,6 +2,7 @@ import { encode, Tagged } from "cborg";
 import { bytesEqual } from "../byteCodec.js";
 import { readCbor, requireMdoc as check } from "./cbor.js";
 import { checkDocumentSigner } from "./certificates.js";
+import { RevokedSignerError } from "./signerRevocation.js";
 import { importDevicePublicKey } from "./deviceKey.js";
 import { verifyDevicePresentation } from "./devicePresentation.js";
 
@@ -172,7 +173,9 @@ export async function verifyMdoc(bytes, { now = Date.now(), trustAnchors, sessio
       .catch(() => false);
     check(deviceAuthenticated === true, "device");
   }
+  if (signer.revocation?.status === "revoked") throw new RevokedSignerError(signer.revocation);
   return { docType, fields, issuerTrusted: signer.trusted, issuerName: signer.issuer, deviceAuthenticated,
+    ...(signer.revocation && { revocation: signer.revocation }),
     ...(signer.issuerSource && { issuerSource: signer.issuerSource }),
     validFrom: new Date(validity.from).toISOString(), validUntil: new Date(validity.until).toISOString() };
 }

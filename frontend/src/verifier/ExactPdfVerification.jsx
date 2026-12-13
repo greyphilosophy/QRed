@@ -8,15 +8,15 @@ import "./exactPdfVerification.css";
 // The Blob comes only from successful full-file verification. No source PDF,
 // cached camera capture, signed thumbnail, or unverified fallback is rendered
 // behind this result. Only the selected page's preview is kept in memory.
-export function ExactPdfVerification({ proof, results = [], renderPage = renderPdfPagePhoto }) {
+export function ExactPdfVerification({ proof, results = [], onExternalKeys, renderPage = renderPdfPagePhoto }) {
   const [pageNumber, setPageNumber] = useState(1);
   const signers = useSignerReview(results.filter((page, index) =>
-    page.record_id && page.record_id === proof.recordIds?.[index]));
+    page.record_id && page.record_id === proof.recordIds?.[index]), onExternalKeys);
   const sealSheets = proof.finalPages - proof.originalPages;
   const { url, error } = usePdfPagePreview(proof.verifiedFile, pageNumber, renderPage);
   return <section className="exact-pdf-check" aria-label="PDF file verification" data-status="matched">
     <h2>Exact sealed PDF — unchanged</h2>
-    <VerificationOutcome kind="exact" signerConcern={signers.concern} externalKey={signers.external} />
+    <VerificationOutcome kind="exact" signerConcern={signers.concern} externalKey={signers.external} savedKey={signers.saved} />
     <SignerInformation info={signers} />
     <section aria-label="Authenticated PDF preview">
       <h3>Authenticated PDF{proof.finalPages === 1 && " · 1 page"}</h3>
