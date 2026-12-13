@@ -93,14 +93,15 @@ report uses the reporting workflow’s default-branch SHA and a read-only
 token for run and job metadata. It never checks out the PR head or downloads
 its artifacts.
 
-## PDF integration timeout
+## PDF integration timeouts
 
 The Latin/CJK PDF integrity case loads a PDF, signs and verifies it, then
 extracts the stamped text. Two CI runs exceeded the five-second Vitest
 default ([#1406](https://github.com/greyphilosophy/QRed/actions/runs/48850600904/job/150214679956)
 and [#1427](https://github.com/greyphilosophy/QRed/actions/runs/48933971552/job/150502706431)).
-Only this case gets ten seconds. Its assertions and the application’s
-scanner deadlines are unchanged.
+The plaintext seal round trip also exceeded five seconds in three isolated
+local runs from a cold start. Both cases now allow ten seconds. Assertions,
+the suite default and the application’s scanner deadlines are unchanged.
 
 ## Inventory-backed guard execution
 

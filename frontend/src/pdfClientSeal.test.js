@@ -396,6 +396,7 @@ describe("browser PDF sealing", () => {
     expect(qredPayloadFromScanResult(scannedQrValue)).toBe(stampedQrValues[0]);
   });
 
+  // Running this case alone also pays the cold PDF and OCR setup cost before the QR round trip.
   it("shows plaintext document text when a PDF is sealed with the plaintext recipe", async () => {
     const file = await makeLetterPdfFile();
 
@@ -411,7 +412,7 @@ describe("browser PDF sealing", () => {
       status: "found",
       text: expect.stringContaining("Dear verifier,"),
     });
-  });
+  }, 10000);
 
   it("shrinks the automatic grid while allowing callers to pin stronger correction", () => {
     const autoData = createQRedQrData("small payload");
