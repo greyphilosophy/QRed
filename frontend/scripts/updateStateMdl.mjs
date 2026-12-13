@@ -89,8 +89,11 @@ export async function monitorSources(records, fetcher = fetch) {
       try {
         const response = await fetcher(url, {
           signal, redirect: "error", credentials: "omit",
-          headers: { "User-Agent": "QRed-registry-monitor/1.0 (+https://qred.org/security.html)" },
         });
+        if (response.status !== 200) {
+          response.body?.cancel().catch(() => {});
+          throw Error("Unexpected publisher response HTTP " + response.status);
+        }
         return await readBounded(response, limit);
       } catch (error) {
         if (error.name !== "TimeoutError" && error.cause?.code !== "UND_ERR_CONNECT_TIMEOUT" && !signal.aborted) {
