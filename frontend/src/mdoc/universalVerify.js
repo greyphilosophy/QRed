@@ -34,7 +34,7 @@ export function universalVerifyCandidates({ docType, namespaces, country, provin
     const match = /^-----BEGIN CERTIFICATE-----\r?\n([A-Za-z0-9+/\r\n]+={0,2})\r?\n-----END CERTIFICATE-----\s*$/.exec(pem.data);
     if (!match) continue;
     candidates.push({
-      issuer, certificate: match[1], issuerId: entry.issuer_id,
+      issuer, certificate: match[1].replace(/[\r\n]/g, ""), issuerId: entry.issuer_id,
       issuerSource: { provider: "Universal Verify", version, publishedAt, checkedAt, source: pem.source },
     });
   }

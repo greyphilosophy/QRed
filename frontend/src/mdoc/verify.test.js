@@ -76,7 +76,8 @@ async function enrolledExample(state = "US-AZ") {
   await leaf.sign(keys.privateKey, "SHA-256");
   auth[1].set(33, new Uint8Array(leaf.toSchema().toBER()));
   const ski = iaca.extensions.find(ext => ext.extnID === "2.5.29.14").parsedValue.valueBlock.valueHexView;
-  const pem = Buffer.from(iaca.toSchema().toBER()).toString("base64");
+  const base64 = Buffer.from(iaca.toSchema().toBER()).toString("base64");
+  const pem = base64.slice(0, 64) + "\r\n" + base64.slice(64);
   const entry = {
     name: "Arizona Department of Transportation", entity_type: "government",
     issuer_id: "x509_aki:" + Buffer.from(ski).toString("base64url"),

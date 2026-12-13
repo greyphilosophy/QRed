@@ -3,6 +3,7 @@ import { X509Certificate } from "node:crypto";
 import { fromBER } from "asn1js";
 import { Certificate } from "pkijs";
 import { afterEach, expect, it, vi } from "vitest";
+import { decodeBase64Url } from "../byteCodec.js";
 import * as mobileTrustData from "./mobileTrustData.js";
 import { universalVerifyCandidates } from "./universalVerify.js";
 
@@ -12,7 +13,7 @@ const arizona = mobileTrustData.trustList.find(row => row.name === "Arizona Depa
 
 afterEach(() => vi.restoreAllMocks());
 
-it("binds the actual bundled candidates to self-signed state authorities and upstream key identifiers", () => {
+it("binds the actual bundled candidates to self-signed state authorities and upstream key identifiers", async () => {
   const states = ["AZ", "AR", "CA", "GA", "HI", "MT", "NM", "ND", "OK", "VA", "WV"];
   const displayNames = { VA: "Virginia (VA mID IACA-A)", WV: "West Virginia (WV)" };
   for (const state of states) {
@@ -20,11 +21,13 @@ it("binds the actual bundled candidates to self-signed state authorities and ups
     const candidates = universalVerifyCandidates({ ...scope, province });
     expect(candidates.length).toBeGreaterThan(0);
     for (const { certificate, issuerId, issuer, issuerSource } of candidates) {
-      const bytes = Buffer.from(certificate, "base64");
+      // Buffer.from tolerates wrapped PEM text even if its line breaks change the browser decoder's padding.
+      const bytes = decodeBase64Url(certificate);
       const root = new X509Certificate(bytes);
       expect(root.ca && root.checkIssued(root) && root.verify(root.publicKey)).toBe(true);
       expect(root.subject.split("\n")).toEqual(expect.arrayContaining(["C=US", "ST=" + province]));
-      const parsed = new Certificate({ schema: fromBER(bytes).result });
+      const parsed = new Certificate({ schema: fromBER(bytes, { encodingRules: "DER", maxDepth: 24, maxNodes: 1024 }).result });
+      expect(await parsed.verify(parsed)).toBe(true);
       const ski = parsed.extensions.find(ext => ext.extnID === "2.5.29.14").parsedValue.valueBlock.valueHexView;
       expect(issuerId).toBe("x509_aki:" + Buffer.from(ski).toString("base64url"));
       const row = mobileTrustData.trustList.find(entry => entry.issuer_id === issuerId);
