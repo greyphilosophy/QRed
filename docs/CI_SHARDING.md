@@ -99,9 +99,10 @@ The Latin/CJK PDF integrity case loads a PDF, signs and verifies it, then
 extracts the stamped text. Two CI runs exceeded the five-second Vitest
 default ([#1406](https://github.com/greyphilosophy/QRed/actions/runs/48850600904/job/150214679956)
 and [#1427](https://github.com/greyphilosophy/QRed/actions/runs/48933971552/job/150502706431)).
-The plaintext seal round trip also exceeded five seconds in three isolated
-local runs from a cold start. Both cases now allow ten seconds. Assertions,
-the suite default and the application’s scanner deadlines are unchanged.
+The plaintext seal round trip also exceeded five seconds on three cold starts.
+The 300 dpi footer test hit the same timeout both in the suite and in isolation.
+These three cases now allow ten seconds each. The suite default, pixel and
+signature assertions, and application scanner deadlines are unchanged.
 
 ## Inventory-backed guard execution
 
