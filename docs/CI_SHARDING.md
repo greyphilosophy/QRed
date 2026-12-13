@@ -59,7 +59,7 @@ with shorter jobs to balance elapsed time while keeping shared fixtures together
 | --- | --- |
 | `deployment-document` | Key management, PDF sealing and rendered QR uploads |
 | `pdf-home` | Home PDF loading and camera scanning |
-| `pdf-standalone` | Standalone PDF loading and both watermark exact-file routes |
+| `pdf-standalone` | Standalone PDF loading, both watermark exact-file routes and the W3C birth credential and PDF417 module |
 | `exact-pdf-browser` | Both seal-sheet exact-file routes |
 | `auth-and-corrupt` | Stateless accounts, corrupt PDFs and photo OCR accuracy |
 | `photo-intensive` | Freshly sealed document photos |
@@ -70,6 +70,37 @@ Key management renders signed PDFs with Poppler, which the document job
 already installs. The catch-all retains static endpoints and new unassigned
 files. The collection guard checks every parameterized case across all jobs
 and verifies Poppler setup against the collected files’ inventory entries.
+
+## Browser balance and timing reports
+
+On [PR #468](https://github.com/greyphilosophy/QRed/actions/runs/49054511085)
+the catch-all took 225 seconds and `pdf-standalone` took 106 seconds. Moving
+`test_vc_birth_credential.py` as a unit put eight cases on the shorter job.
+At the time of the move the two jobs collected 58 and 11 cases respectively,
+with all 219 browser cases assigned once across 15 jobs.
+
+After a successful first attempt, **CI timing report** runs separately from
+the required CI checks. Open its Actions summary for each job’s start delay
+(including dependencies and runner availability), duration including setup,
+and prior median. The report compares PRs with PRs and pushes with pushes.
+It looks back up to four earlier successful first attempts of that workflow
+and keeps those with the same browser job names. A browser job that takes
+at least 1.5 times the current browser median and at least 30 seconds longer
+gets an advisory warning. Check for a repeated gap before moving tests.
+
+The `ci-timing-<run id>` artifact keeps the timing data for 30 days. The
+report uses the reporting workflow’s default-branch SHA and a read-only
+token for run and job metadata. It never checks out the PR head or downloads
+its artifacts.
+
+## PDF integration timeout
+
+The Latin/CJK PDF integrity case loads a PDF, signs and verifies it, then
+extracts the stamped text. Two CI runs exceeded the five-second Vitest
+default ([#1406](https://github.com/greyphilosophy/QRed/actions/runs/48850600904/job/150214679956)
+and [#1427](https://github.com/greyphilosophy/QRed/actions/runs/48933971552/job/150502706431)).
+Only this case gets ten seconds. Its assertions and the application’s
+scanner deadlines are unchanged.
 
 ## Inventory-backed guard execution
 

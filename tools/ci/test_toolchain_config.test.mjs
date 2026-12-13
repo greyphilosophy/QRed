@@ -52,7 +52,7 @@ test("repository runtimes are pinned and normal CI uses those same files", () =>
   const node = read(".node-version").trim(), python = read(".python-version").trim();
   assert.match(node, /^24\.\d+\.\d+$/);
   assert.match(python, /^3\.12\.\d+$/);
-  for (const path of [".github/workflows/ci.yml", ".github/workflows/deployed-site-smoke.yml", ".github/workflows/dependency-audit.yml", ".github/workflows/npm-license-evidence.yml", ".github/workflows/python-dependency-audit.yml"]) {
+  for (const path of [".github/workflows/ci.yml", ".github/workflows/ci-timing.yml", ".github/workflows/deployed-site-smoke.yml", ".github/workflows/dependency-audit.yml", ".github/workflows/npm-license-evidence.yml", ".github/workflows/python-dependency-audit.yml"]) {
     const yaml = read(path);
     const setupNode = [...yaml.matchAll(/uses: actions\/setup-node@/g)].length;
     if (path.endsWith("/python-dependency-audit.yml")) assert.ok([...yaml.matchAll(/uses: actions\/setup-python@/g)].length > 0, path);
