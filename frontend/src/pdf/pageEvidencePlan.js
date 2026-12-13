@@ -5,8 +5,7 @@ import { chunkHeaderBytes, MAX_CHUNKS, utf8 } from "../sealFormat.js";
 import { evidenceBodyBudget, recordBudget, recordQrCount } from "../sealBudget.js";
 import { qredPayloadCapacity } from "../qredQr.js";
 import { PageLayoutError } from "./pageLayoutError.js";
-import { isLetterSizedPage } from "./pageScaling.js";
-import { MIN_FOOTER_MODULE_POINTS, planFooterLayout } from "./qrLayout.js";
+import { MIN_FOOTER_MODULE_POINTS, planPageFooter } from "./qrLayout.js";
 export { evidenceBodyBudget } from "../sealBudget.js";
 
 export async function encodedBodyLength(bytes, strategy = "automatic") {
@@ -19,9 +18,7 @@ function readableFooterCapacity(page, count, version) {
   const printed = page.hasPdfText && count > 1 ? Math.max(4, count) : count;
   let layout;
   try {
-    layout = planFooterLayout(page.width, printed, {
-      legal: isLetterSizedPage(page.width, page.height), navigation: (page.pageNumber ?? 1) === 1,
-    });
+    layout = planPageFooter(page, printed);
   } catch {
     return 0;
   }

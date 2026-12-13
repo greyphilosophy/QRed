@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeRegistrySnapshot } from "./updateRegistrySnapshot.mjs";
 import { strictUtf8 } from "../src/byteCodec.js";
 import { domainName } from "../src/registry/identifiers.js";
 import { readBounded } from "../src/registry/transport.js";
@@ -105,25 +106,12 @@ export async function update(current, fetcher = fetch) {
   return release.sha256 === previous?.sha256 ? null : { domains, release };
 }
 
-function save(current, next) {
-  const stage = mkdtempSync(join(directory, ".update-"));
-  const list = join(directory, "domains.json");
-  try {
-    writeFileSync(join(stage, "previous"), current.domains);
-    writeFileSync(join(stage, "domains"), next.domains);
-    writeFileSync(join(stage, "release"), JSON.stringify(next.release, null, 2) + "\n");
-    renameSync(join(stage, "domains"), list);
-    try { renameSync(join(stage, "release"), join(directory, "release.json")); }
-    catch (error) { renameSync(join(stage, "previous"), list); throw error; }
-  } finally { rmSync(stage, { recursive: true, force: true }); }
-}
-
 if (import.meta.main) {
   const mode = process.argv[2] ?? "--check";
   check(process.argv.length <= 3 && ["--check", "--update"].includes(mode), "Expected --check or --update");
   const current = readSnapshot();
   checkSnapshot(current);
   const next = mode === "--update" && await update(current);
-  if (next) save(current, next);
+  if (next) writeRegistrySnapshot(directory, { "domains.json": next.domains }, next.release);
   console.log("CISA .gov directory", (next || current).release.commit, next ? "updated" : "verified");
 }

@@ -302,3 +302,18 @@ it.each([
   expect(await screen.findByText(/Try another capture/)).toBeTruthy();
   expect(screen.queryByRole("progressbar")).toBeNull();
 });
+
+it("waits for explicit retry after a manual decoder exception", async () => {
+  const { bitmap } = open();
+  vi.stubGlobal("ImageCapture", vi.fn(function () { return { takePhoto: () => Promise.resolve(new Blob()) }; }));
+  vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(bitmap));
+  camera.scan.mockRejectedValueOnce(new Error("Decoder unavailable"));
+  const button = screen.getByRole("button", { name: "Capture now" });
+  fireEvent.click(button);
+  await screen.findByText(/Decoder unavailable/);
+  camera.previewScan.mockClear();
+  act(() => camera.options.onFrame());
+  expect(camera.previewScan).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await waitFor(() => expect(camera.scan).toHaveBeenCalledTimes(2));
+});

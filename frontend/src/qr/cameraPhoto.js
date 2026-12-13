@@ -236,6 +236,11 @@ export function hasDocumentPhotoDetail(width, height) {
     && width * height >= MIN_DOCUMENT_PHOTO_PIXELS;
 }
 
+export function pauseAfterCapture(action, preserveGate) {
+  if (action?.timedOut) return true;
+  return !preserveGate && (!action || Boolean(action.captureFailed));
+}
+
 export function cameraPhotoFailure(diagnostic) {
   const reasons = {
     unsupported: "This browser cannot take a full-resolution camera photo.",

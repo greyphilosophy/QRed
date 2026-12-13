@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { loadPdfTools } from "./pdf/loadPdfTools.js";
-import { planFooterLayout } from "./pdf/qrLayout.js";
 import { DEFAULT_WATERMARK_MARGIN_POINTS } from "./qr/watermarkLayout.js";
-import { isManualLayout, layoutFor, manualPlacement } from "./pdf/pageLayouts.js";
+import { isManualLayout, layoutFor, manualPlacement, minimumFooter } from "./pdf/pageLayouts.js";
 import "./sealPageEditor.css";
 
 const layouts = {
@@ -188,14 +187,10 @@ function Geometry({ page, choice, change }) {
   </div>;
 }
 
-function estimate(page, mode, number) {
-  const legal = mode === "legal-footer";
-  if (!legal && mode !== "shrink-footer") return page;
+function estimate(page, mode, pageNumber, version, pageCount) {
   try {
-    const strip = planFooterLayout(page.width, 1, { legal, navigation: number === 1 });
-    const height = legal ? page.height + strip.footerHeight : page.height;
-    if (strip.footerHeight >= height || strip.qrSize <= 0) return { ...page, tooSmall: true };
-    return { ...page, height, scale: (height - strip.footerHeight) / page.height, strip };
+    const strip = minimumFooter({ ...page, pageNumber }, mode, { version, multiple: pageCount > 1 });
+    return strip ? { ...page, height: strip.outputHeight, scale: strip.scale, strip } : page;
   } catch {
     return { ...page, tooSmall: true };
   }
@@ -204,14 +199,9 @@ function estimate(page, mode, number) {
 function EstimateMarks({ paper, mode }) {
   const { width, height, strip } = paper;
   if (strip) {
-    const { footerMargin, qrSize: size, qrOffsetX = 10, qrOffsetY = 10, entry } = strip;
-    const main = { x: footerMargin + qrOffsetX, y: height - (footerMargin + qrOffsetY + size), size };
-    return <>
-      <span className="page-editor-seal" style={placement(main, paper)}><SampleSeal /></span>
-      {entry && <span className="page-editor-seal" style={placement({
-        x: entry.x, y: height - entry.y - entry.height, size: entry.width,
-      }, paper)}><SampleSeal /></span>}
-    </>;
+    const marks = strip.entry ? [...strip.boxes, strip.entry] : strip.boxes;
+    return marks.map(({ x, y, width: size }) => <span key={x + "," + y} className="page-editor-seal"
+      style={placement({ x, y: height - y - size, size }, paper)}><SampleSeal /></span>);
   }
   if (mode === "seal-sheets" || paper.tooSmall) return null;
   const margin = Math.min(DEFAULT_WATERMARK_MARGIN_POINTS, width / 4, height / 4);
@@ -220,12 +210,12 @@ function EstimateMarks({ paper, mode }) {
   </span>;
 }
 
-function PageLayout({ preview, number, defaultLayout, choice, change, manualLimit }) {
+function PageLayout({ preview, number, defaultLayout, choice, change, manualLimit, version }) {
   const { canvas, page } = useRaster(preview, number);
   const [suggestion, setSuggestion] = useState(0);
   const ready = page && !page.failed;
   const mode = choice?.mode ?? defaultLayout;
-  const paper = ready && estimate(page, mode, number);
+  const paper = ready && estimate(page, mode, number, version, preview.pageCount);
   const manual = isManualLayout(mode);
   const canPlace = ready && !manualLimit;
   const suggested = canPlace && !manual && !paper.strip && page.suggestions[suggestion];
@@ -319,7 +309,7 @@ export function SealPageEditor({ file, defaultLayout, version, choices, onChange
           {!conflicts.includes(number) && <button type="button" className="seal-inline-action"
             onClick={() => select(conflicts[0])}>Go to page {conflicts[0]}</button>}
         </div>}
-        <PageLayout key={number} {...{ preview, number, defaultLayout, change, manualLimit }} choice={choices[number]} />
+        <PageLayout key={number} {...{ preview, number, defaultLayout, change, manualLimit, version }} choice={choices[number]} />
         {flatten && <p>Footer layouts flatten interactive fields throughout the PDF.</p>}
       </>}
     <div className="page-editor-actions">

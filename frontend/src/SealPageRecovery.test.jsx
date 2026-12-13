@@ -9,6 +9,7 @@ import { beginAccountSignIn, finishAccountSignIn, attestPagesWithAccount } from 
 vi.mock("./pdfClientSeal.js", () => ({ prepareAccountPdfSeal: vi.fn(), sealPdfInBrowser: vi.fn() }));
 vi.mock("./accountSealing.js", () => ({
   accountSealingAvailable: true,
+  prepareAccountSignIn: vi.fn(pages => (provider, options) => beginAccountSignIn(provider, pages, options)),
   beginAccountSignIn: vi.fn(), finishAccountSignIn: vi.fn(), attestPagesWithAccount: vi.fn(),
   checkAccountSignInStatus: vi.fn(),
 }));

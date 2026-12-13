@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
-import { attestPagesWithAccount } from "./accountSealing.js";
+import { attestPagesWithAccount, prepareAccountSignIn } from "./accountSealing.js";
 import { encodeBase64Url } from "./sealFormat.js";
 import { ACCOUNT_SESSION_SECONDS } from "./accountAuthLimits.js";
 import { MAX_FINAL_PDF_BASE_BYTES } from "./finalPdfReceiptFormat.js";
@@ -170,4 +170,31 @@ describe("account final-PDF completion lifetime", () => {
     expect(flow.requests.some(request => request.path.endsWith("/finalize"))).toBe(false);
     expect(flow.requests.at(-1).path).toBe("/api/auth/google/finish");
   });
+});
+
+it("hashes 100 pages once per preparation while binding each provider to the same ordered commitments", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  const digest = vi.spyOn(webcrypto.subtle, "digest");
+  const urls = {
+    google: "https://accounts.google.com/o/oauth2/v2/auth?state=a",
+    microsoft: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?state=b",
+    amazon: "https://www.amazon.com/ap/oa?state=c",
+  };
+  const packet = Array.from({ length: 100 }, (_, i) => ({ content: "Fictional delivery " + i,
+    metadata: { pdf: true, page_number: i + 1, page_count: 100, document_root: "c3".repeat(32) } }));
+  const fetchImpl = vi.fn(async path => Response.json({ id: path, authorize_url: urls[path.split("/")[3]] }));
+  const start = prepareAccountSignIn(packet);
+  const sessions = await Promise.all(Object.keys(urls).map(provider => start(provider, { fetchImpl })));
+  expect(digest).toHaveBeenCalledTimes(100);
+  expect(new Set(sessions.map(session => session.id)).size).toBe(3);
+  expect(new Set(sessions[0].commitments).size).toBe(100);
+  expect(fetchImpl).toHaveBeenCalledTimes(3);
+  for (const [, options] of fetchImpl.mock.calls) {
+    expect(JSON.parse(options.body)).toEqual({ commitments: sessions[0].commitments });
+  }
+  packet[25].content = "Revised fictional delivery";
+  const next = await prepareAccountSignIn(packet)("google", { fetchImpl });
+  expect(digest).toHaveBeenCalledTimes(200);
+  expect(next.commitments[25]).not.toBe(sessions[0].commitments[25]);
+  expect(next.commitments[24]).toBe(sessions[0].commitments[24]);
 });

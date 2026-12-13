@@ -156,3 +156,19 @@ it("disables apply if opening fails and allows returning without a stale draft",
   fireEvent.click(button("Cancel"));
   expect(cancel).toHaveBeenCalledOnce();
 });
+
+it("previews the minimum number of signed codes separately from the first-page navigation code", async () => {
+  renderPage.mockResolvedValue({ width: 400, height: 400, suggestions: [] });
+  const { container, rerender } = render(<Draft version="3" defaultLayout="shrink-footer" />);
+  const codes = () => container.querySelectorAll(".page-editor-paper .page-editor-seal");
+  await screen.findByText(/Estimated layout/);
+  expect(codes()).toHaveLength(2);
+  rerender(<Draft version="6" defaultLayout="shrink-footer" />);
+  expect(screen.getByText(/footer may not fit/i)).toBeTruthy();
+  expect(codes()).toHaveLength(0);
+  select("legal-footer");
+  expect(screen.queryByText(/footer may not fit/i)).toBeNull();
+  expect(codes()).toHaveLength(3);
+  select("seal-sheets");
+  expect(codes()).toHaveLength(0);
+});

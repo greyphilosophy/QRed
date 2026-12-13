@@ -7,7 +7,8 @@ import re
 import zipfile
 import pytest
 from playwright.sync_api import expect
-from browser_helpers import continue_to_page_review, start_camera, browse_files, OfflineNetworkGuard, wait_for_offline_resources
+from browser_helpers import (continue_to_page_review, start_camera, browse_files, OfflineNetworkGuard,
+                             prepare_text_for_offline, wait_for_offline_resources)
 from photo_verification_helpers import (
     PUBLIC_KEY,
     ROOT,
@@ -86,5 +87,25 @@ def test_missing_ocr_resource_stops_before_camera_and_retries(browser):
         expect(page.get_by_role("alert").filter(has_text="No test camera")).to_be_visible()
         assert page.evaluate("window.__cameraRequests") == 1
         expect(page.get_by_role("button", name="Offline text checking ready", include_hidden=True)).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("path", ["/", "/verify.htm"])
+def test_first_visit_preparation_survives_offline_reload(browser, path):
+    # A second online load would let the service worker cache the missing HTML and mask this failure.
+    context = browser.new_context(service_workers="allow")
+    try:
+        page = context.new_page()
+        page.goto(os.environ.get("QRED_BASE_URL", "http://localhost:3000") + path, wait_until="networkidle")
+        if path == "/":
+            urls = page.evaluate("performance.getEntriesByType('resource').map(entry => entry.name)")
+            for source in ("dotgov", "vci", "ror"):
+                assert any(f"/assets/{source}-" in url and url.endswith(".js") for url in urls), source
+        prepare_text_for_offline(page)
+        context.set_offline(True)
+        page.reload(wait_until="networkidle")
+        expect(page.get_by_role("button", name="File" if path == "/" else "Browse files", exact=True)).to_be_visible()
+        prepare_text_for_offline(page)
     finally:
         context.close()

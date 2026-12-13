@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, verify, X509Certificate } from "node:crypto";
-import { copyFileSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeRegistrySnapshot } from "./updateRegistrySnapshot.mjs";
 import { parseJson } from "../src/parseJson.js";
 import { MAX_BYTES, readBounded } from "../src/registry/transport.js";
 
@@ -159,31 +160,12 @@ export async function update(current, fetcher = fetch, now = new Date()) {
   return { ...files, release: { publishedAt: next.time, checkedAt: now.toISOString(), sha256: next.sha256 } };
 }
 
-function save({ bytes, signature, release }) {
-  const stage = mkdtempSync(join(directory, ".update-"));
-  const replaced = [];
-  try {
-    for (const [name, data] of [
-      ["vci_snapshot.json", bytes], ["vci_snapshot.sig", signature], ["release.json", JSON.stringify(release, null, 2) + "\n"],
-    ]) {
-      const dest = join(directory, name), temp = join(stage, name), backup = temp + ".bak";
-      writeFileSync(temp, data);
-      copyFileSync(dest, backup);
-      renameSync(temp, dest);
-      replaced.push([backup, dest]);
-    }
-  } catch (error) {
-    for (const [backup, dest] of replaced.reverse()) renameSync(backup, dest);
-    throw error;
-  } finally { rmSync(stage, { recursive: true, force: true }); }
-}
-
 if (import.meta.main) {
   const mode = process.argv[2] ?? "--check";
   check(process.argv.length <= 3 && ["--check", "--update"].includes(mode), "expected --check or --update");
   if (mode === "--update") {
     const next = await update(readSnapshot());
-    if (next) save(next);
+    if (next) writeRegistrySnapshot(directory, { "vci_snapshot.json": next.bytes, "vci_snapshot.sig": next.signature }, next.release);
   }
   console.log("Verified VCI snapshot", checkSnapshot(readSnapshot()).time);
 }

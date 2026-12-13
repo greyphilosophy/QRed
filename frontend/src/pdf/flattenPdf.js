@@ -1,3 +1,4 @@
+import { visiblePageGeometry } from "./pageScaling.js";
 import { loadPdfTools, PdfToolsLoadError } from "./loadPdfTools.js";
 import {
   AnnotationFlags, PDFArray, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown,
@@ -79,7 +80,10 @@ export async function flattenPdfForSealing(file) {
   }
   const pageWidgets = [];
   const seen = new Set();
+  const pageSizes = [];
   for (const page of pdf.getPages()) {
+    const { width, height } = visiblePageGeometry(page);
+    pageSizes.push({ width, height, pageNumber: pageSizes.length + 1 });
     const rectangles = [];
     for (const ref of page.node.Annots()?.asArray() || []) {
       const annotation = pdf.context.lookup(ref);
@@ -97,7 +101,7 @@ export async function flattenPdfForSealing(file) {
     }
   }
   if (seen.size !== widgets.size) throw cannotFlatten("a form field is missing from its page");
-  if (!fields.length) return { file, flattenedFieldCount: 0 };
+  if (!fields.length) return { file, pageSizes, flattenedFieldCount: 0 };
 
   try {
     form.updateFieldAppearances();
@@ -136,7 +140,7 @@ export async function flattenPdfForSealing(file) {
     pdf.catalog.delete(name("AcroForm"));
     return {
       file: new Blob([await pdf.save({ updateFieldAppearances: false })], { type: "application/pdf" }),
-      flattenedFieldCount: fields.length,
+      pageSizes, flattenedFieldCount: fields.length,
     };
   } catch (error) {
     if (error instanceof PdfToolsLoadError || error.message.startsWith("Cannot safely flatten")) throw error;

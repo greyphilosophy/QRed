@@ -412,3 +412,21 @@ it("keeps replacement retake progress after stale decoder completion", async () 
   expect(screen.queryByRole("progressbar")).toBeNull();
   expect(screen.getByRole("alert").textContent).toContain("New photo");
 });
+
+it.each(["manual", "automatic"])("keeps the correct movement gate after %s retake worker errors", async mode => {
+  canvasPixels();
+  camera.scan.mockReset().mockRejectedValueOnce(new Error("Decoder unavailable")).mockResolvedValueOnce({ status: "feedback" });
+  render(<PageCameraCapture pageLabel="Page 2" seals={signed.seals} onCapture={vi.fn()} onClose={vi.fn()} />);
+  ready();
+  const button = screen.getByRole("button", { name: "Capture now" });
+  if (mode === "manual") fireEvent.click(button);
+  else act(() => camera.liveOptions.onCaptured({ captureOnly: true }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Decoder unavailable");
+  camera.liveScan.mockClear();
+  act(() => camera.options.onFrame());
+  // Only automatic shots retain the previous movement gate. A manual failure must wait for an explicit retry.
+  expect(camera.liveScan).toHaveBeenCalledTimes(mode === "manual" ? 0 : 1);
+  expect(camera.reset).toHaveBeenCalledTimes(mode === "manual" ? 1 : 0);
+  fireEvent.click(button);
+  await waitFor(() => expect(camera.scan).toHaveBeenCalledTimes(2));
+});

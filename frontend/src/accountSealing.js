@@ -38,10 +38,22 @@ async function postJson(path, body, fetchImpl, signal, label) {
 // Create a document-bound session only after local PDF extraction.
 // The UI can open a branded same-origin preparation tab from the first tap,
 // but OAuth navigation must wait for this server-issued, validated URL.
-export async function beginAccountSignIn(provider, pages, { signal, fetchImpl = apiFetch } = {}) {
-  const label = ensurePages(provider, pages);
-  const commitments = await Promise.all(pages.map(async page =>
-    encodeBase64Url(await pageCommitment(page.metadata, page.content))));
+export function prepareAccountSignIn(pages) {
+  let pending;
+  return async (provider, { signal, fetchImpl = apiFetch } = {}) => {
+    const label = ensurePages(provider, pages);
+    if (signal?.aborted) throw new Error("Account sealing cancelled");
+    pending ??= Promise.all(pages.map(async page =>
+      encodeBase64Url(await pageCommitment(page.metadata, page.content))));
+    return startSession(provider, label, [...await pending], signal, fetchImpl);
+  };
+}
+
+export function beginAccountSignIn(provider, pages, options) {
+  return prepareAccountSignIn(pages)(provider, options);
+}
+
+async function startSession(provider, label, commitments, signal, fetchImpl) {
   if (signal?.aborted) throw new Error("Account sealing cancelled");
   const startedAt = Date.now();
   const authPath = "/api/auth/" + provider;

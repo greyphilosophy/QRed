@@ -1,6 +1,6 @@
 import { StandardFontEmbedder, StandardFonts } from "pdf-lib";
 import { ENTRY_QR_SIZE } from "./navigationQr.js";
-import { LEGAL_FOOTER_HEIGHT } from "./pageScaling.js";
+import { LEGAL_FOOTER_HEIGHT, resolvePageScalingStrategy } from "./pageScaling.js";
 
 export const QR_SIZE = 177;
 export const MIN_FOOTER_MODULE_POINTS = 0.9;
@@ -114,5 +114,20 @@ export function planFooterLayout(pageWidth, qrCount, { legal = false, navigation
       throw new Error("This page is too small for a readable seal footer and navigation QR.");
     }
   }
-  return { ...layout, footerMargin, footerHeight: footerMargin + layout.panelHeight, caption, entry };
+  const step = layout.qrSize + layout.gap;
+  const boxes = Array.from({ length: qrCount }, (_, index) => ({
+    x: bounds.x + (index % layout.columns) * step,
+    y: bounds.y + (layout.rows - 1 - Math.floor(index / layout.columns)) * step,
+    width: layout.qrSize, height: layout.qrSize,
+  }));
+  return { ...layout, footerMargin, footerHeight: footerMargin + layout.panelHeight, caption, entry, boxes };
+}
+
+export function planPageFooter({ width, height, pageNumber = 1 }, count, mode = "automatic") {
+  const strategy = resolvePageScalingStrategy(mode, width, height);
+  const legal = strategy === "legal-footer";
+  const strip = planFooterLayout(width, count, { legal, navigation: pageNumber === 1 });
+  const scale = strategy === "shrink-footer" ? (height - strip.footerHeight) / height : 1;
+  if (scale <= 0) throw new Error("PDF page is too short to shrink for the selected seal footer. Choose separate seal pages.");
+  return { ...strip, strategy, scale, outputHeight: legal ? height + strip.footerHeight : height };
 }

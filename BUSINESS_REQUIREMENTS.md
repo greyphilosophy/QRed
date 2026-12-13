@@ -8,7 +8,7 @@ QRed makes printed and shared documents tamper-evident through signed evidence, 
 
 ### BR-01 — Local processing
 
-Seal one selected PDF in the browser. Original files, pixels, recognized text and local private keys stay on-device. Local sealing and checking work offline once required resources and trust keys are available.
+Seal one selected PDF in the browser. Original files, pixels, recognized text and local private keys stay on-device. Local sealing and checking work offline once required resources and trust keys are available. After explicit preparation on the first visit, the selected verifier must reopen offline while its public files remain cached. Reloading clears the active review.
 
 Before any [external key lookup](docs/EXTERNAL_KEYS.md), show the identifier and destination, explain the disclosure and obtain consent for that request. Keep a local path available and discard lookup responses when the check ends. Saving a verified public key for reuse requires a separate explicit choice. Never send the seal, signature, key files, page images or text to a key service.
 
@@ -80,7 +80,7 @@ Contract: [FINAL_PDF_RECEIPTS](docs/FINAL_PDF_RECEIPTS.md).
 
 Prefer automatic placements that keep the QR corner patterns clear of original artwork. Check page-aligned seals under simulated low contrast before accepting them. Prefer recoverable pale watermarks, with verified fallbacks or complete document bundles on appended sheets according to the selected layout. Original sheets carry up to four payload codes and appended sheets up to six. Never silently omit required evidence. Digital preflight does not establish physical print reliability.
 
-Let an issuer preview the PDF and override the document layout on individual pages. A manually positioned square controls where the code prints. The signed evidence still covers the original page in its document. Treat a detected empty box as a suggestion requiring confirmation. If the active signature alone cannot fit a manual placement, disable that choice and identify incompatible pages before OCR. If an explicit placement fails, return the issuer to the affected page with the reason and their choices intact. Let them select an alternative and retry before any download.
+Let an issuer preview the PDF and override the document layout on individual pages. A manually positioned square controls where the code prints. The signed evidence still covers the original page in its document. Treat a detected empty box as a suggestion requiring confirmation. Disable manual placement when the signature alone requires multiple codes. Before OCR, identify manual placements and explicit footers that cannot hold the required minimum number of codes. If an explicit placement fails, return the issuer to the affected page with the reason and their choices intact. Let them select an alternative and retry before any download.
 
 Contract: [WATERMARK_READABILITY_REQUIREMENTS](docs/WATERMARK_READABILITY_REQUIREMENTS.md).
 

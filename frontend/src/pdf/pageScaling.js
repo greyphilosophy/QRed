@@ -27,15 +27,12 @@ export function visiblePageGeometry(page) {
     sourceWidth, sourceHeight, rotation, bounds: { left, bottom, right, top } };
 }
 
-export async function applyPageScaling(pdf, pageIndex, page, resolvedStrategy, footerHeight) {
-  if (!["legal-footer", "shrink-footer"].includes(resolvedStrategy)) return page;
-  const geometry = visiblePageGeometry(page);
+export async function applyPageScaling(pdf, pageIndex, page, geometry, { strategy, footerHeight, scale, outputHeight }) {
+  if (!["legal-footer", "shrink-footer"].includes(strategy)) return page;
   const { width, height, rotation, sourceWidth, sourceHeight, bounds } = geometry;
-  const scale = resolvedStrategy === "shrink-footer" ? (height - footerHeight) / height : 1;
-  if (scale <= 0) throw new Error("PDF page is too short to shrink for the selected seal footer");
   // A blank page may have no Contents stream, which pdf-lib cannot embed.
   const embedded = page.node.Contents() ? await pdf.embedPage(page, bounds) : null;
-  const replacement = pdf.insertPage(pageIndex + 1, [width, resolvedStrategy === "legal-footer" ? height + footerHeight : height]);
+  const replacement = pdf.insertPage(pageIndex + 1, [width, outputHeight]);
   if (embedded) {
     const x = rotation === 180 || rotation === 270 ? width * scale : 0;
     const y = footerHeight + (rotation === 90 || rotation === 180 ? height * scale : 0);

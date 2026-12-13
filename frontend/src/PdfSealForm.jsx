@@ -124,11 +124,29 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
     else setMessage("Choose a sign-in provider when the updated PDF is ready.");
   }
 
-  function sealingFailed(request, error) {
-    if (!attempt.isCurrent(request)) return;
-    if (request.controller.signal.aborted) setMessage("Sealing cancelled.");
-    else if (error.pageProblems?.length) openEditor(error.pageProblems);
-    else setMessage("PDF sealing failed: " + error.message);
+  async function runSealingAttempt(request, run) {
+    const { signal } = request.controller;
+    const onProgress = update => {
+      if (attempt.isActive(request)) setProgress(update);
+    };
+    try {
+      const result = await run({ signal, onProgress });
+      if (attempt.isActive(request)) setMessage(completeSealedPdfDownload(file.name, result));
+    } catch (error) {
+      if (!attempt.isActive(request)) return;
+      if (error.pageProblems?.length) openEditor(error.pageProblems);
+      else setMessage("PDF sealing failed: " + error.message);
+    } finally {
+      if (attempt.isCurrent(request)) {
+        if (signal.aborted) setMessage("Sealing cancelled.");
+        if (request.session) {
+          setCheckingAccount(false);
+          accountPreparation.pause();
+        }
+        setProgress(null);
+        attempt.settle(request);
+      }
+    }
   }
 
   function openKeyFile(event) {
@@ -187,44 +205,22 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
       setProgress(null);
       setMessage("Complete " + authProvider(id).label + " sign-in. Your PDF remains open in QRed.");
       attempt.transition(request, "authenticating");
-    void (async () => {
-      try {
-        const result = await attestPagesWithAccount(id, prepared.prepared.pages, {
-          popup: null, preparedSession: session, signal: request.controller.signal,
-          onIdentity: identity => {
-            if (attempt.isActive(request)) setSigningIdentity(identity);
-          },
-          onStatus: status => {
-            if (attempt.isActive(request, "authenticating")) setMessage(status);
-          },
-          complete: async (receipts, { finalizePdf }) => {
-            if (!attempt.transition(request, "sealing")) throw new Error("Sealing cancelled");
-            setCheckingAccount(false);
-            setMessage("");
-            setProgress({ stage: "signing" });
-            return prepared.prepared.finish(receipts, {
-              signFinalPdf: finalizePdf,
-              signal: request.controller.signal,
-              onProgress: update => {
-                if (attempt.isActive(request)) setProgress(update);
-              },
-            });
-          },
-        });
-        if (!attempt.isActive(request)) return;
-        setMessage(completeSealedPdfDownload(file.name, result));
-      } catch (error) {
-        sealingFailed(request, error);
-      } finally {
-        if (attempt.isCurrent(request)) {
-          if (request.controller.signal.aborted) setMessage("Sealing cancelled.");
+      void runSealingAttempt(request, progress => attestPagesWithAccount(id, prepared.prepared.pages, {
+        popup: null, preparedSession: session, signal: progress.signal,
+        onIdentity: identity => {
+          if (attempt.isActive(request)) setSigningIdentity(identity);
+        },
+        onStatus: status => {
+          if (attempt.isActive(request, "authenticating")) setMessage(status);
+        },
+        complete: async (receipts, { finalizePdf }) => {
+          if (!attempt.transition(request, "sealing")) throw new Error("Sealing cancelled");
           setCheckingAccount(false);
-          setProgress(null);
-          accountPreparation.pause();
-          attempt.settle(request);
-        }
-      }
-    })();
+          setMessage("");
+          setProgress({ stage: "signing" });
+          return prepared.prepared.finish(receipts, { ...progress, signFinalPdf: finalizePdf });
+        },
+      }));
     }, 0);
   }
 
@@ -240,31 +236,15 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
     if (invalidIdentifier) return;
     const request = attempt.reserve();
     if (!request) return;
-    const { controller } = request;
     setProgress({ stage: "preparing" });
     setMessage("");
     setSigningIdentity(null);
     attempt.transition(request, "sealing");
-    try {
-      const privateKey = normalizeSigningKey(keys.privateKey, "private");
-      const result = await sealPdfInBrowser({
-        file, privateKey, publicKey: keys.publicKey || undefined, issuerDid: issuerDid || undefined, bootstrapUrl: BOOTSTRAP_URL,
-        encodingStrategy: "automatic", pageScalingStrategy, pageLayouts: choices, preparationCache, signal: controller.signal,
-        onProgress: update => {
-          if (attempt.isActive(request)) setProgress(update);
-        },
-      });
-      if (!attempt.isActive(request)) return;
-      setMessage(completeSealedPdfDownload(file.name, result));
-    } catch (error) {
-      sealingFailed(request, error);
-    } finally {
-      if (attempt.isCurrent(request)) {
-        if (controller.signal.aborted) setMessage("Sealing cancelled.");
-        setProgress(null);
-        attempt.settle(request);
-      }
-    }
+    return runSealingAttempt(request, progress => sealPdfInBrowser({
+      file, privateKey: normalizeSigningKey(keys.privateKey, "private"), publicKey: keys.publicKey || undefined,
+      issuerDid: issuerDid || undefined, bootstrapUrl: BOOTSTRAP_URL,
+      encodingStrategy: "automatic", pageScalingStrategy, pageLayouts: choices, preparationCache, ...progress,
+    }));
   }
 
   const documentHeader = (

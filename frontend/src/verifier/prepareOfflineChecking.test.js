@@ -163,3 +163,23 @@ it("bounds a service worker that never becomes ready", async () => {
   await vi.advanceTimersByTimeAsync(30_000); await pending;
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it.each(["different revision", "missing script", "invalid path"])("rejects incomplete app preparation (%s)", async failure => {
+  const asset = "/assets/main-1234.js";
+  const source = failure === "invalid path" ? "/api/keys/default" : asset;
+  vi.stubGlobal("document", { querySelector: () => ({ content: source }) });
+  vi.stubGlobal("location", { pathname: "/verify.htm", search: "?private" });
+  const html = failure === "different revision" ? "/assets/main-4321.js" : asset;
+  const put = vi.fn();
+  caches.open.mockResolvedValue({ match: async url => cached.get(url)?.clone(), put, delete: vi.fn() });
+  fetch.mockImplementation(async url => {
+    if (url === "/verify.htm") return new Response(`<meta name="qred-offline" content="${html}">`, { headers: { "content-type": "text/html" } });
+    if (url === asset && failure === "missing script") return new Response("not found", { status: 404 });
+    return url.endsWith("offline.json") ? manifest() : response();
+  });
+  const error = { "invalid path": /Invalid offline application/, "different revision": /save this version/, "missing script": /checking code/i };
+  await expect(prepareOfflineChecking()).rejects.toThrow(error[failure]);
+  expect(fetch.mock.calls.map(([url]) => url)).not.toContain("/api/keys/default");
+  expect(fetch.mock.calls.some(([url]) => url.includes("?private"))).toBe(false);
+  expect(put).not.toHaveBeenCalled();
+});

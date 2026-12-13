@@ -113,3 +113,15 @@ def test_scanned_smart_health_card_checks_signed_fields_offline(issuer_page, car
         _clear(page)
     # Only the signed date changed. A known issuer alone cannot release these fields.
     _check_failure(_open(page, cards / "changed.png"), "signature did not verify")
+
+
+@pytest.mark.parametrize("name", ["example.smart-health-card", "page.pdf"])
+def test_standalone_directs_card_files_to_main_app_without_showing_payload(page, cards, name):
+    page.goto(BASE_URL + "/verify.htm", wait_until="networkidle")
+    _open(page, cards / name)
+    notice = page.locator("#credentialNotice")
+    expect(notice).to_be_visible(timeout=45000)
+    expect(notice.get_by_role("link", name="main QRed app")).to_have_attribute("href", "/")
+    expect(page.locator("#resultContent")).to_contain_text("main QRed app to check this SMART Health Card", timeout=45000)
+    expect(page.locator("body")).not_to_contain_text("shc:/")
+    expect(page.locator("body")).not_to_contain_text("Fictionalpatient")

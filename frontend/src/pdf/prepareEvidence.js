@@ -1,5 +1,5 @@
 import { loadPdfTools } from "./loadPdfTools.js";
-import { layoutFor, manualPlacement } from "./pageLayouts.js";
+import { manualPlacement, minimumFooter } from "./pageLayouts.js";
 import { PageLayoutError } from "./pageLayoutError.js";
 import { planPageEvidence } from "./pageEvidencePlan.js";
 
@@ -17,15 +17,22 @@ function preparationFor(owner, source, version, issuerDid, encodingStrategy) {
   return next;
 }
 
-export async function prepareEvidence({ file, source, version, issuerDid, encodingStrategy, pageScalingStrategy, pageLayouts,
+export async function prepareEvidence({ file, pageSizes, source, version, issuerDid, encodingStrategy, layouts, pageLayouts,
   preparationCache, signal, onProgress }) {
   signal?.throwIfAborted();
   const { reason, conflicts } = manualPlacement(version, pageLayouts);
-  if (conflicts.length) throw new PageLayoutError(conflicts.map(pageNumber => ({ pageNumber, reason })));
+  const problems = conflicts.map(pageNumber => ({ pageNumber, reason }));
+  const layout = number => layouts[number - 1];
+  for (const page of pageSizes) {
+    try {
+      minimumFooter(page, layout(page.pageNumber).mode, { version, issuerDid, multiple: pageSizes.length > 1 });
+    } catch (error) {
+      problems.push({ pageNumber: page.pageNumber, reason: error.message });
+    }
+  }
+  if (problems.length) throw new PageLayoutError(problems);
   const { readPdfPagesWithEvidence } = await loadPdfTools();
   const cache = preparationFor(preparationCache, source, version, issuerDid, encodingStrategy);
-  const layout = number => layoutFor(number, pageScalingStrategy, pageLayouts);
-  const problems = [];
   const plans = await readPdfPagesWithEvidence(file, async page => {
     const { maxPageSeals, compactWatermarks, mode } = layout(page.pageNumber);
     try {

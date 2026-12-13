@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { rememberedKeyFor } from "../personal/rememberedKeys.js";
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
-import { isPaperFile, useMdoc } from "../mdoc/useMdoc.js";
+import { isPaperFile } from "./fileTypes.js";
+import { useMdoc } from "../mdoc/useMdoc.js";
 import { useHealthCard } from "../shc/useHealthCard.js";
 import { isHealthCardScan, isMdocEngagement, isQRedEntryLink, isCredentialText } from "../qr/qrPayload.js";
 import { useBirthCredential } from "../vc/useBirthCredential.js";
@@ -15,12 +16,12 @@ export function useSealVerification() {
   const [textChecks] = useState(createPageTextChecks);
   const [scanning, setScanningState] = useState(false);
   const snapshot = useSyncExternalStore(collection.subscribe, collection.getSnapshot);
-  const [publicKey, setPublicKeyState] = useState("");
-  const publicKeyRef = useRef("");
-  const keyOrigin = useRef("selected");
+  const { publicKey, keyOrigin } = snapshot;
   const [defaultChecked, setDefaultChecked] = useState(false);
-  const verifyPage = useCallback((seals, key) =>
-    verifyQRedSeals(seals, key, undefined, { rememberedKeyFor, defaultKey: keyOrigin.current !== "selected", demoKeyOnly: keyOrigin.current === "demo" }), []);
+  const verifyPage = useCallback((seals, key) => {
+    const { keyOrigin } = collection.getSnapshot();
+    return verifyQRedSeals(seals, key, undefined, { rememberedKeyFor, defaultKey: keyOrigin !== "selected", demoKeyOnly: keyOrigin === "demo" });
+  }, [collection]);
   const [notice, setNotice] = useState("");
   const [hasActivity, setHasActivity] = useState(false);
   const [scanImages, setScanImages] = useState({ photos: [], notice: "" });
@@ -54,15 +55,14 @@ export function useSealVerification() {
     clearHealthCard();
     return checkCredential(text, frame);
   }, [checkHealthCard, clearHealthCard, checkCredential]);
-  const [pdfFileCheck] = useState(() => createPdfFileCheck({ getPublicKey: () => publicKeyRef.current, verifyPage, getExternalKey: collection.getExternalKey,
+  const [pdfFileCheck] = useState(() => createPdfFileCheck({ getPublicKey: collection.getPublicKey, verifyPage, getExternalKey: collection.getExternalKey,
     onBegin: beginNewDocument,
     onCancel: beginNewDocument,
     onReverify: () => resetPageChecks({ retainKey: true }),
     onCredential: (text, frame) => { void acceptCredential(text, frame); },
-    onComplete: ({ seals, results, images }) => {
+    onComplete: result => {
       clearHealthCard();
-      photoCollection.adopt(images); photoCollection.bindResults(results);
-      collection.acceptVerified(seals, results);
+      collection.acceptPdf(result, photoCollection);
     },
   }));
   const openHealthCard = useCallback(file => {
@@ -85,16 +85,9 @@ export function useSealVerification() {
     if (value) beginPhotoCheck();
     setScanningState(value);
   }, [beginPhotoCheck]);
-  const setPublicKey = useCallback((value, source = "selected") => {
-    const next = typeof value === "function" ? value(publicKeyRef.current) : value;
-    if (next === publicKeyRef.current && keyOrigin.current === source && !collection.getExternalKey()) return;
-    collection.forgetExternalKey();
-    keyOrigin.current = source;
-    publicKeyRef.current = next; setPublicKeyState(next);
-    if (pdfFileCheck.hasSource()) return pdfFileCheck.reverify();
-    textChecks.clear();
-    return collection.verify(next, verifyPage);
-  }, [collection, pdfFileCheck, textChecks, verifyPage]);
+  const setPublicKey = useCallback((value, source) =>
+    collection.selectKey(value, { source, pdfFileCheck, checks: textChecks, verifyPage }),
+  [collection, pdfFileCheck, textChecks, verifyPage]);
   useEffect(() => photoCollection.bindResults(snapshot.results), [photoCollection, snapshot.results]);
   useEffect(() => () => { pdfFileCheck.dispose(); photoCollection.clear(); textChecks.dispose(); }, [pdfFileCheck, photoCollection, textChecks]);
   const clear = useCallback(() => {
@@ -118,13 +111,13 @@ export function useSealVerification() {
     fetch("/api/keys/default", { signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
       .then((keys) => {
-        if (cancelled || controller.signal.aborted || publicKeyRef.current || !keys?.public_key) return;
+        if (cancelled || controller.signal.aborted || collection.getPublicKey() || !keys?.public_key) return;
         return setPublicKey(keys.public_key, keys.source === "worker-environment" ? "configured" : "demo");
       })
       .catch(() => {})
       .finally(() => { clearTimeout(timer); if (!cancelled) setDefaultChecked(true); });
     return () => { cancelled = true; controller.abort(); clearTimeout(timer); };
-  }, [setPublicKey]);
+  }, [setPublicKey, collection]);
 
   const addSeal = useCallback((text, frame, { replaceImage = false, originalPage = false, documentId, pdfPage = false } = {}) => {
     if (collection.getSnapshot().session !== snapshot.session || captureEpoch.current !== sourceEpoch) return;
@@ -155,18 +148,16 @@ export function useSealVerification() {
       return;
     }
     setNotice("");
-    const captured = photoCollection.capture(text, frame, { replace: replaceImage, originalPage, documentId, pdfPage });
-    if (collection.add(text)) return Promise.all([captured, collection.verify(publicKeyRef.current, verifyPage)]);
-    return captured;
+    return collection.collect(text, frame, photoCollection, verifyPage, { replace: replaceImage, originalPage, documentId, pdfPage });
   }, [photoCollection, collection, snapshot.session, sourceEpoch, markActivity, beginPhotoCheck, acceptCredential, clearHealthCard, verifyPage]);
 
   return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages, credential, healthCard, openHealthCard, mdoc, openMdoc, attachPaper, paperCandidate,
-    selectedKey: publicKey && keyOrigin.current === "selected",
+    selectedKey: publicKey && keyOrigin === "selected",
     onKeyRemoved: () => {
       if (collection.getSnapshot().results !== snapshot.results) return;
       if (pdfFileCheck.hasSource()) return pdfFileCheck.reverify();
       textChecks.clear();
-      return collection.verify(publicKeyRef.current, verifyPage);
+      return collection.verify(collection.getPublicKey(), verifyPage);
     },
     onExternalKeys: defaultChecked ? (keys, plan, signal) => collection.useExternalKey(snapshot.results, keys, plan, signal, pdfFileCheck) : undefined,
     scanning, setScanning, textChecks, clear, hasActivity, markActivity, pdfFileCheck, pdfCheck, beginPhotoCheck, sourceEpoch,

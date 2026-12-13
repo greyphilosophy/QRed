@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PdfSealForm } from "./PdfSealForm.jsx";
 import { sealPdfInBrowser, prepareAccountPdfSeal } from "./pdfClientSeal.js";
-import { beginAccountSignIn, finishAccountSignIn, checkAccountSignInStatus, attestPagesWithAccount } from "./accountSealing.js";
+import { prepareAccountSignIn, beginAccountSignIn, finishAccountSignIn, checkAccountSignInStatus, attestPagesWithAccount } from "./accountSealing.js";
 import { AUTH_PROVIDERS } from "./authProviders.js";
 
 vi.mock("./pdfClientSeal.js", () => ({
@@ -12,6 +12,7 @@ vi.mock("./pdfClientSeal.js", () => ({
 }));
 vi.mock("./accountSealing.js", () => ({
   accountSealingAvailable: true,
+  prepareAccountSignIn: vi.fn(pages => (provider, options) => beginAccountSignIn(provider, pages, options)),
   beginAccountSignIn: vi.fn(), finishAccountSignIn: vi.fn(),
   checkAccountSignInStatus: vi.fn(), attestPagesWithAccount: vi.fn(),
 }));
@@ -47,6 +48,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => ({
     ok: true, json: async () => ({ google: true, microsoft: true, amazon: true }),
   })));
+  prepareAccountSignIn.mockClear();
   beginAccountSignIn.mockReset().mockImplementation(async provider => session(provider));
   finishAccountSignIn.mockReset().mockResolvedValue();
   checkAccountSignInStatus.mockReset().mockResolvedValue({ status: "pending" });
@@ -263,6 +265,7 @@ it("renews the earliest expiring provider links and cleans the replaced sessions
   // The earliest five-minute session started five seconds earlier. Refresh
   // all document-bound links twenty seconds before that session expires.
   await act(async () => vi.advanceTimersByTimeAsync(274999));
+  expect(prepareAccountSignIn).toHaveBeenCalledOnce();
   expect(beginAccountSignIn).toHaveBeenCalledTimes(3);
   expect(finishAccountSignIn).not.toHaveBeenCalled();
   await act(async () => vi.advanceTimersByTimeAsync(1));
@@ -270,6 +273,7 @@ it("renews the earliest expiring provider links and cleans the replaced sessions
     expect(screen.getByRole("link", { name: AUTH_PROVIDERS[provider].button }).getAttribute("href"))
       .toBe(urls[provider] + "&generation=2");
   }
+  expect(prepareAccountSignIn).toHaveBeenCalledTimes(2);
   expect(beginAccountSignIn).toHaveBeenCalledTimes(6);
   expect(prepareAccountPdfSeal).toHaveBeenCalledTimes(2);
   expect(finishAccountSignIn.mock.calls).toEqual(created.slice(0, 3)

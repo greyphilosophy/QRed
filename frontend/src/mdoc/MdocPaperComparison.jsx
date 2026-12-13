@@ -5,7 +5,7 @@ import { PageCameraCapture } from "../verifier/PageCameraCapture.jsx";
 import { renderPdfPagePhoto } from "../verifier/pdfPagePhoto.js";
 import { mdocPaperFields } from "./paperFields.js";
 import { matchLabelledFields } from "../verifier/credentialFieldMatch.js";
-import { isPaperFile, isPaperPdf } from "./useMdoc.js";
+import { isPaperFile, isPaperPdf } from "../verifier/fileTypes.js";
 
 function PdfPaperReview({ file, ...review }) {
   const [number, setNumber] = useState(1);

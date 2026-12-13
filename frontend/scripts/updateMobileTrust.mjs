@@ -1,6 +1,7 @@
 import { createHash, verify, X509Certificate } from "node:crypto";
-import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeRegistrySnapshot } from "./updateRegistrySnapshot.mjs";
 import { gunzipSync } from "node:zlib";
 import { strictUtf8 } from "../src/byteCodec.js";
 import { readBounded } from "../src/registry/transport.js";
@@ -157,25 +158,12 @@ export async function update(current, fetcher = fetch) {
   return isNewer(current.release, next.release) ? next : null;
 }
 
-function save(current, next) {
-  const stage = mkdtempSync(join(directory, ".update-"));
-  const list = join(directory, "trust-list.json");
-  try {
-    writeFileSync(join(stage, "previous"), current.list);
-    writeFileSync(join(stage, "list"), next.list);
-    writeFileSync(join(stage, "release"), JSON.stringify(next.release, null, 2) + "\n");
-    renameSync(join(stage, "list"), list);
-    try { renameSync(join(stage, "release"), join(directory, "release.json")); }
-    catch (error) { renameSync(join(stage, "previous"), list); throw error; }
-  } finally { rmSync(stage, { recursive: true, force: true }); }
-}
-
 if (import.meta.main) {
   const mode = process.argv[2] ?? "--check";
   check(process.argv.length <= 3 && ["--check", "--update"].includes(mode), "Expected --check or --update");
   const current = readSnapshot();
   checkSnapshot(current);
   const next = mode === "--update" && await update(current);
-  if (next) save(current, next);
+  if (next) writeRegistrySnapshot(directory, { "trust-list.json": next.list }, next.release);
   console.log(name, next ? next.release.version + " updated" : current.release.version + " verified");
 }
