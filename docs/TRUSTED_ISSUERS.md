@@ -236,6 +236,18 @@ links and download hashes with the reviewed records. A changed link or file
 requires independent inspection of the certificate, key identifier, validity
 and scope before updating the pins. The job cannot install a replacement.
 
+The read-only state monitor also runs on same-repository pull requests
+that change this check, its workflow or the pinned records. Each timed-out URL
+gets one retry with a fresh deadline. The monitor checks the remaining URLs
+after a timeout and names any it could not reach. The command above requires
+all pages and downloads.
+
+GitHub's `--warn-page-timeout=US-IL` reports an incomplete publication check
+if the Illinois support page times out twice and all certificate downloads
+match. Check that page manually for a replacement link in this case. A changed
+link, HTTP error, unexpected digest, unavailable certificate or timeout on
+any other page still fails the job. The monitor never advances a review date.
+
 ### Mobile license signer revocations
 
 The [offline lists](../frontend/src/registry/crl/lists.json) include each signed

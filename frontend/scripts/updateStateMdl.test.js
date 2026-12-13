@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { stateAuthorities, trustList } from "../src/mdoc/mobileTrustData.js";
 import { checkSnapshot, monitorSources } from "./updateStateMdl.mjs";
 
-const { AbortSignal, Response, URL } = globalThis;
+const { AbortSignal, DOMException, Response, URL } = globalThis;
 const [co, ga, il, oh, pr] = stateAuthorities;
 const prPem = trustList.find(row => row.issuer_id === pr.issuerId).certificates[0].data;
 const ilPage = `Download the <a href="${il.certificateUrl}">IACA certificate</a> for Mobile ID Check.`;
@@ -37,8 +37,8 @@ it("checks the published state certificates locally and requires the reviewed pi
   ]) await expect(checkSnapshot([co, ga, { ...il, ...change }, oh, pr])).rejects.toThrow();
 });
 
-it("checks the latest link and exact archive bytes without following archive or website data", async () => {
-  const get = vi.fn(async url => {
+function publishedSources() {
+  return vi.fn(async url => {
     if (url === co.source) return new Response(`<a href="${new URL(co.certificateUrl).pathname}"><strong>New IACA Root Certificate</strong></a>`);
     if (url === ga.source) return new Response(`<a href="${ga.certificateUrl}"><span>IACA Root Certificate Here (Newest Version)</span></a>
       <a href="https://example.org/">IACA Root Certificate (Previous Version)</a>`);
@@ -48,6 +48,10 @@ it("checks the latest link and exact archive bytes without following archive or 
     if (url === pr.certificateUrl) return new Response(prPem);
     return new Response(bytes);
   });
+}
+
+it("checks the latest link and exact archive bytes without following archive or website data", async () => {
+  const get = publishedSources();
   await monitorSources(rows, get);
   expect(get.mock.calls.map(([url]) => url)).toEqual(rows.flatMap(row => [row.source, row.certificateUrl]));
   for (const [, options] of get.mock.calls) {
@@ -91,5 +95,74 @@ it("monitors the Illinois link, Ohio fingerprint and Puerto Rico PEM while fetch
     await expect(monitorSources([authority, ...rows.filter(r => r.province !== authority.province)], get))
       .rejects.toThrow(authority.province + " download changed");
     expect(get).toHaveBeenCalledTimes(2);
+  }
+});
+
+it.each([
+  new DOMException("Timeout", "TimeoutError"),
+  new TypeError("fetch failed", { cause: { code: "UND_ERR_CONNECT_TIMEOUT" } }),
+])("retries a timeout once with a fresh deadline on the same reviewed URL (%#)", async error => {
+  const get = publishedSources().mockRejectedValueOnce(error);
+  await monitorSources(rows, get);
+  expect(get.mock.calls.map(([url]) => url)).toEqual([co.source, ...rows.flatMap(row => [row.source, row.certificateUrl])]);
+  expect(get.mock.calls[1][1].signal).not.toBe(get.mock.calls[0][1].signal);
+  expect(get.mock.calls[1][1]).toMatchObject({ credentials: "omit", redirect: "error" });
+});
+
+it("checks later jurisdictions but fails the audit with each timed-out source named", async () => {
+  const get = publishedSources();
+  const blocked = [il.source, oh.certificateUrl];
+  const fetcher = vi.fn(async url => {
+    if (blocked.includes(url)) throw new DOMException("Timeout", "TimeoutError");
+    return get(url);
+  });
+  await expect(monitorSources(rows, fetcher)).rejects.toThrow(/US-IL.*www\.ilsos\.gov.*US-OH.*bmvonline\.dps\.ohio\.gov/);
+  const urls = fetcher.mock.calls.map(([url]) => url);
+  expect(urls.at(-1)).toBe(pr.certificateUrl);
+  for (const url of rows.flatMap(row => [row.source, row.certificateUrl])) {
+    expect(urls.filter(item => item === url)).toHaveLength(blocked.includes(url) ? 2 : 1);
+  }
+});
+
+it("still detects changed certificate bytes after a publication timeout", async () => {
+  const timeout = new DOMException("Timeout", "TimeoutError");
+  const get = publishedSources().mockRejectedValueOnce(timeout).mockRejectedValueOnce(timeout)
+    .mockResolvedValueOnce(new Response("rotated"));
+  await expect(monitorSources(rows, get)).rejects.toThrow("US-CO download changed");
+  expect(get.mock.calls.map(([url]) => url)).toEqual([co.source, co.source, co.certificateUrl]);
+});
+
+const warnIllinois = { warnPageTimeout: "US-IL" };
+
+function timeoutsAt(...urls) {
+  const get = publishedSources();
+  return vi.fn(async url => {
+    if (urls.includes(url)) throw new DOMException("Timeout", "TimeoutError");
+    return get(url);
+  });
+}
+
+it("requires the Illinois page by default and reports a missed link check only after verifying all downloads", async () => {
+  await expect(monitorSources(rows, timeoutsAt(il.source))).rejects.toThrow("US-IL " + il.source);
+  const get = timeoutsAt(il.source);
+  await expect(monitorSources(rows, get, warnIllinois)).resolves.toEqual(["US-IL " + il.source]);
+  expect(get.mock.calls.map(([url]) => url)).toEqual(rows.flatMap(row =>
+    row.province === il.province ? [il.source, il.source, il.certificateUrl] : [row.source, row.certificateUrl]));
+  await expect(monitorSources(rows, publishedSources(), warnIllinois)).resolves.toEqual([]);
+});
+
+it("keeps other pages and every certificate mandatory even after a missed Illinois page", async () => {
+  for (const url of [co.source, oh.source, il.certificateUrl, pr.certificateUrl]) {
+    await expect(monitorSources(rows, timeoutsAt(il.source, url), warnIllinois)).rejects.toThrow(url);
+  }
+  const get = timeoutsAt(il.source);
+  await expect(monitorSources(rows, url =>
+    url === il.certificateUrl ? new Response("changed") : get(url), warnIllinois)).rejects.toThrow("US-IL download changed");
+});
+
+it("rejects changed Illinois links and HTTP errors even when a page timeout would be reported separately", async () => {
+  for (const page of [new Response(ilPage.replace("IACAroot", "NewRoot")), new Response("", { status: 403 })]) {
+    const get = publishedSources();
+    await expect(monitorSources(rows, url => url === il.source ? page : get(url), warnIllinois)).rejects.toThrow("US-IL");
   }
 });

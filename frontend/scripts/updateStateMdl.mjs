@@ -80,25 +80,57 @@ function currentLink(page, { source, province, pemSha256 }) {
   return links.length === 1 ? links[0] : null;
 }
 
-export async function monitorSources(records, fetcher = fetch) {
+export async function monitorSources(records, fetcher = fetch, { warnPageTimeout } = {}) {
   await checkSnapshot(records);
-  const get = async (url, limit) => readBounded(await fetcher(url, {
-    signal: AbortSignal.timeout(15_000), redirect: "error", credentials: "omit",
-  }), limit);
+  const timeouts = [];
+  const missedPages = [];
+  async function get(province, url, limit, failures) {
+    for (const deadline of [15_000, 20_000]) {
+      const signal = AbortSignal.timeout(deadline);
+      try {
+        const response = await fetcher(url, {
+          signal, redirect: "error", credentials: "omit",
+        });
+        if (response.status !== 200) {
+          response.body?.cancel().catch(() => {});
+          throw Error("Unexpected publisher response HTTP " + response.status);
+        }
+        return await readBounded(response, limit);
+      } catch (error) {
+        if (error.name !== "TimeoutError" && error.cause?.code !== "UND_ERR_CONNECT_TIMEOUT" && !signal.aborted) {
+          throw Error(province + " request failed at " + url, { cause: error });
+        }
+      }
+    }
+    failures.push(province + " " + url);
+    return null;
+  }
   for (const row of records) {
     const { province, source, certificateUrl, archiveSha256, pemSha256 } = row;
-    const page = strictUtf8.decode(await get(source, 512 * 1024));
-    requireMatch(currentLink(page, row) === certificateUrl, province + " publication changed");
-    const bytes = await get(certificateUrl, 64 * 1024);
-    requireMatch(digest(bytes) === (archiveSha256 ?? pemSha256), province + " download changed");
+    const page = await get(province, source, 512 * 1024, province === warnPageTimeout ? missedPages : timeouts);
+    if (page) requireMatch(currentLink(strictUtf8.decode(page), row) === certificateUrl, province + " publication changed");
+    const bytes = await get(province, certificateUrl, 64 * 1024, timeouts);
+    if (bytes) requireMatch(digest(bytes) === (archiveSha256 ?? pemSha256), province + " download changed");
   }
+  requireMatch(!timeouts.length, "timed out twice at " + [...timeouts, ...missedPages].join(", "));
+  return missedPages;
 }
 
 if (import.meta.main) {
-  const mode = process.argv[2] ?? "--check";
-  requireMatch(process.argv.length <= 3 && ["--check", "--update"].includes(mode), "expected --check or --update");
+  const [mode = "--check", option] = process.argv.slice(2);
+  requireMatch(process.argv.length <= 4 && ["--check", "--update"].includes(mode)
+    && (option === undefined || (mode === "--update" && option === "--warn-page-timeout=US-IL")),
+    "expected --check or --update [--warn-page-timeout=US-IL]");
   const records = parseJson(readFileSync(new URL("../src/registry/state-mdl/authorities.json", import.meta.url)));
-  if (mode === "--update") await monitorSources(records);
-  else await checkSnapshot(records);
-  console.log("State mobile license certificates verified", mode === "--update" ? "against published downloads" : "offline");
+  if (mode === "--update") {
+    const missed = await monitorSources(records, fetch, { warnPageTimeout: option?.split("=")[1] });
+    console.log("State mobile license certificate downloads verified");
+    for (const page of missed) {
+      console.warn("::warning::Publication check incomplete. Timed out twice at " + page
+        + ". The pinned download matched. Check the page manually for a replacement link.");
+    }
+  } else {
+    await checkSnapshot(records);
+    console.log("State mobile license certificates verified offline");
+  }
 }

@@ -3,6 +3,11 @@ name: Check offline verification sources
 on:
   schedule:
     - cron: "37 14 * * *"
+  pull_request:
+    paths:
+      - '.github/workflows/mobile-trust.yml'
+      - 'frontend/scripts/updateStateMdl.mjs'
+      - 'frontend/src/registry/state-mdl/authorities.json'
   workflow_dispatch:
   push:
     branches: [main]
@@ -16,13 +21,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: offline-source-updates
+  group: offline-source-updates-${{ github.event.pull_request.number || 'main' }}
 
 jobs:
   states:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,7 +36,7 @@ jobs:
         with:
           node-version-file: ".node-version"
       - name: Check published mobile ID certificates against reviewed pins
-        run: node frontend/scripts/updateStateMdl.mjs --update
+        run: node frontend/scripts/updateStateMdl.mjs --update --warn-page-timeout=US-IL
 
   refresh:
     if: github.ref == 'refs/heads/main'
