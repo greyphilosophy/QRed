@@ -138,8 +138,11 @@ these checks fails, the reader withholds all fields. An issuer may disclose a su
 
 A deployment can independently install Issuing Authority Certificate Authority
 (IACA) certificates through the [mdoc trust configuration](../frontend/src/mdoc/trustAnchors.json).
-The release defaults to an empty list. The issuer signature can pass with an
-unrecognized signer. Trust requires a certificate path to a configured
+The local configuration starts empty. The verifier also bundles a reviewed
+[Universal Verify snapshot](../frontend/src/registry/universal-verify/release.json).
+Its [selection rules](../frontend/src/mdoc/universalVerify.js) only admit eligible
+US mobile license authorities. Static audit downloads never supply runtime trust.
+An issuer signature can pass with an unrecognized signer. Trust requires a certificate path to a configured
 authority scoped to the document type and all disclosed namespaces. See
 [operator configuration](TRUSTED_ISSUERS.md#mdoc-authority-certificates).
 The file parser accepts definite-length CBOR up to 1 MiB, up to 32 namespaces

@@ -1,11 +1,13 @@
 import { fromBER } from "asn1js";
 import { BasicConstraints, Certificate, CertificateChainValidationEngine } from "pkijs";
-import { decodeBase64Url } from "../byteCodec.js";
+import { decodeBase64Url, encodeBase64Url } from "../byteCodec.js";
 import installedAnchors from "./trustAnchors.json" with { type: "json" };
+import { universalVerifyCandidates } from "./universalVerify.js";
 
 const MAX_CERTIFICATE_BYTES = 16 * 1024;
 const KEY_USAGE = "2.5.29.15";
 const BASIC_CONSTRAINTS = "2.5.29.19";
+const SUBJECT_KEY_IDENTIFIER = "2.5.29.14";
 const EXTENDED_KEY_USAGE = "2.5.29.37";
 const MDL_DOCUMENT_SIGNING = "1.0.18013.5.1.2";
 const COUNTRY = "2.5.4.6";
@@ -70,7 +72,19 @@ async function qualifies(root, leaf, { signed, now }) {
   return path.result && path.certificatePath?.length === 2;
 }
 
-export async function checkDocumentSigner(chain, { docType, namespaces, signed, now, trustAnchors = installedAnchors }) {
+async function matchesRegistryRoot(candidate, leaf, timing) {
+  try {
+    const root = parseCertificate(decodeBase64Url(candidate.certificate));
+    const ski = root.extensions.get(SUBJECT_KEY_IDENTIFIER)?.parsedValue?.valueBlock?.valueHexView;
+    return ski?.length > 0 && candidate.issuerId === "x509_aki:" + encodeBase64Url(ski)
+      && subjectAttribute(root.cert, PROVINCE) === subjectAttribute(leaf, PROVINCE)
+      && await qualifies(root, leaf, timing);
+  } catch {
+    return false;
+  }
+}
+
+export async function checkDocumentSigner(chain, { docType, namespaces, signed, now, trustAnchors }) {
   requireCertificate(Array.isArray(chain) && chain.length === 1);
   const { cert: leaf, extensions } = parseCertificate(chain[0]);
   const basic = extensions.get(BASIC_CONSTRAINTS);
@@ -84,15 +98,24 @@ export async function checkDocumentSigner(chain, { docType, namespaces, signed, 
   requireCertificate(jwk.kty === "EC" && jwk.crv === "P-256");
   const publicKey = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
 
-  requireCertificate(Array.isArray(trustAnchors) && trustAnchors.length <= 64);
+  const local = trustAnchors === undefined ? installedAnchors : trustAnchors;
+  requireCertificate(Array.isArray(local) && local.length <= 64);
   const matches = [];
-  for (const anchor of trustAnchors) {
+  for (const anchor of local) {
     if (anchor.docType !== docType || !Array.isArray(anchor.namespaces)
         || !namespaces.every(namespace => anchor.namespaces.includes(namespace))) continue;
     requireCertificate(typeof anchor.issuer === "string" && anchor.issuer.trim().length > 0
       && typeof anchor.certificate === "string" && anchor.certificate.length <= 4 * Math.ceil(MAX_CERTIFICATE_BYTES / 3));
     const der = decodeBase64Url(anchor.certificate);
-    if (await qualifies(parseCertificate(der), leaf, { signed, now })) matches.push(anchor.issuer);
+    if (await qualifies(parseCertificate(der), leaf, { signed, now })) matches.push({ issuer: anchor.issuer });
   }
-  return { publicKey, trusted: matches.length === 1, issuer: matches.length === 1 ? matches[0] : null };
+  if (trustAnchors === undefined) {
+    const candidates = universalVerifyCandidates({ docType, namespaces,
+      country: subjectAttribute(leaf, COUNTRY), province: subjectAttribute(leaf, PROVINCE) });
+    for (const candidate of candidates) {
+      if (await matchesRegistryRoot(candidate, leaf, { signed, now })) matches.push(candidate);
+    }
+  }
+  const match = matches.length === 1 ? matches[0] : null;
+  return { publicKey, trusted: Boolean(match), issuer: match?.issuer ?? null, issuerSource: match?.issuerSource };
 }

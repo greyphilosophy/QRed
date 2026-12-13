@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../App.jsx";
+import { trustRelease } from "./mobileTrustData.js";
 import { MAX_MDOC_BYTES, verifyMdoc } from "./verify.js";
 import { requestMdocAgeProof, supportsMdocWallet } from "./wallet.js";
 
@@ -13,6 +14,10 @@ const result = {
   fields: [{ namespace: "org.iso.18013.5.1", identifier: "age_over_18", value: "false", typedValue: false }],
   validFrom: "2025-01-01T00:00:00Z", validUntil: "2027-01-01T00:00:00Z",
   issuerTrusted: false, issuerName: null, deviceAuthenticated: false,
+};
+const issuerSource = {
+  provider: "Universal Verify", version: "0.0.1", source: "https://issuer.example.test",
+  publishedAt: "2025-01-02T00:03:00Z", checkedAt: "2025-02-03T23:59:00Z",
 };
 
 beforeEach(() => {
@@ -58,6 +63,57 @@ it("preserves an unchecked holder outcome for file imports with a valid issuer s
   expect(screen.getByText(/Holder binding was not checked/)).toBeTruthy();
   expect(screen.queryByText(/wallet proved possession/)).toBeNull();
   expect(requestMdocAgeProof).not.toHaveBeenCalled();
+});
+
+it("reports the offline list used for a recognized issuer separately from the credential check", async () => {
+  verifyMdoc.mockResolvedValue({ ...result, issuerTrusted: true, issuerName: "Example DMV", issuerSource });
+  render(<App />);
+  const requests = fetch.mock.calls.length;
+  openFile({ name: "example.mdoc", size: 5, arrayBuffer: async () => new ArrayBuffer(5) });
+  await screen.findByText("Recognized issuer");
+  const check = screen.getByRole("region", { name: "ISO mdoc check" });
+  expect(check.textContent).toContain("Example DMV");
+  expect(check.textContent).toContain("Universal Verify v0.0.1");
+  expect(check.textContent).toContain("Published Jan 2, 2025");
+  expect(check.textContent).toContain("Checked for this QRed release Feb 3, 2025");
+  expect(check.textContent).toContain("Holder binding was not checked");
+  expect(check.textContent).toContain("Signer certificate revocation and individual credential status were not checked");
+  expect(check.textContent).toContain(issuerSource.source);
+  expect(check.querySelector(`a[href="${issuerSource.source}"]`)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(requests);
+});
+
+it.each([
+  { issuerTrusted: false, issuerSource },
+  { issuerTrusted: true, issuerSource: null },
+])("does not credit an offline list without a trusted match (issuerTrusted=$issuerTrusted)", async trust => {
+  verifyMdoc.mockResolvedValue({ ...result, ...trust, issuerName: "Example DMV" });
+  render(<App />);
+  openFile({ name: "example.mdoc", size: 5, arrayBuffer: async () => new ArrayBuffer(5) });
+  await screen.findByRole("heading", { name: "Issuer signature verified" });
+  const check = screen.getByRole("region", { name: "ISO mdoc check" });
+  expect(check.textContent).not.toContain("Universal Verify");
+  expect(check.textContent).not.toContain("Checked for this QRed release");
+});
+
+it("identifies the exact bundled issuer list and its license in About QRed without a lookup", () => {
+  render(<App />);
+  const requests = fetch.mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: "About QRed" }));
+  const summary = screen.getByText("Offline issuer list for mobile licenses");
+  fireEvent.click(summary);
+  const details = summary.closest("details");
+  expect(details.textContent).toContain(`Universal Verify v${trustRelease.version}`);
+  expect([...details.querySelectorAll("time")].map(time => time.dateTime))
+    .toEqual([trustRelease.publishedAt, trustRelease.checkedAt]);
+  expect(details.textContent).toContain(trustRelease.sha256);
+  for (const path of ["trust-list.json", "release.json", "LICENSE.txt"]) {
+    expect(details.querySelector(`a[href="/registry/universal-verify/${path}"]`)).toBeTruthy();
+  }
+  const publisher = screen.getByRole("link", { name: "Publisher on GitHub" });
+  expect(publisher.href).toBe("https://github.com/universal-verify/trust-list");
+  expect(publisher.rel).toContain("noreferrer");
+  expect(fetch).toHaveBeenCalledTimes(requests);
 });
 
 it.each([true, false])("checks the requested wallet age claim and gates device authentication (proof %s)", async valid => {

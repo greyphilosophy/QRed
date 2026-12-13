@@ -53,13 +53,58 @@ ISO mdocs use a certificate trust store distributed in the verifier release.
 The signed issuer registry supplies W3C verification keys. Its DID keys and
 the QRed account attestation entry grant no mdoc authority.
 
+### Public mobile license list
+
+QRed ships the standalone [Universal Verify trust list](https://github.com/universal-verify/trust-list)
+from `@universal-verify/trust-list`. The [original data](../frontend/src/registry/universal-verify/trust-list.json)
+and [release record](../frontend/src/registry/universal-verify/release.json)
+are compiled into the app. Neither the AAMVA Digital Trust Service nor
+a combined list supplies this data. A scan contacts no registry.
+
+The [scope policy](../frontend/src/mdoc/universalVerify.js) identifies reviewed
+US state authorities by jurisdiction, government name and HTTPS source host.
+Only `org.iso.18013.5.1.mDL` with disclosures confined to `org.iso.18013.5.1`
+qualifies. The authority certificate must have the listed subject key identifier.
+The issuer and document signer certificates must match on country and state.
+The certificate profile below still applies. Records outside this scope remain
+in the original file for audit. The list confers no authority for QRed seals,
+printed license barcodes, W3C credentials or vital records.
+
+The [daily job](../.github/workflows/mobile-trust.yml) checks npm outside the app
+and proposes changes by pull request. The updater validates the registry signature
+over the package name, version and archive integrity, verifies the archive and
+checks the data format, certificate bounds and license. npm authenticates the
+package distribution. Reviewers must check changes to the authorities and keys
+against their independent sources. The publisher’s release time comes from npm
+metadata. The check date records when QRed validated the packaged copy for
+inclusion. An unchanged run leaves that date alone.
+
+To reproduce the checks from the repository root, use the pinned Node version.
+
+- Run `node frontend/scripts/updateMobileTrust.mjs --check` for the offline build checks.
+- Run `node frontend/scripts/updateMobileTrust.mjs --update` to verify the public
+  release, then review `git diff -- frontend/src/registry/universal-verify`.
+  Only newer 0.2.x releases can replace the local files. A changed release line,
+  signing key or license requires a separate review.
+- Review source changes, authority scope, key rotations and removals. Approve
+  the CI run for the bot PR if prompted. If repository settings block Actions
+  from opening PRs, the job summary links to the proposed branch for review.
+  Merge after tests pass. Failed checks leave the deployed release intact.
+- Compare the public files under `/registry/universal-verify/` with the release
+  commit. About QRed shows the SHA-256 digest of the exact list used on the device.
+  The deployment probe checks all three public files byte for byte.
+
+### Additional deployment authorities
+
 To configure a deployment, independently obtain and authenticate the public
 DER certificate of the issuing authority (IACA). Confirm the organization's
 authority over the document type and namespaces before adding a record to
 [trustAnchors.json](../frontend/src/mdoc/trustAnchors.json). Each record
 has an `issuer` display name, `certificate` (standard Base64 of the public DER),
 one exact `docType` string, and a `namespaces` array. Only configure the
-types and namespaces the authority may issue. The default list is empty.
+types and namespaces the authority may issue. The additional local list starts empty.
+An explicit `trustAnchors` argument to the verifier replaces both defaults,
+including when the argument is an empty array.
 
 The credential supplies one P-256 document signer certificate. Its critical
 key usage permits digital signature and its critical extended key usage
