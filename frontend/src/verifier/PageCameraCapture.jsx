@@ -18,10 +18,10 @@ export function confirmsPageSeal(action, seals) {
 }
 
 // Camera capture, file selection and photo comparison all run locally.
-export function PageCameraCapture({ pageLabel, seals = [], publicKey = "", separateOriginal = false, onCapture, onClose }) {
+export function PageCameraCapture({ pageLabel, seals = [], publicKey = "", separateOriginal = false, cardFront = false, onCapture, onClose }) {
   const publicKeyRef = useRef(publicKey);
   publicKeyRef.current = publicKey;
-  const title = separateOriginal ? `Photograph original ${pageLabel.toLowerCase()}` : `Retake ${pageLabel}`;
+  const title = cardFront ? "Photograph front of card" : separateOriginal ? `Photograph original ${pageLabel.toLowerCase()}` : `Retake ${pageLabel}`;
   const video = useRef(null), camera = useRef(null), generation = useRef(0);
   const lightButton = useRef(null);
   const framingSelect = useRef(null);
@@ -185,8 +185,6 @@ export function PageCameraCapture({ pageLabel, seals = [], publicKey = "", separ
       }
       attemptProgress.photoReady();
       if (separateOriginal) {
-        // The recipient explicitly selected an authenticated page reference.
-        // Its original may carry no QR. Only the later comparison evaluates it.
         await acceptFrame({}, canvas, epoch, controller);
         return;
       }
@@ -218,7 +216,7 @@ export function PageCameraCapture({ pageLabel, seals = [], publicKey = "", separ
         } else if (!event.shiftKey && document.activeElement === buttons.at(-1)) { event.preventDefault(); buttons[0]?.focus(); }
       }
     }}>
-    <h3>{title}</h3><p>{separateOriginal
+    <h3>{title}</h3><p>{cardFront ? "Include all four corners of the front. Hold steady or use Capture now to compare with the barcode." : separateOriginal
       ? "Include all four corners of this original page. Its photo will be compared with the signed reference you selected."
       : "Frame all four corners and hold steady until QRed confirms the photo. You can also use Capture now or choose a high-resolution photo."}</p>
     <div style={{ position: "relative" }}><video ref={video} playsInline autoPlay muted />

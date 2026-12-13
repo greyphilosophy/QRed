@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { mdocPaperFields } from "./paperFields.js";
-import { matchLabelledFields } from "../verifier/credentialFieldMatch.js";
-import { licenseCoverage } from "../vc/aamva.js";
+import { matchLabelledFields, matchLicenseFront } from "../verifier/credentialFieldMatch.js";
+import { licenseCoverage, licenseFrontFields } from "../vc/aamva.js";
 import { matchBirthFields } from "../vc/birthPageMatch.js";
 
 const namespace = "org.iso.18013.5.1";
@@ -84,4 +84,21 @@ it("shares license number aliases while preserving mdoc namespaces and literal v
     expect(matchLabelledFields(fields, page)).toMatchObject([{ id: "DAQ", status: "different", observed: "AB" }]);
     expect(matchLabelledFields(documents, page)).toMatchObject([{ status: "different" }, { status: "missing" }]);
   }
+});
+
+it("formats only barcode dates after recognition and preserves uncertain, competing and altered readings", () => {
+  const fields = licenseFrontFields(new Map([["DBB", "04191988"], ["DBA", "20301231"], ["DAQ", "AB123"]]));
+  const page = reading("3 DOB: 04/19/1988", "4b EXP: 2030-12-31", "4d DLN: AB-123");
+  const check = input => Object.fromEntries(matchLicenseFront(fields, input).map(field => [field.id, field]));
+  expect(check(page)).toMatchObject({
+    DBB: { status: "match", value: "04191988", displayValue: "04/19/1988" },
+    DBA: { status: "match", value: "20301231", displayValue: "2030-12-31" },
+    DAQ: { status: "different", value: "AB123", observed: "AB-123" },
+  });
+  page.words[2].confidence = 40;
+  expect(check(page).DBB.status).toBe("uncertain");
+  expect(check(reading("DOB: 04/19/1988", "DOB: 04/19/1989")).DBB.status).toBe("uncertain");
+  expect(check(reading("DOB: 04/19/1989")).DBB).toMatchObject({ status: "different", displayValue: "04/19/1988" });
+  expect(check(reading("DOB: 19/04/1988")).DBB.status).toBe("different");
+  expect(check(reading("DOB: 04/19/88")).DBB.status).toBe("different");
 });

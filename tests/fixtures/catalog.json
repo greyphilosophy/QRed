@@ -137,7 +137,7 @@
       "directory": "tests/fixtures/w3c-pdf417",
       "documentation": "tests/fixtures/w3c-pdf417/README.md",
       "purpose": "W3C PDF417 routing, optical proof coverage and printed field review",
-      "provenance": "W3C fictional license and re-encoded W3C birth certificate",
+      "provenance": "W3C fictional license, re-encoded W3C birth certificate and fictional unsigned DL",
       "generators": []
     }
   ],

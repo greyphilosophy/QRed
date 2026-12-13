@@ -10,7 +10,7 @@ const errors = {
   invalid: "Signature check failed. Do not rely on this credential.",
 };
 
-export function BirthCredential({ credential: { state, result, frame, onKeys }, active, onFinish }) {
+export function BirthCredential({ credential: { state, result, frame, onKeys, barcodeFields }, active, onFinish }) {
   const heading = useRef(null);
   const license = result?.credentialType === "AamvaDriversLicenseScannableInformation";
   const title = state === "no-credential" ? "License barcode read"
@@ -26,7 +26,12 @@ export function BirthCredential({ credential: { state, result, frame, onKeys }, 
   return <section className="photo-check birth-credential" aria-label="W3C credential check">
     <h2 ref={heading} tabIndex={-1}>{title}</h2>
     {state === "checking" && <p role="status">Checking the barcode signature on this device…</p>}
-    {state === "no-credential" && <p role="status">No supported digital signature was found. QRed can’t verify who issued this license.</p>}
+    {state === "no-credential" && <>
+      <p role="status">No supported digital signature was found. QRed can’t verify who issued this license.</p>
+      {barcodeFields?.length
+        ? <LicenseComparison fields={barcodeFields} barcodeOnly active={active} onFinish={onFinish} />
+        : <p>No supported fields are available to compare with the front.</p>}
+    </>}
     {errors[state] && <p role="alert">{errors[state]}</p>}
     {(state === "signed" || state === "missing-key") && <IssuerStatus result={result} onKeys={active ? onKeys : undefined} />}
     {state === "signed" && license && <LicenseReview result={result} frame={frame} active={active} onFinish={onFinish} />}
@@ -37,8 +42,13 @@ export function BirthCredential({ credential: { state, result, frame, onKeys }, 
   </section>;
 }
 
-function LicenseReview({ result: { fields, unsigned }, frame, active, onFinish }) {
+function LicenseComparison({ frame = null, ...props }) {
   const [page, setPage] = useState({ paper: frame, revision: 0 });
+  return <CredentialPaperComparison {...props} paper={page.paper} paperRevision={page.revision}
+    onPaper={paper => setPage(previous => ({ paper, revision: previous.revision + 1 }))} />;
+}
+
+function LicenseReview({ result: { fields, unsigned }, frame, active, onFinish }) {
   return <>
     <h3>Signature coverage</h3>
     <p>{fields.length} of {fields.length + unsigned.length} license fields are signed.</p>
@@ -48,7 +58,6 @@ function LicenseReview({ result: { fields, unsigned }, frame, active, onFinish }
       <dl>{unsigned.map(({ id, label, value }) => <div key={id}><dt>{label} ({id})</dt><dd><bdi>{value}</bdi></dd></div>)}</dl>
     </details>}
     {!!fields.length && <><p>For a two-sided card, choose or photograph the front to compare the signed fields.</p>
-      <CredentialPaperComparison fields={fields} paper={page.paper} paperRevision={page.revision} active={active}
-        onPaper={paper => setPage(previous => ({ paper, revision: previous.revision + 1 }))} onFinish={onFinish} /></>}
+      <LicenseComparison fields={fields} frame={frame} active={active} onFinish={onFinish} /></>}
   </>;
 }

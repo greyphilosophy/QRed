@@ -85,7 +85,8 @@ or PDF417 and [AAMVA licenses](docs/ARCHITECTURE.md#w3c-pdf417-barcodes) in
 PDF417. Keep these checks outside QRed seal collections and exact PDF verification.
 
 - Report signature, claimed issuer, independent authorization and status availability separately.
-- Show fields only after signature verification. Mark signed license fields and exclude unsigned values from comparison.
+- For a signed credential, show fields only after signature verification. Mark signed license fields and compare only those fields.
+- For a license without an embedded credential, offer a local front-to-barcode comparison. Show values only after the reviewer supplies the front. Report consistency separately from issuer authenticity, which remains unverified. Never offer this path for a malformed credential, a missing key or a failed proof.
 
 #### SMART Health Cards
 

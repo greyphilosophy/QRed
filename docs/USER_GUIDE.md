@@ -457,18 +457,21 @@ list cannot confirm current authority.
 
 ### Check a PDF417 license barcode
 
-1. Capture the stacked barcode on the back of the card. If you see
-   **License barcode read** with **No supported digital signature was found**,
-   QRed can’t verify the issuer from this barcode. The license may still be
-   genuine. Scanning the same barcode again won’t add a signature.
-2. [Check the issuer result](#read-the-issuer-result). Under **Signature coverage**,
-   check which fields the issuer signed. Expand **Outside signature coverage**
-   for unsigned values, such as a birth date the issuer left out.
-3. Under **Compare with paper**, choose **Photograph paper** for the front.
-   For a saved image, use **Replace page photo or PDF** if the back is
-   displayed, or **Choose page photo or PDF**.
-4. Compare the flagged digits with the actual card. Only signed fields count.
-   This check cannot establish current license validity.
+Scan the stacked barcode on the back of the card. Keep the front handy.
+
+| Result | Next step |
+| --- | --- |
+| **License barcode read** with no supported signature | Select **Compare with front of card** to take a picture, or **Choose front photo or PDF**. QRed compares supported barcode fields on your device. |
+| **Signature coverage** | [Check the issuer result](#read-the-issuer-result). Use **Photograph paper** or choose a front image under **Compare with paper**. Only signed fields count. Expand **Outside signature coverage** to see the rest. |
+
+Check flagged readings against the actual card. Select **Can't tell** if
+you cannot read or find a field. Use **Review all fields** to inspect OCR
+matches too. **Finish & clear** ends the check.
+
+For an unsigned barcode, **Document consistency** describes agreement
+between the two sides. **Issuer authenticity** stays **Unverified** even
+when all compared fields match. Both sides could have changed together.
+Neither check establishes current license validity.
 
 ### Check a birth certificate QR
 

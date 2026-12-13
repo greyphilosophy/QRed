@@ -4,7 +4,7 @@ import { sha256, utf8 } from "../byteCodec.js";
 import { isIssuerDid, isIssuerMethod, issuerKey } from "./issuerKey.js";
 import { getRegistrySnapshot } from "../registry/sync.js";
 import { assessIssuer } from "./authorization.js";
-import { credentialBytes, licenseCoverage, licenseSubfiles, requireLicense } from "./aamva.js";
+import { credentialBytes, licenseCoverage, licenseFrontFields, licenseSubfiles, requireLicense } from "./aamva.js";
 import { decodeCompressed } from "./credentialBarcode.js";
 import { checkProof } from "./checkProof.js";
 import { timestamp } from "./birthProfile.js";
@@ -38,7 +38,7 @@ function knownProperties(obj, required, optional = []) {
 
 export async function verifyLicenseCredential(text, snapshot = getRegistrySnapshot(), externalKeys) {
   const { optical, encoded } = licenseSubfiles(text);
-  if (encoded === undefined) return { noCredential: true };
+  if (encoded === undefined) return { noCredential: true, barcodeFields: licenseFrontFields(optical) };
   const credential = await decodeCompressed(credentialBytes(encoded), {
     prefix: [0xd9, 0xcb, 0x1d, 0x82, 0x18, 100], registryEntryId: 100,
     typeTableLoader: async () => typeTable, documentLoader,

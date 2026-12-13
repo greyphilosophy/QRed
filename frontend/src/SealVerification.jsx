@@ -41,7 +41,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     return () => { keyRead.current += 1; };
   }, [verification.session, credential?.id, showingCredential]);
   useEffect(() => {
-    if ((credential?.state === "signed" || mdoc || healthCard) && fileDetails.current) fileDetails.current.open = false;
+    if ((credential?.state === "signed" || credential?.state === "no-credential" || mdoc || healthCard) && fileDetails.current) fileDetails.current.open = false;
   }, [credential, mdoc, healthCard]);
   const hasLocalSeals = seals.some(seal => isLocalSealVersion(decodeSeal(seal)?.version)) ||
     results.some(result => isLocalSealVersion(result.version));

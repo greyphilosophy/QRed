@@ -34,6 +34,10 @@ export function useBirthCredential() {
       const verify = isLicenseBarcode(text) ? verifier.verifyLicenseCredential : verifier.verifyBirthCredential;
       const result = await verify(text);
       if (id !== revision.current) return;
+      if (result.noCredential) {
+        setCredential({ id, state: "no-credential", barcodeFields: result.barcodeFields });
+        return;
+      }
       async function onKeys(keys, plan, signal) {
         const snapshot = getRegistrySnapshot();
         const current = () => id === revision.current && !signal.aborted && getRegistrySnapshot()?.version === snapshot?.version;
@@ -50,8 +54,7 @@ export function useBirthCredential() {
       const lookup = credentialPlan(result, getRegistrySnapshot()) ? onKeys : undefined;
       setCredential(result.proofValid === true
         ? { id, state: "signed", result, frame: file, onKeys: lookup }
-        : result.noCredential ? { id, state: "no-credential" }
-          : result.proofValid === null ? { id, state: "missing-key", result, onKeys: lookup } : { id, state: "invalid" });
+        : result.proofValid === null ? { id, state: "missing-key", result, onKeys: lookup } : { id, state: "invalid" });
     } catch {
       if (id === revision.current) setCredential({ id, state: "unsupported" });
     }

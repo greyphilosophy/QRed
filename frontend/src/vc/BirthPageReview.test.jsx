@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CredentialPaperComparison } from "../mdoc/MdocPaperComparison.jsx";
 import * as pdf from "../verifier/pdfPagePhoto.js";
 import { BirthCredential } from "./BirthCredential.jsx";
+import { licenseFrontFields } from "./aamva.js";
 import * as ocr from "./birthPageOcr.js";
 import * as registry from "../registry/sync.js";
 
@@ -28,6 +29,73 @@ beforeEach(() => {
   });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+function unsignedLicense() {
+  const barcodeFields = licenseFrontFields(new Map([
+    ["DAC", "AVERY"], ["DBB", "04191988"], ["DDE", "N"], ["DCK", "PRIVATE"], ["DAD", "  "], ["ZZX", "UNKNOWN"],
+  ]));
+  const view = render(<BirthCredential active credential={{ state: "no-credential", barcodeFields, frame: new Blob(["back"]) }} />);
+  expect(ocr.readBirthPage).not.toHaveBeenCalled();
+  expect(view.container.textContent).not.toMatch(/AVERY|04191988/);
+  return () => {
+    const file = new File(["front"], "front.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Card front to compare"), { target: { files: [file] } });
+    return file;
+  };
+}
+
+it("keeps agreement separate from issuer authenticity through review, replacement and removal", async () => {
+  ocr.readBirthPage.mockResolvedValueOnce(page("FN: AVERY", "3 DOB: 04/19/1988"))
+    .mockResolvedValueOnce(page("FN: AVERY", "DOB: 04/19/1989"));
+  const choose = unsignedLicense();
+  const front = choose();
+  await screen.findByText("2 of 2 fields matched by OCR · 0 flagged");
+  expect(ocr.readBirthPage.mock.calls[0][0]).toBe(front);
+  expect(Object.keys(ocr.readBirthPage.mock.calls[0][1]).sort()).toEqual(["onProgress", "signal"]);
+  const summary = () => screen.getByRole("region", { name: "Review summary" }).textContent;
+  expect(summary()).toContain("Document consistency · Fields match");
+  expect(summary()).toContain("Issuer authenticity · Unverified");
+  expect(document.body.textContent).not.toMatch(/Signed|signature covers|PRIVATE|UNKNOWN/);
+  fireEvent.click(screen.getByText("Review all fields"));
+  fireEvent.click(screen.getByText("Difference found"));
+  fireEvent.click(screen.getByText("Review summary"));
+  expect(summary()).toContain("Differences found");
+  choose();
+  await screen.findByText("1 of 2 fields matched by OCR · 1 flagged");
+  expect(screen.getByText("Barcode value")).toBeTruthy();
+  expect(screen.getByText("Front reading")).toBeTruthy();
+  expect(screen.getByText("0/1 reviewed")).toBeTruthy();
+  fireEvent.click(screen.getByText("Review summary"));
+  expect(summary()).toContain("Review incomplete");
+  fireEvent.click(screen.getByText("Continue review"));
+  fireEvent.click(screen.getByText("Can't tell"));
+  expect(summary()).toContain("Inconclusive");
+  expect(summary()).toContain("Issuer authenticity · Unverified");
+  expect(JSON.stringify(window.history.state)).not.toMatch(/AVERY|04191988|1989|blob:/);
+  fireEvent.click(screen.getByText("Remove front"));
+  expect(document.body.textContent).not.toMatch(/AVERY|04191988|Review summary/);
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+});
+
+it("cancels stale front OCR and keeps missing or unreadable fields open for review", async () => {
+  const pending = Promise.withResolvers();
+  ocr.readBirthPage.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(page("FN: AVERY"))
+    .mockRejectedValueOnce(Error("OCR unavailable"));
+  const choose = unsignedLicense();
+  choose();
+  choose();
+  expect(ocr.readBirthPage.mock.calls[0][1].signal.aborted).toBe(true);
+  await act(async () => pending.resolve(page("FN: AVERY", "DOB: 04191988")));
+  expect(await screen.findByText(/Couldn’t locate this field/)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/signed value/i);
+  expect(screen.queryByRole("region", { name: "Review summary" })).toBeNull();
+  choose();
+  await screen.findByText(/Text recognition failed/);
+  expect(screen.getByText("0/2 reviewed")).toBeTruthy();
+  expect(screen.getByText("Barcode value")).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/signed value/i);
+  expect(screen.queryByRole("region", { name: "Review summary" })).toBeNull();
+});
 
 it("prioritizes the differing date, keeps missing values unlocated and links the page to the shared review", async () => {
   ocr.readBirthPage.mockResolvedValueOnce(page("Tim Doe", "DOB: 2022-10-05"));

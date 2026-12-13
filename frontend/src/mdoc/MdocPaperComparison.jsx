@@ -4,7 +4,7 @@ import { CredentialPageReview } from "../verifier/CredentialPageReview.jsx";
 import { PageCameraCapture } from "../verifier/PageCameraCapture.jsx";
 import { renderPdfPagePhoto } from "../verifier/pdfPagePhoto.js";
 import { mdocPaperFields } from "./paperFields.js";
-import { matchLabelledFields } from "../verifier/credentialFieldMatch.js";
+import { matchLabelledFields, matchLicenseFront } from "../verifier/credentialFieldMatch.js";
 import { isPaperFile, isPaperPdf } from "../verifier/fileTypes.js";
 
 function PdfPaperReview({ file, ...review }) {
@@ -38,28 +38,31 @@ export function MdocPaperComparison({ check, active, onPaper, onFinish }) {
     skipped={check.result.fields.length - fields.length} active={active} onPaper={onPaper} onFinish={onFinish} />;
 }
 
-export function CredentialPaperComparison({ fields, paper, paperRevision, skipped = 0, active, onPaper, onFinish }) {
+export function CredentialPaperComparison({ fields, paper, paperRevision, skipped = 0, active, onPaper, onFinish, barcodeOnly = false }) {
   const [camera, setCamera] = useState(false);
   const input = useRef(null);
-  const review = { fields, active, onFinish, matchFields: matchLabelledFields };
+  const review = { fields, active, onFinish, barcodeOnly, matchFields: barcodeOnly ? matchLicenseFront : matchLabelledFields };
   useEffect(() => { if (!active) setCamera(false); }, [active]);
-  return <section className="birth-credential" aria-label="Compare with paper">
-    <h3>Compare with paper</h3>
+  const title = barcodeOnly ? "Compare with front of card" : "Compare with paper";
+  return <section className="birth-credential" aria-label={title}>
+    {!barcodeOnly && <h3>{title}</h3>}
     {skipped > 0 && <p>{skipped} disclosed {skipped === 1 ? "field has" : "fields have"} no printed text value to compare.</p>}
     {fields.length > 0 && <>
-      <p>{paper ? "Compare the corresponding fields on this page. Agreement alone cannot identify the record or authenticate the paper." :
-        "Printed fields have not been checked. Add the page whose fields you want to compare."}</p>
+      {barcodeOnly ? !paper && <p>Photograph the front or choose a file to compare {fields.length} barcode {fields.length === 1 ? "field" : "fields"} on this device.</p>
+        : <p>{paper ? "Compare the corresponding fields on this page. Agreement alone cannot identify the record or authenticate the paper." :
+        "Printed fields have not been checked. Add the page whose fields you want to compare."}</p>}
       <div className="photo-actions">
-        <button type="button" onClick={() => input.current.click()}>{paper ? "Replace page photo or PDF" : "Choose page photo or PDF"}</button>
-        <button type="button" onClick={() => setCamera(true)}>Photograph paper</button>
-        {paper && <button type="button" onClick={() => onPaper(null)}>Remove paper</button>}
+        {barcodeOnly && <button type="button" onClick={() => setCamera(true)}>{paper ? "Retake front" : title}</button>}
+        <button type="button" onClick={() => input.current.click()}>{paper ? "Replace" : "Choose"} {barcodeOnly ? "front" : "page"} photo or PDF</button>
+        {!barcodeOnly && <button type="button" onClick={() => setCamera(true)}>Photograph paper</button>}
+        {paper && <button type="button" onClick={() => onPaper(null)}>{barcodeOnly ? "Remove front" : "Remove paper"}</button>}
       </div>
       <input ref={input} type="file" hidden accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
-        aria-label="Paper document to compare" onChange={event => {
+        aria-label={barcodeOnly ? "Card front to compare" : "Paper document to compare"} onChange={event => {
           const file = event.target.files?.[0]; event.target.value = "";
           if (file) onPaper(file);
         }} />
-      {active && camera && <PageCameraCapture pageLabel="page" separateOriginal onCapture={onPaper} onClose={() => setCamera(false)} />}
+      {active && camera && <PageCameraCapture pageLabel="page" separateOriginal cardFront={barcodeOnly} onCapture={onPaper} onClose={() => setCamera(false)} />}
       {paper && (!isPaperFile(paper) ? <p role="alert">Choose a JPEG, PNG, WebP or PDF.</p> :
         isPaperPdf(paper) ? paper.size > MAX_FINAL_PDF_BYTES ? <p role="alert">Choose a PDF up to 128 MiB.</p> :
           <PdfPaperReview key={paperRevision} file={paper} {...review} /> :

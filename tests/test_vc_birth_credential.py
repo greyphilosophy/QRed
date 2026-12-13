@@ -17,7 +17,8 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
 from browser_helpers import (
-    BASE_URL, OfflineNetworkGuard, browse_files, prepare_text_for_offline, wait_for_offline_resources,
+    BASE_URL, NATIVE_PHOTO_CAMERA_SCRIPT, OfflineNetworkGuard, browse_files, prepare_text_for_offline,
+    wait_for_offline_resources,
 )
 from fixture_support import ROOT, fixture_path
 
@@ -439,3 +440,71 @@ def test_pdf417_license_separates_coverage_and_compares_card_front_offline(offli
     compare_front("JOHN", "Licence number: F987654322")
     expect(reading.locator("mark")).to_have_text(["1", "2"], timeout=30000)
     expect(result.locator(".birth-observed")).to_contain_text("F987654322")
+
+
+def test_unsigned_pdf417_compares_front_pixels_without_authenticating_issuer(offline_page):
+    page = offline_page
+    result = _open_file(page, fixture_path("w3c-pdf417", "license-unsigned.png"))
+    expect(result.get_by_text("License barcode read")).to_be_visible(timeout=30000)
+    expect(result).to_contain_text("No supported digital signature")
+    expect(result).not_to_contain_text("SMITH")
+    expect(result.locator(".birth-progress")).to_have_count(0)
+
+    def front(year, scale=1):
+        image = Image.new("RGB", (850 * scale, 520 * scale), "white")
+        draw = ImageDraw.Draw(image)
+        font = ImageFont.truetype("DejaVuSans.ttf", 32 * scale)
+        for index, line in enumerate(["Given name: JOHN", "Family name: SMITH",
+                                      f"DOB: 04/19/{year}", "Licence number: F987654321"]):
+            draw.text((40 * scale, (30 + index * 110) * scale), line, fill="black", font=font)
+        png = io.BytesIO()
+        image.save(png, format="PNG")
+        return png.getvalue()
+
+    # A clean match on every visible field must still leave issuer authenticity unverified.
+    result.get_by_label("Card front to compare").set_input_files({
+        "name": "front.png", "mimeType": "image/png", "buffer": front(1988)})
+    summary = result.get_by_role("region", name="Review summary")
+    expect(result.locator(".birth-progress")).to_be_visible(timeout=30000)
+    expect(summary).to_contain_text("4 of 4 fields matched by OCR")
+    expect(summary).to_contain_text("Document consistency · Fields match")
+    expect(summary.locator('[data-field="DBB"]')).to_contain_text("04191988")
+    expect(summary).to_contain_text("Issuer authenticity · Unverified")
+    expect(result).not_to_contain_text("Signed fields")
+    result.get_by_role("button", name="Remove front").click()
+    expect(result).not_to_contain_text("SMITH")
+    expect(summary).to_have_count(0)
+
+    # The preview is blank. Only the native still contains the changed year.
+    page.evaluate("""async url => {
+        const image = new Image(); image.src = url; await image.decode();
+        window.__syntheticNativePhoto = image;
+        navigator.mediaDevices.enumerateDevices = async () => [];
+        navigator.mediaDevices.getUserMedia = async () => {
+            const frame = document.createElement('canvas');
+            frame.width = 720; frame.height = 960;
+            const timer = setInterval(() => frame.getContext('2d').fillRect(0, 0, 720, 960), 100);
+            const stream = frame.captureStream(10);
+            window.__frontTrack = stream.getVideoTracks()[0];
+            window.__frontTimer = timer;
+            return stream;
+        };
+    }""", "data:image/png;base64," + base64.b64encode(front(1989, scale=4)).decode())
+    page.evaluate(NATIVE_PHOTO_CAMERA_SCRIPT)
+    result.get_by_role("button", name="Compare with front of card").click()
+    camera = page.get_by_role("dialog", name="Photograph front of card")
+    expect(camera).not_to_contain_text("signed reference")
+    camera.get_by_role("button", name="Capture now").click()
+    expect(camera).to_have_count(0, timeout=15000)
+    assert page.evaluate("() => { clearInterval(window.__frontTimer); return window.__frontTrack.readyState; }") == "ended"
+    reading = result.locator(".review-reading")
+    expect(reading).to_contain_text("Date of birth", timeout=30000)
+    expect(reading).to_contain_text("Barcode value")
+    expect(reading).to_contain_text("04/19/1988")
+    expect(reading).to_contain_text("Front reading")
+    expect(reading).to_contain_text("04/19/1989")
+    expect(reading.locator("mark")).to_have_text(["8", "9"])
+    expect(reading).not_to_contain_text("Signed value")
+    reading.get_by_text("Difference found").click()
+    expect(summary).to_contain_text("Document consistency · Differences found")
+    expect(summary).to_contain_text("Issuer authenticity · Unverified")

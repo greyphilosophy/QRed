@@ -2,3 +2,13 @@
 
 The Utopia license symbol is Figure 6 of the [30 November 2026 W3C draft](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/#dl-barcode).
 The birth symbol carries the exact text from the [Example 1 QR fixture](../w3c-birth-certificate/README.md). It was rendered with BWIPP via bwip-js, 15 columns, scale 2 and padding 10. This transport is a QRed compatibility option. Both are digital images. The [W3C notice](../w3c-birth-certificate/NOTICE.txt) applies.
+
+The separate `license-unsigned.png` is a synthetic DL with four printable
+fields and one truncation flag. It exercises the consistency check with
+matching and altered fictional fronts. It contains no proof. Render it with
+bwip-js 4.11.4 using `pdf417`, 6 columns, scale 4, padding 10, a white
+background and this JavaScript string as the payload.
+
+```js
+"@\n\x1e\rANSI 999999100001DL00310050DLDCSSMITH\nDACJOHN\nDBB04191988\nDAQF987654321\nDDEN\r"
+```
