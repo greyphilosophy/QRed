@@ -4,14 +4,21 @@ QRed's browser tests use Vite preview, which **cannot prove** Cloudflare
 redirect rules, production HTTP response headers or deployed revision.
 
 A separate [deployed-site workflow](../.github/workflows/deployed-site-smoke.yml)
-runs every day and on request. It checks the real HTTPS site with public,
-non-sensitive GET requests. To run from a network-connected machine:
+runs daily and on request. It makes public HTTPS GET requests without
+submitting a document. To verify a specific deployment, run these commands
+from the root of a clean checkout of the commit you expect to be live.
 
 ```sh
 node --test tools/ci/check_live_site.test.mjs
-node tools/ci/check_live_site.mjs --site https://qred.org
-node tools/ci/check_live_site.mjs --site https://qred.org --expected-sha <full-commit-sha>
+node tools/ci/check_live_site.mjs --site https://qred.org --check-notices --expected-sha "$(git rev-parse HEAD)"
 ```
+
+`--check-notices` compares the SHA-256 digests of the deployed notices and
+[public registry files](../frontend/scripts/publicRegistries.mjs) with the
+reviewed hashes and registry bytes in your checkout. It also checks the
+build revision before and after those downloads. If the revision changes,
+rerun after the rollout finishes. Omitting `--expected-sha` skips the
+comparison with the requested commit. The file checks still use your checkout.
 
 It rejects an HTTP downgrade **at any redirect hop**, redirect loops or
 cross-origin redirects, missing route/metadata/headers, a 200 homepage for an

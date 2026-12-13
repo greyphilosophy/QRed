@@ -4,7 +4,11 @@ QRed supports Google, Microsoft and Amazon provider attestations alongside local
 
 ### Mobile sign-in: one direct provider tab
 
-After the user chooses a PDF and layout, QRed locally flattens and analyzes the pages, computes the ordered SHA-256 page commitments once per preparation and prepares short-lived (five-minute) Worker sessions for configured identity providers. **No new tab opens during preparation**. Each provider button remains disabled until its final validated provider URL is ready. The user can still choose **Private key (offline)** before choosing a PDF to avoid any account request.
+To keep page fingerprints on the device, choose **Private key (offline) before opening the PDF** and keep that mode selected.
+
+By default, choosing a PDF starts account preparation when sign-in is available. QRed analyzes the pages locally and computes the ordered SHA-256 page commitments once per preparation. **Before the user chooses a provider**, the browser sends those commitments to the QRed Worker to start a separate five-minute session for each enabled provider. Refreshing the links can send the commitments again. Switching to offline signing cannot retract a request already sent.
+
+No new tab opens during preparation. Each provider button remains disabled until its validated sign-in URL is ready.
 
 Editing page layouts pauses account preparation. An override can change the evidence that fits on a page and therefore the commitments for the entire document. When retrying after a placement failure, QRed can reuse compatible local page evidence, but it prepares fresh provider links and requires a new authorization. Earlier attestations and final-file signatures cannot be carried over to the retry. Previews and placement coordinates stay in the browser.
 
@@ -88,7 +92,7 @@ References: [security profiles](https://developer.amazon.com/docs/login-with-ama
 
 ## Shared protocol and isolation
 
-The [stateless Google protocol](GOOGLE_ATTESTATION.md#stateless-sign-in-and-document-binding) now has a shared implementation in `frontend/worker/accountAuth.js`, `accountSession.js`, and `authProviders.js`. Existing Google entry points remain thin compatibility wrappers.
+Google, Microsoft and Amazon share the stateless protocol implemented in `frontend/worker/accountAuth.js`, `accountSession.js` and `authProviders.js`. Existing Google entry points remain thin compatibility wrappers. See the [Google setup guide](GOOGLE_ATTESTATION.md) for provider-specific configuration.
 
 Each provider has its own `/api/auth/{provider}/start`, `callback`, `status`, and `finish` routes and `/api/attest/{provider}` route. Microsoft additionally has a POST `/api/auth/microsoft/complete` endpoint for its SPA token handoff. The start request fixes the ordered page commitments before login. PKCE, random state, an encrypted HttpOnly pending cookie, and a separate in-memory browser secret bind the flow to that browser and document. The five-minute cookie expiration is fixed at start; retries cannot renew it or change the identity, page commitments, or server timestamp. Each request can use a fresh Worker instance.
 

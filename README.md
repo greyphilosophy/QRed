@@ -14,10 +14,14 @@ and checking work offline once required resources and trust keys are available.
 ### Seal a PDF
 
 1. Open QRed and choose **Seal PDF**.
+   To keep page fingerprints on your device, select **Private key (offline) before
+   choosing a PDF**. Otherwise, when account signing is available,
+   QRed can receive page fingerprints while preparing sign-in links, before
+   you choose a provider. The PDF and its text stay on your device.
 2. Choose a PDF. The default adds watermarks and extra seal sheets as needed.
    Optionally [edit individual pages](docs/USER_GUIDE.md#edit-individual-pages)
    to change the layout or position a QR code.
-3. Choose a local private key or a configured Google, Microsoft or Amazon
+3. Use your local key or sign in with a configured Google, Microsoft or Amazon
    account. For [local signing](docs/USER_GUIDE.md#local-signing-keys), keep
    Ed25519 (the default) for the smallest seals. For post-quantum signatures,
    ML-DSA-44 can fit a small page in one QR code. ML-DSA-65 offers a higher
@@ -32,7 +36,8 @@ and checking work offline once required resources and trust keys are available.
 Open QRed from the printed navigation code or address. Under **Check document**
 choose **Camera** or **File**. If a local-key seal requires an issuer public
 key, open the independently trusted key inside the document check. Account
-seals use bundled authority keys.
+seals use bundled authority keys. The [trust sources table](docs/USER_GUIDE.md#trust-sources)
+explains what each result establishes and which checks work offline.
 
 If QRed lacks a key, you may be able to [look it up](docs/USER_GUIDE.md#look-up-a-public-key).
 Only with your approval, the browser contacts the displayed did:web domain,
@@ -60,7 +65,7 @@ matches only. Confirm the signer and their authority independently.
 - For appended bundles, collect every piece before checking original pages.
   Missing or untrusted evidence is not an all-clear.
 
-For a [W3C short-form birth certificate QR](docs/USER_GUIDE.md#check-a-birth-certificate-qr),
+For a [W3C short-form birth certificate](docs/USER_GUIDE.md#check-a-birth-certificate-qr) with a QR or PDF417 barcode,
 include the full page in the scan. If the signature passes, QRed reads
 the page on your device and flags differences from the signed fields for
 review. The app downloads QRed’s [signed issuer list](docs/TRUSTED_ISSUERS.md)
@@ -68,6 +73,10 @@ at startup and hourly while online, independently of scans. The first signed
 list contains no approved issuers. Individual certificate revocation remains unavailable.
 See [registry administration](docs/REGISTRY_ADMIN.md) and the
 [NAPHSIS compatibility assessment](docs/NAPHSIS.md).
+
+For a [driver’s license with a signed W3C PDF417 barcode](docs/USER_GUIDE.md#check-a-pdf417-license-barcode),
+check **Signature coverage** before comparing the signed fields with the front
+of the card. An ordinary license barcode alone cannot authenticate any fields.
 
 For a [SMART Health Card](docs/USER_GUIDE.md#check-a-smart-health-card),
 scan the QR code or open a `.smart-health-card` file. The app checks the
@@ -88,8 +97,8 @@ source dates and digests. Supported browsers also offer a
 [wallet age check](docs/USER_GUIDE.md#check-age-18-with-a-wallet) that requests
 the signed 18+ claim and verifies device possession for that request.
 
-See the [user guide](docs/USER_GUIDE.md) for layouts, keys, capture,
-offline preparation and review.
+Before disconnecting, [prepare the verifier for offline use](docs/USER_GUIDE.md#offline-and-cleanup).
+See the [user guide](docs/USER_GUIDE.md) for layouts, keys, capture and review.
 
 ## Security Model
 

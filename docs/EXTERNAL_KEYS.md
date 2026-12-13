@@ -88,11 +88,12 @@ Failure leaves the local evidence in place and never implies a current listing.
 
 ## SMART Health Card issuer keys
 
-The [card reader](ARCHITECTURE.md#smart-health-cards) checks the local
-directory first. An online lookup is possible only when the key identifier
-is absent, the exact issuer URL appears once with a nonempty set of keys
-retrieved in that snapshot and there is no cached revocation list for the
-missing key. A failed signature never opens a lookup.
+The [card reader](ARCHITECTURE.md#smart-health-cards) requires a valid key
+identifier (`kid`) in the card's protected header. QRed offers an online
+lookup only when the local directory has no matching key for that issuer
+and `kid`. The exact issuer URL must appear once, with a nonempty set of
+keys retrieved in that snapshot and no cached revocation list for that
+`kid`. A failed signature never opens a lookup.
 
 QRed appends `/.well-known/jwks.json` to the directory issuer URL and
 shows the full destination for approval before making one request under the
