@@ -2,7 +2,7 @@ import { createHash, X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { strictUtf8 } from "../src/byteCodec.js";
 import { trustList } from "../src/mdoc/mobileTrustData.js";
-import { paddedUsagePins, stateCertificate } from "../src/mdoc/stateMdl.js";
+import { illinoisRootPin, paddedUsagePins, stateCertificate } from "../src/mdoc/stateMdl.js";
 import { parseJson } from "../src/parseJson.js";
 import { readBounded } from "../src/registry/transport.js";
 
@@ -17,12 +17,19 @@ const releases = new Map([
     sha256: "df00a6e5292b5bd0975f6b08026f94e8399be13bb302a21255071b6127711209",
     issuerId: "x509_aki:ha2w6kpJ7GofsERhWO8B65n1TXY",
   }],
+  ["US-IL", {
+    month: null, path: "/content/dam/departments/drivers/mobile-id/IACAroot.zip",
+    title: /IACA\s+certificate/i, pem: true,
+    sha256: illinoisRootPin, issuerId: "x509_aki:1mocVx1pknkRfkCcqMNw6rc7Kdo",
+  }],
   ["US-OH", {
     month: null, path: "/bmvonline/home/Downloads/ohio_mdl_iaca_root_2024.zip",
+    title: /Download\s+IACA\s+Certificate/i, pem: true,
     sha256: paddedUsagePins["US-OH"], issuerId: "x509_aki:Lx4k_1KTsUo51qvuBREJwYHbXwg",
   }],
   ["US-PR", {
     month: null, path: "https://docs.pr.gov/files/ID_movil-mDL/Certificado_IACA/PRDTOPProdCA.pem",
+    title: /Descargar\s+el\s+Certificado/i, pem: true, archive: false,
     sha256: paddedUsagePins["US-PR"], issuerId: "x509_aki:Gjv4xc68io-nxd-htquQiI5OM9w",
   }],
 ]);
@@ -35,18 +42,17 @@ function requireMatch(ok, reason) {
 
 export async function checkSnapshot(records) {
   requireMatch(Array.isArray(records) && records.length === releases.size, "unexpected number of records");
-  for (const [province, { month, path, sha256, issuerId }] of releases) {
+  for (const [province, { month, path, sha256, issuerId, pem = false, archive = true }] of releases) {
     const row = records.find(item => item.province === province);
-    const hasPem = province === "US-OH" || province === "US-PR";
-    requireMatch(row && Object.keys(row).length === (province === "US-OH" ? 11 : 10)
+    requireMatch(row && Object.keys(row).length === 9 + Number(pem) + Number(archive)
       && (province === "US-GA" ? typeof row.certificate === "string" :
         row.certificateRef === "universal-verify/trust-list.json"), province);
     const base64 = await stateCertificate(row);
     requireMatch(base64 && row.sha256 === sha256 && row.issuerId === issuerId
       && row.publishedMonth === month && row.certificateUrl === new URL(path, row.source).href
-      && (province === "US-PR" || (typeof row.archiveSha256 === "string" && /^[0-9a-f]{64}$/.test(row.archiveSha256)))
+      && (!archive || (typeof row.archiveSha256 === "string" && /^[0-9a-f]{64}$/.test(row.archiveSha256)))
       && row.checkedAt === new Date(row.checkedAt).toISOString() && (!month || row.checkedAt > month), province + " metadata");
-    if (hasPem) {
+    if (pem) {
       const record = trustList.find(entry => entry.issuer_id === issuerId);
       requireMatch(row.pemSha256 === digest(record.certificates[0].data), province + " published PEM");
     }
@@ -62,8 +68,7 @@ function currentLink(page, { source, province, pemSha256 }) {
     const hashes = [...page.matchAll(/SHA256:\s*([a-f0-9]{64})\b/gi)];
     requireMatch(hashes.length === 1 && hashes[0][1].toLowerCase() === pemSha256, province + " fingerprint changed");
   }
-  const title = province === "US-OH" ? /Download\s+IACA\s+Certificate/i :
-    province === "US-PR" ? /Descargar\s+el\s+Certificado/i : /IACA\s+Root\s+Certificate/i;
+  const title = releases.get(province).title ?? /IACA\s+Root\s+Certificate/i;
   const links = [];
   for (const match of page.matchAll(/<a\s+[^<>]*?\bhref="([^"]+)"[^<>]*>/gi)) {
     const label = page.slice(match.index + match[0].length, match.index + match[0].length + 1024)

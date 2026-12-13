@@ -86,6 +86,29 @@ Online rechecks follow the same consent and address rules as initial requests.
 A successful recheck requires the exact saved public key at that destination.
 Failure leaves the local evidence in place and never implies a current listing.
 
+## SMART Health Card issuer keys
+
+The [card reader](ARCHITECTURE.md#smart-health-cards) checks the local
+directory first. An online lookup is possible only when the key identifier
+is absent, the exact issuer URL appears once with a nonempty set of keys
+retrieved in that snapshot and there is no cached revocation list for the
+missing key. A failed signature never opens a lookup.
+
+QRed appends `/.well-known/jwks.json` to the directory issuer URL and
+shows the full destination for approval before making one request under the
+[SMART Health Cards specification](https://hl7.org/fhir/uv/smart-health-cards-and-links/cards-specification.html).
+The [issuer lookup](../frontend/src/shc/issuerLookup.js) uses the same
+[bounded transport](../frontend/src/external/keyTransport.js) as DID lookups.
+The issuer may infer a health card check from the request. The card, key
+identifier and patient data never accompany it.
+
+The response must contain a single set of up to 64 keys with unique IDs.
+The requested key must be an ES256 public signing key on P-256 with a
+matching thumbprint. Unsupported extensions, including a revocation list
+version that would require a separate request, leave the card unchecked.
+The browser verifies the original signature and validity locally. It never
+adds this key to the signed directory or the remembered key list.
+
 ## How a lookup works
 
 1. Try local verification first. The optional signed [v3/v6/v7 identifier](COMPACT_SEALS_V3.md#record-layout)

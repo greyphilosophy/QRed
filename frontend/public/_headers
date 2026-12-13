@@ -18,6 +18,9 @@
 /registry/universal-verify/*
   Cache-Control: no-cache
 
+/registry/fdic/*
+  Cache-Control: no-cache
+
 /registry/ror/*
   Cache-Control: no-cache
 

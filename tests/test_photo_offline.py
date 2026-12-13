@@ -100,7 +100,7 @@ def test_first_visit_preparation_survives_offline_reload(browser, path):
         page.goto(os.environ.get("QRED_BASE_URL", "http://localhost:3000") + path, wait_until="networkidle")
         if path == "/":
             urls = page.evaluate("performance.getEntriesByType('resource').map(entry => entry.name)")
-            for source in ("dotgov", "vci", "ror"):
+            for source in ("dotgov", "vci", "ror", "fdic"):
                 assert any(f"/assets/{source}-" in url and url.endswith(".js") for url in urls), source
         prepare_text_for_offline(page)
         context.set_offline(True)

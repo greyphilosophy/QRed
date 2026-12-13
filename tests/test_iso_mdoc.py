@@ -39,6 +39,7 @@ def test_mobile_issuer_list_provenance_is_available_offline(browser):
         registry = metadata.parents[1]
         for label, folder, files in (
             ("SMART Health Card issuers", "vci", ["vci_snapshot.json", "vci_snapshot.sig", "vci_snapshot.crt", "release.json"]),
+            ("US bank websites", "fdic", ["domains.json", "release.json"]),
             ("Organization domains", "ror", ["domains.json", "release.json"]),
             ("Mobile license signer revocations", "crl", ["lists.json", "release.json"]),
             ("US government domains", "dotgov", ["domains.json", "release.json"]),
@@ -52,12 +53,17 @@ def test_mobile_issuer_list_provenance_is_available_offline(browser):
             for record in records if isinstance(records, list) else [records]:
                 expect(section).to_contain_text(record["sha256"])
                 expect(section.locator(f'time[datetime="{record["checkedAt"]}"]').first).to_be_visible()
+            if folder == "fdic":
+                expect(section).to_contain_text("FDIC BankFind")
+                expect(section).to_contain_text("does not verify a bank account")
+                expect(section.locator(f'time[datetime="{records["publishedAt"]}"]')).to_be_visible()
             if folder == "ror":
                 expect(section).to_contain_text("Research Organization Registry (ROR) v" + records["version"])
                 expect(section.locator(f'time[datetime="{records["publishedAt"]}"]')).to_be_visible()
                 expect(section.locator(f'a[href="https://zenodo.org/records/{records["record"]}"]')).to_be_visible()
             if folder == "state-mdl":
-                for name in ("Ohio Department of Public Safety", "PR Department of Transportation and Public Works"):
+                for name in ("Illinois Secretary of State", "Ohio Department of Public Safety",
+                             "PR Department of Transportation and Public Works"):
                     expect(section.locator("p").filter(has_text=name)).to_contain_text("Publication date unavailable")
             if folder == "crl":
                 expect(section).to_contain_text("document signer certificates only")

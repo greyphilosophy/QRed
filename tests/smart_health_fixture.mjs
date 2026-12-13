@@ -15,15 +15,10 @@ if (directory === frontend || directory.startsWith(frontend + "/")) throw Error(
 const outDir = resolve(directory, "site");
 await mkdir(outDir);
 
-const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-const { crv, kty, x, y } = publicKey.export({ format: "jwk" });
-const kid = createHash("sha256").update(JSON.stringify({ crv, kty, x, y })).digest("base64url");
 const issuer = { iss: "https://issuer.example/clinic", name: "Fictional Clinic", website: "https://issuer.example" };
-const keys = [{ crv, kty, x, y, kid, use: "sig", alg: "ES256" }];
 const time = "2026-08-18T10:10:00Z";
-const directoryData = { time, issuerInfo: [{ issuer, keys, lastRetrieved: time }] };
 
-function message(birthDate) {
+function message(birthDate, kid) {
   const entry = [
     { fullUrl: "resource:0", resource: { resourceType: "Patient",
       name: [{ family: "Fictionalpatient", given: ["June"] }], birthDate } },
@@ -44,16 +39,29 @@ async function image(name, data, prefix = "") {
   await QRCode.toFile(resolve(directory, name), segments, { scale: 6, errorCorrectionLevel: "L" });
 }
 
-const input = message("1991-03-04");
-const signature = sign("sha256", Buffer.from(input), { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url");
-const valid = input + "." + signature;
-const changed = message("1992-03-04") + "." + signature;
+function issue() {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const { crv, kty, x, y } = publicKey.export({ format: "jwk" });
+  const kid = createHash("sha256").update(JSON.stringify({ crv, kty, x, y })).digest("base64url");
+  const key = { crv, kty, x, y, kid, use: "sig", alg: "ES256" };
+  const input = message("1991-03-04", kid);
+  const signature = sign("sha256", Buffer.from(input), { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url");
+  return { key, valid: input + "." + signature, changed: message("1992-03-04", kid) + "." + signature };
+}
+
+const { key, valid, changed } = issue();
+const directoryData = { time, issuerInfo: [{ issuer, keys: [key], lastRetrieved: time }] };
 const mid = Math.ceil(valid.length / 2);
 await image("valid.png", valid);
 await image("changed.png", changed);
 await image("first.png", valid.slice(0, mid), "1/2/");
 await image("second.png", valid.slice(mid), "2/2/");
 await writeFile(resolve(directory, "example.smart-health-card"), JSON.stringify({ verifiableCredential: [valid] }));
+
+const rotated = issue();
+await image("rotated.png", rotated.valid);
+await writeFile(resolve(directory, "rotated-changed.smart-health-card"), JSON.stringify({ verifiableCredential: [rotated.changed] }));
+await writeFile(resolve(directory, "jwks.json"), JSON.stringify({ keys: [rotated.key] }));
 
 await build({
   root: frontend, logLevel: "error", build: { outDir, emptyOutDir: false },

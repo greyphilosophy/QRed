@@ -12,6 +12,10 @@ import release from "./dotgov/release.json";
 import ror from "./ror/release.json";
 import * as sync from "./sync.js";
 
+vi.mock("./fdic/domains.json?raw", () => ({
+  default: JSON.stringify({ "www.bank.example": ["Fictional Savings Bank", "1234"] }),
+}));
+
 function Signer({ page }) {
   const info = useSignerReview([page]);
   return <SignerInformation info={info} />;
@@ -140,4 +144,37 @@ it("shows a listed method's domain only while its exact signed-list match still 
   expect(registration()).toBeFalsy();
   expect(organization()).toBeFalsy();
   expect(screen.getByText(/authorization has been revoked/)).toBeTruthy();
+});
+
+it("describes a bank-reported website only for an exact verified host, without authenticating the signer or an account", () => {
+  vi.stubGlobal("fetch", vi.fn());
+  const bank = () => screen.queryByText(/FDIC BankFind/)?.closest("p");
+  const web = (host, patch) => <Signer page={{ ...checked, externalSource: {
+    provider: "did:web", host, id: "did:web:" + host + "#issuer",
+  }, ...patch }} />;
+  const host = "www.bank.example";
+  const view = render(web(host));
+  expect(bank().textContent).toContain("Fictional Savings Bank");
+  expect(bank().textContent).toContain(host);
+  expect(bank().textContent).toContain("FDIC certificate number 1234");
+  expect(bank().textContent).toContain("does not verify a bank account");
+  expect(bank().querySelector("time[datetime]")).toBeTruthy();
+  expect(bank().querySelector("a")).toBeNull();
+  expect(screen.getByText("Signer identity unconfirmed.")).toBeTruthy();
+  for (const patch of [{ status: "UNVERIFIED" }, { signature_valid: false }, { externalSource: null }]) {
+    view.rerender(web(host, patch));
+    expect(bank()).toBeFalsy();
+  }
+  for (const other of ["bank.example", "office." + host, host + ".invalid", "x" + host]) {
+    view.rerender(web(other));
+    expect(bank()).toBeFalsy();
+  }
+
+  const account = { ...checked, identity_authenticated: true, version: "4", account_issuer: { id: "https://qred.org" },
+    identity: { name: "Sample", name_source: "google", provider: "google", email: "test@WWW.BANK.EXAMPLE" } };
+  view.rerender(<Signer page={account} />);
+  expect(bank().textContent).toContain("Fictional Savings Bank");
+  view.rerender(<Signer page={{ ...account, identity_authenticated: false }} />);
+  expect(bank()).toBeFalsy();
+  expect(fetch).not.toHaveBeenCalled();
 });

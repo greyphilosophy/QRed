@@ -2,7 +2,7 @@ import { fromBER } from "asn1js";
 import { BasicConstraints, Certificate, CertificateChainValidationEngine } from "pkijs";
 import { bytesToHex, decodeBase64Url, encodeBase64Url, sha256 } from "../byteCodec.js";
 import installedAnchors from "./trustAnchors.json" with { type: "json" };
-import { paddedUsagePins, publicMdlCandidates } from "./stateMdl.js";
+import { illinoisRootPin, paddedUsagePins, publicMdlCandidates } from "./stateMdl.js";
 import { signerRevocation } from "./signerRevocation.js";
 
 const MAX_CERTIFICATE_BYTES = 16 * 1024;
@@ -43,6 +43,12 @@ function hasUsage(extensions, expected) {
   return usage?.critical && bytes?.length === 1 && bytes[0] === expected;
 }
 
+function hasMdlSigningPurpose(extensions, critical) {
+  const purpose = extensions.get(EXTENDED_KEY_USAGE);
+  return purpose?.critical === critical && purpose.parsedValue?.keyPurposes?.length === 1
+    && purpose.parsedValue.keyPurposes[0] === MDL_DOCUMENT_SIGNING;
+}
+
 function validAt(cert, time) {
   return cert.notBefore.value.getTime() <= time && time <= cert.notAfter.value.getTime();
 }
@@ -59,7 +65,10 @@ export async function parseAuthorityCertificate(bytes, publishedDigest) {
   const basic = extensions.get(BASIC_CONSTRAINTS);
   if (!basic?.critical || !(basic.parsedValue instanceof BasicConstraints)
       || !basic.parsedValue.cA || basic.parsedValue.pathLenConstraint !== 0
-      || extensions.has(EXTENDED_KEY_USAGE) || !cert.subject.isEqual(cert.issuer)) return null;
+      || !cert.subject.isEqual(cert.issuer)) return null;
+  if (extensions.has(EXTENDED_KEY_USAGE) && (publishedDigest !== illinoisRootPin
+      || subjectAttribute(cert, PROVINCE) !== "US-IL" || !hasMdlSigningPurpose(extensions, false)
+      || bytesToHex(await sha256(bytes)) !== illinoisRootPin)) return null;
   if (hasUsage(extensions, 0x06)) return root;
   const usage = extensions.get(KEY_USAGE);
   const bits = usage?.parsedValue?.valueBlock;
@@ -103,12 +112,9 @@ export async function checkDocumentSigner(chain, { docType, namespaces, signed, 
   requireCertificate(Array.isArray(chain) && chain.length === 1);
   const { cert: leaf, extensions } = parseCertificate(chain[0]);
   const basic = extensions.get(BASIC_CONSTRAINTS);
-  const purpose = extensions.get(EXTENDED_KEY_USAGE);
   requireCertificate(!basic || (basic.parsedValue instanceof BasicConstraints && !basic.parsedValue.cA
     && basic.parsedValue.pathLenConstraint === undefined));
-  requireCertificate(hasUsage(extensions, 0x80) && purpose?.critical
-    && purpose.parsedValue?.keyPurposes?.length === 1 && purpose.parsedValue.keyPurposes[0] === MDL_DOCUMENT_SIGNING
-    && validAt(leaf, signed));
+  requireCertificate(hasUsage(extensions, 0x80) && hasMdlSigningPurpose(extensions, true) && validAt(leaf, signed));
   const jwk = leaf.subjectPublicKeyInfo.toJSON();
   requireCertificate(jwk.kty === "EC" && jwk.crv === "P-256");
   const publicKey = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);

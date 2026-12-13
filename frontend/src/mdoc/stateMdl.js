@@ -5,9 +5,12 @@ import { isUsMobileLicense, referencedCertificate, universalVerifyCandidates } f
 const publishers = new Map([
   ["US-CO", ["Colorado Department of Revenue", "https://dmv.colorado.gov/applewallet"]],
   ["US-GA", ["Georgia Department of Driver Services", "https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id"]],
+  ["US-IL", ["Illinois Secretary of State", "https://www.ilsos.gov/departments/drivers/mobile-id/support.html"]],
   ["US-OH", ["Ohio Department of Public Safety", "https://bmvonline.dps.ohio.gov/home/Certificate"]],
   ["US-PR", ["PR Department of Transportation and Public Works", "https://www.idmovil.pr.gov/"]],
 ]);
+
+export const illinoisRootPin = "0c8a14f9741dd8e2faaaa2ebd755d97ba6c342cdc28acc6232b61bbbcb0ea20e";
 
 export const paddedUsagePins = Object.freeze({
   "US-OH": "0d3985a06928690e240320838ea1d3b8bac183888254cc9fe25671c8f9ab4760",

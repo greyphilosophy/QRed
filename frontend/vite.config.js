@@ -58,7 +58,7 @@ export default defineConfig({
     outDir: "build",
     rollupOptions: {
       output: {
-        codeSplitting: { groups: ["dotgov", "ror", "vci"].map(name => ({
+        codeSplitting: { groups: ["dotgov", "fdic", "ror", "vci"].map(name => ({
           name, test: new RegExp("/registry/" + name + "/(?:domains|vci_snapshot)\\.json(?:\\?|$)"),
         })) },
       },

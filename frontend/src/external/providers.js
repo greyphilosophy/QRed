@@ -1,6 +1,7 @@
 import { decode as fromBase58 } from "base58-universal";
 import { ED25519 } from "../signatureProfile.js";
-import { domainName, isSealDid, isWebDid, signingAccount } from "../registry/identifiers.js";
+import { lookupHost } from "./keyTransport.js";
+import { isSealDid, isWebDid, signingAccount } from "../registry/identifiers.js";
 
 export const ACCOUNT_PAGE_SIZE = 100;
 
@@ -35,11 +36,8 @@ export function planLookup(input) {
   for (const { provider, address } of providers) {
     const url = address(did);
     if (!url) continue;
-    if (!URL.canParse(url)) return null;
-    const target = new URL(url), host = target.hostname;
-    if (target.protocol !== "https:" || target.href !== url || target.username || target.password ||
-        target.port || target.search || target.hash || !domainName(host) ||
-        /\.(?:localhost|local|localdomain|internal|intranet|lan|home|corp|arpa|onion|invalid|alt)$/.test(host)) return null;
+    const host = lookupHost(url);
+    if (!host) return null;
     return Object.freeze({ did, keyId: fragment ? input : "", provider, host, url });
   }
   return null;

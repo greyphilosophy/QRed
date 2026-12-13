@@ -148,3 +148,132 @@ it("checks canonical encoded signature bytes and raw deflate limits using the fi
     await expect(verifyHealthCardFile(file(jws), options)).rejects.toMatchObject({ code: "format" });
   }
 });
+
+const publishedUrl = iss + "/.well-known/jwks.json";
+const { x: oldX, y: oldY } = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({ format: "jwk" });
+const oldPoint = { ...point, x: oldX, y: oldY };
+const oldKey = { ...jwk, ...oldPoint, kid: createHash("sha256").update(JSON.stringify(oldPoint)).digest("base64url") };
+const listed = { ...row, keys: [oldKey] };
+const current = directory(listed);
+
+async function offer(pending = verifySmartHealthCard([qr(proof)], current)) {
+  const error = await pending.catch(reason => reason);
+  expect(error).toMatchObject({ code: "unknown", lookup: { issuerName: row.issuer.name, issuerUrl: iss,
+    url: publishedUrl, confirm: expect.any(Function) } });
+  expect(JSON.parse(JSON.stringify(error.lookup))).toEqual({ issuerName: row.issuer.name, issuerUrl: iss, url: publishedUrl });
+  return error.lookup;
+}
+
+it("offers one consent-bound issuer key request for a new key without changing the local directory", async () => {
+  const network = vi.fn(() => Promise.resolve(Response.json({ keys: [oldKey, jwk] })));
+  vi.stubGlobal("fetch", network);
+  const lookup = await offer(verifySmartHealthCard([second, first], current));
+  expect(network).not.toHaveBeenCalled();
+  const result = await lookup.confirm();
+  expect(result).toMatchObject({ issuerUrl: iss, issuerName: listed.issuer.name, lookup: { url: publishedUrl },
+    snapshotTime: time, historical: false, sharedKey: false });
+  expect(result.fields.map(f => f.value)).toContain("1980-03-05");
+  await expect(lookup.confirm()).rejects.toMatchObject({ code: "lookup" });
+  const another = await offer(verifyHealthCardFile(file(proof), current));
+  expect(network).toHaveBeenCalledExactlyOnceWith(publishedUrl, {
+    mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
+    redirect: "error", signal: expect.any(AbortSignal),
+  });
+  expect(await another.confirm()).toEqual(result);
+  expect(listed.keys).toEqual([oldKey]);
+});
+
+it("never offers a network fallback for an unlisted, ambiguous, empty or archived entry or a local verification failure", async () => {
+  vi.stubGlobal("fetch", vi.fn());
+  const badProof = signed({ claims: { nbf: nbf + 1 } }).split(".");
+  badProof[2] = proof.split(".")[2];
+  const denied = async (entries, jws = proof) => {
+    const error = await verifyHealthCardFile(file(jws), directory(...entries)).catch(reason => reason);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toHaveProperty("lookup");
+  };
+  for (const entries of [[], [listed, listed], [{ ...listed, keys: [] }], [{ ...listed, keys: [oldKey, oldKey] }],
+    [{ ...listed, lastRetrieved: "2021-01-01T00:00:00Z" }],
+    [{ ...row, keys: [jwk, jwk] }], [{ ...row, keys: [{ ...jwk, use: "enc" }] }],
+    [{ ...row, keys: [{ ...jwk, crlVersion: 1 }] }],
+    [{ ...listed, crls: [{ kid, method: "rid", rids: ["blocked"], ctr: 1 }] }]]) await denied(entries);
+  await denied([row], badProof.join("."));
+  await denied([listed], signed({ claims: { exp: now / 1000 } }));
+  await denied([listed], signed({ claims: { vc: { ...vc, rid: "***" } } }));
+  await denied([listed], signed({ claims: { vc: { ...vc, credentialSubject: {} } } }));
+  await denied([listed], signed({ header: { alg: "ES256", zip: "DEF", kid: "a".repeat(43) } }));
+  await denied([listed], signed({ claims: { iss: iss + "/tracking" } }));
+  await denied([listed], signed({ header: { alg: "ES256", zip: "DEF", kid, jku: "https://other.example" } }));
+  const blocked = { ...row, keys: [{ ...jwk, crlVersion: "1" }], crls: [{ kid, method: "rid", ctr: 1, rids: ["blocked"] }] };
+  await denied([blocked], signed({ claims: { vc: { ...vc, rid: "blocked" } } }));
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("rejects noncanonical and nonpublic lookup addresses even when exactly listed", async () => {
+  vi.stubGlobal("fetch", vi.fn());
+  for (const address of ["http://issuer.example", "https://issuer.example:443", "https://localhost", "https://127.0.0.1",
+    "https://printer.local", "https://app.internal", "https://someone@issuer.example", "https://xn--docs.example",
+    iss + "/..", iss + "/.", iss + "//clinic", iss + "/%2e%2e", iss + "/%2f", iss + "/a\\b", iss + "?id=1", iss + "#frag"]) {
+    const data = directory({ ...listed, issuer: { ...listed.issuer, iss: address } });
+    const error = await verifyHealthCardFile(file(signed({ claims: { iss: address } })), data).catch(reason => reason);
+    expect(error, address).toBeInstanceOf(Error);
+    expect(error, address).not.toHaveProperty("lookup");
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("requires a single public verification key with the exact thumbprint and no unsupported revocation signal", async () => {
+  vi.stubGlobal("fetch", vi.fn());
+  const changes = [
+    { d: "secret" }, { key_ops: ["sign"] }, { use: "enc" }, { alg: "ES384" }, { crv: "P-384" }, { kty: "OKP" },
+    { x: oldX, y: oldY }, { x: x + "=" }, { x: "A".repeat(43) }, { x5c: [] }, { crlVersion: 1 }, { revoked: true },
+  ];
+  const tooMany = [jwk, ...Array.from({ length: 64 }, (_, i) => ({ ...oldKey, kid: String(i) }))];
+  const sets = [[], [oldKey], [jwk, jwk], [jwk, oldKey, oldKey], tooMany, ...changes.map(change => [{ ...jwk, ...change }])];
+  for (const keys of sets) {
+    const lookup = await offer();
+    fetch.mockResolvedValueOnce(Response.json({ keys }));
+    await expect(lookup.confirm()).rejects.toMatchObject({ code: "lookup" });
+  }
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(Array(sets.length).fill(publishedUrl));
+});
+
+it("withholds fields for a tampered card and rechecks validity after consent", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(Response.json({ keys: [{ ...jwk, key_ops: ["verify"] }] }))));
+  const altered = signed({ claims: { nbf: nbf + 1 } }).split(".");
+  altered[2] = proof.split(".")[2];
+  const pending = await offer(verifyHealthCardFile(file(altered.join(".")), current));
+  await expect(pending.confirm()).rejects.toMatchObject({ code: "signature" });
+
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(now);
+    const expires = signed({ claims: { exp: now / 1000 + 1 } });
+    const expiring = await offer(verifyHealthCardFile(file(expires), { snapshot: current.snapshot }));
+    vi.setSystemTime(now + 1000);
+    await expect(expiring.confirm()).rejects.toMatchObject({ code: "validity" });
+  } finally { vi.useRealTimers(); }
+});
+
+it("fails closed on redirects, duplicate JSON, oversized replies or aborted requests without leaking response data", async () => {
+  vi.stubGlobal("fetch", vi.fn());
+  const response = { keys: [jwk] };
+  const redirected = Response.json(response);
+  Object.defineProperty(redirected, "redirected", { value: true });
+  const duplicate = JSON.stringify(response).replace("{", '{"k\\u0065ys":[],');
+  for (const reply of [redirected, Response.json(response, { status: 401 }), new Response(duplicate),
+    new Response(JSON.stringify(response) + " ".repeat(128 * 1024)), new Response("Fictional private details")]) {
+    fetch.mockResolvedValueOnce(reply);
+    const lookup = await offer();
+    await expect(lookup.confirm()).rejects.toMatchObject({ code: "lookup", message: "Unusable SMART Health Card" });
+  }
+  vi.mocked(fetch).mockClear();
+  const controller = new AbortController();
+  fetch.mockResolvedValueOnce(Response.json(response));
+  const late = (await offer()).confirm({ signal: controller.signal });
+  controller.abort();
+  await expect(late).rejects.toMatchObject({ code: "lookup" });
+  await expect((await offer()).confirm({ signal: controller.signal })).rejects.toMatchObject({ code: "lookup" });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+});

@@ -4,6 +4,7 @@ set -euo pipefail
 case "${1:-}" in
   MobileTrust) provider=universal-verify; label='Universal Verify'; data=(trust-list.json) ;;
   DotGov) provider=dotgov; label='CISA .gov'; data=(domains.json) ;;
+  Fdic) provider=fdic; label='FDIC BankFind'; data=(domains.json) ;;
   Ror) provider=ror; label='Research Organization Registry'; data=(domains.json) ;;
   Crl) provider=crl; label='Mobile license signer revocations'; data=(lists.json) ;;
   Vci) provider=vci; label='VCI Directory'; data=(vci_snapshot.json vci_snapshot.sig) ;;
@@ -16,7 +17,7 @@ git add -- "${data[@]/#/$directory/}" "$directory/release.json"
 if git diff --cached --quiet; then exit 0; fi
 revision=$(node -e '
   const release = require("./" + process.argv[1] + "/release.json");
-  const source = {Ror: release.record, Crl: release.sha256, Vci: release.sha256, DotGov: release.commit, MobileTrust: release.version}[process.argv[2]];
+  const source = {Fdic: release.index, Ror: release.record, Crl: release.sha256, Vci: release.sha256, DotGov: release.commit, MobileTrust: release.version}[process.argv[2]];
   if (typeof source !== "string" || !source) throw new Error("Missing upstream revision");
   console.log(require("node:crypto").createHash("sha256").update(source).digest("hex").slice(0, 20));
 ' "$directory" "$1")

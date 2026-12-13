@@ -5,8 +5,9 @@ import { stateAuthorities, trustList } from "../src/mdoc/mobileTrustData.js";
 import { checkSnapshot, monitorSources } from "./updateStateMdl.mjs";
 
 const { AbortSignal, Response, URL } = globalThis;
-const [co, ga, oh, pr] = stateAuthorities;
+const [co, ga, il, oh, pr] = stateAuthorities;
 const prPem = trustList.find(row => row.issuer_id === pr.issuerId).certificates[0].data;
+const ilPage = `Download the <a href="${il.certificateUrl}">IACA certificate</a> for Mobile ID Check.`;
 const ohPage = `<a href="${new URL(oh.certificateUrl).pathname}">Download IACA Certificate</a> SHA256: ${oh.pemSha256}`;
 const prPage = `<a href="${pr.certificateUrl}">Descargar el Certificado</a>`;
 const bytes = "Synthetic archive bytes";
@@ -23,13 +24,17 @@ it("checks the published state certificates locally and requires the reviewed pi
     [co, { ...ga, sha256: co.sha256 }], [co, { ...ga, archiveSha256: "" }],
     [co, { ...ga, issuerId: co.issuerId }], [co, { ...ga, source: "https://dds.georgia.gov.example.org/" }],
     [co, { ...ga, certificateUrl: "https://dds.georgia.gov@evil.invalid/download" }],
-  ]) await expect(checkSnapshot([...data, oh, pr])).rejects.toThrow();
+  ]) await expect(checkSnapshot([...data, il, oh, pr])).rejects.toThrow();
   for (const changed of [
     [{ ...oh, pemSha256: pr.pemSha256 }, pr], [oh, { ...pr, sha256: oh.sha256 }],
     [oh, { ...pr, certificateRef: "unverified.json" }], [{ ...oh, publishedMonth: "2024-03" }, pr],
     [{ ...oh, certificateUrl: pr.certificateUrl }, pr], [oh, { ...pr, source: oh.source }],
     [oh, { ...pr, archiveSha256 }], [oh, { ...pr, pemSha256: "" }], [oh], [pr, pr],
-  ]) await expect(checkSnapshot([co, ga, ...changed])).rejects.toThrow();
+  ]) await expect(checkSnapshot([co, ga, il, ...changed])).rejects.toThrow();
+  for (const change of [
+    { issuerId: oh.issuerId }, { archiveSha256: "" }, { pemSha256: pr.pemSha256 },
+    { source: oh.source }, { certificateUrl: ga.certificateUrl }, { sha256: co.sha256 },
+  ]) await expect(checkSnapshot([co, ga, { ...il, ...change }, oh, pr])).rejects.toThrow();
 });
 
 it("checks the latest link and exact archive bytes without following archive or website data", async () => {
@@ -37,6 +42,7 @@ it("checks the latest link and exact archive bytes without following archive or 
     if (url === co.source) return new Response(`<a href="${new URL(co.certificateUrl).pathname}"><strong>New IACA Root Certificate</strong></a>`);
     if (url === ga.source) return new Response(`<a href="${ga.certificateUrl}"><span>IACA Root Certificate Here (Newest Version)</span></a>
       <a href="https://example.org/">IACA Root Certificate (Previous Version)</a>`);
+    if (url === il.source) return new Response(ilPage);
     if (url === oh.source) return new Response(ohPage);
     if (url === pr.source) return new Response(prPage);
     if (url === pr.certificateUrl) return new Response(prPem);
@@ -68,8 +74,10 @@ it("signals review on a rotated or missing link, blocked response, changed or ov
   }
 });
 
-it("monitors Ohio’s published fingerprint and Puerto Rico’s PEM while fetching only pinned URLs", async () => {
+it("monitors the Illinois link, Ohio fingerprint and Puerto Rico PEM while fetching only pinned URLs", async () => {
   for (const [authority, page] of [
+    [il, ilPage.replace("IACAroot.zip", "IACAroot-new.zip")],
+    [il, ilPage + ilPage],
     [oh, ohPage.replace(oh.pemSha256, pr.pemSha256)],
     [oh, ohPage.split(" SHA256")[0]],
     [pr, prPage.replace(pr.certificateUrl, "https://example.org/other.pem")],
@@ -78,7 +86,10 @@ it("monitors Ohio’s published fingerprint and Puerto Rico’s PEM while fetchi
     await expect(monitorSources([authority, ...rows.filter(r => r.province !== authority.province)], get)).rejects.toThrow();
     expect(get.mock.calls.map(([url]) => url)).toEqual([authority.source]);
   }
-  const get = vi.fn().mockResolvedValueOnce(new Response(prPage)).mockResolvedValueOnce(new Response(prPem + "x"));
-  await expect(monitorSources([pr, ...rows.slice(0, 3)], get)).rejects.toThrow(/US-PR download changed/);
-  expect(get).toHaveBeenCalledTimes(2);
+  for (const [authority, page, changed] of [[pr, prPage, prPem + "x"], [il, ilPage, "new archive"]]) {
+    const get = vi.fn().mockResolvedValueOnce(new Response(page)).mockResolvedValueOnce(new Response(changed));
+    await expect(monitorSources([authority, ...rows.filter(r => r.province !== authority.province)], get))
+      .rejects.toThrow(authority.province + " download changed");
+    expect(get).toHaveBeenCalledTimes(2);
+  }
 });

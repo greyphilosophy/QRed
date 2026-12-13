@@ -129,3 +129,102 @@ it("forgets partial scans and ignores a pending grouped scan when leaving the pa
   await act(async () => finish(verified));
   expect(result.current.healthCard).toBeNull();
 });
+
+const url = verified.issuerUrl + "/.well-known/jwks.json";
+const online = { ...verified, lookup: { url } };
+function missingKey(confirm) {
+  const { issuerName, issuerUrl } = verified;
+  return { code: "unknown", lookup: { issuerName, issuerUrl, url, confirm } };
+}
+
+it("offers only the listed destination, and declining never sends a request or opens the fields", async () => {
+  const confirm = vi.fn();
+  verifyHealthCardFile.mockRejectedValue(missingKey(confirm));
+  render(<App />);
+  openFile();
+  const prompt = await screen.findByRole("region", { name: "Online key lookup" });
+  expect(prompt.textContent).toContain("Signature unverified");
+  expect(prompt.textContent).toContain(verified.issuerName);
+  expect(prompt.textContent).toContain(url);
+  expect(prompt.textContent).toContain("IP address");
+  expect(prompt.textContent).toContain("Your card");
+  expect(prompt.querySelector("a")).toBeNull();
+  expect(screen.queryByText("Signed fields")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Continue offline" }));
+  expect(screen.getByRole("alert").textContent).toContain("Issuer or signing key unavailable");
+  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.queryByText("Signed fields")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Look up key" })).toBeNull();
+});
+
+it("distinguishes an online issuer key from keys retrieved in the offline VCI snapshot", async () => {
+  const confirm = vi.fn().mockResolvedValue(online);
+  verifyHealthCardFile.mockRejectedValue(missingKey(confirm));
+  render(<App />);
+  openFile();
+  const approve = await screen.findByRole("button", { name: "Look up key" });
+  expect(confirm).not.toHaveBeenCalled();
+  fireEvent.click(approve);
+  await screen.findByRole("heading", { name: "SMART Health Card signature verified" });
+  expect(confirm).toHaveBeenCalledTimes(1);
+  const card = screen.getByRole("region", { name: "SMART Health Card" });
+  expect(card.textContent).toContain("Key retrieved from the issuer’s website");
+  expect(card.textContent).toContain(url);
+  expect(card.textContent).toContain("The VCI Directory lists this issuer. Its Jun 20, 2026 entry did not include this key.");
+  expect(card.textContent).not.toContain("Issuer keys last retrieved");
+  expect(card.textContent).not.toContain("Historical key");
+  expect(card.textContent).not.toContain("Fictionalpatient");
+  fireEvent.click(screen.getByText("Signed fields"));
+  await screen.findByText("Fictionalpatient");
+});
+
+it.each([["lookup", "Could not verify the signing key online"], ["signature", "signature did not verify"]])(
+  "withholds fields and raw response on %s failure after approval", async (code, message) => {
+    const confirm = vi.fn().mockRejectedValue({ code, message: "Fictionalpatient" });
+    verifyHealthCardFile.mockRejectedValue(missingKey(confirm));
+    render(<App />);
+    openFile();
+    fireEvent.click(await screen.findByRole("button", { name: "Look up key" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(message);
+    expect(document.body.textContent).not.toContain("Fictionalpatient");
+    expect(screen.queryByText("Signed fields")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Look up key" })).toBeNull();
+  });
+
+it.each(["cancel", "replace", "clear", "navigate", "unmount"])(
+  "aborts an approved request and ignores a late reply after %s", async action => {
+    let finish;
+    const confirm = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+    verifyHealthCardFile.mockRejectedValueOnce(missingKey(confirm)).mockRejectedValueOnce({ code: "format" });
+    const { unmount } = render(<App />);
+    openFile();
+    fireEvent.click(await screen.findByRole("button", { name: "Look up key" }));
+    const { signal } = confirm.mock.calls[0][0];
+    expect(signal.aborted).toBe(false);
+    expect(screen.getByRole("button", { name: "Looking up…" }).disabled).toBe(true);
+    expect(screen.queryByText("Signed fields")).toBeNull();
+    if (action === "cancel") fireEvent.click(screen.getByRole("button", { name: "Cancel lookup" }));
+    if (action === "replace") openFile();
+    if (action === "clear") fireEvent.click(screen.getByRole("button", { name: "Finish & clear" }));
+    if (action === "navigate") fireEvent.click(screen.getByRole("button", { name: "About QRed" }));
+    if (action === "unmount") unmount();
+    expect(signal.aborted).toBe(true);
+    await act(async () => finish(online));
+    if (action === "replace") expect(screen.getByRole("alert").textContent).toContain("Could not verify");
+    if (action === "cancel") expect(screen.getByRole("alert").textContent).toContain("Issuer or signing key unavailable");
+    expect(screen.queryByText("Signed fields")).toBeNull();
+    expect(document.body.textContent).not.toContain("SMART Health Card signature verified");
+  });
+
+it("never carries consent or a pending QR lookup across document replacement", async () => {
+  const confirm = vi.fn();
+  verifySmartHealthCard.mockRejectedValueOnce(missingKey(confirm));
+  const { result } = renderHook(useSealVerification);
+  await act(async () => result.current.addSeal([first, second]));
+  const prompt = result.current.healthCard;
+  expect(prompt.state).toBe("missing-key");
+  await act(async () => result.current.addSeal(first));
+  await act(async () => prompt.onLookup());
+  expect(confirm).not.toHaveBeenCalled();
+  expect(result.current.healthCard.state).toBe("collecting");
+});

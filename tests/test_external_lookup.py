@@ -1,6 +1,8 @@
 """Real sealed PDFs, optical recovery and consent-gated public key lookups."""
 import base64
 import hashlib
+import json
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
@@ -11,12 +13,19 @@ from fixture_support import DEMO_PUBLIC_KEY, fixture_path
 from signing_key_support import check_prompt, check_requests, issue_pdf, open_file, record_lookups
 
 
-@pytest.mark.parametrize("embedded", [True, False], ids=["signed-web-did", "manual-cheqd-did"])
-def test_native_pdf_lookup_uses_only_the_disclosed_did(page, tmp_path, embedded):
-    did = "did:web:dshs.wa.gov" if embedded else "did:cheqd:mainnet:55dbc8bf-fba3-4117-855c-1e0dc1d3bb47"
+@pytest.mark.parametrize("scenario", ["signed-web-did", "manual-cheqd-did", "bank-web-did"])
+def test_native_pdf_lookup_uses_only_the_disclosed_did(page, tmp_path, scenario):
+    embedded = scenario != "manual-cheqd-did"
+    bank = scenario == "bank-web-did"
+    website = "dshs.wa.gov"
+    if bank:
+        # The real release directory is local. The DID response and signing key are fictional.
+        directory = Path(__file__).resolve().parents[1] / "frontend/build/registry/fdic/domains.json"
+        website, (institution, number) = next(iter(json.loads(directory.read_bytes()).items()))
+    did = "did:web:" + website if embedded else "did:cheqd:mainnet:55dbc8bf-fba3-4117-855c-1e0dc1d3bb47"
     provider = "did:web" if embedded else "cheqd"
     method = did + "#one"
-    url = ("https://dshs.wa.gov/.well-known/did.json" if embedded
+    url = (f"https://{website}/.well-known/did.json" if embedded
            else "https://resolver.cheqd.net/1.0/identifiers/" + did)
     host = urlsplit(url).hostname
     page.set_viewport_size({"width": 390, "height": 844})
@@ -43,6 +52,7 @@ def test_native_pdf_lookup_uses_only_the_disclosed_did(page, tmp_path, embedded)
         open_file(page, sealed)
         expect(exact).to_have_attribute("data-status", "untrusted", timeout=60000)
         check_prompt(prompt, provider, url, did, manual=None if embedded else method)
+        expect(page.get_by_text("FDIC BankFind ·")).to_have_count(0)
         expect(page.get_by_text("CISA .gov directory")).to_have_count(0)
         expect(page.get_by_text("Research Organization Registry ·")).to_have_count(0)
         guard.assert_quiet()
@@ -61,7 +71,12 @@ def test_native_pdf_lookup_uses_only_the_disclosed_did(page, tmp_path, embedded)
     expect(signer).to_contain_text(host)
     expect(signer).to_contain_text(method)
     expect(signer).to_contain_text("Signer identity unconfirmed.")
-    if embedded:
+    if bank:
+        expect(signer).to_contain_text(f"{institution} reported {website} as its website")
+        expect(signer).to_contain_text("FDIC BankFind · FDIC certificate number " + number)
+        expect(signer).to_contain_text("does not verify a bank account")
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    elif embedded:
         expect(signer).to_contain_text("Organization for dshs.wa.gov")
         expect(signer).to_contain_text("Washington Department of Social and Health Services")
         expect(signer).to_contain_text("Research Organization Registry · 01g7ypx22")
