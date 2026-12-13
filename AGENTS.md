@@ -10,7 +10,7 @@ QRed seals PDF page evidence in signed QR payloads so a recipient can check a sa
 
 1. Current implementation and end-to-end acceptance tests; reproduce disagreements instead of assuming either is right.
 2. Format and security contracts linked in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), especially [compact record format](docs/COMPACT_SEALS_V3.md), [document bundles](docs/DOCUMENT_BUNDLES_V5.md), [page evidence](docs/PAGE_REFERENCES.md), and [OCR acceptance](docs/SEALING_OCR_ACCEPTANCE.md).
-3. [README.md](README.md) and [docs/QUICK_START.md](docs/QUICK_START.md) for workflows.
+3. [README](README.md) for orientation, [user guide](docs/USER_GUIDE.md) for tasks and [development quick start](docs/QUICK_START.md) for local setup.
 
 `SPECIFICATION.md`, `TECHNICAL_SPECIFICATION.md` and `REQUIREMENTS.md` are current **indexes**, not independent normative drafts. [Business requirements](BUSINESS_REQUIREMENTS.md) are the product contract; [documentation map](docs/README.md) distinguishes current and historical references, including `KANBAN.md`. Do not resurrect retired hidden QR padding or assume obsolete items are still missing.
 
@@ -38,6 +38,15 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for boundary details. The [test
 ## Documentation maintenance
 
 Keep the [documentation inventory](docs/inventory.json) and [requirements traceability](docs/requirements-traceability.json) current. Update applicable product requirements, protocol/security contracts, and user guidance in the same PR as behavior changes. Run `make check-docs`. The guard checks structure and references, not semantic accuracy or actual passing outcomes. Preserve historical reports and stable file paths.
+
+### Editorial guidelines
+
+- Give each explanation one home. Use the [documentation map](docs/README.md) to choose it. Keep the README short. Link to the exact section for exceptions, format limits and rationale.
+- Start a procedure with the reader's goal and prerequisites. Use direct verbs, one action per step where practical and the exact visible control names. Give the expected result and a recovery step when failure is likely.
+- Use one term for each concept. Distinguish a valid signature, a recognized issuer, current authorization and agreement with the visible document. Say what remains unknown and what the reader can check next.
+- Repeat short warnings **before** consequential choices, especially file selection, key export, online lookup, printing and offline use. Keep public disclosures understandable on their own. Never hide a required precaution behind a link.
+- Use a table for choices or result meanings. Keep protocol fields, algorithms, bounds, commands and test conditions exact. Shorten the explanation without losing a requirement or exception.
+- After moving text, follow incoming links, including fragments, and check labels against the app. Preserve published paths, anchors and BR identifiers. Review each affected workflow from its entry point.
 
 ## How to make a change
 

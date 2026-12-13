@@ -25,13 +25,13 @@
       "path": "AGENTS.md",
       "category": "development",
       "status": "current",
-      "purpose": "Agent engineering invariants"
+      "purpose": "Engineering invariants and editorial guidelines"
     },
     {
       "path": "BUSINESS_REQUIREMENTS.md",
       "category": "product",
       "status": "current",
-      "purpose": "Authoritative product requirements"
+      "purpose": "Product requirements and stable BR identifiers"
     },
     {
       "path": "KANBAN.md",
@@ -43,7 +43,7 @@
       "path": "README.md",
       "category": "product",
       "status": "current",
-      "purpose": "Product overview and entry point"
+      "purpose": "Product overview and quick start"
     },
     {
       "path": "REQUIREMENTS.md",
@@ -67,13 +67,13 @@
       "path": "docs/ACCOUNT_ATTESTATION.md",
       "category": "security",
       "status": "current",
-      "purpose": "account attestation"
+      "purpose": "Account setup, trust, session protocol and troubleshooting"
     },
     {
       "path": "docs/ARCHITECTURE.md",
       "category": "architecture",
       "status": "current",
-      "purpose": "architecture"
+      "purpose": "Data flows, module responsibilities and credential profiles"
     },
     {
       "path": "docs/BDD_DEMO_SCENARIOS.md",
@@ -85,7 +85,7 @@
       "path": "docs/BUSINESS_RULES.md",
       "category": "product",
       "status": "current",
-      "purpose": "business rules"
+      "purpose": "Operational decisions, layout rules and verification outcomes"
     },
     {
       "path": "docs/CI_BALANCING.md",
@@ -139,7 +139,7 @@
       "path": "docs/GOOGLE_ATTESTATION.md",
       "category": "security",
       "status": "current",
-      "purpose": "google attestation"
+      "purpose": "Google sign-in configuration and compatibility"
     },
     {
       "path": "docs/GZIP_SEALS.md",
@@ -205,19 +205,19 @@
       "path": "docs/QUICK_START.md",
       "category": "development",
       "status": "current",
-      "purpose": "quick start"
+      "purpose": "Local setup and test commands"
     },
     {
       "path": "docs/README.md",
       "category": "index",
       "status": "current",
-      "purpose": "Documentation map and maintenance policy"
+      "purpose": "Task index and documentation catalog"
     },
     {
       "path": "docs/REGISTRY_ADMIN.md",
       "category": "security",
       "status": "current",
-      "purpose": "Registry administration, deployment and key recovery"
+      "purpose": "Offline registry operation, signing and recovery"
     },
     {
       "path": "docs/REGRESSION_LAB.md",
@@ -277,7 +277,7 @@
       "path": "docs/USER_GUIDE.md",
       "category": "product",
       "status": "current",
-      "purpose": "User workflows"
+      "purpose": "Sealing, verification, trust sources and offline use"
     },
     {
       "path": "docs/WATERMARK_DECODING.md",
