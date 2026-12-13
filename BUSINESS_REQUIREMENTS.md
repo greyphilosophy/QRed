@@ -21,8 +21,9 @@ signed evidence and compare it with the document as separate tasks.
 ### BR-02 — Discovery and recovery
 
 Provide a separate navigation QR or readable address. Require no native app.
-Offer **Camera** and **File** on the home page. Put issuer key import inside
-the document check only. Recover ordinary binary QR messages from PDFs,
+Offer **Camera**, **File** and **Seal PDF** on the home page. Offer the wallet
+age check only in **About** on supported browsers. Put issuer key import
+inside the document check only. Recover ordinary binary QR messages from PDFs,
 photos and supported cameras. Display arbitrary QR contents where supported.
 
 [QR compatibility](docs/LICENSING_AND_COMPATIBILITY.md)

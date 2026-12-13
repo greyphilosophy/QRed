@@ -28,6 +28,7 @@
         "tests/test_qr_image_uploads.py",
         "tests/test_mobile_landing.py",
         "frontend/src/App.test.jsx",
+        "frontend/src/mdoc/MdocResult.test.jsx",
         "frontend/src/qr/qrPayload.test.js",
         "frontend/src/qr/decodePhoto.integration.test.js"
       ]

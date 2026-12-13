@@ -419,10 +419,14 @@ Replacing the paper or clearing the check discards decisions.
 
 ### Check age 18+ with a wallet
 
-1. If available, choose **Check age 18+ with wallet** on the home screen.
-2. Review the request in your wallet. QRed requests only the signed age
+On supported browsers, use a mobile driver’s license in your wallet.
+Starting a wallet check clears your current document check.
+
+1. Open **About → Wallet age check (experimental)**.
+2. Choose **Check age 18+ with wallet**.
+3. Review the request in your wallet. QRed requests only the signed age
    answer. It does not ask for a name, birth date, portrait or license number.
-3. Read **Age 18 or older** and check issuer recognition separately. The
+4. Read **Age 18 or older** and check issuer recognition separately. The
    device proof applies to this request. It cannot identify the person
    holding the device.
 
