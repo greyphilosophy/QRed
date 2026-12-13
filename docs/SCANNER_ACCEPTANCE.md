@@ -44,6 +44,9 @@ never the framing decision, recovered seal, authenticated result, or OCR text.
   unavailable/rejected/undersized native-photo, and explicit recovery checks.
   In the main camera, dismiss a failed scan and retry with the camera still
   open. Dismissal clears the save action without another download or capture.
+- In the main camera, standalone verifier and page retake, a failed manual
+  capture or a timeout pauses automatic capture until retry. For an automatic
+  acquisition failure, require the movement check before another automatic shot.
 - `tests/test_scanner_usability.py`: keep main-camera selection, orientation,
   guide/control geometry, worker backpressure, cancellation, same-camera resume,
   and offline checks. Component tests also guard delayed camera startup and

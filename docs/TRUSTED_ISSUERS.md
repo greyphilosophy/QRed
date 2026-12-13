@@ -65,6 +65,14 @@ If Actions cannot open a PR, the job summary links to the proposed branch.
 A failed check leaves the deployed files unchanged. No signing key or
 credential data is required from the reader.
 
+The .gov, ROR and VCI directories load as separate versioned files. The
+browser can reuse each unchanged directory when application code changes.
+The [shared snapshot writer](../frontend/scripts/updateRegistrySnapshot.mjs)
+stages data, any detached signature and release metadata before replacing
+files. It publishes the release last. If a replacement fails, it restores
+replaced files in reverse order. If a restore also fails, inspect the recovery
+directory named in the error before retrying.
+
 ### Government domain directory
 
 `node frontend/scripts/updateDotGov.mjs --update` resolves the latest revision

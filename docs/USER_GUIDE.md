@@ -138,6 +138,11 @@ box on the receipt. Choose **Apply layouts** to keep the changes or
 | **Footer on larger paper** | Add three inches below the page while keeping the original content size. |
 | **Footer with smaller content** | Shrink the content to fit the footer on the original paper size. |
 
+The footer preview shows the minimum number of seal codes for your key.
+The small first-page code opens QRed. Additional page evidence can require
+more seal codes. If the minimum footer cannot fit, QRed identifies the page
+before text recognition starts.
+
 An **ML-DSA-65** signature needs multiple codes. With that key loaded,
 both manual placements and **Use box** are unavailable. If you already
 placed a square, choose **Edit** for the listed pages and pick another
@@ -179,7 +184,10 @@ again and starts the download only after sealing succeeds.
 
 Choose **Camera** or **File** under **Check document**. The file picker accepts
 PDFs, photos, saved scan ZIPs, ISO mdoc files and single-card
-`.smart-health-card` files. Start with the document.
+`.smart-health-card` files. Use the main app for credentials. The standalone
+verifier links there without transferring your file. Select the file again
+in the main app.
+
 For a local seal, obtain the issuer’s public key independently through a
 trusted channel. In the app or standalone verifier, expand **Optional:
 issuer public key** and choose **Open issuer public key file**. QRed checks
@@ -195,6 +203,7 @@ review step. The preview shows the page count and lists original pages and
 seal sheets separately only when QRed added sheets. Opening a replacement
 PDF starts a fresh check with the selected trust settings. Replacing the file,
 changing trust or cancelling the check clears the previous file proof.
+Reopening the same selected key file keeps your recorded review decisions.
 Opening a public key rechecks a scanned PDF and keeps the paper available
 for comparison with an mdoc. If QRed could not read the file, open a
 readable PDF to start again. Other PDFs and photos use comparison. A missing

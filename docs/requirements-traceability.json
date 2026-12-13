@@ -15,6 +15,7 @@
         "tests/test_vc_birth_credential.py",
         "frontend/src/registry/sync.test.js",
         "tests/test_network_privacy.py",
+        "frontend/src/verifier/prepareOfflineChecking.test.js",
         "tests/test_photo_offline.py",
         "frontend/src/serviceWorkerOffline.test.js"
       ]
@@ -131,6 +132,7 @@
         "frontend/src/pdf/pageLayouts.test.js",
         "frontend/src/pdf/finalPdfReceipt.test.js",
         "frontend/src/verifier/pdfFileCheck.test.js",
+        "frontend/src/verifier/verificationSession.test.js",
         "frontend/src/verifier/ExactPdfVerification.test.jsx",
         "tests/test_exact_pdf_verification.py",
         "tests/test_external_lookup.py"
@@ -175,6 +177,7 @@
       "contract": "docs/ACCOUNT_ATTESTATION.md",
       "tests": [
         "frontend/worker/accountAuth.test.js",
+        "frontend/src/AccountSealForm.test.jsx",
         "frontend/worker/accountFinalization.test.js",
         "frontend/src/accountSealing.finalization.test.js",
         "tests/test_account_stateless.py",
@@ -190,6 +193,7 @@
         "frontend/src/qr/qrErasureRecovery.test.js",
         "frontend/src/qr/photoScanClient.test.js",
         "frontend/src/qr/cameraSession.test.js",
+        "frontend/src/verifier/PageCameraCapture.test.jsx",
         "frontend/src/QrScanner.capture.test.jsx",
         "tests/test_auto_capture.py",
         "tests/test_scanner_workflow.py",

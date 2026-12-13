@@ -4,7 +4,7 @@ QRed supports Google, Microsoft and Amazon provider attestations alongside local
 
 ### Mobile sign-in: one direct provider tab
 
-After the user chooses a PDF and layout, QRed locally flattens and analyzes the pages, computes deterministic SHA-256 page commitments and prepares short-lived (five-minute) Worker sessions for configured identity providers. **No new tab opens during preparation**. Each provider button remains disabled until its final validated provider URL is ready. The user can still choose **Private key (offline)** before choosing a PDF to avoid any account request.
+After the user chooses a PDF and layout, QRed locally flattens and analyzes the pages, computes the ordered SHA-256 page commitments once per preparation and prepares short-lived (five-minute) Worker sessions for configured identity providers. **No new tab opens during preparation**. Each provider button remains disabled until its final validated provider URL is ready. The user can still choose **Private key (offline)** before choosing a PDF to avoid any account request.
 
 Editing page layouts pauses account preparation. An override can change the evidence that fits on a page and therefore the commitments for the entire document. When retrying after a placement failure, QRed can reuse compatible local page evidence, but it prepares fresh provider links and requires a new authorization. Earlier attestations and final-file signatures cannot be carried over to the retry. Previews and placement coordinates stay in the browser.
 

@@ -12,6 +12,7 @@ and [watermark recovery](WATERMARK_DECODING.md) for protocol details.
 4. Account sealing sends deterministic, unsalted SHA-256 page commitments, a finished-file fingerprint, byte length, original/final page counts, and account metadata to the Worker, not PDF bytes, filenames, extracted text or the raw document root. A party with access to requests could correlate fingerprints or test guesses about known contents.
 5. Google, Microsoft and Amazon are independently configured. Document-bound sign-in sessions expire five minutes after creation; polling and retries do not extend that deadline.
 6. [Online key lookup](EXTERNAL_KEYS.md) requires consent for each request to the named host. The requested identifier and connection metadata can reveal the issuer and time of a check. Keep document files, page text, signatures and key files on the device.
+7. Explicit offline preparation saves the current verifier page and its public resources. A new check can start after an offline reload while the browser retains those files. An active review lasts only in its tab.
 
 ## Evidence and signatures
 
