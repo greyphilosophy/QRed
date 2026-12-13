@@ -44,7 +44,9 @@ the signer or authorize an issuer.
 After verifying a local-key signature, choose [Remember this signing key](docs/USER_GUIDE.md#remember-a-signing-key)
 to recognize it offline on later documents. Only save keys on a browser profile you trust.
 Eligible domain matches can also show an organization from the Research
-Organization Registry and a parent government domain from CISA.
+Organization Registry, a parent government domain from CISA or a bank
+that reported the exact website host to FDIC BankFind. These are directory
+matches only. Confirm the signer and their authority independently.
 
 - An exact PDF result shows signer information and authenticates the complete
   issued file and ordered signed records without OCR.
@@ -69,7 +71,9 @@ See [registry administration](docs/REGISTRY_ADMIN.md) and the
 
 For a [SMART Health Card](docs/USER_GUIDE.md#check-a-smart-health-card),
 scan the QR code or open a `.smart-health-card` file. The app checks the
-signature against a signed VCI Directory snapshot on your device. Open
+signature against a signed VCI Directory snapshot on your device. If a listed
+issuer's key is missing, you may be able to request its public keys directly
+from the displayed website. This requires your approval. Open
 **Signed fields** to compare the supported values, then **Finish & clear**.
 
 For an [ISO mdoc file](docs/USER_GUIDE.md#check-an-iso-mdoc-file), choose **File**.

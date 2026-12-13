@@ -65,7 +65,7 @@ If Actions cannot open a PR, the job summary links to the proposed branch.
 A failed check leaves the deployed files unchanged. No signing key or
 credential data is required from the reader.
 
-The .gov, ROR and VCI directories load as separate versioned files. The
+The .gov, FDIC, ROR and VCI directories load as separate versioned files. The
 browser can reuse each unchanged directory when application code changes.
 The [shared snapshot writer](../frontend/scripts/updateRegistrySnapshot.mjs)
 stages data, any detached signature and release metadata before replacing
@@ -83,7 +83,7 @@ identifies the source commit, original SHA-256 and reduced directory SHA-256.
 Only registered domain and organization names enter the list. Contact details,
 address columns and DNS data stay out. A contact-only change does not rewrite it.
 
-[Domain context](../frontend/src/registry/DotGovContext.jsx) requires an eligible
+[Domain context](../frontend/src/registry/DomainContext.jsx) requires an eligible
 verified `did:web` method or an authenticated, recognized QRed Google account
 attestation with a provider-sourced name. A subdomain matches only at a DNS
 label boundary. CISA includes on-hold registrations. Its metadata says nothing
@@ -109,6 +109,26 @@ The [release file](../frontend/src/registry/ror/release.json) records SHA-256
 digests of both the original archive and reduced index. These are reproducibility
 checks on unsigned data. An unchanged version requires only a metadata check.
 The offline `--check` and the app do not need Python.
+
+### Bank websites
+
+The [FDIC BankFind Suite](https://api.fdic.gov/banks/docs) lists websites
+reported by financial institutions. QRed applies the same verification
+conditions as for CISA. The [offline index](../frontend/src/registry/fdic/domains.json)
+maps an exact lower-case host to one active institution's name and FDIC
+certificate number. Shared hosts and addresses with non-root paths are
+excluded. QRed preserves `www` and never infers a parent or a subdomain.
+This identifies a reported website only. The FDIC number is a directory
+identifier. It carries no signing key and cannot verify an account,
+employment, insurance status, payment or document.
+
+Run `node frontend/scripts/updateFdic.mjs --update`. The fixed institutions
+query selects active records and requests `NAME`, `CERT` and `WEBADDR`.
+The updater checks the response counts, query parameters, identifiers
+and source revision before proposing a changed index. The [release
+file](../frontend/src/registry/fdic/release.json) records the FDIC index
+creation time, inclusion check time and SHA-256 digests of the unsigned
+response and reduced data. An unchanged directory keeps its inclusion date.
 
 ### SMART Health Card directory
 
@@ -136,7 +156,9 @@ authenticates the snapshot. Each issuer entry has its own `lastRetrieved`.
 An older entry can verify a historical signature without establishing that the
 key is still published. The verifier reports when another issuer URL lists
 the same key. The directory applies only to [SMART Health Cards](https://spec.smarthealth.cards/).
-No patient data or per-issuer query goes to the directory.
+No patient data or per-issuer query goes to the directory. An
+[optional issuer lookup](EXTERNAL_KEYS.md#smart-health-card-issuer-keys)
+can check a missing key only after approval. It never changes the snapshot.
 
 ## mdoc authority certificates
 
@@ -189,12 +211,18 @@ To reproduce the checks from the repository root, use the pinned Node version.
 
 [Colorado](https://dmv.colorado.gov/applewallet),
 [Georgia](https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id),
+[Illinois](https://www.ilsos.gov/departments/drivers/mobile-id/support.html),
 [Ohio](https://bmvonline.dps.ohio.gov/home/Certificate) and
 [Puerto Rico](https://www.idmovil.pr.gov/) publish mobile license roots.
 The [reviewed records](../frontend/src/registry/state-mdl/authorities.json)
 pin the source, available publication month, file and DER digests and key identifier.
-Colorado, Ohio and Puerto Rico reference certificates in Universal Verify.
+Colorado, Illinois, Ohio and Puerto Rico reference certificates in Universal Verify.
 QRed independently verifies each against its jurisdiction’s pin.
+Only the pinned Illinois root can carry a noncritical Extended Key Usage
+extension with the sole purpose of mDL document signing. This exception
+requires the exact certificate digest, state publication and `US-IL` scope.
+Document signers still require a critical signing purpose. Illinois has no
+included revocation list. Its signer revocation status remains unknown.
 Ohio and Puerto Rico publish a nine-bit Key Usage field. Only those two
 exact DER digests may use that encoding, with only certificate signing and
 CRL signing set. This exception never applies to a leaf or local override. Georgia’s October 2026

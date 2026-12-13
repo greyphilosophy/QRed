@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [MobileTrust, DotGov, Vci, Ror, Crl]
+        source: [MobileTrust, DotGov, Fdic, Vci, Ror, Crl]
     steps:
       - uses: actions/checkout@v4
         with:

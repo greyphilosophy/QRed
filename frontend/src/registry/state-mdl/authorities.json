@@ -24,6 +24,19 @@
     "certificate": "MIIDWTCCAv+gAwIBAgITI/09piTOWTZfOKSyWlyAGq7vojAKBggqhkjOPQQDAjCBnTEOMAwGA1UECBMFVVMtR0ExCzAJBgNVBAYTAlVTMRAwDgYDVQQHEwdDb255ZXJzMS4wLAYDVQQKEyVHZW9yZ2lhIERlcGFydG1lbnQgb2YgRHJpdmVyIFNlcnZpY2VzMQ8wDQYDVQQLEwZEUklWRVMxKzApBgNVBAMTIkdlb3JnaWEgUm9vdCBDZXJ0aWZpY2F0ZSBBdXRob3JpdHkwHhcNMjYwOTAyMDYwMDAwWhcNMzEwOTAyMDYwMDAwWjCBnTEOMAwGA1UECBMFVVMtR0ExCzAJBgNVBAYTAlVTMRAwDgYDVQQHEwdDb255ZXJzMS4wLAYDVQQKEyVHZW9yZ2lhIERlcGFydG1lbnQgb2YgRHJpdmVyIFNlcnZpY2VzMQ8wDQYDVQQLEwZEUklWRVMxKzApBgNVBAMTIkdlb3JnaWEgUm9vdCBDZXJ0aWZpY2F0ZSBBdXRob3JpdHkwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQhGuMMGXoIs8b2OyeMka4sSxbTFnxAbVRYLYph8ReKlH0Yh2NwYGd8b+tj7uyPh6nYHzJGNt9klg/8IiqNTuago4IBGjCCARYwDgYDVR0PAQH/BAQDAgEGMBIGA1UdEwEB/wQIMAYBAf8CAQAwHQYDVR0OBBYEFIWtsOpKSexqH7BEYVjvAeuZ9U12MEgGA1UdEgRBMD+BI2dyb3VwaXRwcm9kdWN0aW9uc3VwcG9ydEBkZHMuZ2EuZ292hhhodHRwczovL2Rkcy5nZW9yZ2lhLmdvdi8wdQYDVR0fBG4wbDBqoGigZoZkaHR0cHM6Ly93cy5kcml2ZXMuZ2EuZ292L1dlYlNlcnZpY2VzL05BL0dTcC9jcmwvY3JsL3Jldm9jYXRpb25zLzkxYzVlOGQ1NWVmNzQ1MzY5MDFjNjZmOTVkNzNlMTA3LmNybDAQBgkrBgEEAYPFIQEEA0dTUDAKBggqhkjOPQQDAgNIADBFAiARhefLqPDEssaqxEIjKaay5lst0RRxVSJXt7npXv5FZQIhAKQn+MOAM7JCEtciqla+Wa2r30xRmEm7P25DCPgsVtGZ"
   },
   {
+    "province": "US-IL",
+    "issuer": "Illinois Secretary of State",
+    "publishedMonth": null,
+    "checkedAt": "2026-12-13T02:51:36.436Z",
+    "source": "https://www.ilsos.gov/departments/drivers/mobile-id/support.html",
+    "certificateUrl": "https://www.ilsos.gov/content/dam/departments/drivers/mobile-id/IACAroot.zip",
+    "archiveSha256": "4c6c64f90f9f71a4aaeb38a86299f10345c4128e192b707a1b0be39347fd7340",
+    "pemSha256": "e57c2c09a1d954cdca67cb77efb08f5c5f16296a7a35b5e1faf484f9f7214769",
+    "sha256": "0c8a14f9741dd8e2faaaa2ebd755d97ba6c342cdc28acc6232b61bbbcb0ea20e",
+    "issuerId": "x509_aki:1mocVx1pknkRfkCcqMNw6rc7Kdo",
+    "certificateRef": "universal-verify/trust-list.json"
+  },
+  {
     "province": "US-OH",
     "issuer": "Ohio Department of Public Safety",
     "publishedMonth": null,

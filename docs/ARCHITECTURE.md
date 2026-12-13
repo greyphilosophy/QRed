@@ -153,6 +153,13 @@ bytes, then checks the device time against `nbf` and any `exp`. The verifier
 applies cached revocations for the matching key and `vc.rid`, including
 issue-time cutoffs. These local checks cannot confirm current status.
 
+Only a missing key under a unique issuer with keys retrieved in that snapshot
+can offer an [issuer website lookup](EXTERNAL_KEYS.md#smart-health-card-issuer-keys).
+A one-use approval fetches the public key set and runs the same local
+signature and claim checks. The result distinguishes the online key source
+from the offline issuer name. Clearing or replacing the card aborts the
+request and discards late responses.
+
 The [display profile](../frontend/src/shc/fields.js) accepts a FHIR 4.0.1
 collection of 1–64 entries with at most one patient. When a patient is
 present, supported Immunization and Observation references must point to

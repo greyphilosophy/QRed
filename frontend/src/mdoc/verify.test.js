@@ -2,7 +2,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { fromBER, Integer, OctetString, PrintableString } from "asn1js";
 import { decode, encode, Tagged } from "cborg";
-import { AttributeTypeAndValue, Certificate, CertificateRevocationList, RelativeDistinguishedNames } from "pkijs";
+import { AttributeTypeAndValue, Certificate, CertificateRevocationList, Extension, ExtKeyUsage, RelativeDistinguishedNames } from "pkijs";
 import { afterEach, expect, it, vi } from "vitest";
 import { readFixture } from "../testSupport/fixtureFiles.js";
 import { readCbor } from "./cbor.js";
@@ -67,12 +67,16 @@ function subject(name, state) {
 }
 
 // Issue a disposable chain for the Annex D public key, preserving the real signed MSO and disclosures.
-async function enrolledExample(state = "US-AZ", serial, usage) {
+async function enrolledExample(state = "US-AZ", { serial, usage, purpose } = {}) {
   const { envelope, auth } = example();
   const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   const iaca = new Certificate({ schema: fromBER(root).result });
   iaca.subject = iaca.issuer = subject("Fictional IACA", state);
   if (usage) iaca.extensions.find(ext => ext.extnID === "2.5.29.15").extnValue = new OctetString({ valueHex: usage });
+  if (purpose) iaca.extensions.push(new Extension({
+    extnID: "2.5.29.37", critical: purpose.critical,
+    extnValue: new ExtKeyUsage({ keyPurposes: purpose.keyPurposes }).toSchema().toBER(),
+  }));
   await iaca.subjectPublicKeyInfo.importKey(keys.publicKey);
   await iaca.sign(keys.privateKey, "SHA-256");
   const leaf = new Certificate({ schema: fromBER(auth[1].get(33)).result });
@@ -144,7 +148,7 @@ it("uses the direct state source when the same certificate also appears in Unive
 
 it.each([["US-OH", 0], ["US-PR", 0], ["US-OH", 0x80]])(
   "limits nine-bit Key Usage to pinned %s authorities with a clear ninth bit (%i)", async (province, ninth) => {
-    const { envelope, entry, certificate } = await enrolledExample(province, undefined, Uint8Array.of(3, 3, 7, 6, ninth));
+    const { envelope, entry, certificate } = await enrolledExample(province, { usage: Uint8Array.of(3, 3, 7, 6, ninth) });
     const bytes = encode(envelope);
     const state = mobileTrustData.stateAuthorities.find(row => row.province === province);
     const sha256 = createHash("sha256").update(Buffer.from(certificate, "base64")).digest("hex");
@@ -159,6 +163,28 @@ it.each([["US-OH", 0], ["US-PR", 0], ["US-OH", 0x80]])(
       .resolves.toMatchObject({ issuerTrusted: false });
   }
 );
+
+it.each([
+  [false, ["1.0.18013.5.1.2"], true],
+  [true, ["1.0.18013.5.1.2"], false],
+  [false, ["1.0.18013.5.1.6"], false],
+  [false, ["1.0.18013.5.1.2", "1.0.18013.5.1.6"], false],
+])("limits Illinois root Extended Key Usage by criticality (%s) and purpose (%j)", async (critical, keyPurposes, accepted) => {
+  const { envelope, entry, certificate } = await enrolledExample("US-IL", { purpose: { critical, keyPurposes } });
+  const bytes = encode(envelope);
+  const state = mobileTrustData.stateAuthorities.find(row => row.province === "US-IL");
+  const sha256 = createHash("sha256").update(Buffer.from(certificate, "base64")).digest("hex");
+  vi.spyOn(mobileTrustData, "stateAuthorities", "get").mockReturnValue([{ ...state, issuerId: entry.issuer_id, sha256 }]);
+  vi.spyOn(mobileTrustData, "trustList", "get").mockReturnValue([{ ...entry, name: state.issuer }]);
+  // A matching directory entry cannot authorize a replacement key or extend the exception to local anchors.
+  await expect(verifyMdoc(bytes, { now })).resolves.toMatchObject({ issuerTrusted: false });
+  vi.spyOn(stateMdl, "illinoisRootPin", "get").mockReturnValue(sha256);
+  await expect(verifyMdoc(bytes, { now })).resolves.toMatchObject(accepted ?
+    { issuerTrusted: true, issuerName: state.issuer, issuerSource: { sha256, source: state.source } } :
+    { issuerTrusted: false });
+  await expect(verifyMdoc(bytes, { now, trustAnchors: [{ ...anchor, certificate }] }))
+    .resolves.toMatchObject({ issuerTrusted: false });
+});
 
 it("withholds attribution when the authority and a valid chain belong to different states", async () => {
   const { envelope, entry } = await enrolledExample("US-CA");
@@ -306,8 +332,9 @@ it("checks the exact authority and full serial offline before releasing signed f
   const network = vi.fn(() => { throw Error("Unexpected request"); });
   vi.stubGlobal("fetch", network);
   // The ASN.1 sign byte must not obscure the match. Converting these serials to Number would also lose the last bit.
-  const { envelope, auth, entry, certificate } = await enrolledExample("US-AZ",
-    Uint8Array.of(0, 0x80, 0, 0, 0, 0, 0, 0, 1));
+  const { envelope, auth, entry, certificate } = await enrolledExample("US-AZ", {
+    serial: Uint8Array.of(0, 0x80, 0, 0, 0, 0, 0, 0, 1),
+  });
   const bytes = encode(envelope);
   vi.spyOn(mobileTrustData, "trustList", "get").mockReturnValue([entry]);
   const info = {

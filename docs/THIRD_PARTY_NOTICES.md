@@ -68,12 +68,17 @@ The deployed-site check compares all three public files to the release bytes.
   The reduced index of active organizations under `/registry/ror/` contains
   unambiguous domains, ROR identifiers and display names. Its release
   record gives the source version and checksums.
+- [FDIC BankFind Suite](https://api.fdic.gov/banks/docs), active institution
+  data. The directory under `/registry/fdic/` contains only institution names,
+  FDIC certificate numbers and unambiguous website hosts. Banks report
+  these addresses. Inclusion implies no endorsement by the FDIC or a bank.
 - [CISA .gov data](https://github.com/cisagov/dotgov-data),
   [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
   QRed extracts only registered domains and organizations, sorted by domain.
   The published files under `/registry/dotgov/` include the source revision and digests.
 - [Colorado Department of Revenue](https://dmv.colorado.gov/applewallet),
   [Georgia Department of Driver Services](https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id),
+  [Illinois Secretary of State](https://www.ilsos.gov/departments/drivers/mobile-id/support.html),
   [Ohio Department of Public Safety](https://bmvonline.dps.ohio.gov/home/Certificate)
   and [Puerto Rico DTOP](https://www.idmovil.pr.gov/) publish verification certificates for mobile license readers. The
   [source records](../frontend/src/registry/state-mdl/authorities.json)

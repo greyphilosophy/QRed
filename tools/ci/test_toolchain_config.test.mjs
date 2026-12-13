@@ -173,6 +173,7 @@ test("offline updates propose only that source’s data and leave deployed pins 
   const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: "pipe" }).trim();
   const workflow = read(".github/workflows/mobile-trust.yml");
   assert.match(workflow, /fail-fast: false/);
+  assert.match(workflow, /source: \[.*\bFdic\b/);
   assert.match(workflow, /node frontend\/scripts\/updateStateMdl.mjs --update/);
   const script = join(root, "tools/ci/propose_registry.sh");
   const propose = source => spawnSync("bash", [script, source], { cwd, env, encoding: "utf8" });
@@ -221,4 +222,14 @@ esac
   assert.equal(propose("Vci").status, 0);
   const branches = git("-C", "destination", "branch", "--list", "automation/registry-vci-*").split("\n");
   assert.equal(branches.length, 2);
+
+  const fdic = "frontend/src/registry/fdic";
+  mkdirSync(join(cwd, fdic), { recursive: true });
+  writeFileSync(join(cwd, fdic, "domains.json"), "{}");
+  writeFileSync(join(cwd, fdic, "release.json"), JSON.stringify({ index: "institutions_20261211100007" }));
+  writeFileSync(join(cwd, fdic, "unrelated"), "outside the snapshot");
+  const bankUpdate = propose("Fdic");
+  assert.equal(bankUpdate.status, 0, bankUpdate.stderr);
+  assert.equal(git("diff", "--name-only", "HEAD^", "HEAD"), [fdic + "/domains.json", fdic + "/release.json"].join("\n"));
+  assert.match(git("-C", "destination", "branch", "--list", "automation/registry-fdic-*"), /registry-fdic-[0-9a-f]{20}$/);
 });

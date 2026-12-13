@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_HEALTH_CARD_FILE_BYTES } from "./limits.js";
+import "../external/externalLookup.css";
 import "./healthCard.css";
 
+const unknown = "Issuer or signing key unavailable in this VCI snapshot. The signature could not be checked.";
 const messages = {
   "too-large": `Choose a SMART Health Card file no larger than ${MAX_HEALTH_CARD_FILE_BYTES / 1024} KiB.`,
   multiple: "Choose a file with one SMART Health Card or scan one card at a time.",
   conflict: "These codes conflict. Start again with codes from one SMART Health Card.",
-  unknown: "Issuer or signing key unavailable in this VCI snapshot. The signature could not be checked.",
+  unknown,
+  declined: unknown + " Open the card again to retry.",
+  lookup: "Could not verify the signing key online. The signature remains unchecked. Open the card again to retry.",
   signature: "SMART Health Card signature did not verify.",
   revoked: "This card appears in the revocations supplied with the VCI snapshot.",
   validity: "This card is outside its validity period. Check the date on this device.",
@@ -14,6 +18,25 @@ const messages = {
 };
 const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
 const showDate = time => <time dateTime={time}>{date.format(new Date(time))}</time>;
+
+function IssuerLookup({ check, busy }) {
+  const { issuerName, url, onLookup, onCancel } = check;
+  const loading = check.state === "looking-up";
+  return <section className="external-lookup" aria-label="Online key lookup">
+    <h3>Look up the signing key online?</h3>
+    <p role="status">{loading ? "Requesting public keys from the issuer…" :
+      <><strong>Signature unverified.</strong> The issuer’s VCI entry is missing this key.</>}</p>
+    <p className="lookup-source">Claimed issuer<strong><bdi>{issuerName}</bdi></strong></p>
+    <code dir="ltr">{url}</code>
+    <p>Only continue if you recognize this address. QRed will ask this site for its public keys.
+      Your card and key ID stay on this device. The site sees your IP address and request time
+      and may infer you’re checking a health card.</p>
+    <div className="lookup-actions">
+      <button type="button" onClick={onLookup} disabled={loading || busy}>{loading ? "Looking up…" : "Look up key"}</button>
+      <button type="button" onClick={onCancel}>{loading ? "Cancel lookup" : "Continue offline"}</button>
+    </div>
+  </section>;
+}
 
 function SignedFields({ result }) {
   const [expanded, setExpanded] = useState(false);
@@ -32,6 +55,10 @@ export function HealthCardResult({ check, active, onScanMore, onChooseMore, busy
   const heading = useRef(null);
   const { state, result, code } = check;
   useEffect(() => {
+    if (state === "looking-up") {
+      if (!active) check.onCancel();
+      return;
+    }
     if (!active || state === "checking") return;
     heading.current?.focus({ preventScroll: true });
     heading.current?.scrollIntoView?.({ block: "nearest" });
@@ -48,13 +75,17 @@ export function HealthCardResult({ check, active, onScanMore, onChooseMore, busy
         <button type="button" onClick={onChooseMore} disabled={busy}>Choose next file</button>
       </div>
     </>}
+    {active && (state === "missing-key" || state === "looking-up") && <IssuerLookup check={check} busy={busy} />}
     {state === "error" && <p role="alert">{Object.hasOwn(messages, code) ? messages[code] : messages.format}</p>}
     {state === "verified" && <>
       <p><strong><bdi>{result.issuerName}</bdi></strong><br /><bdi>{result.issuerUrl}</bdi></p>
-      <p className="photo-note">VCI Directory · Offline snapshot {showDate(result.snapshotTime)}<br />
-        Issuer keys last retrieved {showDate(result.lastRetrieved)}</p>
+      {result.lookup
+        ? <p className="photo-note">Key retrieved from the issuer’s website<br /><bdi dir="ltr">{result.lookup.url}</bdi><br />
+          The VCI Directory lists this issuer. Its {showDate(result.snapshotTime)} entry did not include this key.</p>
+        : <p className="photo-note">VCI Directory · Offline snapshot {showDate(result.snapshotTime)}<br />
+          Issuer keys last retrieved {showDate(result.lastRetrieved)}</p>}
       {result.sharedKey && <p>Several issuer addresses use this key. The signed card names the issuer shown here.</p>}
-      {result.historical && <p role="status"><strong>Historical key.</strong> The directory retained an older copy of the issuer’s keys. Confirm the issuer independently.</p>}
+      {!result.lookup && result.historical && <p role="status"><strong>Historical key.</strong> The directory retained an older copy of the issuer’s keys. Confirm the issuer independently.</p>}
       <p>Current revocation status and holder identity were not checked.</p>
       {active && <SignedFields result={result} />}
     </>}

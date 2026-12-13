@@ -41,7 +41,7 @@ it("binds the actual bundled candidates to self-signed state authorities and ups
 });
 
 it("validates direct roots in the browser and keeps distinct published keys during rotation", async () => {
-  expect(mobileTrustData.stateAuthorities.map(row => row.province)).toEqual(["US-CO", "US-GA", "US-OH", "US-PR"]);
+  expect(mobileTrustData.stateAuthorities.map(row => row.province)).toEqual(["US-CO", "US-GA", "US-IL", "US-OH", "US-PR"]);
   for (const state of mobileTrustData.stateAuthorities) {
     const { province, issuer, issuerId, source, sha256 } = state;
     const candidates = await publicMdlCandidates({ ...scope, province });
@@ -57,7 +57,9 @@ it("validates direct roots in the browser and keeps distinct published keys duri
     const bits = ext("2.5.29.15").parsedValue.valueBlock;
     expect([...bits.valueHexView]).toEqual(padded ? [6, 0] : [6]);
     expect(bits.unusedBits).toBe(padded ? 7 : 1);
-    expect(ext("2.5.29.37")).toBeUndefined();
+    if (province === "US-IL") {
+      expect(ext("2.5.29.37")).toMatchObject({ critical: false, parsedValue: { keyPurposes: ["1.0.18013.5.1.2"] } });
+    } else expect(ext("2.5.29.37")).toBeUndefined();
     const ski = ext("2.5.29.14").parsedValue.valueBlock.valueHexView;
     expect(issuerId).toBe("x509_aki:" + Buffer.from(ski).toString("base64url"));
     for (const other of universalVerifyCandidates({ ...scope, province })) {
@@ -84,7 +86,19 @@ it.each(["US-OH", "US-PR"])("accepts padded Key Usage only on the reviewed %s st
   await expect(parseAuthorityCertificate(extraUse, hash)).resolves.toBeNull();
 });
 
-it.each(["US-CO", "US-OH", "US-PR"])("requires independently pinned %s bytes even when an issuer ID is reused", async province => {
+it("requires the Illinois state pin and the exact reviewed root for noncritical mDL Extended Key Usage", async () => {
+  const [candidate] = await publicMdlCandidates({ ...scope, province: "US-IL" });
+  const bytes = decodeBase64Url(candidate.certificate);
+  const pin = "0c8a14f9741dd8e2faaaa2ebd755d97ba6c342cdc28acc6232b61bbbcb0ea20e";
+  expect(candidate.issuerSource).toMatchObject({ provider: "Illinois Secretary of State", sha256: pin });
+  await expect(parseAuthorityCertificate(bytes)).resolves.toBeNull();
+  await expect(parseAuthorityCertificate(bytes, "0".repeat(64))).resolves.toBeNull();
+  const changed = bytes.slice();
+  changed[changed.length - 1] ^= 1;
+  await expect(parseAuthorityCertificate(changed, pin)).resolves.toBeNull();
+});
+
+it.each(["US-CO", "US-IL", "US-OH", "US-PR"])("requires independently pinned %s bytes even when an issuer ID is reused", async province => {
   const state = mobileTrustData.stateAuthorities.find(row => row.province === province);
   const record = mobileTrustData.trustList.find(row => row.issuer_id === state.issuerId);
   const list = vi.spyOn(mobileTrustData, "trustList", "get");
@@ -98,7 +112,7 @@ it.each([
   { country: "GB" }, { docType: "org.example.other" }, { namespaces: [] },
   { namespaces: [namespace + ".US"] }, { namespaces: [namespace, "org.example.other"] },
 ])("does not confer state trust outside the ISO mobile license scope %j", async mismatch => {
-  for (const province of ["US-GA", "US-OH", "US-PR"]) {
+  for (const province of ["US-GA", "US-IL", "US-OH", "US-PR"]) {
     await expect(publicMdlCandidates({ ...scope, province, ...mismatch })).resolves.toEqual([]);
   }
 });

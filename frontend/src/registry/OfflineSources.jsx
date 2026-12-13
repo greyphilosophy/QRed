@@ -3,6 +3,7 @@ import { stateAuthorities, trustRelease } from "../mdoc/mobileTrustData.js";
 import lists from "./crl/lists.json" with { type: "json" };
 import revocations from "./crl/release.json" with { type: "json" };
 import domains from "./dotgov/release.json" with { type: "json" };
+import fdic from "./fdic/release.json" with { type: "json" };
 import ror from "./ror/release.json" with { type: "json" };
 import vci from "./vci/release.json" with { type: "json" };
 
@@ -84,7 +85,7 @@ export function OfflineSources() {
         ["https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"],
       ]}>
         <p><strong>VCI Directory · The Commons Project</strong></p>
-        <p>QRed checks the issuer address and signing key together using an unmodified copy of the signed directory. Individual entries can be older than the list. Your health card stays on this device.</p>
+        <p>QRed first checks the issuer address and key against the signed directory. Some entries are older than the list. If a key is missing, QRed may offer to request public keys from the listed issuer with your permission. Your health card stays on this device.</p>
         <DirectoryDates release={vci} />
       </Source>
       <Source title="Organization domains" links={[
@@ -95,6 +96,15 @@ export function OfflineSources() {
         <p><strong>Research Organization Registry (ROR) v{ror.version}</strong></p>
         <p>QRed shows an organization only when the exact domain matches a single active record. A match cannot establish employment, identity or permission to issue a document.</p>
         <DirectoryDates release={ror} />
+      </Source>
+      <Source title="US bank websites" links={[
+        ["/registry/fdic/domains.json", "Websites and banks"],
+        ["/registry/fdic/release.json", "Release and digest"],
+        ["https://api.fdic.gov/banks/docs", "FDIC BankFind API"],
+      ]}>
+        <p><strong>FDIC BankFind Suite</strong></p>
+        <p>QRed shows the bank that reported the exact website host. A listing does not verify a bank account, identify a signer or confirm that a bank issued a document. The FDIC certificate number identifies the institution in BankFind.</p>
+        <DirectoryDates release={fdic} />
       </Source>
       <Source title="US government domains" links={[
         ["/registry/dotgov/domains.json", "Domain names and organizations"],

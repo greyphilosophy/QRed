@@ -6,6 +6,7 @@ import { assembleChunks } from "./chunks.js";
 import { HealthCardError, check } from "./error.js";
 import { MAX_HEALTH_CARD_FILE_BYTES } from "./limits.js";
 import { healthFields } from "./fields.js";
+import { issuerLookup } from "./issuerLookup.js";
 
 export { assembleChunks, parseChunk } from "./chunks.js";
 export { MAX_HEALTH_CARD_FILE_BYTES, MAX_HEALTH_CARD_CHUNKS } from "./limits.js";
@@ -30,27 +31,30 @@ function readClaims(encoded) {
   return parseJson(concatenate(chunks));
 }
 
-async function resolveIssuer(snapshot, iss, kid) {
+function resolveIssuer(snapshot, iss) {
   check(typeof iss === "string" && /^https:\/\/[^\s?#\\@]+$/.test(iss) && !iss.endsWith("/"));
   const matches = snapshot.issuerInfo.filter(row => row.issuer.iss === iss);
   check(matches.length === 1, "unknown");
-  const [row] = matches;
-  const keys = row.keys.filter(key => key.kid === kid);
-  check(keys.length === 1, "unknown");
-  const [key] = keys;
+  return matches[0];
+}
+
+async function importKey(key, kid) {
   const { crv, kty, x, y } = key;
   check(kty === "EC" && crv === "P-256" && key.alg === "ES256" && key.use === "sig" && !("d" in key)
     && decode(x).length === 32 && decode(y).length === 32, "unknown");
   const point = { crv, kty, x, y };
   const thumbprint = await sha256(utf8.encode(JSON.stringify(point)));
   check(encodeBase64Url(thumbprint) === kid, "unknown");
-  const publicKey = await crypto.subtle.importKey("jwk", point, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-  return { row, key, publicKey };
+  return crypto.subtle.importKey("jwk", point, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+}
+
+function checkRid(rid) {
+  check(rid === undefined || (typeof rid === "string" && /^[a-zA-Z0-9_-]{1,24}$/.test(rid)));
 }
 
 function checkRevocation(row, key, { nbf, vc }) {
   const rid = vc?.rid;
-  check(rid === undefined || (typeof rid === "string" && /^[a-zA-Z0-9_-]{1,24}$/.test(rid)));
+  checkRid(rid);
   const lists = (row.crls ?? []).filter(list => list.kid === key.kid);
   if (!lists.length && key.crlVersion === undefined) return;
   const [list] = lists;
@@ -68,7 +72,12 @@ function validTime(seconds) {
   return Number.isFinite(seconds) && seconds >= 0 && seconds < 253402300800;
 }
 
-async function verifyJws(jws, { snapshot = directory, now = Date.now() } = {}) {
+function checkDates({ nbf, exp }, now = Date.now()) {
+  check(Number.isFinite(now) && validTime(nbf) && now >= nbf * 1000
+    && (exp === undefined || (validTime(exp) && now < exp * 1000)), "validity");
+}
+
+async function verifyJws(jws, { snapshot = directory, now } = {}) {
   check(typeof jws === "string" && jws.length <= MAX_HEALTH_CARD_FILE_BYTES);
   const parts = jws.split(".");
   const [header, payload, signature] = parts;
@@ -80,20 +89,36 @@ async function verifyJws(jws, { snapshot = directory, now = Date.now() } = {}) {
   const proof = decode(signature);
   const claims = readClaims(payload);
   const { iss, nbf, exp, vc } = claims;
-  const { row, key, publicKey } = await resolveIssuer(snapshot, iss, kid);
-  check(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, proof,
-    utf8.encode(header + "." + payload)), "signature");
-  check(Number.isFinite(now) && validTime(nbf) && now >= nbf * 1000
-    && (exp === undefined || (validTime(exp) && now < exp * 1000)), "validity");
-  checkRevocation(row, key, claims);
-  return {
-    issuerName: row.issuer.name, issuerUrl: iss,
-    sharedKey: snapshot.issuerInfo.some(other => other.issuer.iss !== iss &&
-      other.keys.some(({ x, y }) => x === key.x && y === key.y)),
-    snapshotTime: snapshot.time, lastRetrieved: row.lastRetrieved, historical: row.lastRetrieved !== snapshot.time,
-    validFrom: new Date(nbf * 1000).toISOString(), validUntil: exp === undefined ? null : new Date(exp * 1000).toISOString(),
-    fields: healthFields(vc),
-  };
+  const row = resolveIssuer(snapshot, iss);
+  const keys = row.keys.filter(key => key.kid === kid);
+
+  async function authenticate(key) {
+    const publicKey = await importKey(key, kid);
+    check(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, proof,
+      utf8.encode(header + "." + payload)), "signature");
+    checkDates(claims, now);
+    checkRevocation(row, key, claims);
+    return {
+      issuerName: row.issuer.name, issuerUrl: iss,
+      sharedKey: snapshot.issuerInfo.some(other => other.issuer.iss !== iss &&
+        other.keys.some(({ x, y }) => x === key.x && y === key.y)),
+      snapshotTime: snapshot.time, lastRetrieved: row.lastRetrieved, historical: row.lastRetrieved !== snapshot.time,
+      validFrom: new Date(nbf * 1000).toISOString(), validUntil: exp === undefined ? null : new Date(exp * 1000).toISOString(),
+      fields: healthFields(vc),
+    };
+  }
+
+  if (keys.length === 1) return authenticate(keys[0]);
+  check(keys.length === 0, "unknown");
+  const lookup = issuerLookup(row, snapshot.time, kid, authenticate);
+  check(lookup, "unknown");
+  check(decode(kid).length === 32);
+  checkDates(claims, now);
+  checkRid(vc?.rid);
+  healthFields(vc);
+  const error = new HealthCardError("unknown");
+  error.lookup = lookup;
+  throw error;
 }
 
 async function verify(read, options) {

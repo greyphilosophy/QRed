@@ -265,7 +265,7 @@ Use **Rename** or **Forget** beside a key or open **About QRed → Remembered
 signing keys** to manage the list. Confirm **Forget key** to remove it.
 Clearing site data removes the whole list.
 
-### Government domain names
+### Organization and government domains
 
 A verified `did:web` key or an eligible Google account seal can also show a
 US government domain registration. QRed uses the installed CISA directory.
@@ -276,6 +276,13 @@ when the exact domain has a single active Research Organization Registry
 entry. For example, `dshs.wa.gov` can identify a specific department within
 `wa.gov`. A directory entry does not establish employment or authority.
 An unlisted domain has no effect on the signature check.
+
+For bank websites, QRed shows the institution that reported the exact
+host to FDIC BankFind, along with its FDIC certificate number and the
+directory date. For example, a listing for `www.bank.example` applies only
+to that hostname. QRed does not infer a match for `bank.example` or
+`loans.bank.example`. Confirm the signer separately. A match cannot
+verify a bank account, a payment or a bank's involvement in the document.
 
 ### Check a SMART Health Card
 
@@ -290,13 +297,23 @@ and the organization listed for that address in the VCI Directory.
 Several addresses can share a signing key. Check the directory date and
 the date the keys were last retrieved. **Historical key** means the entry
 was retained from an earlier collection. The key may have changed since.
-An unknown issuer or key means QRed could not check the signature.
+An unknown issuer or missing key leaves the signature unchecked.
+
+If a listed issuer changed keys, QRed may offer **Look up key**. Check the
+displayed address first. Approval sends one request for the issuer's public
+keys. The site sees your IP address and request time and may infer that you
+are checking a health card. The card, its key identifier and patient details
+stay on your device. Choose **Continue offline** to decline. Cancelling
+cannot retract a request already sent. Reopen the card to try again.
+
+A successful online check identifies the website that supplied the key.
+The offline VCI entry for this issuer did not include the key.
+Unknown issuers, historical entries and signature failures get no lookup.
 
 Open **Signed fields** to compare selected values from a verified card.
 The check cannot establish that the person presenting it is the subject,
 confirm medical facts or establish live revocation status. QRed checks
-available revocation entries in the installed copy. It does not contact
-the issuer. Choose **Finish & clear** after checking a card. The original
+available revocation entries in the installed copy. Choose **Finish & clear** after checking a card. The original
 file or camera image may still exist on your device.
 
 **About QRed → Offline sources** shows each source, release dates, file
@@ -321,12 +338,12 @@ disclosed namespaces match the verifier’s trust configuration. The check uses
 your device clock. For supported US mobile driver’s licenses, a match can show
 **Universal Verify**, its list version, publication date, the date QRed checked
 that copy for inclusion and the recorded certificate source. A certificate published directly by
-Colorado, Georgia, Ohio or Puerto Rico shows the issuing jurisdiction and
+Colorado, Georgia, Illinois, Ohio or Puerto Rico shows the issuing jurisdiction and
 its publication month when available. No lookup is sent.
 **Issuer authority unknown** can mean the issuer or the disclosed fields fall
 outside the supported set, even when the signature checks out.
 
-Open **About QRed → Offline issuer list for mobile licenses** to inspect the
+Open **About QRed → Offline sources → Offline issuer list for mobile licenses** to inspect the
 installed list’s dates and SHA-256 digest. The links there let you compare
 it to the public files when online. An offline device keeps its copy until it
 loads a newer QRed release. The dates describe the list, not the validity of

@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from "react";
 import { ExternalLookup } from "../external/ExternalLookup.jsx";
 import { lookupTarget, nativeVerificationKey } from "../external/nativeKey.js";
 import { RememberKey } from "../personal/RememberedKeys.jsx";
-import { DotGovContext } from "../registry/DotGovContext.jsx";
+import { DomainContext } from "../registry/DomainContext.jsx";
 import { IDENTITY_PROVIDERS } from "../authProviders.js";
 import "./signerInformation.css";
 
@@ -51,7 +51,7 @@ function Account({ identity, issuer, provider, answer, onAnswer }) {
     <p className="photo-note">Account authenticated through {provider}. People can choose their own display name.</p>
     {identity.provider !== "google" && <p className="photo-note">QRed did not separately verify control of this mailbox.</p>}
     {issuer?.id === "https://qred.org" && identity.provider === "google" && identity.name_source === "google" &&
-      <DotGovContext email={identity.email} />}
+      <DomainContext email={identity.email} />}
     <fieldset className="signer-recognition" aria-describedby={addressId}>
       <legend>Do you recognize this email address?</legend>
       <div>{[["yes", "Yes"], ["no", "No"], ["unsure", "Not sure"]].map(([value, label]) =>
@@ -80,7 +80,7 @@ function Signer({ group: { identity, issuer, source, key, timestamp, algorithm, 
         </> : <>
           <p>Signature matches a key from <strong>{source.provider} · <bdi>{source.host}</bdi></strong>.</p>
           <div className="photo-note"><bdi>{source.id}</bdi></div>
-          <DotGovContext source={source} />
+          <DomainContext source={source} />
         </>}
         <p className="signer-warning"><strong>Signer identity unconfirmed.</strong>{" "}
           {source.account

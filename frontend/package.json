@@ -7,7 +7,7 @@
     "postinstall": "patch-package --error-on-fail",
     "prestart": "patch-package --error-on-fail && node scripts/preparePdfAssets.mjs && node scripts/prepareOcrAssets.mjs",
     "start": "vite",
-    "prebuild": "node scripts/updateMobileTrust.mjs --check && node scripts/updateStateMdl.mjs --check && node scripts/updateDotGov.mjs --check && node scripts/updateRor.mjs --check && node scripts/updateCrl.mjs --check && node scripts/updateVci.mjs --check && patch-package --error-on-fail && node scripts/preparePdfAssets.mjs && node scripts/prepareOcrAssets.mjs",
+    "prebuild": "node scripts/updateMobileTrust.mjs --check && node scripts/updateStateMdl.mjs --check && node scripts/updateDotGov.mjs --check && node scripts/updateFdic.mjs --check && node scripts/updateRor.mjs --check && node scripts/updateCrl.mjs --check && node scripts/updateVci.mjs --check && patch-package --error-on-fail && node scripts/preparePdfAssets.mjs && node scripts/prepareOcrAssets.mjs",
     "build": "vite build && node scripts/publicRegistries.mjs && cp build/verifier.html build/verify.htm && node scripts/writeBuildInfo.mjs && node scripts/distributionNotices.mjs --write",
     "test": "vitest run",
     "lint": "eslint src/ --ext .jsx,.tsx && npm run lint:infrastructure",

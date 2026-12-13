@@ -38,6 +38,7 @@ describe("public QRed policy and security pages", () => {
     const html = readProjectFile("../public/" + slug + ".html");
     expect(html).toContain("did:web");
     expect(html).toContain("resolver.cheqd.net");
+    expect(html).toContain("/.well-known/jwks.json");
     expect(html).toContain("api.github.com");
     expect(html).toContain("gitlab.com");
     expect(html).toMatch(/only (?:if|after) you (?:choose|approve)/i);
@@ -74,7 +75,7 @@ describe("public QRed policy and security pages", () => {
 
   it("publishes registry provenance and limits independently of the application", () => {
     const html = readProjectFile("../public/security.html");
-    for (const file of ["ror/domains.json", "ror/release.json", "crl/lists.json", "crl/release.json",
+    for (const file of ["fdic/domains.json", "fdic/release.json", "ror/domains.json", "ror/release.json", "crl/lists.json", "crl/release.json",
       "state-mdl/authorities.json", "dotgov/domains.json", "vci/vci_snapshot.json",
       "vci/vci_snapshot.crt", "vci/vci_snapshot.sig", "vci/release.json", "dotgov/release.json"]) {
       expect(html).toContain('href="/registry/' + file + '"');

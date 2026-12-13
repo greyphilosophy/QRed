@@ -7,6 +7,8 @@ export const publicRegistryPaths = [
   "registry/universal-verify/release.json",
   "registry/universal-verify/LICENSE.txt",
   "registry/state-mdl/authorities.json",
+  "registry/fdic/domains.json",
+  "registry/fdic/release.json",
   "registry/ror/domains.json",
   "registry/ror/release.json",
   "registry/crl/lists.json",
