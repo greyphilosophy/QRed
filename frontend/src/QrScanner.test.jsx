@@ -588,6 +588,8 @@ describe("decodeCanvasFrame", () => {
 
   function frame({ readyState = 2, width = 320, height = 240 } = {}) {
     const imageData = { data: new Uint8ClampedArray(width * height * 4) };
+    // A one-level color difference keeps manual captures on the path to the mocked readers.
+    imageData.data[0] = 1;
     const ctx = { drawImage: vi.fn(), getImageData: vi.fn(() => imageData) };
     const canvas = { width, height, getContext: vi.fn(() => ctx) };
     const video = { readyState, videoWidth: width, videoHeight: height };
