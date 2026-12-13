@@ -386,7 +386,14 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
             _finish(page)
             page.wait_for_load_state("networkidle")
             guard.assert_quiet()
-            assert len(challenges) == len(set(challenges)) == (2 if schema >= 2 else 0)
+            assert len(challenges) == (1 if schema >= 2 else 0)
+
+        # Exercise a fresh online challenge only after proving first-visit offline reuse.
+        guard.allow_resources()
+        page.clock.set_fixed_time(clock)
+        page.reload(wait_until="networkidle")
+        assert len(challenges) == len(set(challenges)) == (2 if schema >= 2 else 0)
+        guard.assert_quiet()
     finally:
         context.close()
 

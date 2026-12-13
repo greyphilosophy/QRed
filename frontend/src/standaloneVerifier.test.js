@@ -217,6 +217,11 @@ it("publishes exact-file state in standalone, rechecks trust, and clears it befo
   const unchanged = check.getSnapshot();
   await chooseKey(publicKey.replace(/=$/, ""));
   expect(check.getSnapshot()).toBe(unchanged);
+  // An unrelated credential cannot silently replace a paper review on this route.
+  await document.getElementById("pagePhotoInput").onchange({ target: { files: [{ name: "other.mdoc" }], value: "" } });
+  expect(check.getSnapshot()).toBe(unchanged);
+  expect(document.getElementById("credentialNotice").textContent).toContain("mdoc");
+  expect(document.getElementById("credentialNotice").hidden).toBe(false);
   await chooseKey("Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI=");
   expect(update.mock.lastCall[4].pdfCheck).toMatchObject({ proof: null, receiptStatus: "untrusted" });
   expect(document.querySelector("#resultMeta .collection-progress").textContent).toBe(update.mock.lastCall[4].collectionProgress.message);

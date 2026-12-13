@@ -177,7 +177,8 @@ it.each(["different revision", "missing script", "invalid path"])("rejects incom
     if (url === asset && failure === "missing script") return new Response("not found", { status: 404 });
     return url.endsWith("offline.json") ? manifest() : response();
   });
-  await expect(prepareOfflineChecking()).rejects.toThrow();
+  const error = { "invalid path": /Invalid offline application/, "different revision": /save this version/, "missing script": /checking code/i };
+  await expect(prepareOfflineChecking()).rejects.toThrow(error[failure]);
   expect(fetch.mock.calls.map(([url]) => url)).not.toContain("/api/keys/default");
   expect(fetch.mock.calls.some(([url]) => url.includes("?private"))).toBe(false);
   expect(put).not.toHaveBeenCalled();

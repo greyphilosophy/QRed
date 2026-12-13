@@ -397,6 +397,7 @@
       </div>
     </div>
 
+    <p id="credentialNotice" role="status" hidden>Use the <a href="/" target="_blank" rel="noopener noreferrer">main QRed app</a> to check this <span></span> on your device.</p>
     <section id="pdfSealInput" class="result-card" style="margin-bottom: 1rem;"></section>
 
     <details id="issuerKeyControls" class="result-card" style="margin-bottom: 1rem;">
@@ -536,7 +537,9 @@
       });
     }
     updatePhotoComparison([]);
+    var credentialNotice = document.getElementById("credentialNotice");
     function clearResultDetails() {
+      credentialNotice.hidden = true;
       ["resultStatus", "resultMeta", "resultContent", "errorMsg"].forEach(function(id) {
         document.getElementById(id).textContent = "";
       });
@@ -561,6 +564,7 @@
     });
     pdfFileCheck.subscribe(function() { updatePhotoComparison(); refreshCollectionHint(); });
     function beginPhotoCheck() {
+      credentialNotice.hidden = true;
       if (pdfFileCheck.clear()) photoComparison.clear();
     }
     var pdfInput = mountPdfSealInput(document.getElementById("pdfSealInput"), processScannedSeal, pdfFileCheck);
@@ -995,17 +999,22 @@
     }
 
     function directToApp(kind) {
-      pdfFileCheck.clear();
-      resetPdfResults();
-      showResult("QR_CONTENT", { content: "Use the main QRed app to check this " + kind + " on your device." });
+      state.startGeneration++;
+      stopScanning();
+      btnScan.disabled = false;
+      btnScan.textContent = "Check document";
+      credentialNotice.querySelector("span").textContent = kind;
+      credentialNotice.hidden = false;
+      if (collection.getSnapshot().seals.length || pdfFileCheck.hasSource()) return;
+      showResult("QR_CONTENT", { content: credentialNotice.textContent });
     }
 
     function processScannedSeal(sealStr, frame, options = {}) {
       if (options.session !== undefined && options.session !== collection.getSnapshot().session) return;
-      beginPhotoCheck();
       if (isHealthCardScan(sealStr)) return directToApp("SMART Health Card");
       if (isCredentialText(sealStr)) return directToApp("credential");
       if (isMdocEngagement(sealStr)) return directToApp("mdoc");
+      beginPhotoCheck();
       if (!decodeSeal(sealStr)) {
         stopScanning();
         btnScan.textContent = "Check document";
