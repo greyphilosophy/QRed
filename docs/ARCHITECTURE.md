@@ -10,7 +10,7 @@ This is a contributor-oriented map of the **current** implementation. It is not 
 
 The browser loads `pdf/pdfTools.js` on the first PDF operation or during explicit offline preparation. Its static imports include the PDF reader, source OCR adapter and watermark renderer. An open tab can reuse that code across a deployment. PDF.js workers, fonts and OCR model files remain separate resources. The OCR worker starts only when needed.
 
-`SealPageEditor.jsx` edits page overrides separately from the document layout. `pdf/editorPreview.js` renders local previews and suggests empty squares. `pdf/pageLayouts.js` resolves each page's options before evidence planning and placement. `pdf/prepareEvidence.js` can reuse compatible page evidence in memory for the same file. Each retry rebuilds the document root and signs again. `pdf/manualSeal.js` places and checks a single code at the requested position. Page-specific layout failures return to the editor before final-file signing or download.
+`SealPageEditor.jsx` edits page overrides separately from the document layout. `pdf/editorPreview.js` renders local previews and suggests empty squares. `pdf/pageLayouts.js` resolves each page's options before evidence planning and placement. The editor and `pdf/prepareEvidence.js` use the same record budget to rule out manual placements that cannot hold even the signature and header. This check runs before OCR. The planner still checks the actual evidence and the renderer tests readability. `pdf/prepareEvidence.js` can reuse compatible page evidence in memory for the same file. Each retry rebuilds the document root and signs again. `pdf/manualSeal.js` places and checks a single code at the requested position. Page-specific layout failures return to the editor before final-file signing or download.
 
 Text and graphics are not interchangeable: source OCR can capture visible lettering in graphics that PDF text extraction alone misses. A generated seal must survive the actual rendered-pixel readability check or use a documented fallback. QRed markings intentionally inserted during sealing must not be treated as additions or allowed to hide original text.
 
@@ -22,7 +22,7 @@ Account and private-key sealing share `pdf/sealingCompletion.js` for the final d
 
 `pdf/usePreparedAccountSeal.js` owns background PDF preparation and provider sessions, including progress, errors, expiry refresh, retry and cleanup. Refresh prepares the current layout before creating new sessions. Cleanup releases unused sessions while the active attestation workflow retains its selected session. Preparation pauses during layout editing and after an attempt settles until the user restarts it or changes the document, layout or sealing method. Native provider-link activation and active sealing remain in the form.
 
-`useSigningKeys.js` owns the form's in-memory key values, derivation, generation, import/export, replacement confirmation and status. `signingKeys.js` provides the underlying cryptographic and file-format operations. The form retains key-field rendering and validates the key pair again when sealing.
+`useSigningKeys.js` owns the form's in-memory key values, derivation, generation, import/export, replacement confirmation and status. `signingKeys.js` provides the underlying cryptographic and file-format operations. Equivalent key encodings keep the same optional public key identifier. After evidence preparation, `withLocalSigner` derives the public key and checks any supplied public key once per local PDF attempt. Each page and the final receipt use that signer and undergo separate verification. The signer clears its working seed and expanded secret buffers when the attempt settles, including cancellation and failure. The editable key remains in the form.
 
 `signatureProfile.js` maps record versions to algorithms and signature sizes. [Local key files](COMPACT_SEALS_V3.md#local-key-files) select Ed25519 (v3), ML-DSA-65 (v6) or ML-DSA-44 (v7) for the page records and the final PDF receipt. Both verifiers require a matching key. Account attestations retain their separate Ed25519 trust path (v4).
 
@@ -46,7 +46,7 @@ A matching exact saved PDF may use the authenticated receipt path described in [
 
 `qr/cameraCaptureCoordinator.js` owns each mounted scanner's live worker, still-photo attempts, pending captures, retained pixels and shutdown. `qr/cameraSession.js` controls camera hardware; `QrScanner.jsx` handles rendering, focus and the page guide. Scan budgets and decoding algorithms remain in the existing worker and decoder modules.
 
-`verifier/useSelectedPhotoScan.js` owns selected-photo decoding and scanning, progress, cancellation and temporary canvas cleanup. Attempts are invalidated when the document session or PDF source changes; switching views retains pending work. `SealVerification.jsx` retains file-input handling, PDF routing, activity, disclosures and focus.
+`verifier/useSelectedPhotoScan.js` owns selected-photo decoding and scanning, progress, cancellation and temporary canvas cleanup. Attempts are invalidated when the document session or PDF source changes; switching views retains pending work. `SealVerification.jsx` handles file inputs, routing, disclosures and focus. `verifier/useSealVerification.js` coordinates the current document, credential readers, captured pages and trust settings. Both verifier routes use `verifier/pdfFileCheck.js` to distinguish a new upload from a key change. A new key revokes prior proof and rechecks completed scans without replacing the selected paper. Failed reads release partial captures.
 
 `verifier/photoCaptionRecovery.js` performs the caption-recovery stage: original-pixel crops, recognition, coordinate mapping and confirmed word replacements. `verifier/photoTextRecovery.js` coordinates bounded text retries, including crop recognition, coordinate mapping and replacement evidence. Its deadline and consumed pixel count carry forward to optional ink inspection. The existing retry modules supply planning and reconciliation rules. `verifier/photoOcr.js` retains worker ownership, guarded recognition, cancellation, the retained source image and the order of processing stages.
 
@@ -102,11 +102,14 @@ A scan cannot guarantee discovery of every adjacent symbol.
 - After proof verification, `vc/birthPageOcr.js` reads the retained camera
   frame, photo or rendered PDF page locally with bounded resources. OCR
   receives pixels independently of the signed fields and PDF text layer.
-  `vc/birthPageMatch.js` then compares recognized words and their positions
+  `verifier/credentialLabels.js` and `verifier/credentialFieldMatch.js` share
+  printed labels, row geometry and ambiguity checks across credential types.
+  `vc/birthPageMatch.js` compares recognized words and their positions
   with the displayed fields, including the date portion of the UTC birth
   timestamp. The QR supplies no page coordinates. Locations are estimates.
 - `verifier/CredentialPageReview.jsx` uses the same close-ups, zoom and decision
-  controls as QRed text comparisons. A nonempty set of entirely matched
+  controls as QRed text comparisons. `verifier/usePageReviews.js` manages
+  decisions and automatic advancement for both. A nonempty set of entirely matched
   fields opens the summary directly, with no manual decisions recorded.
   Issuer authorization and status remain separate. The queue contains differences,
   uncertain readings and unlocated values. A flagged birth date comes
@@ -196,7 +199,12 @@ pair an mdoc with a separately supplied photo, camera capture or PDF page.
 The original-page camera is shared with detached QRed seal checks. The
 credential field-review screen is shared with the W3C reader. It runs OCR
 on page pixels without supplying signed text to the recognition engine.
-The mdoc matcher compares printable disclosed values with labelled readings.
+The mdoc and W3C license readers compare their own eligible fields using
+the same labelled-value matcher. For an mdoc paired with a multipage PDF,
+the review keeps decisions and position in memory per page. On return it
+renders and reads that page again. Reuse requires the same signed fields,
+orientation and fingerprint of the recognized words and geometry. The
+review history stores no page images. Replacing the paper resets it.
 Unlabelled occurrences and ambiguous readings need human review. Compound
 and binary elements are excluded. A field match does not establish that
 the paper is genuine or that it and the credential describe the same record. A camera scan of an `mdoc:` engagement QR can direct

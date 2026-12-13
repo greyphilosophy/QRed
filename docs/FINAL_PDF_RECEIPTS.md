@@ -126,6 +126,12 @@ page exit and component disposal invalidate earlier proof. A filename or QR
 record ID alone cannot identify the uploaded bytes. Late asynchronous results
 must be discarded after the upload/session/trust generation changes.
 
+Changing the key during QR discovery leaves the scan running. Verification
+uses the latest key when discovery finishes. For a completed scan, a key
+change reuses the same upload and discovered records, clears previous
+results and checks signatures and the receipt again. A failed read releases
+partial captures and cannot be restarted by changing the key.
+
 Absent, unsupported, untrusted and invalid outcomes are distinct. Unsupported
 legacy grammar does not by itself establish tampering. `absent` means no
 recognized current terminal receipt, not proof that the file never had one.
