@@ -91,3 +91,14 @@ export function matchLabelledFields(fields, page) {
     return compareField(field, candidates.length ? candidates : findUnlabelledValue(field, rows));
   });
 }
+
+export function matchLicenseFront(fields, page) {
+  return matchLabelledFields(fields, page).map(field => {
+    if (!["DBA", "DBB", "DBD"].includes(field.id) || !/^\d{8}$/.test(field.value)) return field;
+    if (!/^(?:\d{2}([/-])\d{2}\1\d{4}|\d{4}([/-])\d{2}\2\d{2})$/.test(field.observed)) return field;
+    let digit = 0;
+    const displayValue = field.observed.replace(/\d/g, () => field.value[digit++]);
+    const status = field.status === "different" && displayValue === field.observed ? "match" : field.status;
+    return { ...field, displayValue, status };
+  });
+}

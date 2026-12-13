@@ -9,7 +9,10 @@ const mandatory = {
   DCD: "Endorsements", DCF: "Document discriminator", DCG: "Country", DCS: "Family name",
   DDE: "Family name truncation", DDF: "Given name truncation", DDG: "Middle name truncation",
 };
-const optional = { DAW: "Weight (lb)", DCK: "Inventory control number", DDA: "Compliance type" };
+const optional = {
+  DAH: "Address line 2", DAZ: "Hair color", DCU: "Name suffix",
+  DAW: "Weight (lb)", DCK: "Inventory control number", DDA: "Compliance type",
+};
 const aliases = {
   DAC: printedLabels.givenName, DCS: printedLabels.familyName, DAQ: printedLabels.documentNumber,
   DBB: printedLabels.birthDate, DBA: printedLabels.expiryDate, DBD: printedLabels.issueDate,
@@ -58,6 +61,7 @@ export function licenseSubfiles(text) {
   requireLicense(offset === text.length && files.has("DL") !== files.has("ID"));
   const optical = readFields(files.get("DL") ?? files.get("ID"));
   const encoded = files.has("ZZ") ? readFields(files.get("ZZ")).get("ZZA") : undefined;
+  requireLicense(!files.has("ZZ") || encoded !== undefined);
   return { optical, encoded };
 }
 
@@ -71,6 +75,27 @@ export function credentialBytes(text) {
   return bytes;
 }
 
+function licenseField(id, value, extraLabels = []) {
+  const label = mandatory[id] || optional[id] || id;
+  return { id, label, value, aliases: labelAliases(label, ...(aliases[id] || []), ...extraLabels) };
+}
+
+const frontLabels = {
+  DCS: ["LN"], DAC: ["FN"], DAD: ["Middle initial"], DBB: ["3 DOB"], DAQ: ["DL", "DLN", "4d DLN", "4d DL"],
+  DBA: ["EXP", "4b EXP"], DBD: ["ISS", "4a ISS"], DAG: ["Address"], DAI: [], DAJ: [], DAK: [],
+  DBC: ["15 Sex"], DAU: ["HGT", "HT"], DAY: ["Eyes"], DAW: ["WGT", "WT", "Weight"],
+  DCA: ["Class"], DCB: ["REST"], DCD: ["END"], DCF: ["DD"], DAH: [], DAZ: ["Hair"], DCU: ["Suffix"],
+};
+
+export function licenseFrontFields(optical) {
+  const fields = [];
+  for (const [id, labels] of Object.entries(frontLabels)) {
+    const value = optical.get(id)?.trim();
+    if (value) fields.push(licenseField(id, value, labels));
+  }
+  return fields;
+}
+
 export function licenseCoverage(optical, index) {
   requireLicense(typeof index === "string" && /^u[A-Za-z0-9_-]{4}$/.test(index));
   const bits = decodeBase64Url(index.slice(1));
@@ -79,9 +104,7 @@ export function licenseCoverage(optical, index) {
   requireLicense(ids.every(id => optical.has(id) && optical.get(id).trim().length));
   const fields = [], unsigned = [];
   for (const [id, value] of optical) {
-    const label = mandatory[id] || optional[id] || id;
-    const descriptor = { id, label, value, aliases: labelAliases(label, ...(aliases[id] || [])) };
-    (ids.includes(id) ? fields : unsigned).push(descriptor);
+    (ids.includes(id) ? fields : unsigned).push(licenseField(id, value));
   }
   return { fields, unsigned, canonical: ids.map(id => id + optical.get(id) + "\n").join("") };
 }

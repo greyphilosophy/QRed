@@ -134,10 +134,18 @@ uses [`vc/verifyLicense.js`](../frontend/src/vc/verifyLicense.js).
   [external assertion key](EXTERNAL_KEYS.md#key-and-proof-checks).
   The hash covers selected fields in AAMVA element-ID order with exact
   values and line feeds.
-- **Coverage.** Only a verified proof releases fields. Unsigned fields
-  appear separately and never enter OCR or its totals. Reviewers can add
-  the card front. Ordinary licenses without supported credentials provide
-  no authenticated values. See [fixtures and scope](../tests/fixtures/w3c-pdf417/README.md).
+- **Coverage.** For a credential in ZZ/ZZA, only a verified proof releases
+  fields. The review compares only signed values. Other fields appear
+  separately. Missing keys, invalid proofs and malformed ZZ data stop here.
+
+For a well-formed DL or ID without ZZ, [the parser](../frontend/src/vc/aamva.js)
+selects nonempty fields commonly printed on the front. The session holds them
+as untrusted barcode values. Supplying a separate front starts the same local
+OCR and review used for signed fields. OCR sees only the front pixels.
+The matcher accepts common printed labels and date separators in the same
+digit order. Weak, ambiguous, missing and unlabelled readings need review.
+No agreement or review decision confers issuer trust. See the
+[fictional examples](../tests/fixtures/w3c-pdf417/README.md).
 
 ### Birth certificate QR
 

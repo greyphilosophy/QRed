@@ -204,7 +204,29 @@ it("reports a license read without a supported credential and keeps its fields p
   expect(await screen.findByRole("heading", { name: "License barcode read" })).toBeTruthy();
   expect(screen.getByRole("status").textContent).toContain("No supported digital signature");
   expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Compare with front of card" })).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/AVERY|EXAMPLE|Signature matches|Compare with paper/);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("offers no comparison for an ID containing only internal, unknown or empty fields", async () => {
+  const id = "IDDCKINVENTORY\nDDEU\nZZXPRIVATE\nDAC   \r";
+  const barcode = "@\n\x1e\rANSI 999999100001ID0031" + String(id.length).padStart(4, "0") + id;
+  render(<Check barcode={barcode} />);
+  fireEvent.click(screen.getByText("Check barcode"));
+  expect(await screen.findByText(/No supported fields/)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/INVENTORY|PRIVATE|Compare with front of card/);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("keeps a damaged credential out of the unsigned comparison even when its directory lengths are valid", async () => {
+  const { barcode } = await signedLicense("did:web:office.example");
+  // The published fixture also fails its special length check if ZZA changes.
+  // A correctly sized ZZ isolates the missing credential field.
+  render(<Check barcode={barcode.replace("ZZZZA", "ZZZZB")} />);
+  fireEvent.click(screen.getByText("Check barcode"));
+  expect(await screen.findByText(/damaged or uses an unsupported credential/)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/AVERY|EXAMPLE|Compare with front of card/);
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -222,6 +244,7 @@ it.each([
   start();
   await screen.findByText(/Signature unchecked/);
   expect(document.body.textContent).not.toContain("AVERY");
+  expect(screen.queryByText("Compare with front of card")).toBeNull();
   expect(document.body.textContent).toContain(new URL(url).hostname);
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Look up key" }));
@@ -236,7 +259,7 @@ it.each([
   await screen.findByText(/Signature unchecked/);
   fireEvent.click(screen.getByRole("button", { name: "Look up key" }));
   expect(await screen.findByText(/Signature check failed/)).toBeTruthy();
-  expect(document.body.textContent).not.toMatch(/AVERI|AVERY/);
+  expect(document.body.textContent).not.toMatch(/AVERI|AVERY|Compare with front of card/);
   expect(screen.queryByText("Look up key")).toBeNull();
 });
 

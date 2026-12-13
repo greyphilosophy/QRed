@@ -30,10 +30,13 @@ function pageReview(fields, reading, url, matchFields, failed = false) {
     if (status === "uncertain") notes.push("The reading is uncertain. Check the original page.");
     if (alternatives?.length) notes.push("Other possible readings include " + alternatives.join(", ") + ".");
     return { id, fieldLabel: label, reason: labels[status], status, notes,
-      difference: { expected: value, observed, boxes, wordIndices, highlight } };
+      difference: { expected: field.displayValue ?? value, observed, boxes, wordIndices, highlight } };
   });
-  const priority = item => item.status === "match" ? 4 : item.id === "birthDate" ? 0 :
-    item.status === "different" ? 1 : item.status === "uncertain" ? 2 : 3;
+  function priority(item) {
+    if (item.status === "match") return 4;
+    if (item.id === "birthDate" || (item.id === "DBB" && item.status === "different")) return 0;
+    return item.status === "different" ? 1 : item.status === "uncertain" ? 2 : 3;
+  }
   items.sort((a, b) => priority(a) - priority(b));
   const fingerprint = reading
     ? bytesToHex(sha256(utf8.encode(JSON.stringify([reading.width, reading.height, reading.words]))))
@@ -50,7 +53,7 @@ export function CredentialPageReview({ pageNumber, pageCount, ...props }) {
   return <PageReading key={pageNumber} id={pageNumber ?? 1} label={label} session={session} {...props} />;
 }
 
-function PageReading({ fields, frame, active, onFinish, matchFields = matchBirthFields, id, label, session }) {
+function PageReading({ fields, frame, active, onFinish, matchFields = matchBirthFields, id, label, session, barcodeOnly }) {
   const [review, setReview] = useState(() => frame ? null : pageReview(fields));
   const [progress, setProgress] = useState();
   const [turns, setTurns] = useState(() => session.reviews[id]?.captureId);
@@ -86,13 +89,13 @@ function PageReading({ fields, frame, active, onFinish, matchFields = matchBirth
     setAttempt(attempt + 1);
   }
   if (!review) return <>
-    <p role="status">Reading the page and locating signed fields on this device…</p>
+    <p role="status">{barcodeOnly ? "Reading the card front on this device…" : "Reading the page and locating signed fields on this device…"}</p>
     <progress max="1" value={progress} aria-label="Printed-text recognition" />
   </>;
   return <>
     {review.failed && <div role="alert"><p>Text recognition failed. Compare the fields by eye or try again.</p>
       <button type="button" onClick={reread}>Read page again</button></div>}
-    <FieldReview review={review} active={active} frame={review.preview || frame} onFinish={onFinish} label={label}
+    <FieldReview review={review} barcodeOnly={barcodeOnly} active={active} frame={review.preview || frame} onFinish={onFinish} label={label}
       session={session} evidence={{ id, comparison: review.fingerprint, captureId: review.turns, reference: fields }}
       onRotate={() => { setTurns(((review.turns ?? 0) + 1) % 4); reread(); }} />
   </>;
@@ -103,7 +106,18 @@ function focus(ref) {
   ref.current?.scrollIntoView?.({ block: "start" });
 }
 
-function FieldReview({ review: { values, items, page, located, failed }, active, frame, onFinish, onRotate, label, session, evidence }) {
+function LicenseSummary({ counts }) {
+  const conclusion = counts.differs ? "Differences found" : counts.pending ? "Review incomplete"
+    : counts.unsure ? "Inconclusive" : "Fields match";
+  return <div className="birth-issuer">
+    <p><strong>Document consistency</strong> · {conclusion}</p>
+    <p><strong>Issuer authenticity</strong> · Unverified</p>
+    <p>Both sides could have been changed together. Matching fields cannot prove who issued the card.</p>
+  </div>;
+}
+
+function FieldReview({ review: { values, items, page: photo, located, failed }, barcodeOnly, active, frame, onFinish, onRotate, label, session, evidence }) {
+  const page = { ...photo, barcodeOnly };
   const flagged = items.filter(item => item.status !== "match");
   const completeMatch = located && !flagged.length;
   const previous = session.reviews[evidence.id];
@@ -155,8 +169,8 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
   const matched = values.length - flagged.length;
   const progress = located ? <p className="birth-progress" role="status">{matched} of {values.length} fields matched by OCR · {flagged.length} flagged</p>
     : !failed && <p className="birth-progress" role="status">No printed fields located. Scan the whole page or compare by eye.</p>;
-  const signedFields = <details className="birth-fields">
-    <summary>Signed fields</summary>
+  const referenceFields = <details className="birth-fields">
+    <summary>{barcodeOnly ? "Barcode fields" : "Signed fields"}</summary>
     <dl>{values.map(field => <div className="birth-field" key={field.id} data-field={field.id} data-status={field.status}>
       <dt>{field.label}</dt><dd><bdi>{field.value}</bdi><span>{labels[field.status]}</span></dd>
     </div>)}</dl>
@@ -167,8 +181,9 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
   if (matchSummary) return <section className="review-summary birth-match" aria-label="Review summary">
     {summaryTitle}
     {progress}
-    <p className="photo-note">The signature covers the credential fields. Check the page for changes that text recognition might have missed.</p>
-    {signedFields}
+    {barcodeOnly ? <LicenseSummary counts={counts} /> :
+      <p className="photo-note">The signature covers the credential fields. Check the page for changes that text recognition might have missed.</p>}
+    {referenceFields}
     <div className="birth-match-actions">
       <button type="button" className="photo-overview-link" onClick={() => move(0)}>View full page</button>
       {reviewAll}
@@ -177,9 +192,10 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
   </section>;
   return <section className="photo-result" aria-label="Compare the printed document">
     {progress}
-    {signedFields}
+    {referenceFields}
     {summary ? <section className="review-summary" aria-label="Review summary">
       {summaryTitle}
+      {barcodeOnly && <LicenseSummary counts={counts} />}
       <p className="review-summary-status" role="status">{counts.reviewed} of {counts.total} fields reviewed · {counts.differs} different · {counts.unsure} uncertain</p>
       <ReviewTotals total={counts} />
       <button type="button" onClick={() => move(resume < 0 ? 0 : resume)}>{counts.pending ? "Continue review" : "Revisit readings"}</button>
@@ -203,7 +219,8 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
       </section>}
     </>}
     {reviewAll}
-    <p className="photo-note">The signature covers the credential fields. Check the original page for misread values, missing fields and other changes.</p>
+    {barcodeOnly ? !summary && <p className="photo-note">Choose Can’t tell if the field is missing or unreadable.</p>
+      : <p className="photo-note">The signature covers the credential fields. Check the original page for misread values, missing fields and other changes.</p>}
     {date && <BirthDateCheck frame={frame} date={date} />}
     {active && viewer && item && <ReadingViewer page={page} item={item} decision={decisions[item.id]}
       initialMode={viewer.mode} opener={viewer.opener} onClose={() => setViewer(null)} />}

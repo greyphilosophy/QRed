@@ -499,7 +499,7 @@ export function PagePhoto({ page, contentDifferences, decisions = [], finding, o
   return <>
     <div className={`photo-scroll${zoom > 1 ? " zoomed" : ""}`}><div className="photo-stage" onClick={selectNearby}
       style={{ "--photo-ratio": page.width && page.height ? page.width / page.height : undefined, "--photo-zoom": zoom }}>
-      {page.url && <img src={page.url} alt="Page photo being compared with signed text" />}
+      {page.url && <img src={page.url} alt={page.barcodeOnly ? "Card front being compared with barcode values" : "Page photo being compared with signed text"} />}
       {comparison && <svg viewBox={`0 0 ${page.width} ${page.height}`} aria-label="Text comparison highlights">
         {visibleWords.map((word, index) => <rect key={index}
           className={`photo-word ${wordTone(word)}${wordToFinding.get(word.sourceIndex) === finding ? " current-finding" : ""}`}

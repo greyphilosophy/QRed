@@ -685,7 +685,7 @@
     "tests/test_sealing_ocr_acceptance.py": {"features":["ocr","pdf","review","sealing","security","verification"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","ocr-model","python"]},
     "tests/test_selected_photo_upload.py": {"features":["camera","qr","ui","verification"],"levels":["e2e"],"resources":["built-app","chromium","python"]},
     "tests/test_smart_health_card.py": {"features":["offline","pdf","privacy","qr","security","ui","verification"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","node","ocr-model","pdf-raster","python"]},
-    "tests/test_vc_birth_credential.py": {"features":["ocr","offline","pdf","privacy","qr","review","security","ui","verification"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","node","ocr-model","python"]},
+    "tests/test_vc_birth_credential.py": {"features":["camera","ocr","offline","pdf","privacy","qr","review","security","ui","verification"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","node","ocr-model","python"]},
     "tests/test_visual_page_seals.py": {"features":["offline","pdf","qr","sealing","verification","watermark"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","poppler","python"]},
     "tests/test_workshop_photos.py": {"features":["camera","qr","security","verification","watermark"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","poppler","python"]},
     "tools/ci/check_live_site.mjs": {"features":["deployment","security"],"levels":["acceptance"],"resources":["node","public-network"]},

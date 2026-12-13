@@ -55,9 +55,9 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge, aut
             : <p className="photo-note">Check the highlighted area around the code for extra words or marks.</p>}
         </div>}
         {item.fieldLabel && <p className="review-reason">{item.fieldLabel}</p>}
-        {d.expected && (!item.inspection || item.showSignedText) && <div className="review-wording"><strong>{item.fieldLabel ? "Signed value" : "Sealed text:"}</strong>{" "}
+        {d.expected && (!item.inspection || item.showSignedText) && <div className="review-wording"><strong>{page.barcodeOnly ? "Barcode value" : item.fieldLabel ? "Signed value" : "Sealed text:"}</strong>{" "}
           <span className="review-reference">{passage.before}<ChangedText parts={parts.expected} />{passage.after}</span></div>}
-        {item.fieldLabel && d.observed && <div className="review-wording birth-observed"><strong>Page reading</strong>
+        {item.fieldLabel && d.observed && <div className="review-wording birth-observed"><strong>{page.barcodeOnly ? "Front reading" : "Page reading"}</strong>
           <bdi><ChangedText parts={parts.observed} /></bdi></div>}
         {d.review === "missingObservation" && <div className="review-wording"><strong>Reading recorded at sealing</strong>
           <span>{d.sourceReading}</span></div>}
@@ -147,7 +147,9 @@ export function DifferenceCrop({ page, difference, decision, onEnlarge, children
   const tone = reviewTone(decision, difference.highlight);
   const bounds = cropBounds(page, boxes, difference);
   if (!page.url) return children || null;
-  if (!boxes.length) return <div className="review-no-location">{children}<p className="photo-note">{difference.highlight ? "Couldn’t locate this field. Check the signed value against the full page." : "No reliable photo location. Inspect the sealed wording and nearby text on the full page."}</p>
+  if (!boxes.length) return <div className="review-no-location">{children}<p className="photo-note">{page.barcodeOnly
+    ? "Couldn’t locate this field. Check the barcode value against the front of the card."
+    : difference.highlight ? "Couldn’t locate this field. Check the signed value against the full page." : "No reliable photo location. Inspect the sealed wording and nearby text on the full page."}</p>
     {onEnlarge && <button type="button" onClick={event => onEnlarge("page", event.currentTarget)}>Inspect full page</button>}</div>;
   const wrap = (mode, label, image) => onEnlarge
     ? <button type="button" className="review-image-button" aria-label={label} onClick={event => onEnlarge(mode, event.currentTarget)}>{image}<span className="review-enlarge-mark" aria-hidden="true">+</span></button>

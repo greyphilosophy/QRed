@@ -174,7 +174,11 @@ it("verifies exactly the license fields selected by the W3C index", async () => 
     text.replace("DADNONE", "DACNONE"), text.replace("DACJOHN", "ZZXJOHN"), text + "X"]) {
     await expect(verifyLicenseCredential(malformed)).rejects.toThrow();
   }
-  expect(await verifyLicenseCredential(text.slice(0, 19) + "01DL00310234" + text.slice(41, 275))).toEqual({ noCredential: true });
+  const plain = await verifyLicenseCredential(text.slice(0, 19) + "01DL00310234" + text.slice(41, 275));
+  expect(plain).toEqual({ noCredential: true, barcodeFields: expect.arrayContaining([
+    expect.objectContaining({ id: "DBB", value: "04191988" }), expect.objectContaining({ id: "DAQ", value: "F987654321" }),
+  ]) });
+  expect(plain.barcodeFields.map(field => field.id)).not.toContain("DDE");
   expect(fetch).not.toHaveBeenCalled();
 }, 15000);
 
