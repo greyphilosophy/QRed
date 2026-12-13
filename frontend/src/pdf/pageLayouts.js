@@ -1,11 +1,18 @@
 import { MAX_CHUNKS } from "../sealFormat.js";
-import { MAX_PDF_SEALS, recordBudget } from "../sealBudget.js";
+import { MAX_PDF_SEALS, recordBudget, recordQrCount } from "../sealBudget.js";
 import { signatureAlgorithm } from "../signatureProfile.js";
+import { planPageFooter } from "./qrLayout.js";
 import { usesSealSheets, usesWatermarks } from "./sealSheets.js";
 
 const overrides = new Set(["watermark", "visible", "pale", "seal-sheets", "legal-footer", "shrink-footer"]);
 const MANUAL_SEALS = 1;
 export const isManualLayout = mode => mode === "visible" || mode === "pale";
+
+export function minimumFooter(page, mode, options) {
+  if (mode !== "legal-footer" && mode !== "shrink-footer") return null;
+  const { version, minimumHeader } = recordBudget(options);
+  return planPageFooter(page, recordQrCount(minimumHeader + 1, version), mode);
+}
 
 export function manualPlacement(version, choices = {}) {
   if (recordBudget({ version, maxPageSeals: MANUAL_SEALS }).fitsHeader) return { conflicts: [] };

@@ -57,9 +57,11 @@ async function documentMerkleRoot(pageTexts) {
 async function preparePageSealing(options) {
   const { privateKey, publicKey, issuerDid, bootstrapUrl, encodingStrategy, attested, pageScalingStrategy, pageLayouts, signal, onProgress } = options;
   const version = attested ? "4" : localSealVersion(signingKeyAlgorithm(privateKey));
-  const plans = await prepareEvidence({ file: options.file, source: options.source, preparationCache: options.preparationCache,
-    version, issuerDid, encodingStrategy, pageScalingStrategy, pageLayouts, signal, onProgress });
-  const layouts = resolveLayouts(plans.length, pageScalingStrategy, pageLayouts);
+  const { file, pageSizes } = options.prepared;
+  const layouts = resolveLayouts(pageSizes.length, pageScalingStrategy, pageLayouts);
+  const plans = await prepareEvidence({ file, pageSizes, source: options.source, preparationCache: options.preparationCache,
+    version, issuerDid, encodingStrategy, layouts, pageLayouts, signal, onProgress });
+  if (plans.length !== layouts.length) throw new Error("Inconsistent PDF page count.");
   signal?.throwIfAborted();
   const merkleRoot = await documentMerkleRoot(plans.map(page => page.body));
   const timestamp = new Date().toISOString();
@@ -134,7 +136,7 @@ export async function prepareAccountPdfSeal({ file, bootstrapUrl = DEFAULT_BOOTS
   await sealingCheckpoint({ signal, onProgress }, "preparing");
   const prepared = await flattenPdfForSealing(file);
   const plan = await preparePageSealing({
-    file: prepared.file, source: file, bootstrapUrl, encodingStrategy, attested: true, pageScalingStrategy, pageLayouts, preparationCache, signal, onProgress,
+    prepared, source: file, bootstrapUrl, encodingStrategy, attested: true, pageScalingStrategy, pageLayouts, preparationCache, signal, onProgress,
   });
   return {
     pages: plan.pages,
@@ -158,7 +160,7 @@ export async function sealPdfInBrowser({ file, privateKey, publicKey, issuerDid,
   await sealingCheckpoint({ signal, onProgress }, "preparing");
   const prepared = await flattenPdfForSealing(file);
   const plan = await preparePageSealing({
-    file: prepared.file, source: file, privateKey, publicKey, issuerDid, bootstrapUrl, encodingStrategy, attested: Boolean(attestPages),
+    prepared, source: file, privateKey, publicKey, issuerDid, bootstrapUrl, encodingStrategy, attested: Boolean(attestPages),
     pageScalingStrategy, pageLayouts, preparationCache, signal, onProgress,
   });
   const attestations = attestPages ? await attestPages(plan.pages) : null;

@@ -175,3 +175,21 @@ it("reports narrow receipts and short pages together before their footer codes c
       { pageNumber: 3, reason: expect.stringMatching(/short/) },
     ] });
 }, 15000);
+
+it("catches a second-page two-code footer before OCR and accepts the same page with a one-code signature", async () => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage([612, 792]).drawText("Fictional shipment", { x: 50, y: 700 });
+  pdf.addPage([400, 400]).drawText("Delivery 2037", { x: 25, y: 325, size: 14 });
+  const file = new File([await pdf.save()], "fictional-slip.pdf", { type: "application/pdf" });
+  const options = { file, pageLayouts: { 1: sheet, 2: { mode: "shrink-footer" } } };
+  const stages = [];
+  await expect(sealPdfInBrowser({ ...options, ...await generateSigningKeyPair("ML-DSA-65"),
+    onProgress: ({ stage }) => stages.push(stage) })).rejects.toMatchObject({
+    pageProblems: [{ pageNumber: 2, reason: expect.stringMatching(/too short/) }],
+  });
+  expect(stages).not.toContain("recognizing");
+  expect(stages).not.toContain("signing");
+  const result = await sealPdfInBrowser({ ...options, ...keys });
+  expect(result.footerPages).toEqual([2]);
+  expect(result.pageSealStrings[1]).toHaveLength(1);
+}, 30000);
