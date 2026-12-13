@@ -153,8 +153,8 @@ export function recoverSampledQrMatrix(sampled, moduleMap, version, options = {}
 }
 
 function recoverWithSampling(image, pageMapping, region, version, foregroundRobust) {
-  const refined = refineQrModuleGrid(image, pageMapping, region, version, { foregroundRobust });
-  if (!refined || refined.quality < 0.66) return null;
+  const refined = refineQrModuleGrid(image, pageMapping, region, version, { foregroundRobust, minimumQuality: 0.66 });
+  if (!refined) return null;
   const sampled = sampleRefinedQrMatrix(image, refined.moduleMap, version, { foregroundRobust });
   return recoverSampledQrMatrix(sampled, refined.moduleMap, version,
     { allowSingleBitError: foregroundRobust, allowRankedErasures: !foregroundRobust });

@@ -23,9 +23,13 @@ function alignmentLuminance(image, expected, ux, uy, vx, vy, searchRadius) {
   if (width * height > MAX_ALIGNMENT_CACHE_PIXELS)
     return { ...image, left: 0, top: 0, gray: null };
   const gray = new Float64Array(width * height);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++)
-    gray[y * width + x] = photoLuminance(image, ((top + y) * image.width + left + x) * 4);
-  return { gray, width, height, left, top };
+  let hasContrast = false;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const index = y * width + x;
+    gray[index] = photoLuminance(image, ((top + y) * image.width + left + x) * 4);
+    hasContrast ||= gray[index] !== gray[0];
+  }
+  return hasContrast ? { gray, width, height, left, top } : null;
 }
 
 function grayAt(image, x, y) {
@@ -92,6 +96,7 @@ function matchScore(image, cx, cy, samples, values) {
 function locateAlignment(image, expected, ux, uy, vx, vy, foregroundRobust, searchRadius) {
   image = alignmentLuminance(image, expected, ux, uy, vx, vy, searchRadius);
   let best = { score: -1, x: expected.x, y: expected.y };
+  if (!image) return best;
   // Reuse this tiny scratch array rather than allocating once per shift.
   const values = foregroundRobust ? new Float32Array(25) : null;
   const samples = new Map([0.97, 1, 1.03].map(scale =>
@@ -148,9 +153,14 @@ function bracket(centers, value, extrapolate) {
 // throughout each QR independently. All observations come from the photo.
 export function refineQrModuleGrid(image, pageMapping, region, version, {
   foregroundRobust = false, searchRadius = 39, shouldContinue = () => true, measuredFinders = false,
+  minimumQuality = 0,
 } = {}) {
   const centers = alignmentCenters(version);
   if (centers.length < 3) return null;
+  const markerCount = centers.length ** 2 - 3;
+  const minimumInliers = Math.min(7, markerCount);
+  const minimumMatches = Math.max(minimumInliers, Math.floor(markerCount * 0.5));
+  let possibleMatches = markerCount;
   const size = 17 + 4 * version, points = [];
   const map = (col, row) => pageMapping(
     region.x + region.width * col / size,
@@ -171,13 +181,13 @@ export function refineQrModuleGrid(image, pageMapping, region, version, {
       const right = map(cc + 1, rr), down = map(cc, rr + 1);
       const found = locateAlignment(image, expected, right.x - expected.x,
         right.y - expected.y, down.x - expected.x, down.y - expected.y, foregroundRobust, searchRadius);
-      if (found.score >= 0.60) points.push({
-        col: cc, row: rr, x: found.x, y: found.y, score: found.score, ri, ci,
-      });
+      if (found.score >= 0.60) {
+        points.push({ col: cc, row: rr, x: found.x, y: found.y, score: found.score, ri, ci });
+      } else {
+        possibleMatches--;
+        if (possibleMatches < minimumMatches || possibleMatches / markerCount < minimumQuality) return null;
+      }
     }
-  const minimumInliers = Math.min(7, centers.length ** 2 - 3);
-  if (points.length < Math.max(minimumInliers, Math.floor((centers.length ** 2 - 3) * 0.5)))
-    return null;
   let weights = points.map(p => Math.max(0.05, (p.score - 0.35) ** 2));
   let aff = fitAffine(points, weights);
   if (!aff) return null;
@@ -200,7 +210,8 @@ export function refineQrModuleGrid(image, pageMapping, region, version, {
     if (Math.hypot(dx, dy) < tolerance) grid[p.ri * m + p.ci] = { dx, dy };
   }
   const inlierCount = grid.filter(Boolean).length;
-  if (inlierCount < minimumInliers) return null;
+  const quality = inlierCount / markerCount;
+  if (inlierCount < minimumInliers || quality < minimumQuality) return null;
   const bendAnchors = measuredFinders && inlierCount < points.length
     ? supportedBendAnchors(points, centers, grid, p => predicted(aff, p.col, p.row), map, tolerance) : null;
   for (let row = 0; row < m; row++) for (let col = 0; col < m; col++) {
@@ -237,7 +248,7 @@ export function refineQrModuleGrid(image, pageMapping, region, version, {
       };
     };
   }
-  const result = { moduleMap: mapWith(grid), quality: inlierCount / (m * m - 3) };
+  const result = { moduleMap: mapWith(grid), quality };
   const halfPitch = Math.min(Math.hypot(right.x - middle.x, right.y - middle.y),
     Math.hypot(down.x - middle.x, down.y - middle.y)) / 2;
   const finderPositions = [[3.5, 3.5], [size - 3.5, 3.5], [3.5, size - 3.5]];

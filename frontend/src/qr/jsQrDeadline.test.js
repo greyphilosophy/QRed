@@ -155,3 +155,58 @@ it.each([[293, 105], [309, 113]])("recovers a misestimated version-23 grid at %i
   expect(scan(false)).toMatchObject({ version: 23, data: text });
   expect(scan(true)).toBeNull();
 });
+
+function sampleFinderGrid(dimension, narrowTop = false) {
+  const scale = 4, margin = 4, side = (dimension + 2 * margin) * scale;
+  const data = new Uint8ClampedArray(side * side * 4).fill(255);
+  for (const [left, top] of [[0, 0], [dimension - 7, 0], [0, dimension - 7]]) {
+    for (let y = 0; y < 7 * scale; y++) for (let x = 0; x < 7 * scale; x++) {
+      const dx = Math.abs(x - 13.5), dy = Math.abs(y - 13.5);
+      const center = dy < 6 && dx < (narrowTop && y < 10 ? 3 : 6);
+      if (!center && Math.max(dx, dy) < 10) continue;
+      const i = 4 * (((top + margin) * scale + y) * side + (left + margin) * scale + x);
+      data.fill(0, i, i + 3);
+    }
+  }
+  const sampled = [];
+  expect(jsQR(data, side, side, { inversionAttempts: "dontInvert",
+    moduleSampler(matrix, map) {
+      sampled.push({ size: matrix.width, center: map(3.5, 3.5) });
+      return matrix;
+    } })).toBeNull();
+  return sampled;
+}
+
+// Three unrelated marks can imply a grid much larger than version 40.
+// A one-version error at either limit can still land on a supported grid.
+it.each([[17, [21]], [21, [21, 25]], [177, [177, 173]], [181, [177]], [185, []]])(
+  "keeps only in-range QR grids for an estimate of %i modules", (dimension, expected) => {
+    const sampled = sampleFinderGrid(dimension);
+    expect([...new Set(sampled.map(item => item.size))]).toEqual(expected);
+  });
+
+// The center widens across a 32-pixel bucket boundary. Splitting it into
+// two marks moves the initial finder center down by a pixel.
+it("joins overlapping runs across a bucket boundary before recentering", () => {
+  const [first] = sampleFinderGrid(21, true);
+  expect(first.size).toBe(21);
+  expect(first.center.x).toBeCloseTo(30);
+  expect(first.center.y).toBeCloseTo(30);
+});
+
+// Dense stripes produce hundreds of overlapping candidates per row.
+// Comparing every pair makes doubling the width quadruple the work.
+it("keeps locator checkpoints below quadratic growth on dense stripes", () => {
+  function checksFor(width) {
+    const height = 128, pixels = new Uint8ClampedArray(width * height * 4).fill(255);
+    for (let i = 4; i < pixels.length; i += 8) pixels.fill(0, i, i + 3);
+    let checks = 0;
+    const result = jsQR(pixels, width, height, {
+      inversionAttempts: "dontInvert", shouldContinue: () => { checks++; return true; },
+    });
+    expect(result).toBeNull();
+    expect(checks).toBeGreaterThan(width + height);
+    return checks;
+  }
+  expect(checksFor(1024)).toBeLessThan(checksFor(512) * 3);
+});

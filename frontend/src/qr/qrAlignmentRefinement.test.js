@@ -3,7 +3,7 @@ import { alignmentCenters } from "./qrLowLevel.js";
 import { supportedBendAnchors } from "./bentModuleGrid.js";
 import { refineQrModuleGrid } from "./qrAlignmentRefinement.js";
 
-function shiftedPatterns(shift, version = 14, pitch = 7, markerLimit = Infinity, outlier = 0) {
+function shiftedPatterns(shift, version = 14, pitch = 7, markerLimit = Infinity, outlier = 0, firstMarker = 0) {
   const size = 17 + version * 4, margin = 50;
   const width = size * pitch + margin * 2, height = width;
   const data = new Uint8ClampedArray(width * height * 4).fill(245);
@@ -12,7 +12,7 @@ function shiftedPatterns(shift, version = 14, pitch = 7, markerLimit = Infinity,
   for (let ri = 0; ri < centers.length; ri++) for (let ci = 0; ci < centers.length; ci++) {
     if ((!ri && !ci) || (!ri && ci === centers.length - 1) || (ri === centers.length - 1 && !ci)) continue;
     const index = markerIndex++;
-    if (index >= markerLimit) continue;
+    if (index < firstMarker || index >= markerLimit) continue;
     const extra = index === 0 ? outlier : 0;
     for (let row = -2; row <= 2; row++) for (let col = -2; col <= 2; col++) {
       const dark = Math.abs(row) === 2 || Math.abs(col) === 2 || (!row && !col);
@@ -108,6 +108,44 @@ it.each([[14, 7, 13], [27, 11, 22]])("enforces the larger-grid marker threshold 
   expect(refineQrModuleGrid(complete.image, complete.mapping, region, version, options)?.quality).toBe(minimum / total);
   const incomplete = shiftedPatterns(3, version, 7, minimum - 1);
   expect(refineQrModuleGrid(incomplete.image, incomplete.mapping, region, version, options)).toBeNull();
+});
+
+// A flat patch has zero usable variance in either sampling mode. On version
+// 27 the twelfth miss leaves only ten of the required eleven markers.
+it.each([false, true])("stops a flat grid before allocating shift samples (robust %s)", foregroundRobust => {
+  const { image, mapping, version } = shiftedPatterns(0, 27, 7, 0);
+  const NativeFloat64Array = globalThis.Float64Array, allocations = [];
+  vi.stubGlobal("Float64Array", class extends NativeFloat64Array {
+    constructor(length) { super(length); allocations.push(length); }
+  });
+  try {
+    const region = { x: 0, y: 0, width: 1, height: 1 };
+    expect(refineQrModuleGrid(image, mapping, region, version, { foregroundRobust })).toBeNull();
+    // One luminance buffer per visited neighborhood, no shift tables.
+    expect(allocations).toHaveLength(12);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+// A single channel step of contrast is still measurable. Missing all of
+// the first seven markers leaves just enough for the page recovery floor.
+it.each([false, true])("keeps the last fifteen faint markers on a version 27 grid (robust %s)", foregroundRobust => {
+  const { image, mapping, version } = shiftedPatterns(3, 27, 7, Infinity, 0, 7);
+  for (let i = 0; i < image.data.length; i += 4) {
+    if (image.data[i] === 205) image.data.set([244, 245, 245], i);
+  }
+  const region = { x: 0, y: 0, width: 1, height: 1 };
+  const options = { searchRadius: 12, foregroundRobust, minimumQuality: 0.66 };
+  expect(refineQrModuleGrid(image, mapping, region, version, options)?.quality).toBe(15 / 22);
+});
+
+// One of fifteen matches is an outlier. Lower-quality fits can still supply
+// bend evidence to the rectified reader, but not a usable page grid.
+it("applies the requested quality to fitted inliers as well as candidate matches", () => {
+  const { image, mapping, version } = shiftedPatterns(3, 27, 7, 15, 25);
+  const region = { x: 0, y: 0, width: 1, height: 1 };
+  const options = { foregroundRobust: true, measuredFinders: true };
+  expect(refineQrModuleGrid(image, mapping, region, version, options)?.quality).toBe(14 / 22);
+  expect(refineQrModuleGrid(image, mapping, region, version, { ...options, minimumQuality: 0.66 })).toBeNull();
 });
 
 // Preserve double-precision luminance, including thirds, for exactly the

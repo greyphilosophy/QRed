@@ -54,6 +54,23 @@ export function qrFrameAction(image, code, options = {}) {
   return credentialAction(credentials) || action;
 }
 
+function hasPhotoContrast(data, shouldContinue) {
+  const red = data[0], green = data[1], blue = data[2];
+  for (let i = 4; i < data.length; i += 4) {
+    if (data[i] !== red || data[i + 1] !== green || data[i + 2] !== blue) return true;
+    if ((i & 0x3ffff) === 0 && !shouldContinue()) return false;
+  }
+  return false;
+}
+
+function missedPhoto(image, sealOnly, mapping) {
+  const message = sealOnly
+    ? "Move closer to one large seal, keep the whole QR and its white border visible, and avoid glare."
+    : pageScanQualityFeedback(image, mapping) ||
+      "No readable seal found. Include all four page corners against a contrasting background, hold steady, and avoid glare. For footer seals, try framing the individual QR instead.";
+  return { status: "feedback", message };
+}
+
 // The same decoder serves a chosen photo and a manually captured camera frame.
 // Browser callers run this synchronous work in photoScan.worker.js.
 export function* createPhotoScan(image, { returnPayload = false, maxDurationMs = PHOTO_SCAN_BUDGET_MS,
@@ -65,6 +82,7 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
   }
   const started = performance.now(), deadline = started + maxDurationMs;
   const shouldContinue = () => performance.now() < deadline;
+  if (!hasPhotoContrast(data, shouldContinue)) return missedPhoto(image, sealOnly);
   const reportStage = stage => {
     if (!onStage) return;
     const value = scanStageDiagnostic({ stage, elapsedMs: Math.max(0, performance.now() - started) });
@@ -157,8 +175,7 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
     const code = attempt("ordinary-qr", () => scanQrImage(data, width, height,
       { tryWatermark: false, shouldContinue }));
     const action = qrFrameAction(image, code, { returnPayload, shouldContinue });
-    return action.status !== "continue" ? action : { status: "feedback",
-      message: "Move closer to one large seal, keep the whole QR and its white border visible, and avoid glare." };
+    return action.status !== "continue" ? action : missedPhoto(image, sealOnly);
   }
   if (returnPayload) {
     const credentials = new Set();
@@ -395,8 +412,7 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
   const code = shouldContinue() ? attempt("general-qr", () => scanQrImage(data, width, height,
     { shouldContinue, ...(onStage ? { onStage: reportStage } : {}) })) : null;
   if (code?.codes) return qrFrameAction(image, code, { returnPayload });
-  if (!code) return { status: "feedback", message: pageScanQualityFeedback(image, straightMapping) ||
-    "No readable seal found. Include all four page corners against a contrasting background, hold steady, and avoid glare. For footer seals, try framing the individual QR instead." };
+  if (!code) return missedPhoto(image, sealOnly, straightMapping);
   const text = qredTextFromScanResult(code);
   if (isQRedEntryLink(text)) {
     return { status: "feedback", message: "That code opens qred.org. Include the full printed page against a contrasting background for its pale watermark, or frame an individual larger footer seal." };

@@ -22,6 +22,26 @@ import * as shadowGrid from "./shadowedGrid.js";
 
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
 
+// Every page inset and quadrant needs an independent finder check. A miss
+// should not reproject the entire center of each 900 × 900 working square.
+it("projects only the three finder corners on a miss and remembers the result", () => {
+  const width = 900, height = 900;
+  const data = new Uint8ClampedArray(width * height * 4).fill(255);
+  let projections = 0;
+  const pageMapping = (u, v) => {
+    projections++;
+    return { x: u * width, y: v * height };
+  };
+  const scan = createRectifiedSealScanner({ data, width, height },
+    { pageMapping, regions: pageWatermarkRegions(1) });
+  expect(scan({ searchRadius: 12 })).toBeNull();
+  expect(scan.assessment()).toEqual({ status: "unavailable", reason: "no-grid" });
+  expect(projections).toBeGreaterThan(0);
+  expect(projections).toBeLessThan(width * height / 4);
+  const initial = projections;
+  expect(scan()).toBeNull();
+  expect(projections).toBe(initial);
+});
 
 async function signedPrintSymbol() {
   const { seals } = await createQRedSeals({
@@ -93,7 +113,13 @@ it.each([
     },
   } } : symbol, 8, { bow });
   const fit = vi.spyOn(alignment, "refineQrModuleGrid");
-  const normalized = vi.spyOn(watermarkFilter, "normalizeWatermarkLuminance");
+  let finderPixels;
+  const normalize = watermarkFilter.normalizeWatermarkLuminance;
+  const normalized = vi.spyOn(watermarkFilter, "normalizeWatermarkLuminance").mockImplementation((...args) => {
+    const gray = normalize(...args);
+    finderPixels ??= gray.slice();
+    return gray;
+  });
   const samples = vi.spyOn(moduleSamples, "collectModuleSamples");
   try {
     const scan = createRectifiedSealScanner(image, { regions: pageWatermarkRegions(1) });
@@ -105,6 +131,17 @@ it.each([
     // With clear finders the rectified grid can recover the seal directly.
     // Spending the first attempt on native contrast can exhaust a short scan.
     expect(samples.mock.calls[0][0] === normalized.mock.results[0].value).toBe(true);
+    // Each finder uses local paper tiles, including a partial tile on the
+    // right and bottom edges. Filling the rest of the page must change only
+    // pixels outside the largest finder search and its smoothing neighbors.
+    const complete = samples.mock.calls[0][0];
+    expect(finderPixels.some((value, i) => value !== complete[i])).toBe(true);
+    for (const [left, top] of [[0, 0], [715, 0], [0, 715]]) {
+      for (let y = top; y < top + 185; y++) {
+        const start = y * 900 + left;
+        expect(finderPixels.subarray(start, start + 185).every((v, x) => v === complete[start + x])).toBe(true);
+      }
+    }
     const maps = samples.mock.calls.map(call => call[3]);
     expect(maps[0]).toBe(finderModuleMap);
     if (displaced) {
