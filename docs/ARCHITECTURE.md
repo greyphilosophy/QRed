@@ -1,75 +1,145 @@
 # QRed architecture and authoritative references
 
-This is a contributor-oriented map of the **current** implementation. It is not a replacement for the linked byte-level format documents.
+Start with the workflow you are changing. Module paths are relative to
+[frontend/src](../frontend/src/) unless noted. See the [protocol contracts](#current-protocol-contracts)
+for byte formats and the [trust sources table](USER_GUIDE.md#trust-sources)
+for what each result means.
 
 ## Core workflows
 
 ### Seal a PDF
 
-`PdfSealForm.jsx` → `pdfClientSeal.js` → `pdf/readPdfText.js` and `pdf/sourceOcr.js` → signed page-body evidence (including OCR baseline where supported) → `qredSealer.js` / `sealFormat.js` → `pdf/renderSealedPdf.js` → the saved, sealed PDF.
+[`pdfClientSeal.js`](../frontend/src/pdfClientSeal.js) coordinates both signing methods.
 
-The browser loads `pdf/pdfTools.js` on the first PDF operation or during explicit offline preparation. Its static imports include the PDF reader, source OCR adapter and watermark renderer. An open tab can reuse that code across a deployment. PDF.js workers, fonts and OCR model files remain separate resources. The OCR worker starts only when needed.
+| Stage | Responsibility |
+| --- | --- |
+| Plan | `SealPageEditor.jsx` keeps page overrides separate from the document layout. `pdf/editorPreview.js` suggests empty squares. `pdf/pageLayouts.js` resolves overrides. The editor and `pdf/prepareEvidence.js` use the same record budget to check manual placements and estimate footers before OCR. |
+| Read | `pdf/readPdfText.js` extracts native text. `pdf/sourceOcr.js` manages page rasters and the OCR worker for lettering that extraction can miss. `pdf/sourceReadings.js` reconciles independent readings with PDF text and geometry. The reader imports these functions directly. `pdf/sourceOcr.js` re-exports them. |
+| Sign | `pdf/prepareEvidence.js` may reuse compatible evidence in memory for the same file. Each retry rebuilds the document root. `qredSealer.js` and `sealFormat.js` produce fresh [page records](PAGE_REFERENCES.md) with OCR baselines where supported. |
+| Render | `pdf/qrLayout.js` computes QR boxes, first-page navigation, output size and scale for preview and rendering. `pdf/renderSealedPdf.js` uses actual signed code counts. `pdf/manualSeal.js` places and checks one code at the chosen position. |
+| Finish | Rendered pixels must pass [readability checks](WATERMARK_READABILITY_REQUIREMENTS.md) or use a documented fallback. Placement failures return to the editor before `pdf/finalPdfReceipt.js` signs the file. Only the active attempt can download and confirm via `pdf/sealingCompletion.js`. |
 
-`SealPageEditor.jsx` edits page overrides separately from the document layout. `pdf/editorPreview.js` renders local previews and suggests empty squares. `pdf/pageLayouts.js` resolves each page's options before evidence planning and placement. The editor and `pdf/prepareEvidence.js` use the same record budget to check manual placements and estimate explicit footers before OCR. `pdf/qrLayout.js` computes QR boxes, first-page navigation, output size and content scale for the preview and the renderer. Final placement uses the actual signed code count. The planner still checks the actual evidence and the renderer tests readability. `pdf/prepareEvidence.js` can reuse compatible page evidence in memory for the same file. Each retry rebuilds the document root and signs again. `pdf/manualSeal.js` places and checks a single code at the requested position. Page-specific layout failures return to the editor before final-file signing or download.
+QRed markings must neither hide original text nor count as additions during review.
 
-Text and graphics are not interchangeable: source OCR can capture visible lettering in graphics that PDF text extraction alone misses. A generated seal must survive the actual rendered-pixel readability check or use a documented fallback. QRed markings intentionally inserted during sealing must not be treated as additions or allowed to hide original text.
+#### Attempts and keys
 
-`pdf/sourceOcr.js` owns the OCR worker and PDF raster lifecycle. `pdf/sourceReadings.js` reconciles independently recognized words with native PDF text and geometry using pure functions. The PDF reader imports that reconciliation directly; its existing export from `sourceOcr.js` remains available.
+`PdfSealForm.jsx` shares progress, cancellation, layout recovery and cleanup
+through `runSealingAttempt`. Controls and callbacks read one request and phase
+from `pdf/sealingAttempt.js` (`idle`, `authenticating`, `sealing` or `cancelling`).
+Provider clicks reserve the request immediately but defer the phase change for
+native link navigation. Cancellation keeps the request busy until it settles.
 
-Account and private-key sealing share `runSealingAttempt` in `PdfSealForm.jsx` for progress, cancellation, layout recovery and cleanup. Only the active attempt can call `pdf/sealingCompletion.js` for the final download and confirmation. The provider link and authorization steps remain specific to account signing.
+- **Account.** `pdf/usePreparedAccountSeal.js` prepares links in the background
+  and handles progress, errors, retry and cleanup. Refresh uses the current
+  layout. Preparation pauses during editing and after an attempt until a
+  restart or a document, layout or method change. Cleanup releases unused
+  sessions. The form opens the link and retains the active session.
+  [Preparation can send page fingerprints before sign-in](#optional-account-attestation).
+- **Local.** `useSigningKeys.js` manages in-memory keys, status and replacement
+  confirmation. `signingKeys.js` generates, derives, imports and exports
+  [local keys](COMPACT_SEALS_V3.md#local-key-files). Equivalent encodings
+  preserve the optional public key identifier. After preparation,
+  `withLocalSigner` derives and checks the public key against any supplied
+  key once per attempt. QRed signs each page and the receipt with that signer, then
+  verifies each signature. Success, cancellation and failure clear working seed and secret
+  buffers. The editable key stays in the form.
 
-`pdf/sealingAttempt.js` owns the active attempt's request and phase (`idle`, `authenticating`, `sealing`, or `cancelling`). `PdfSealForm.jsx` reads the same snapshot for its controls that asynchronous callbacks use to check the current phase. Provider clicks reserve the request immediately and defer the visible phase change until native link navigation can run. Cancellation retains ownership and the busy state until the operation settles.
-
-`pdf/usePreparedAccountSeal.js` owns background PDF preparation and provider sessions, including progress, errors, expiry refresh, retry and cleanup. Refresh prepares the current layout before creating new sessions. Cleanup releases unused sessions while the active attestation workflow retains its selected session. Preparation pauses during layout editing and after an attempt settles until the user restarts it or changes the document, layout or sealing method. Native provider-link activation and active sealing remain in the form.
-
-`useSigningKeys.js` owns the form's in-memory key values, derivation, generation, import/export, replacement confirmation and status. `signingKeys.js` provides the underlying cryptographic and file-format operations. Equivalent key encodings keep the same optional public key identifier. After evidence preparation, `withLocalSigner` derives the public key and checks any supplied public key once per local PDF attempt. Each page and the final receipt use that signer and undergo separate verification. The signer clears its working seed and expanded secret buffers when the attempt settles, including cancellation and failure. The editable key remains in the form.
-
-`signatureProfile.js` maps record versions to algorithms and signature sizes. [Local key files](COMPACT_SEALS_V3.md#local-key-files) select Ed25519 (v3), ML-DSA-65 (v6) or ML-DSA-44 (v7) for the page records and the final PDF receipt. Both verifiers require a matching key. Account attestations retain their separate Ed25519 trust path (v4).
+`signatureProfile.js` maps versions to [algorithms and signature sizes](COMPACT_SEALS_V3.md).
+Account records (v4) use a separate Ed25519 trust path.
 
 ### Optional public key discovery
 
-Both verifier routes check local v3/v6/v7 records. The main app also
-checks supported W3C barcodes. Both formats produce a
-[shared key reference](EXTERNAL_KEYS.md#shared-key-reference) for address
-planning and key selection. After consent the browser retrieves one
-DID document or, for local v3 only, a GitHub or GitLab signing key list.
-The resolver binds a single matching key to the approved source. Each
-format verifies its own signature locally. The public key file, signed issuer
-list, account pins and mdoc certificate store retain their own trust rules.
-An external lookup neither writes to them nor authorizes an issuer.
-Both verifier routes can use [remembered public keys](EXTERNAL_KEYS.md#remembered-public-keys)
-after separate opt-in. The full verified key travels with its page in memory
-under a symbol so JSON exports omit it. The personal list is independent of
-published authority pins and the temporary online result.
+Both verifiers check local records (v3, v6 and v7). The main app also checks
+W3C barcodes. Their [shared key reference](EXTERNAL_KEYS.md#shared-key-reference)
+selects a destination. With approval the browser fetches one DID document
+or, for v3 only, a GitHub or GitLab key list. Each format verifies its own
+signature locally against one matching key. A lookup cannot authorize an
+issuer or change trusted files, lists or pins.
+
+[Remembering a verified local key](EXTERNAL_KEYS.md#remembered-public-keys)
+requires separate consent. Both verifiers carry the full key in memory on
+the page record under a symbol, which keeps it out of JSON exports.
 
 ### Verify a saved PDF or photographed paper
 
-`QrScanner.jsx` and `verifier/scanPdf.js` → `qr/photoScanClient.js` / `qr/decodePhoto.js` / `qr/pageAlignedScan.js` → `sealCollection.js` / `qredVerifier.js` → authenticated reference → `verifier/photoOcr.js` / `verifier/photoReading.js` / `verifier/reviewFindings.js` → human review only when needed.
+1. **Recover the seals.** `QrScanner.jsx` or `verifier/scanPdf.js` starts
+   decoding. `qr/photoScanClient.js`, `qr/decodePhoto.js` and
+   `qr/pageAlignedScan.js` handle worker requests, decoding and QR sampling.
+2. **Authenticate the evidence.** `sealCollection.js` and `qredVerifier.js`
+   verify the collected records. `verifier/pdfFileCheck.js` checks the
+   [final PDF receipt](FINAL_PDF_RECEIPTS.md) against that upload and its
+   records. A receipt match skips page OCR. An altered copy cannot inherit
+   the result.
+3. **Compare the page.** For paper, `verifier/photoOcr.js` reads the original
+   pixels independently. `verifier/photoReading.js` and `verifier/reviewFindings.js`
+   compare the observations to authenticated evidence and flag items for review.
+   A signature cannot authenticate photographed ink.
 
-During a production build, `vite.config.js` lists each verifier's scripts and styles in its HTML. `verifier/prepareOfflineChecking.js` checks the cache after service worker activation, including resources loaded before the worker controlled the tab. It saves the public HTML for that path only when it matches the running asset list. The live document and review state stay in memory. Directory imports remain independent of scans.
+#### State and resource ownership
 
-A matching exact saved PDF may use the authenticated receipt path described in [FINAL_PDF_RECEIPTS.md](FINAL_PDF_RECEIPTS.md) without OCR review. An altered copy cannot inherit that fast-path result. Physical prints are compared to fresh original-pixel OCR; a valid signature only authenticates the reference, not the photographed ink.
+| Area | Owner and lifetime |
+| --- | --- |
+| Camera | `QrScanner.jsx` controls the view, focus and page guide. `qr/cameraSession.js` controls hardware. `qr/cameraCaptureCoordinator.js` manages each scanner’s worker, pending and still captures, retained pixels and shutdown. Workers and decoders enforce scan budgets. |
+| Selected photo | `verifier/useSelectedPhotoScan.js` manages decoding, progress, cancellation and canvas cleanup. Changing sessions or PDF sources invalidates pending scans. Switching views preserves them. |
+| Document | `SealVerification.jsx` handles files, routing, disclosures and focus. `verifier/useSealVerification.js` coordinates readers, captures and trust. Both verifiers use `verifier/verificationSession.js` for key, source, seals and PDF results. |
+| Recheck | Selecting the same key from the same source preserves decisions. A new key clears file proof and rechecks completed scans while retaining the paper. Failed reads release partial captures. See [lifecycle and fallback](FINAL_PDF_RECEIPTS.md#lifecycle-and-fallback). |
+| OCR | `verifier/photoOcr.js` controls the worker, source image, guarded recognition, cancellation and stage order. `verifier/photoCaptionRecovery.js` recognizes original crops, maps coordinates and confirms replacements. `verifier/photoTextRecovery.js` coordinates bounded retries. Optional ink inspection shares the time and pixel budgets. |
+| Geometry | PDF placement, OCR and camera preparation share `qr/watermarkLayout.js` for margins and regions and `qr/paperGeometry.js` for edge detection and coordinate mapping. `qr/pageAlignedScan.js` re-exports helpers for existing callers. |
 
-`qr/cameraCaptureCoordinator.js` owns each mounted scanner's live worker, still-photo attempts, pending captures, retained pixels and shutdown. `qr/cameraSession.js` controls camera hardware; `QrScanner.jsx` handles rendering, focus and the page guide. Scan budgets and decoding algorithms remain in the existing worker and decoder modules.
+#### Offline resources
 
-`verifier/useSelectedPhotoScan.js` owns selected-photo decoding and scanning, progress, cancellation and temporary canvas cleanup. Attempts are invalidated when the document session or PDF source changes; switching views retains pending work. `SealVerification.jsx` handles file inputs, routing, disclosures and focus. `verifier/useSealVerification.js` coordinates the current document, credential readers, captured pages and trust settings. Both verifier routes use `verifier/verificationSession.js` for the selected key, its source, collected seals and verified PDF results. Selecting the same key from the same source preserves review decisions. `verifier/pdfFileCheck.js` distinguishes a new upload from a key change. A new key revokes prior proof and rechecks completed scans without replacing the selected paper. Failed reads release partial captures.
+The first PDF operation or explicit offline preparation loads `pdf/pdfTools.js`
+with its reader, OCR adapter and renderer. Open tabs can reuse that code across
+deployments. Workers, fonts and models load separately. OCR starts on demand.
 
-`verifier/photoCaptionRecovery.js` performs the caption-recovery stage: original-pixel crops, recognition, coordinate mapping and confirmed word replacements. `verifier/photoTextRecovery.js` coordinates bounded text retries, including crop recognition, coordinate mapping and replacement evidence. Its deadline and consumed pixel count carry forward to optional ink inspection. The existing retry modules supply planning and reconciliation rules. `verifier/photoOcr.js` retains worker ownership, guarded recognition, cancellation, the retained source image and the order of processing stages.
+[`frontend/vite.config.js`](../frontend/vite.config.js) lists each verifier’s scripts and styles in its HTML.
+After service worker activation, `verifier/prepareOfflineChecking.js` checks
+the cache, including earlier loads. It saves public HTML only for the matching
+path and running asset list. Documents and review state stay in memory.
 
-Shared page helpers sit below QR recovery: `qr/watermarkLayout.js` defines watermark margins and page regions, and `qr/paperGeometry.js` detects paper edges and maps page coordinates into image coordinates. PDF placement, OCR layout and camera preparation import these helpers directly. `qr/pageAlignedScan.js` owns QR sampling and recovery and retains its existing helper exports for callers using that entry point.
+### W3C issuer authorization
+
+Both W3C barcode profiles share these checks. Individual credential status remains unknown.
+
+- `registry/sync.js` [updates the signed list](TRUSTED_ISSUERS.md#synchronization-and-decisions)
+  independently of scans, rechecks cached lists and prevents rollback.
+  `registry/protocol.js` checks the schema and [signature](TRUSTED_ISSUERS.md#distribution-and-signature)
+  against registry pins separate from account keys.
+- `registry/clock.js` keeps [publication confirmation](TRUSTED_ISSUERS.md#publication-freshness-for-schemas-2-and-3)
+  in memory for the current tab.
+- `vc/authorization.js` checks issuer, key, document type, state and dates.
+  `vc/IssuerStatus.jsx` updates the result when the list or time changes.
 
 ### W3C PDF417 barcodes
 
-The main camera, selected-photo and single-page PDF paths recognize PDF417 on-device. The optical reader uses ZXing on a bounded luminance copy in both orientations. A PDF417 containing the existing birth certificate’s exact `VC1-R` text uses the same proof and OCR review as QR. This is a carrier extension of the birth profile.
+The main app runs ZXing locally on a bounded luminance copy in both
+orientations for camera, photo and single-page PDF inputs. Exact `VC1-R`
+birth certificate text follows the [QR workflow](#birth-certificate-qr).
 
-The separate [W3C AAMVA license profile](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/#aamva-driver-license-and-identification-documents) supports an ASCII AAMVA DL/ID payload with the example's ZZ/ZZA field, CBOR-LD 1.0 registry 100, Credentials v2 and VC Barcodes v1, optionally the Utopia v2 context. The context mappings and compression table are local. The reader accepts one P-256 `ecdsa-xi-2023` assertion with an issuer-controlled `did:key`, a listed `did:web` method or an eligible [external assertion key](EXTERNAL_KEYS.md#key-and-proof-checks). It hashes the selected fields in AAMVA element-ID order with their exact values and line feeds. Only a verified proof releases fields. Unsigned fields have a separate disclosure and never enter signed-field OCR or its totals. A reviewer can add the card front. An ordinary license without a supported embedded credential yields no authenticated values. Registries authorize the specific subject type; individual status remains unavailable. The published example has a four-character short final ZZ directory length; the reader also accepts that bounded registry-100 framing. [Fixtures and scope](../tests/fixtures/w3c-pdf417/README.md).
+The [W3C AAMVA license profile](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/#aamva-driver-license-and-identification-documents)
+uses [`vc/verifyLicense.js`](../frontend/src/vc/verifyLicense.js).
+
+- **Encoding.** ASCII AAMVA DL/ID with the example’s ZZ/ZZA field, CBOR-LD
+  1.0 registry 100, Credentials v2, VC Barcodes v1 and optional Utopia v2.
+  Context mappings and compression tables are local. The parser also accepts
+  the example’s bounded registry-100 framing, whose final ZZ directory
+  length is four characters short.
+- **Proof.** One P-256 `ecdsa-xi-2023` assertion uses an issuer-controlled
+  `did:key`, listed `did:web` method or eligible
+  [external assertion key](EXTERNAL_KEYS.md#key-and-proof-checks).
+  The hash covers selected fields in AAMVA element-ID order with exact
+  values and line feeds.
+- **Coverage.** Only a verified proof releases fields. Unsigned fields
+  appear separately and never enter OCR or its totals. Reviewers can add
+  the card front. Ordinary licenses without supported credentials provide
+  no authenticated values. See [fixtures and scope](../tests/fixtures/w3c-pdf417/README.md).
 
 ### Birth certificate QR
 
 The main app recognizes the [30 November 2026 W3C barcode draft, Example 1](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/#birth-certificate-0).
 This is a read-only implementation of a narrow profile. The standalone
 `verifier.html` continues to check QRed seals. The main camera and selected
-photo paths pass intact QR text to `SealVerification.jsx`. The PDF path
+photo paths route intact QR text through `vc/useBirthCredential.js`. The PDF path
 can hand off one distinct credential from a single-page file without a QRed
 receipt, recovered QRed seals or failed pages. Frame one code at a time.
 A scan cannot guarantee discovery of every adjacent symbol.
@@ -93,18 +163,6 @@ A scan cannot guarantee discovery of every adjacent symbol.
   [external assertion key](EXTERNAL_KEYS.md#key-and-proof-checks)), Digital Bazaar's
   RDF canonicalization and proof implementation, and Web Crypto. The signature
   covers the credential including undisplayed values such as birth time.
-- The main app starts [signed issuer list](TRUSTED_ISSUERS.md)
-  synchronization independently of scans. `registry/protocol.js` checks
-  the ML-DSA-65 signature (or ES256 for legacy configurations) against an operator's independently installed pins and
-  validates the schema. `registry/sync.js` reauthenticates the cached list
-  and enforces monotonic updates. New schema 3 snapshots are signed
-  on changes. The browser checks the exact published digest and server time
-  through an HTTPS nonce exchange with the Worker at sync time. It keeps
-  this bounded confirmation only in memory. The release pins QRed's registry
-  authority separately from its account attestation key.
-  `vc/authorization.js` evaluates exact issuer, key, type, state and dates.
-  `vc/IssuerStatus.jsx` updates the review when time or the list changes.
-  Individual certificate revocation checking remains unavailable.
 - After proof verification, `vc/birthPageOcr.js` reads the retained camera
   frame, photo or rendered PDF page locally with bounded resources. OCR
   receives pixels independently of the signed fields and PDF text layer.
@@ -179,7 +237,8 @@ verifies the ES256 COSE_Sign1 signature over the original encoded Mobile
 Security Object (MSO), checks its dates and compares the digest of each
 disclosed `IssuerSignedItemBytes` with the MSO entry for its namespace and
 digest ID. A response must agree with the signed document type. If any of
-these checks fails, the reader withholds all fields. An issuer may disclose a subset of the signed elements.
+these checks fails, the reader withholds all fields. An issuer may disclose
+a subset of the signed elements.
 
 A deployment can independently install Issuing Authority Certificate Authority
 (IACA) certificates through the [mdoc trust configuration](../frontend/src/mdoc/trustAnchors.json).
@@ -187,14 +246,18 @@ The local configuration starts empty. The verifier also bundles a reviewed
 [Universal Verify snapshot](../frontend/src/registry/universal-verify/release.json).
 Its [selection rules](../frontend/src/mdoc/universalVerify.js) and
 [direct state records](../frontend/src/mdoc/stateMdl.js) only admit eligible
-US mobile license authorities. Identical direct and listed roots count once. Static audit downloads never supply runtime trust.
-An issuer signature can pass with an unrecognized signer. Trust requires a certificate path to a configured
-authority scoped to the document type and all disclosed namespaces. See
+US mobile license authorities. Duplicate roots count once. Downloads for
+audit never supply runtime trust. An unrecognized signer can still produce
+a valid signature. Trust requires a certificate path to an authority
+scoped to the document type and all disclosed namespaces. See
 [operator configuration](TRUSTED_ISSUERS.md#mdoc-authority-certificates).
+
 The file parser accepts definite-length CBOR up to 1 MiB, up to 32 namespaces
 and 256 disclosed elements. The issuer profile uses an untagged ES256 Sign1,
 a P-256 document signer key and SHA-256, SHA-384 or SHA-512 element digests.
 Binary fields display their size. Compound values display their item count.
+
+#### Wallet presentation
 
 On supported browsers, a separate [wallet request](../frontend/src/mdoc/wallet.js)
 uses the Digital Credentials API with the `openid4vp-v1-unsigned` protocol.
@@ -209,33 +272,41 @@ B.2.6.2](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#sec
 Issuer authentication, trust and device possession are separate outcomes.
 File imports supply no live challenge. The [offline signer revocation check](TRUSTED_ISSUERS.md#mobile-license-signer-revocations)
 only applies to a matching authority and document signer certificate.
-Individual credential revocation is unchecked. A verifier can
-pair an mdoc with a separately supplied photo, camera capture or PDF page.
-The original-page camera is shared with detached QRed seal checks. The
-credential field-review screen is shared with the W3C reader. It runs OCR
-on page pixels without supplying signed text to the recognition engine.
-The mdoc and W3C license readers compare their own eligible fields using
-the same labelled-value matcher. For an mdoc paired with a multipage PDF,
-the review keeps decisions and position in memory per page. On return it
+Individual credential revocation is unchecked. A scan of an `mdoc:`
+engagement QR can direct users to a compatible proximity reader. QRed
+does not implement NFC or Bluetooth transport.
+
+#### Paper comparison
+
+`mdoc/MdocPaperComparison.jsx` pairs an mdoc with a photo, camera capture
+or PDF page. It shares the original-page camera with detached QRed seal
+checks and the field-review screen with the W3C reader. OCR sees only page
+pixels. The mdoc and W3C license readers each pass eligible fields to the
+same labelled-value matcher.
+
+For a multipage PDF, the review keeps decisions and position in memory per page. On return it
 renders and reads that page again. Reuse requires the same signed fields,
 orientation and fingerprint of the recognized words and geometry. The
 review history stores no page images. Replacing the paper resets it.
 Unlabelled occurrences and ambiguous readings need human review. Compound
 and binary elements are excluded. A field match does not establish that
-the paper is genuine or that it and the credential describe the same record. A camera scan of an `mdoc:` engagement QR can direct
-the user to a compatible proximity reader. QRed does not implement the
-NFC or Bluetooth transport.
+the paper is genuine or that it and the credential describe the same record.
 
 ### Optional account attestation
 
-`frontend/worker/` implements Google/Microsoft/Amazon account attestations. The browser handles the PDF and page evidence; the Worker receives constrained commitments, not full pages, document text, or photos. Private-key signing works without the Worker.
+The [account Worker](../frontend/worker/) handles Google, Microsoft and
+Amazon attestations. [Sign-in preparation](ACCOUNT_ATTESTATION.md) can
+send page commitments before provider selection. PDFs, photos and text
+stay on the device. Local signing requires no Worker.
 
-After verifying a v4 signature, `qredVerifier.js` matches the key to the
-[bundled account issuer list](TRUSTED_ISSUERS.md#bundled-account-issuers).
-QRed is listed for account attestations. The match supplies attribution for
-both verifier routes without granting any additional signing privileges.
+`byteCodec.js` provides byte and text encodings and hashing. `identityCodec.js`
+uses these primitives to encode account identity. `sealFormat.js` uses both.
+`attestation.js` builds commitments and messages on that format. Both
+modules retain their codec exports.
 
-`byteCodec.js` provides shared byte/text encodings and hashing; `identityCodec.js` builds account identity encoding on those primitives. `sealFormat.js` uses both, while `attestation.js` adds commitments and attestation messages on top of the format. Existing codec exports remain available from `sealFormat.js` and `attestation.js`.
+After v4 verification, `qredVerifier.js` checks the
+[bundled account issuer list](TRUSTED_ISSUERS.md#bundled-account-issuers)
+for attribution on both routes. The QRed entry grants no other issuing authority.
 
 ## Current protocol contracts
 
@@ -251,7 +322,10 @@ both verifier routes without granting any additional signing privileges.
 | Public issuer list and independent authority | [TRUSTED_ISSUERS.md](TRUSTED_ISSUERS.md), [REGISTRY_ADMIN.md](REGISTRY_ADMIN.md) |
 | Cryptographic/account trust and privacy | [ACCOUNT_ATTESTATION.md](ACCOUNT_ATTESTATION.md), [LICENSING_AND_COMPATIBILITY.md](LICENSING_AND_COMPATIBILITY.md) |
 
-**Important retired design:** ordinary QRed payloads now use QR binary byte segments. A separate navigation QR opens qred.org; readable fallback instructions are permitted. Hidden data after a QR terminator or URL-in-padding is *not* part of the current carrier. Rectangular pale watermark geometry remains experimental independently of binary QR message formatting.
+**QR compatibility.** Payloads use binary byte segments. A separate QR
+opens qred.org. Readable fallback instructions are allowed. No carrier data
+or URL follows a terminator. Rectangular pale watermark geometry remains
+experimental. See [compatibility limits](LICENSING_AND_COMPATIBILITY.md).
 
 ## Testing boundaries
 
@@ -263,8 +337,13 @@ both verifier routes without granting any additional signing privileges.
 | PDF rendering or watermark placement | final raster recovery, fallback test, printable artifact where practical |
 | UI/offline workflow | both verifier routes, browser interaction and offline network guard |
 
-A recovered QR is not a passing verification result. A synthetic render is not physical print/camera proof. See [SCANNER_INTEGRATION_COVERAGE.md](SCANNER_INTEGRATION_COVERAGE.md), [SEALING_OCR_ACCEPTANCE.md](SEALING_OCR_ACCEPTANCE.md), and [fixtures README](../tests/fixtures/README.md).
+Test optical recovery and authentication separately. Physical print and
+camera claims require physical evidence. See [scanner coverage](SCANNER_INTEGRATION_COVERAGE.md),
+[OCR acceptance](SEALING_OCR_ACCEPTANCE.md) and [fixtures](../tests/fixtures/README.md).
 
 ## Documentation policy
 
-`SPECIFICATION.md` and `TECHNICAL_SPECIFICATION.md` are stable entry-point indexes. `REQUIREMENTS.md` points to the authoritative [business requirements](../BUSINESS_REQUIREMENTS.md); [requirements traceability](requirements-traceability.json) connects those expectations to representative tests. `KANBAN.md` is historical. When code or tests conflict with this map, investigate and repair the map and/or code; do not silently rewrite format behavior.
+The [documentation map](README.md) distinguishes indexes, current contracts
+and historical reports. The [traceability matrix](requirements-traceability.json)
+links [business requirements](../BUSINESS_REQUIREMENTS.md) to representative tests.
+Investigate conflicts with code or tests before changing a format.

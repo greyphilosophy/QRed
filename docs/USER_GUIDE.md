@@ -1,657 +1,514 @@
 # QRed user guide
 
-Open [qred.org](https://qred.org/) or its [standalone verifier](https://qred.org/verify.htm).
-No native app is required.
+Open [QRed](https://qred.org/) in your browser. You can verify documents without signing in.
+
+| I want to… | Go to |
+| --- | --- |
+| Check a QRed seal | [Open a file](#check-documents) · [Capture paper](#capture-paper) · [Review results](#review-results) |
+| Identify a signer | [Trust sources](#trust-sources) · [Look up a key](#look-up-a-public-key) · [Remember a key](#remember-a-signing-key) |
+| Check a credential | [Birth certificate](#check-a-birth-certificate-qr) · [License barcode](#check-a-pdf417-license-barcode) · [Health card](#check-a-smart-health-card) · [Mobile license](#check-an-iso-mdoc-file) · [Wallet age check](#check-age-18-with-a-wallet) |
+| Seal a PDF | [Choose a signing method](#seal-a-pdf) · [Edit pages](#edit-individual-pages) · [Fix placement](#fix-a-layout-problem) |
+| Work without a connection | [Prepare the verifier](#offline-and-cleanup) |
 
 ## Seal a PDF
 
-Choose **Seal PDF**. To keep page fingerprints on your device, select
-**Private key (offline) before choosing a PDF**. Otherwise, if account
-signing is available, QRed can receive those fingerprints while preparing
-sign-in links, before you choose a provider. The fingerprints are unsalted,
-so the server can recognize repeated page data.
-Switching to a private key later cannot recall a request already sent.
+Choose **Seal PDF**. Decide how to sign **before you select the file**.
 
-Choose one PDF, review the layout and sign with your key or account.
-Check the downloaded file, especially form values. QRed validates the appearance of
-supported form fields before signing. Unsupported forms or missing required
-font data stop sealing. If any page uses a layout that can add a footer,
-QRed flattens the fields throughout the PDF. Otherwise the output keeps
-the supported fields. A receipt authenticates saved bytes and appearances.
-Interactive behavior can vary across PDF viewers.
+- **Keep page fingerprints on this device.** Choose **Use a private key · offline**
+  (screen reader label **Private key (offline)**). Stay in this mode.
+- **Use an account.** If account signing is available, selecting the PDF
+  starts sign-in preparation. QRed can receive page fingerprints before you
+  choose a provider, even if you never sign in. Switching later cannot undo
+  that disclosure. Repeated fingerprints can identify the same page data.
 
-If QRed cannot load its PDF tools after a site update, go online and open
-[Seal PDF](https://qred.org/#/seal) in a new tab. Choose the PDF again.
-The original tab keeps any unsaved key. Save that key securely before
-closing or refreshing the original tab.
+**Anyone with a compatible reader can read the seal.**
+
+1. Select **Choose PDF** and open one file.
+2. Keep the automatic [layout](#layouts) or [edit individual pages](#edit-individual-pages).
+3. Sign with a [local key](#local-signing-keys) or [account](#account-signing).
+4. Check the downloaded PDF, especially form values and paper size.
+
+QRed stops if it cannot verify a form's appearance or needs missing fonts.
+A layout that allows a footer on any page turns form fields into fixed page
+content throughout the PDF. Other layouts keep supported fields editable.
+Form behavior can vary by PDF viewer. Editing the output changes the file.
+
+If the PDF tools fail to load after an update, save any unsaved key before
+closing the original tab. While online, open [Seal PDF](https://qred.org/#/seal)
+in a new tab. Select your signing method again before reopening the file.
 
 ### Local signing keys
 
-Under **Private key (offline)**, select an option from **New key algorithm**
-and choose **Generate key pair**.
+Choose **Use a private key · offline** before opening the PDF.
 
-- **Ed25519** is the default and uses the least space.
-- **ML-DSA-44** is the compact post-quantum option. A short page can fit
-  in one QR code. Longer pages may need multiple codes or extra sheets.
-- **ML-DSA-65** targets a higher security category. Each page signature
-  alone needs more than one QR code. Choose automatic placement or
-  **Separate seal pages**. A manually placed single square cannot hold it.
+- **Existing key.** Choose **Open private key file** or paste the full key.
+  QRed detects the algorithm and derives the public key.
+- **New key.** Select **New key algorithm**, then **Generate key pair**.
+  Changing the selector alone keeps your current key.
 
-The selected key signs every page and the finished PDF. Both post-quantum
-options require a compatible verifier. Ask recipients to update any saved
-offline copies. The [number of codes](COMPACT_SEALS_V3.md#multiple-qrs-for-one-page)
-depends on the signature, page evidence and any public key identifier.
+| Algorithm | When to use it |
+| --- | --- |
+| Ed25519 (default) | Smallest seals. Supports GitHub and GitLab publication. |
+| ML-DSA-44 | Compact post-quantum option. A short page may fit one code. |
+| ML-DSA-65 | Higher post-quantum security category. Always needs multiple codes. Use automatic placement or **Separate seal pages**. |
 
-To reuse a key, open its private key file or paste the complete saved text.
-QRed recognizes the algorithm and derives the public key. The selector
-only affects newly generated pairs. To switch algorithms, generate a new
-pair and share its public key. Keep the old public key for earlier seals.
+To reuse a new key, choose **Save private key** before leaving the page.
+QRed cannot recover it. **Keep the unencrypted file secret.** Anyone with
+it can sign as you.
 
-Use **Save private key** and keep that file secure. It is unencrypted and
-anyone holding it can sign as you. Use **Save public key** to share only
-the public file through a trusted channel. **Use public key to verify** selects
-it on this device. The sealing form keeps keys in memory without uploading or saving them
-in browser storage. Signing leaves the document and seal contents readable.
+1. Choose **Save public key**. Share only that file through a trusted channel.
+   Keep older public keys for earlier seals.
+2. Optionally add a [public key identifier](#add-a-public-key-identifier).
+3. Choose **Seal and save PDF**. The same key signs the pages and the finished file.
+4. To check the result on this device, choose **Use public key to verify**.
+   Then open the saved PDF under **Check document → File**.
 
-Key files have a 4 KiB limit. ML-DSA files carry a [QRed prefix](COMPACT_SEALS_V3.md#local-key-files)
-that must stay intact. Existing Ed25519 files contain one raw 32-byte seed
-or public key in Base64URL or standard Base64. QRed cannot import PEM,
-SSH, hex or expanded private keys. Use the ordinary **Save public key**
-file for offline verification.
+Use [QRed key files](COMPACT_SEALS_V3.md#local-key-files) up to 4 KiB.
+Keep ML-DSA prefixes intact. Do not import SSH, PEM, hex or expanded private
+keys. Ask recipients to update older verifiers for ML-DSA or signed identifiers.
+See [QR capacity](COMPACT_SEALS_V3.md#multiple-qrs-for-one-page).
 
-If your organization already [publishes a signing key](EXTERNAL_KEYS.md#publish-a-didweb-key),
-you can fill in **Public key identifier (optional)**. Enter a supported
-decentralized identifier (DID) such as `did:web:records.example#signing`
-or a cheqd mainnet DID. Ed25519 also supports the account identifiers
-below. QRed signs the identifier into each local seal.
-It stays in memory while you use the form. Reopening the same key keeps
-the identifier, even if the file uses a different supported Base64 spelling.
-Replacing the private key clears the identifier. QRed does not save it as a
-preference. Anyone with the seal can read it. Use an identifier shared across documents
-and keep private details out of it. Sealing makes no lookup. Recipients
-need an updated verifier to read seals with this extra field.
+#### Add a public key identifier
+
+If you [publish a key](EXTERNAL_KEYS.md#publish-a-didweb-key), enter its
+address in **Public key identifier (optional)**. Use a decentralized
+identifier (DID) such as `did:web:records.example#signing`, a cheqd mainnet
+DID or an eligible account below.
+
+Anyone can read this identifier. Use one shared across documents. Leave out
+private details. QRed signs it without contacting the source. Reopening the
+same key keeps it, even with a different supported encoding. Replacing the
+key clears it. To support older readers, leave it blank and supply it separately.
 
 ### Publish an Ed25519 key on GitHub or GitLab
 
-1. In **Private key (offline)**, generate a dedicated Ed25519 pair in
-   QRed or open your existing QRed private key. Keep the private key safe.
-2. Choose **Save SSH public key**. Open `qred-ed25519.pub` as text and
-   copy the entire line beginning with `ssh-ed25519`.
-3. Add that line in your account’s SSH key settings. Choose **Signing Key**
-   on [GitHub](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account)
-   or **Signing** on [GitLab](https://docs.gitlab.com/user/ssh/). Only
-   publish the public key. QRed never signs in to either service for you.
-4. In **Public key identifier (optional)**, enter `github:Example` or
-   `gitlab:Example`. Replace `Example` with your username without the `@`.
-   Older QRed readers reject seals with these account identifiers. If you
-   need compatibility, leave the field blank and share the identifier
-   separately with recipients who have an updated reader.
+1. Open or generate a dedicated Ed25519 key pair in QRed.
+2. Choose **Save SSH public key**. Copy the entire `ssh-ed25519` line from
+   `qred-ed25519.pub`. Never publish the private key.
+3. In your SSH settings, add the line as a **Signing Key** on
+   [GitHub](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account)
+   or for **Signing** on [GitLab](https://docs.gitlab.com/user/ssh/).
+4. Enter `github:Example` or `gitlab:Example` in **Public key identifier (optional)**.
+   Replace `Example` with your username without `@`.
+
+Use **Save public key** for a file recipients can open in QRed.
 
 ### Account signing
 
-The page number shows which page QRed is working on. Text recognition,
-a second reading where supported, and preparation of seal data can still
-take time on the last page. The sign-in links become available when ready.
+Your browser sends page fingerprints to QRed to prepare each enabled
+provider link. Refreshing links can repeat this step. QRed can recognize
+repeated fingerprints. The providers do not receive them.
 
-As QRed prepares links for enabled providers, your browser sends the
-page fingerprints to QRed's server. The sign-in providers receive no
-page fingerprints. Open the link for Google, Microsoft or Amazon when
-it becomes available. Keep the original tab open and return to it after
-login. Each sign-in session lasts five minutes from preparation. Use
-**Check sign-in status** if needed. If the link expires, prepare a new one.
+**Readers can see the provider, name, email and account identifier.**
+QRed receives account and session details, the finished file's fingerprint,
+its length and page counts. Your PDF and text stay on your device.
+See [what each provider confirms](ACCOUNT_ATTESTATION.md#what-a-seal-attests).
 
-Wait for QRed to finish signing the file. Its server receives the finished
-file’s fingerprint, byte length and page counts along with account and session
-information. Your PDF, text and private keys stay on your device. Anyone with
-a compatible reader can see the provider, name, email and account identifier
-in the seal. See [account attestations](ACCOUNT_ATTESTATION.md) for what each
-provider confirms.
+1. Wait for the sign-in links. Text recognition can take time on the last page.
+2. Open the Google, Microsoft or Amazon link. Keep the QRed tab open.
+   QRed can finish signing automatically after you sign in.
+3. Return to QRed after login. Use **Check sign-in status** if needed.
+   Sessions last five minutes from preparation. If yours expires, choose
+   **Prepare sign-in again**.
+4. Wait for the sealed PDF to download.
 
 ### Layouts
 
-**Watermarks**, with extra seal sheets if needed, is the default. Readable
-watermarks preserve original dimensions. If any page needs an appendix,
-the complete compressed bundle includes every original page's record,
-including pages with readable watermarks. **Separate seal pages** leaves
-originals unmarked. Each appended sheet carries up to six payload codes and a
-navigation code. All pieces are needed.
+The **Watermarks** layout keeps the original page size. If more space is needed, QRed
+appends seal sheets for the whole document. Choose **Separate seal pages** to leave
+all originals unmarked. Collect every code in the [bundle](DOCUMENT_BUNDLES_V5.md)
+when checking it.
 
-Other layouts use verified watermark or conventional footer placement,
-including Letter-to-Legal. Original sheets carry up to four payload codes.
-Original-page-only layouts fail rather than silently omit required evidence.
-Check reported fallbacks and output dimensions before printing.
+Footer layouts can change the paper size or shrink content. A layout
+restricted to the original sheets stops if the evidence cannot fit.
 
-Print at **100% / Actual size**. Pale watermarks start at 10% black; a verified
-retry can use 13%. Dense content, scaling, lighting and photocopying affect
-readability. Automatic placement looks for clear QR corners and checks a
-simulated faint print. Test a physical copy before distributing a batch.
-If dark artwork still makes scanning unreliable, choose **Separate seal pages**.
-See [watermark recovery](WATERMARK_DECODING.md),
-[readability requirements](WATERMARK_READABILITY_REQUIREMENTS.md) and
-[document bundles](DOCUMENT_BUNDLES_V5.md).
+**Print at 100% / Actual size.** Check the output dimensions and print a
+test copy before distributing a batch. Scaling, photocopying, lighting and
+dark artwork can affect [watermark readability](WATERMARK_READABILITY_REQUIREMENTS.md).
+If a test scan fails, try separate seal pages.
 
 ### Edit individual pages
 
-Choose **Edit page layouts**, select a thumbnail and change **Seal on this
-page**. Pages set to **Default** follow the document layout. For example,
-keep the default watermarks on a letter and put a visible QR in an empty
-box on the receipt. Choose **Apply layouts** to keep the changes or
-**Cancel** to discard the edits. Choosing another PDF clears page overrides.
+**The seal covers evidence from the whole page.** The square marks where
+the code prints. Keep a check and its stub together if they share a page.
 
-| Page choice | What to expect |
+1. Choose **Edit page layouts** and select a thumbnail.
+2. Choose **Seal on this page**. **Default** follows the document layout.
+3. Check the preview. Choose **Apply layouts** to keep edits or **Cancel**
+   to discard them. Choosing another PDF clears page overrides.
+
+| Page choice | Effect |
 | --- | --- |
-| **Auto-positioned watermark** | QRed looks for a readable watermark on this page. If none fits, you choose the alternative. |
-| **Place a pale watermark** | Position one pale square over the page. Text or graphics can make it unreadable. |
-| **Place a visible QR** | Position one dark square in blank white space. Allow room for its clear border. |
-| **Separate seal pages** | Leave this page unmarked. The appended sheets carry the entire document's signed records. |
-| **Footer on larger paper** | Add three inches below the page while keeping the original content size. |
-| **Footer with smaller content** | Shrink the content to fit the footer on the original paper size. |
+| **Auto-positioned watermark** | QRed searches for a readable position. You choose an alternative if it fails. |
+| **Place a pale watermark** | Place one pale square. Text or graphics can interfere. |
+| **Place a visible QR** | Place one dark square on blank white space. Leave room for the clear border. |
+| **Separate seal pages** | Leave this page unmarked. Extra sheets cover the whole document. |
+| **Footer on larger paper** | Add three inches below the page at the original content size. |
+| **Footer with smaller content** | Shrink the content to keep the original paper size. |
 
-The footer preview shows the minimum number of seal codes for your key.
-The small first-page code opens QRed. Additional page evidence can require
-more seal codes. If the minimum footer cannot fit, QRed identifies the page
-before text recognition starts.
+**Position a square.** Drag to move it. Pull a corner to resize it.
+With keyboard focus, use arrows to move and Shift + arrows to resize.
+**Left**, **Top** and **Size** use points (72 per inch). Leave printer
+margins and space on page one for the navigation QR and verifier address
+when there are no extra sheets.
 
-An **ML-DSA-65** signature needs multiple codes. With that key loaded,
-both manual placements and **Use box** are unavailable. If you already
-placed a square, choose **Edit** for the listed pages and pick another
-layout, such as **Separate seal pages**. QRed keeps your existing choices
-until you change them. A key that allows one code still needs room for the
-page evidence.
+**Check suggested boxes.** Choose **Use box** only if the space is meant
+for a visible code. Choose **Ignore** to keep the layout.
 
-If QRed suggests an empty outlined square, choose **Use box** to place a
-visible QR there or **Ignore** to keep the current layout. Check that the
-box is actually meant for a QR, especially on forms or preprinted paper.
-
-Drag a square to move it or pull its corner to resize it. With the square
-focused, use arrow keys to move it or Shift and arrow keys to resize it.
-You can also enter **Left**, **Top** and **Size** in points (72 per inch).
-Allow for your printer's margins. If you place a square on the first page
-and there are no extra seal sheets, QRed automatically adds a small
-navigation QR and verifier address. Leave blank space outside your square
-for that instruction.
-
-**The whole page is signed.** A square marks where the seal prints.
-For example, if a check and its stub share a page, keep them together
-for verification. The preview uses sample codes. QRed checks the actual
-signed code during sealing.
+The preview uses sample codes. A footer shows the minimum code count.
+The actual signed evidence may need more space. ML-DSA-65 disables manual
+squares and **Use box**. Choose **Edit** to replace existing squares.
 
 ### Fix a layout problem
 
-If a placement fails, QRed opens the affected page with your settings
-intact. Read the reason and adjust that page. For example, enlarge a
-square if the modules are too small. If the evidence needs several codes,
-choose automatic placement or separate seal pages. Use **Next problem**
-to visit other flagged pages.
+QRed opens the affected page with your settings intact.
 
-Choose **Retry** to seal again with your private key. For account sealing,
-choose **Prepare sign-in again** and open a fresh provider link. QRed can
-reuse compatible page preparation for this PDF. It signs the document
-again and starts the download only after sealing succeeds.
+1. Read the reason. Enlarge a small square or switch to automatic placement
+   or separate sheets if the page needs several codes.
+2. Use **Next problem** to check the remaining pages.
+3. Choose **Retry** for a private key. For an account, choose
+   **Prepare sign-in again** and open the new link.
 
 ## Check documents
 
-Choose **Camera** or **File** under **Check document**. The file picker accepts
-PDFs, photos, saved scan ZIPs, ISO mdoc files and single-card
-`.smart-health-card` files. Use the main app for credentials. The standalone
-verifier links there without transferring your file. Select the file again
-in the main app.
+Under **Check document**, choose **Camera** to [capture paper](#capture-paper)
+or **File** for a PDF, photo or saved scan ZIP. For credentials, use the
+[main app](https://qred.org/). If the [standalone verifier](https://qred.org/verify.htm)
+sends you there, select the file again. QRed does not transfer it.
 
-For a local seal, obtain the issuer’s public key independently through a
-trusted channel. In the app or standalone verifier, expand **Optional:
-issuer public key** and choose **Open issuer public key file**. QRed checks
-the key against the signature algorithm automatically. For ML-DSA, use
-`qred-ml-dsa-44-public-key.txt` or `qred-ml-dsa-65-public-key.txt` as
-appropriate. Collect all QR pieces before relying on the result. Account
-seals use bundled authority keys. Unknown authorities remain unverified.
+For a local QRed seal, obtain the public key from a trusted source.
+In the document check, expand **Optional: issuer public key** and choose
+**Open issuer public key file**. QRed detects the algorithm. If you lack
+a key, you may be able to [look it up](#look-up-a-public-key).
 
-An unchanged PDF with a valid final-file receipt, complete authenticated
-ordered records and appropriate trust can finish as **Exact PDF verified**
-without OCR. The result shows **Signer information** directly, with no extra
-review step. The preview shows the page count and lists original pages and
-seal sheets separately only when QRed added sheets. Opening a replacement
-PDF starts a fresh check with the selected trust settings. Replacing the file,
-changing trust or cancelling the check clears the previous file proof.
-Reopening the same selected key file keeps your recorded review decisions.
-Opening a public key rechecks a scanned PDF and keeps the paper available
-for comparison with an mdoc. If QRed could not read the file, open a
-readable PDF to start again. Other PDFs and photos use comparison. A missing
-receipt does not by itself establish tampering. See [final PDF receipts](FINAL_PDF_RECEIPTS.md).
+| Result | What to do |
+| --- | --- |
+| **Exact PDF verified** | Check **Signer information**. The file matches the issued PDF. No text review is needed. |
+| Valid seal on paper or a PDF without an exact match | [Compare the page](#review-results). A missing receipt alone does not prove tampering. |
+| Missing pieces or unknown key | Collect all codes or confirm the key. Treat the result as incomplete until it verifies. |
+| Signature failed | Stop. Check the key with the issuer. Do not rely on the seal. |
 
-### Trust sources
-
-Start with the source named in the result. A verified signature tells you
-which key signed the data. Check separately who controls that key, what
-they may issue and whether the signed values agree with the paper.
-
-| Source | How QRed checks it | What the result means |
-| --- | --- | --- |
-| [Local or remembered public key](#remember-a-signing-key) | Offline, using a file you open or a key you saved in this browser | The key verifies the QRed seal. Confirm its owner independently. A saved label is your own note. |
-| Site’s default public key | The verifier requests it from the site at startup and checks signatures locally | Confirm who controls any configured key. The fallback demo key is public test data and proves no issuer identity. |
-| [QRed account attestations](ACCOUNT_ATTESTATION.md#what-a-seal-attests) | Offline, using the QRed key included in the app | QRed authenticated a Google, Microsoft or Amazon account when sealing. Check the email and provider. A display name alone cannot identify the signer. |
-| [Key in a W3C barcode](#check-a-birth-certificate-qr) | Offline, when the credential supplies a supported `did:key` | The signature covers the indicated fields. Anyone can supply their own key, so check issuer recognition too. |
-| [QRed signed issuer list](TRUSTED_ISSUERS.md) | Local copy, refreshed at startup and hourly while online | Checks the W3C issuer, key, document type and dates. A saved match can describe past authorization. Newer lists require a recent online publication check for current authority. |
-| [`did:web` or cheqd](#look-up-a-public-key) | Online with approval, at the displayed domain or cheqd mainnet resolver | The published key matches a local-key seal or supported W3C credential. The lookup grants no issuing authority. |
-| [GitHub or GitLab](#publish-an-ed25519-key-on-github-or-gitlab) | Online with approval, for local Ed25519 seals | The named account lists the matching public signing key. Public keys can be copied and usernames can change hands. |
-| [VCI Directory](#check-a-smart-health-card) | Offline, using a signed SMART Health Card directory | The issuer address and signing key match the snapshot. Check the retrieval date. Several issuers can share a key. |
-| [SMART Health Card issuer website](EXTERNAL_KEYS.md#smart-health-card-issuer-keys) | Online with approval, for a missing key at an eligible listed issuer | The website supplied the key that verified the card. The issuer name still comes from the directory. This does not confirm current revocation status. |
-| [Universal Verify and issuing jurisdictions](#check-an-iso-mdoc-file) | Offline, using selected mobile license certificates | A recognized authority certified the signing key for this credential type. An imported file cannot prove the holder controls the device. |
-| [Wallet age check](#check-age-18-with-a-wallet) | A supported wallet answers a fresh browser request. QRed verifies the response locally. | The wallet proved control of the device key for a signed 18+ answer. Check issuer recognition separately. This does not identify the person holding the device. |
-| [Mobile license signer revocation lists](TRUSTED_ISSUERS.md#mobile-license-signer-revocations) | Offline, for covered authorities | A listed signer certificate blocks display. A missing or overdue list leaves current status unknown. Individual licenses are outside this check. |
-| [CISA .gov registry](#organization-and-government-domains) | Offline, by registered domain | Identifies the registrant. Multiple agencies may share that domain. |
-| [Research Organization Registry](#organization-and-government-domains) | Offline, by exact domain | Identifies one active organization associated with the domain. Confirm employment and authority separately. |
-| [FDIC BankFind](#organization-and-government-domains) | Offline, by exact website host | Names the bank that reported the host. It cannot confirm an account, payment or who issued a document. |
-
-**About → Offline sources** shows publication or inclusion dates, file
-fingerprints and links to the public copies. A daily maintenance job checks
-these sources for changes. Your device gets reviewed updates with new app releases.
-The signed W3C issuer list updates separately.
-Online key lookups contact only the source you approve for that check.
-
-### Look up a public key
-
-QRed checks available keys first. When a local seal needs a public key,
-you can look it up in the app or standalone verifier. If the seal has no
-identifier, enter a DID supplied through a trusted channel. For Ed25519,
-**Issuer DID or account** also accepts `github:Example` or `gitlab:Example`.
-A short signing key ID alone cannot tell QRed where to look.
-The main app can also offer DID lookup for supported
-W3C birth certificates and license barcodes. If a barcode already supplied
-a working key, expand **Signing key · Check online** to see whether the
-claimed issuer publishes that same key.
-
-1. Check the displayed identifier and destination against a source you
-   already trust. Anyone can print a seal that points to their own website.
-2. Choose **Look up key** to contact the displayed host once. For `did:web`,
-   your browser contacts the domain in the identifier. For cheqd, it asks
-   `resolver.cheqd.net` for that mainnet identifier. For GitHub or GitLab,
-   it sends the username to `api.github.com` or `gitlab.com`, respectively,
-   to retrieve public keys. The host sees your IP address, the requested
-   identifier or path and the time of your request.
-   This could reveal which issuer or document you are checking. Your files,
-   photos and text stay on the device. Choose **Continue offline** to skip
-   the request. You can still open a local public key file for a QRed seal.
-3. Read the source shown with a successful signature match. A GitHub or
-   GitLab match tells you which account currently lists the signing key.
-   Usernames can change or be reassigned. For a W3C
-   barcode, expand **Signing key** to see which published key matched.
-   Confirm separately who controls the identifier and whether the signer
-   may issue the document. A lookup can fail if several keys match, the
-   key changed, the network is unavailable or the site blocks browser
-   requests. Never rely on a failed signature.
-
-The [lookup guide](EXTERNAL_KEYS.md) lists supported identifier and key
-formats. A lookup applies only to this check. Saving a key is optional.
-
-### Remember a signing key
-
-1. Open a QRed seal and check it with a public key file or an approved online lookup.
-2. In **Signer information**, independently confirm the key with the signer.
-   Select **Remember this signing key**, enter a label and select **Save key**.
-3. A later check in this browser can verify signatures from that key offline,
-   even without an issuer identifier. **Your label** is your own note.
-   **Recheck key online** lets you inspect the destination before approving a
-   fresh request. If the seal has no identifier, enter one independently.
-
-A previously saved key can still verify signatures after the publisher removes it.
-Confirm the signer’s current authority separately. A key file you explicitly
-open takes precedence. This option applies to native local-key signatures.
-Account seals, W3C credentials, SMART Health Cards and mdocs keep their own checks.
-
-Anyone using this browser profile can read or edit the list. Choose a
-non-sensitive label. **Finish & clear** leaves saved keys in place.
-Use **Rename** or **Forget** beside a key or open **About QRed → Remembered
-signing keys** to manage the list. Confirm **Forget key** to remove it.
-Clearing site data removes the whole list.
-
-### Organization and government domains
-
-A verified `did:web` key or an eligible Google account seal can also show a
-US government domain registration. QRed uses the installed CISA directory.
-For an address under `wa.gov`, for example, the directory identifies the
-registrant of `wa.gov`. Several agencies may use that domain. Confirm the
-specific office and signer independently. QRed also shows an organization
-when the exact domain has a single active Research Organization Registry
-entry. For example, `dshs.wa.gov` can identify a specific department within
-`wa.gov`. A directory entry does not establish employment or authority.
-An unlisted domain has no effect on the signature check.
-
-For bank websites, QRed shows the institution that reported the exact
-host to FDIC BankFind, along with its FDIC certificate number and the
-directory date. For example, a listing for `www.bank.example` applies only
-to that hostname. QRed does not infer a match for `bank.example` or
-`loans.bank.example`. Confirm the signer separately. A match cannot
-verify a bank account, a payment or a bank's involvement in the document.
-
-### Check a SMART Health Card
-
-Use **Camera** to scan the QR or **File** to open a photo, a single-page PDF
-with the code, or a `.smart-health-card` file containing one credential.
-Use the main QRed app. If a card has several numbered codes, choose
-**Scan next code** or **Choose next file** to collect the rest in any order.
-Finish one card before checking the next.
-
-The signature result identifies the issuer address signed into the card
-and the organization listed for that address in the VCI Directory.
-Several addresses can share a signing key. Check the directory date and
-the date the keys were last retrieved. **Historical key** means the entry
-was retained from an earlier collection. The key may have changed since.
-If QRed cannot find the issuer, the signature remains unchecked.
-
-If the card names a key missing from a listed issuer’s entry, QRed may
-offer **Look up key**. Check the displayed address first. Approval sends
-one request for the issuer's public keys. The site sees your IP address
-and request time and may infer that you
-are checking a health card. The card, its key identifier and patient details
-stay on your device. Choose **Continue offline** to decline. Cancelling
-cannot retract a request already sent. Reopen the card to try again.
-
-A successful online check identifies the website that supplied the key.
-The offline VCI entry for this issuer did not include the key.
-Unknown issuers, historical entries and signature failures get no lookup.
-
-Open **Signed fields** to compare selected values from a verified card.
-The check cannot establish that the person presenting it is the subject,
-confirm medical facts or establish live revocation status. QRed checks
-available revocation entries in the installed copy. Choose **Finish & clear** after checking a card. The original
-file or camera image may still exist on your device.
-
-### Check an ISO mdoc file
-
-Choose **File** and select a binary `.mdoc` or `.cbor` file. QRed accepts
-issuer-signed data (`IssuerSigned`) or a saved response containing one document
-(`DeviceResponse`). It checks the signature, dates and disclosed fields locally.
-A saved file can contain sensitive information, including a portrait.
-
-Open **Disclosed fields** to read the values. If the issuer disclosed a portrait,
-QRed checks its bytes against the digest covered by the issuer's signature.
-The review shows the portrait's byte count. It does not display the image,
-compare faces or check liveness.
-
-Check the issuer trust result separately. Anyone can create a signing certificate.
-QRed recognizes an issuer only when the issuing authority, document type and
-disclosed namespaces match the verifier’s trust configuration. The check uses
-your device clock. For supported US mobile driver’s licenses, a match can show
-**Universal Verify**, its list version, publication date, the date QRed checked
-that copy for inclusion and the recorded certificate source.
-
-The current release checks selected mobile license authorities from two sources.
-
-- **Universal Verify** covers Arizona, Arkansas, California, Georgia, Hawaii,
-  Montana, New Mexico, North Dakota, Oklahoma, Virginia and West Virginia.
-- **Direct publications** cover Colorado, Georgia, Illinois, Ohio and Puerto
-  Rico. QRed shows the jurisdiction and publication month when available.
-
-QRed counts a certificate only once across sources. It checks the installed
-copy without contacting the publisher. QRed does not use AAMVA’s Digital
-Trust Service. A jurisdiction can issue several versions of a credential,
-and coverage can differ across app releases.
-**Issuer authority unknown** can mean the issuer or the disclosed fields fall
-outside the supported set, even when the signature checks out.
-
-Open **About QRed → Offline sources → Offline issuer list for mobile licenses** to inspect the
-installed list’s dates and SHA-256 digest. The links there let you compare
-it to the public files when online. An offline device keeps its copy until it
-loads a newer QRed release. The dates describe the list, not the validity of
-a specific license.
-A copied file gives the same issuer signature result as the original. Holder
-possession and the individual license’s status remain unchecked in a file import.
-
-For a covered issuer, QRed checks the document signer certificate against
-a signed list included with this release. A listed certificate blocks display
-of the signed information, including a wallet age result. An unlisted signer
-may have been revoked since publication. Check **About QRed → Offline sources
-→ Mobile license signer revocations** for dates. Missing or outdated lists
-leave current status unknown. For example, this release includes an Illinois
-issuer certificate but no Illinois signer revocation list.
-
-To compare paper, choose **Photograph paper** or **Choose page photo or PDF**.
-Under **Open a document file**, choose **Open an mdoc and paper together**
-to select the mdoc and a JPEG, PNG, WebP or PDF in one step.
-If you opened an unsealed page first, choose **Compare this paper with an mdoc**.
-Review one PDF page at a time. When you return to a page, QRed restores
-your place and decisions if the signed fields, orientation, recognized text
-and locations still agree. Rotating a page starts its review again.
-Replacing the paper or clearing the check discards those decisions.
-Check the signed value beside the independent
-page reading, inspect flagged fields and record your decisions. A field can
-agree even when the documents describe different records. Binary and compound
-fields, including portraits, stay outside the text review. Prepare offline
-checking before disconnecting if you will need OCR. **Finish & clear** releases
-the credential, paper and review decisions.
-
-### Check age 18+ with a wallet
-
-If **Check age 18+ with wallet** appears on the home screen, choose it and
-review the request in your wallet. QRed asks for the issuing authority's
-yes/no age-over-18 field. This request does not ask for a name, date of
-birth, portrait or licence number. Your wallet and browser must support
-this presentation format.
-
-Read **Age 18 or older** for the signed **Yes** or **No** answer.
-The device check shows that the wallet controlled the credential's device key
-for this request. Check the issuer trust result separately. The person using
-the wallet has not undergone a separate identity or biometric check by QRed.
-
-A proximity QR displayed by a wallet starts a different exchange and requires a
-compatible proximity reader.
-
-### Check a PDF417 license barcode
-
-In the main app, choose **Camera** to capture the stacked barcode on the
-back of the license, or **File** for a photo or single-page PDF. Include one
-barcode. QRed looks for a supported W3C credential inside it. **No supported
-W3C credential was found** means the barcode alone gave QRed no signed
-fields to verify. It says nothing about whether the license is genuine.
-
-1. Read the signature and issuer results separately. If a key is missing,
-   QRed may offer to [look up the key](#look-up-a-public-key). A failed
-   signature leaves the fields hidden.
-2. Under **Signature coverage**, check which fields the issuer signed.
-   Expand **Outside signature coverage** if it appears. For example, the
-   signature might cover a license number but leave the birth date unsigned.
-3. Under **Compare with paper**, choose **Photograph paper** for the front
-   of the card. For a saved front, choose **Replace page photo or PDF**
-   if the back is already displayed, or **Choose page photo or PDF**.
-   Only signed fields count toward the comparison. Check any flagged digits
-   against the actual card.
-
-This check cannot establish whether the license is currently valid. A
-[mobile license file](#check-an-iso-mdoc-file) uses different issuer checks.
-
-### Check a birth certificate QR
-
-Choose **Camera** in the main app and include the entire certificate with
-one clear QR code or PDF417 barcode. Both can carry the same supported W3C
-birth credential and use the same review. Choose **File** for a photo or
-single-page PDF.
-If the code is too small to read, try **Individual seal** for a close-up.
-With only the barcode in view, you will need to compare the paper yourself.
-
-1. Read the signature result. QRed can use a key inside the barcode or one from
-   the signed issuer list. For an unknown issuer, you may also be able to
-   [look up a public key](#look-up-a-public-key). Anyone can create a key.
-   QRed withholds signed fields until the signature passes.
-2. Check the claimed issuer and its authority to issue birth certificates.
-   A listed organization can still use an unauthorized key or have its
-   authorization suspended or revoked. Check the list's update time.
-   A key can expire after a document was signed. A date inside its former
-   authorization period does not prove when the signature was made.
-   If the list excludes a key for every date, contact the issuer even if
-   the signature matches. A stale, expired or unavailable list cannot
-   establish current authority.
-   QRed's first list has no approved issuers. While online, the app checks for
-   updates at startup and hourly, independently of scans.
-   **Issuer list updated** shows when the authority signed the list.
-   **List checked** shows the last successful check recorded for that
-   copy, when available. **Issuer recognized in saved list** means the
-   signature matches the listed key and the claimed signing date falls
-   within the authorization period for that document type. A missed
-   refresh does not invalidate the signature. Later changes may be missing.
-   If you need current authorization, reconnect and reopen QRed. **Revocation status unavailable** refers to the
-   individual certificate. Check with the issuing office if needed.
-3. After the signature passes, QRed automatically reads the page on your
-   device. When all fields match, **Review summary** opens automatically.
-   The issuer may still be unconfirmed. Choose **View full page** to see the
-   highlights, **Review all fields** to compare by eye, or **Check another
-   document** to clear this check and return home.
-   Otherwise review starts with the first flagged field. If **Signed value**
-   shows 202**3**-10-05 and **Page reading** shows 202**2**-10-05, for
-   example, inspect the year in the close-up. Choose **All page highlights**
-   to see where QRed found values. A missing reading can mean QRed missed
-   the text.
-4. Compare the signed value with the actual print. Choose **No difference**,
-   **Difference found** or **Can't tell**. **Review summary** shows your
-   observations for this check. Expand **Signed fields** to see every value
-   and its reading status. **Review all fields** includes OCR matches too.
-   If QRed cannot read the page, compare one field at a time by eye.
-5. Choose **Finish & clear** before checking another credential.
-
-For a closer look at a YYYY-MM-DD date, choose **Check printed birth date**.
-Tap two opposite corners around the date, then **Read selected date**.
-Compare both readings with the paper. A separate photo supplied here could
-be from a different document. The [fictional W3C example](../tests/fixtures/w3c-birth-certificate/example-1-qr.gif)
-contains only a QR, so it is useful for trying the manual review.
-
-This experimental reader supports [one birth certificate format](ARCHITECTURE.md#birth-certificate-qr).
-It compares the displayed fields only. A matching value could appear in
-the wrong place. QRed cannot issue credentials, authenticate the whole page
-or tell whether someone copied a genuine barcode onto another document.
-Before disconnecting, [prepare the main app for offline use](#offline-and-cleanup).
+Opening a replacement PDF starts a new check with your selected key.
+Changing keys rechecks a readable PDF. Reopening the same selected key
+keeps your review decisions. Replacing the file, changing trust or cancelling
+clears the previous [exact-file result](FINAL_PDF_RECEIPTS.md#lifecycle-and-fallback).
 
 ### Capture paper
 
-For an appendix, scan the small navigation code with the phone camera, then
-all large seals in QRed. Read the whole sheet or use **Individual seal** to
-get closer. After bundle collection, photograph the originals.
+For separate seal sheets, the small navigation QR opens QRed. Scan **all**
+large codes in QRed, one sheet at a time. Choose **Individual seal** for a
+close-up. Once the bundle is complete, photograph the original pages.
 
-Keep four page corners visible in good light on a contrasting background.
-Turn the phone or the paper whichever way gives the clearest view. The guide
-adjusts to the shape of the sheet after its edges settle. On short landscape
-screens, look to the right of the preview for **Capture now**.
+1. Put the page on a contrasting background in good light. Keep all four
+   corners visible. Turn the phone or paper for the clearest view.
+2. Wait for sharp framing or choose **Capture now**. On a short landscape
+   screen, look to the right. Use the flashlight, flash or phone camera
+   if available.
+3. If the image is sideways, choose **Full page → Rotate page**. QRed
+   turns it clockwise and reads it again. This resets decisions for that page.
 
-QRed uses printed QR orientation and a small local text reading to choose
-which way up to show a photo. If it guesses wrong, choose **Rotate page**
-in **Full page** to turn it clockwise and read it again. This resets review
-decisions for that page. Sparse text and independently rotated codes can
-make orientation ambiguous.
+QRed prefers the main rear camera at 1×. It uses the same photo to recover
+the seal and compare the page. [Seal recovery](SCANNER_ACCEPTANCE.md) can
+take up to 60 seconds. You can cancel. Text recognition runs separately.
 
-QRed prefers the main rear camera at 1× when available. Use flashlight,
-flash or the phone-camera fallback when supported. Automatic capture waits
-for sharp framing; **Capture now** overrides readiness, not verification.
-The same retained photo supplies seal recovery and comparison. Still-photo
-recovery has a 60-second budget with cancellation; OCR runs separately.
-QRed can retry a faint seal using the parts it already read from this photo.
-Check flagged text even when the signature is valid.
-See [scanner acceptance](SCANNER_ACCEPTANCE.md).
-
-If a scan fails in **Camera**, tap **Dismiss** to clear the message and
-keep the camera open. Tap **Capture now** when you’re ready to retry.
-**Close** exits the camera.
-
-If you want a copy of the failed photo, choose **Save scan photo** before
-dismissing the message. When available, this saves the original photo and
-capture metadata as a ZIP. Reopen it with the file picker. The ZIP may
-contain sensitive images. See [scan metadata](SCAN_PHOTO_METADATA.md).
+**If the scan fails**, choose **Save scan photo** before dismissing the
+message if you need a copy. The [ZIP](SCAN_PHOTO_METADATA.md) can contain
+sensitive images and capture details. Reopen it with **File**.
+Choose **Dismiss** to retry with **Capture now** or **Close** to exit.
 
 ### Review results
 
-Check **Signer information** before page review or directly on an exact PDF
-result. **Account attestation signed by QRed (qred.org)** means QRed
-signed the account details and a fingerprint of the page. You still need
-to check who signed and what the document says.
+**Check the signer first.** Open **Signer information**, including on an
+exact PDF result. For a local signature, independently confirm the public
+key or full lookup identifier. A short key ID cannot identify the signer.
 
-For each account, compare the full email address with one you already
-trust for the expected signer. A familiar display name can be copied.
-QRed does not independently verify mailbox control for Microsoft or Amazon.
-Even a recognized address cannot establish someone's legal identity or
-authority to sign.
+For an account seal, compare the full email with an address you already
+trust. A display name can be copied. QRed does not independently verify
+Microsoft or Amazon mailbox control. If you answer **No** or **Not sure**,
+contact the signer through a known channel. The answer is optional and
+stays on this device for this check. You can change it in **Review summary**.
 
-When QRed asks **Do you recognize this email address?**, you can choose
-**Yes**, **No** or **Not sure**. If you choose **No** or **Not sure**,
-confirm the address with the signer using contact details you already trust.
-Your answer stays on this device for this check only. QRed keeps it separate
-from seal authentication, file verification and page review decisions.
+**Check the paper.** A valid seal can remain on altered paper. Choose
+**Continue to page review** when offered.
 
-For a local signature, the short key ID helps select a key. Confirm the
-public key or the full lookup identifier through a trusted channel.
+1. **Check the seal against the document** covers signed wording and
+   missing readings recorded at sealing.
+2. **Check for extra text or marks** looks for additions. QRed may return
+   to an earlier page. Inspect every close-up. A logo can look like text.
 
-If the document needs page review, choose **Continue to page review**.
-You can leave the email question unanswered. The **Review summary** shows
-the signer again and lets you add or change your answer.
+| What you see | Text comparison | “Does this look like part of the original document?” |
+| --- | --- | --- |
+| Print agrees, even if text recognition made a mistake | **No difference** | **Looks original** |
+| Changed, missing or extra content | **Difference found** | **Looks added** for an addition |
+| Insufficient detail | **Can't tell** | **Can't tell** |
 
-**Check the seal against the document** takes you through flagged sealed
-wording and missing sealing-time readings across the available pages.
-Then **Check for extra text or marks** takes you through possible additions,
-including extra numbers. QRed may return to an earlier page for this step.
+For **QRed marking**, inspect the code or caption. Compare **Standard caption**
+with “Verify at qred.org” letter by letter. The caption is a printing guide
+outside the signed document text. Zoom in or turn off the highlight if needed.
 
-A seal may authenticate even when paper has changed. Independently read
-wording is compared with signed evidence; inspect flagged, missing and
-additional text. Text comparisons use **No difference**
-when the original document agrees with the sealed text (including when OCR
-invented text); **Difference found** for actual added, changed or missing
-text or unexpected marks; and **Can’t tell** if you cannot decide.
+**Check important numbers even if QRed found no differences.** Blank areas
+and fine details need visual inspection. Open **Text recognition details**
+for the reason, readings and retries. QRed reads the image independently
+before using signed observations to resolve uncertainty.
 
-**Possible extra text** means QRed read something in the photo that it could
-not match to the sealed text. A logo or graphic can look like words. Distant
-highlights get separate close-ups and answers when QRed can locate the words
-individually. Check the highlighted area in each close-up.
+Each answer advances to the next reading, then the summary. Clear
+**Automatically load next** if available to stay on the current reading.
+Use **Previous**, browser **Back** or **Forward** to revisit answers.
+Select the same answer again to clear it. A retake must match the
+authenticated page before QRed replaces the photo.
 
-For possible extra text and unclear lettering over artwork, QRed asks
-**Does this look like part of the original document?** Choose **Looks original**, **Looks added**, or
-**Can’t tell**. The choices retain their left-to-right order and green, red,
-and neutral outlines. In the review summary, **Looks original** counts under
-**No difference**, and **Looks added** counts under **Difference found**.
-These are visual observations, not changes to the seal authentication result.
+The summary records **Looks original** under **No difference** and
+**Looks added** under **Difference found**. Answers do not change signature
+verification. Incomplete pages remain unchecked.
 
-**QRed marking** asks you to inspect a code or the caption beside it. If
-QRed shows **Standard caption**, compare “Verify at qred.org” with the
-printed words, letter by letter. The standard caption is a printing guide.
-It is separate from the signed document text. Choose **Can’t tell** if
-you cannot read it. You can enlarge the close-up and turn off the highlight.
+### Trust sources
 
-Original OCR observations can resolve ambiguity only after independent
-recognition. Signed wording is never a recognition hint.
+Find the source named in the result. Check who controls the key and
+whether the signer may issue this type of document. A valid signature
+alone answers neither question.
 
-Choosing a review answer automatically opens the next reading in this order.
-After the last reading, QRed opens the review summary. Clear the checked
-**Automatically load next** box to stay on each reading instead. Use
-**Previous** or your browser's **Back** button to revisit a reading; browser
-**Forward** returns through the review too. Navigation preserves your answers.
-Selecting an already selected answer clears it and keeps that reading open.
+| Source | How QRed checks it | What a match tells you |
+| --- | --- | --- |
+| [Local or remembered key](#remember-a-signing-key) | Offline, from a file or this browser | The key verifies the seal. A saved label is your own note. |
+| Site's default key | Requested at startup, checked locally | Confirm who controls a configured key. The demo key proves no issuer identity. |
+| [QRed account attestation](ACCOUNT_ATTESTATION.md#what-a-seal-attests) | Offline, with QRed's built-in key | QRed authenticated a Google, Microsoft or Amazon account. Check the full email address. |
+| [Key in a W3C barcode](#read-the-issuer-result) | Offline, with a supported `did:key` | The signature covers the indicated fields. Anyone can supply a key. |
+| [QRed signed issuer list](#read-the-issuer-result) | Saved copy with scheduled online updates | Checks issuer, key, credential type and dates. A saved match may describe past authority. |
+| [`did:web` or cheqd](#look-up-a-public-key) | Online with approval | The domain or mainnet resolver published a matching key for a QRed seal or supported W3C credential. |
+| [GitHub or GitLab](#look-up-a-public-key) | Online with approval, Ed25519 seals only | The account lists the key. Keys can be copied and usernames reassigned. |
+| [VCI Directory](#check-a-smart-health-card) | Offline, signed directory | The issuer address and key match the snapshot. Several issuers can share a key. |
+| [SMART Health Card issuer website](#check-a-smart-health-card) | Online with approval, for an eligible missing key | The site supplied the matching key. The directory supplied the issuer name. |
+| [Universal Verify and issuing jurisdictions](#check-an-iso-mdoc-file) | Offline, selected mobile license certificates | A recognized authority certified the signing key for this credential type. |
+| [Wallet age check](#check-age-18-with-a-wallet) | Fresh wallet request, local verification | The wallet controlled the device key for this signed answer. Confirm issuer trust separately. |
+| [Mobile license signer revocations](TRUSTED_ISSUERS.md#mobile-license-signer-revocations) | Offline, covered authorities only | A listed signing certificate blocks display. This check covers signer certificates only. |
+| [CISA .gov registry](#organization-and-government-domains) | Offline, registered domain | Names the registrant. Several agencies may share it. |
+| [Research Organization Registry](#organization-and-government-domains) | Offline, exact domain | Names a single active organization. Confirm employment separately. |
+| [FDIC BankFind](#organization-and-government-domains) | Offline, exact website host | Names the bank that reported the host. It cannot confirm an account or payment. |
 
-Optional **Text recognition details** appear below the full-page image and
-retake controls. This section starts closed and shows the current
-**Reading n of N**, updating as you navigate. Open it to see why the reading
-was flagged, the raw OCR text and any rereads; these stay on your device.
-Essential inspection guidance remains beside the image.
+Open **About → Offline sources** for dates, file fingerprints and links.
+A [daily job](TRUSTED_ISSUERS.md#public-directories-in-the-verifier-release)
+checks for changes. Reviewed directories and certificates arrive with app
+releases. The signed W3C issuer list updates separately.
 
-Use page navigation, zoom or retake to inspect fine print. A retake must
-match the authenticated page before replacing a capture. Incomplete pages
-remain unchecked; completed review without concerns does not authenticate
-every visible mark. Lossy image references and blank evidence need visual
-inspection. Check important numbers even if OCR has not flagged them.
+### Look up a public key
+
+QRed checks local keys first. For a seal without an identifier, enter a
+DID you obtained independently. For Ed25519, **Issuer DID or account**
+also accepts `github:Example` or `gitlab:Example`.
+
+For eligible W3C barcodes with a missing key, QRed shows the lookup
+directly. If a key already verifies the signature, open
+**Signing key · Check online** to see whether the claimed issuer publishes it.
+
+1. Confirm the identifier and destination independently. Even a plausible
+   website can belong to the sender.
+2. Choose **Continue offline** to decline or **Look up key** for one request.
+   The host sees your IP address, request time and the identifier, path or
+   username. A unique path can identify a document. Your files, photos and
+   recognized text stay on your device.
+3. Check the source beside the signature result. A missing or ambiguous key,
+   a changed listing or a blocked request can prevent a match. Never rely on
+   a failed signature.
+
+The [lookup guide](EXTERNAL_KEYS.md#address-rules) lists destinations
+and supported identifiers. A lookup lasts for this check only.
+
+### Remember a signing key
+
+Only save keys on a trusted browser profile. Anyone using it can read or
+edit your labels.
+
+1. Verify a local-key QRed seal with a public key file or approved lookup.
+2. Confirm the key with the signer. Under **Signer information**, choose
+   **Remember this signing key**.
+3. Enter a non-sensitive label and choose **Save key**.
+
+Later checks can verify a seal offline, even without an identifier. A key
+file you open takes priority. **Your label** is personal. The publisher
+may have removed the key. Choose **Recheck key online** to review the
+destination before deciding whether to contact it.
+
+**Finish & clear** keeps saved keys. Use **Rename** or **Forget** beside
+the key or in **About → Remembered signing keys**. Confirm **Forget key**
+to remove it. Clearing site data removes the list. Account seals and
+other credentials use their own checks.
+
+### Organization and government domains
+
+A verified `did:web` key or eligible Google account seal may also show
+a [directory match](#trust-sources). For example, CISA can identify the
+registrant of `wa.gov` while an exact match for `dshs.wa.gov` can identify
+a particular department.
+
+FDIC BankFind shows the bank, certificate number and directory date.
+A listing for `www.bank.example` covers neither `bank.example` nor
+`loans.bank.example`. No directory match proves the organization issued
+the document. An unlisted domain leaves the signature result unchanged.
+
+## Check credentials
+
+Use [QRed's main app](https://qred.org/). For a barcode, choose **Camera**
+or **File** for a photo or single-page PDF. Capture one barcode at a time.
+Choose **Finish & clear** between credentials.
+
+### Check a SMART Health Card
+
+1. Scan the QR or open a `.smart-health-card` file with one credential.
+   For numbered codes, choose **Scan next code** or **Choose next file**.
+   Collect all parts in any order.
+2. Compare the signed issuer address with the VCI Directory name. Check
+   the directory and retrieval dates. **Historical key** means the key
+   came from an earlier collection.
+3. Open **Signed fields** to inspect the verified values. Confirm separately
+   whose card it is. The signature cannot establish medical facts or live
+   revocation status.
+
+**Missing key.** If the card names a key missing from an eligible issuer's
+directory entry, QRed may offer **Look up key**. Review the address first.
+The issuer can see your IP address and time and may infer a health card
+check. The card, key identifier and patient data stay on your device.
+
+Choose **Continue offline** to decline. Cancelling cannot recall a sent
+request. Reopen the card to retry. Unknown issuers, historical entries and
+failed signatures get no lookup. See [eligibility rules](EXTERNAL_KEYS.md#smart-health-card-issuer-keys).
+
+### Check an ISO mdoc file
+
+1. Choose **File** and open a binary `.mdoc` or `.cbor` file. QRed accepts
+   issuer-signed data (`IssuerSigned`) or a saved `DeviceResponse` with one document.
+2. Check the signature, dates and issuer result. QRed uses your device clock.
+   **Issuer authority unknown** can mean the authority, document type or
+   disclosed fields fall outside the supported set.
+3. Open **Disclosed fields**. For a portrait, QRed checks the signed digest
+   and shows the byte count. It does not display the face or test liveness.
+
+A copied file can pass the same checks. It cannot prove holder possession
+or the current validity of a license.
+
+#### Mobile license coverage
+
+| Source | Selected US issuers in this release |
+| --- | --- |
+| Universal Verify | Arizona, Arkansas, California, Georgia, Hawaii, Montana, New Mexico, North Dakota, Oklahoma, Virginia, West Virginia |
+| Direct publications | Colorado, Georgia, Illinois, Ohio, Puerto Rico |
+
+QRed counts a certificate once across sources. It uses [installed certificates](TRUSTED_ISSUERS.md#mdoc-authority-certificates)
+without contacting publishers or using AAMVA's Digital Trust Service.
+Check the source and available publication dates in the result.
+Coverage can vary by credential version.
+
+Under **About → Offline sources**, check **Offline issuer list for mobile licenses**
+and **Mobile license signer revocations**. A listed signer certificate blocks
+disclosure, including wallet age results. A signer may have been revoked since
+publication. Missing or overdue lists leave current status unknown. For
+example, this release has an Illinois issuer certificate but no Illinois
+signer revocation list.
+
+#### Compare with paper
+
+- **Credential first.** Choose **Photograph paper** or **Choose page photo or PDF**.
+- **Paper first.** For an unsealed page, choose **Compare this paper with an mdoc**.
+- **Both together.** Under **Open a document file**, choose **Open an mdoc and
+  paper together**. Select the mdoc and a JPEG, PNG, WebP or PDF.
+
+Compare each signed value with the print. Matching fields alone cannot link
+two records. Text review skips binary and compound fields such as portraits.
+Review one PDF page at a time. QRed restores decisions when the fields,
+orientation, readings and locations still match. Rotation restarts that page.
+Replacing the paper or clearing the check discards decisions.
+
+### Check age 18+ with a wallet
+
+1. If available, choose **Check age 18+ with wallet** on the home screen.
+2. Review the request in your wallet. QRed requests only the signed age
+   answer. It does not ask for a name, birth date, portrait or license number.
+3. Read **Age 18 or older** and check issuer recognition separately. The
+   device proof applies to this request. It cannot identify the person
+   holding the device.
+
+A proximity QR from a wallet requires a compatible proximity reader.
+
+### Read the issuer result
+
+For **W3C birth certificates and license barcodes**, check the signature
+and the issuer separately. QRed withholds signed fields until the signature
+passes. For a missing key, you may be able to [look it up](#look-up-a-public-key).
+
+| Result | Meaning and next step |
+| --- | --- |
+| **Issuer recognized** | QRed's signed list confirms the issuer and key for this document type. Check individual document status separately. |
+| **Issuer recognized in saved list** | The listed key verified the signature. The claimed signing date falls within its authorization period. Reconnect and reopen QRed to check current authority. |
+| **Issuer authority unconfirmed** | Read the reason. An issuer may be absent, suspended or revoked, or the key or document type may be outside its authorization. Confirm with the issuing office. |
+| **Revocation status unavailable** | QRed cannot tell whether this individual credential was revoked. Ask the issuing office. |
+
+A claimed date cannot establish when a signature was made. Contact the
+issuer if the list excludes the key for every date, even if the signature passes.
+
+QRed checks the [signed list](TRUSTED_ISSUERS.md#synchronization-and-decisions)
+at startup and hourly while online, independently of scans. Its first version
+has no approved issuers. **Issuer list updated** is the list's signing time.
+**List checked** is the last successful check for that copy, when known.
+A missed refresh leaves the signature intact. A stale, expired or unavailable
+list cannot confirm current authority.
+
+### Check a PDF417 license barcode
+
+1. Capture the stacked barcode on the back of the card. **No supported W3C
+   credential was found** means the barcode supplied no supported signed
+   fields. The license may still be genuine.
+2. [Check the issuer result](#read-the-issuer-result). Under **Signature coverage**,
+   check which fields the issuer signed. Expand **Outside signature coverage**
+   for unsigned values, such as a birth date the issuer left out.
+3. Under **Compare with paper**, choose **Photograph paper** for the front.
+   For a saved image, use **Replace page photo or PDF** if the back is
+   displayed, or **Choose page photo or PDF**.
+4. Compare the flagged digits with the actual card. Only signed fields count.
+   This check cannot establish current license validity.
+
+### Check a birth certificate QR
+
+1. Capture the whole certificate with one clear QR or PDF417 barcode.
+   Try **Individual seal** for a close-up. With only the code in view,
+   compare the paper yourself.
+2. [Check the issuer result](#read-the-issuer-result). A valid signature
+   alone cannot establish authority to issue birth certificates.
+3. Compare **Signed value** with the print. If **Page reading** shows
+   202**2**-10-05 for a signed 202**3**-10-05, inspect the year in the
+   close-up. Choose **All page highlights** to locate readings.
+4. Choose **No difference**, **Difference found** or **Can't tell**.
+   If text recognition fails, check the fields by eye.
+
+If all readings match, QRed opens **Review summary** directly. The issuer
+can still be unconfirmed. Use **Signed fields**, **View full page** or
+**Review all fields** to inspect matches. Check the location of each value.
+A copied barcode or a value elsewhere on the page can mislead you.
+
+For a YYYY-MM-DD date, choose **Check printed birth date**. Tap opposite
+corners of the date, then **Read selected date**. Confirm that any separate
+photo shows the same certificate.
+
+QRed reads [one birth certificate profile](ARCHITECTURE.md#birth-certificate-qr).
+It cannot issue certificates or authenticate the whole page. Try the
+[fictional QR](../tests/fixtures/w3c-birth-certificate/example-1-qr.gif)
+for manual review.
 
 ## Offline and cleanup
 
-Prepare each verifier you use while you still have a connection.
+While connected, prepare each verifier you use.
 
-- From the home screen, open **About → Can I use it offline?** and choose
-  **Prepare for offline checking**. This starts preparation and opens the
-  document checker.
-- In the document checker or [standalone verifier](https://qred.org/verify.htm),
-  expand **Prepare for offline checking** and select **Prepare offline checking**.
+- **Home screen.** Open **About → Can I use it offline?** Choose
+  **Prepare for offline checking**. This starts preparation.
+- **Document checker or [standalone verifier](https://qred.org/verify.htm).**
+  Expand **Prepare for offline checking** and choose **Prepare offline checking**.
 
-Wait for **Offline text checking ready** before disconnecting. You can reopen
-that page offline in the same browser while it retains the public files.
-Prepare the main app and standalone verifier separately if you use both.
-Keep the tab open to retain a document and its review decisions. Reloading
-starts a new check. If the browser clears site data, prepare again online.
-Account sealing and optional online key lookup require internet access. Offline copies cannot learn about
-changed trust anchors until updated. Source links may show newer copies
-than the ones installed on your device.
-**Finish & clear** releases temporary evidence and stops workers and the
-camera. It leaves [remembered keys](#remember-a-signing-key) and cached public
-files in place. Your device or browser may retain other copies.
+Wait for **Offline text checking ready** before disconnecting. Reopen the
+same page in the same browser. If it loses the cached files, prepare again
+online. Offline lists may be older than the linked public files.
+Account signing and external key lookup require a connection.
 
-See [security](https://qred.org/security.html) and [privacy](https://qred.org/privacy.html).
+Keep the tab open to retain your review. Reloading starts a new check.
+**Finish & clear** stops the camera and workers and releases temporary
+evidence. Cached public files, [remembered keys](#remember-a-signing-key)
+and copies saved on your device remain.
+
+[Security](https://qred.org/security) · [Privacy](https://qred.org/privacy)

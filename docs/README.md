@@ -1,25 +1,25 @@
 # QRed documentation map
 
-The implementation and reproducible acceptance tests establish actual behavior.
-[Business requirements](../BUSINESS_REQUIREMENTS.md) establish product expectations.
-The [technical specification](../TECHNICAL_SPECIFICATION.md) indexes protocol
-contracts. Investigate disagreements instead of silently changing wire formats
-or weakening tests.
-
-[Documentation inventory](inventory.json) classifies all Markdown documents.
-[Requirements traceability](requirements-traceability.json) maps stable BR
-identifiers to representative existing automated suites and separate manual
-checks. Neither catalog claims test execution, complete coverage or physical reliability.
+| I want to… | Start here |
+| --- | --- |
+| Check or seal a document | [User guide](USER_GUIDE.md) · [Offline setup](USER_GUIDE.md#offline-and-cleanup) |
+| Understand a signer or issuer result | [Trust sources](USER_GUIDE.md#trust-sources) · [W3C issuer results](USER_GUIDE.md#read-the-issuer-result) |
+| Decide what QRed may send or store | [Privacy](https://qred.org/privacy) · [Security and data flows](https://qred.org/security) |
+| Set up or operate a deployment | [Deployment](DEPLOYMENT.md) · [Account setup](ACCOUNT_ATTESTATION.md) · [Registry administration](REGISTRY_ADMIN.md) |
+| Set product expectations or find test evidence | [Business requirements](../BUSINESS_REQUIREMENTS.md) · [Traceability](requirements-traceability.json) |
+| Implement a compatible reader | [Protocol index](../TECHNICAL_SPECIFICATION.md) · [Architecture](ARCHITECTURE.md) |
+| Run or change QRed | [Development quick start](QUICK_START.md) · [Contributor instructions](../AGENTS.md) |
 
 ## Maintenance
 
-Keep a single authoritative contract per subject. Update requirements, user
-guidance, protocol/security contracts and traceability with behavior changes.
-Existing paths are preserved: historical reports are grouped here by status,
-not rewritten as current guidance. Run `make check-docs` to check inventory
-completeness, maintained local link paths, Make targets, requirement IDs and
-test references. It does not verify anchor fragments, remote URLs, semantic
-accuracy or actual test outcomes.
+Use the [editorial guidelines](../AGENTS.md#editorial-guidelines) when changing documentation.
+Resolve discrepancies against the implementation and acceptance tests. Keep the
+[document inventory](inventory.json) and test references current. References alone
+do not establish test results, complete coverage or physical reliability.
+
+Run `make check-docs` to check paths, inventory, Make targets, requirement IDs
+and test references. Check section links, external URLs and technical accuracy
+separately. Historical reports describe earlier work.
 
 ## Catalog
 
@@ -28,20 +28,20 @@ accuracy or actual test outcomes.
 - [REQUIREMENTS.md](../REQUIREMENTS.md) — Stable requirements index
 - [SPECIFICATION.md](../SPECIFICATION.md) — Stable protocol index
 - [TECHNICAL_SPECIFICATION.md](../TECHNICAL_SPECIFICATION.md) — Stable technical index
-- [docs/README.md](README.md) — Documentation map and maintenance policy
+- [docs/README.md](README.md) — Task index and documentation catalog
 
 ### Product
 
-- [BUSINESS_REQUIREMENTS.md](../BUSINESS_REQUIREMENTS.md) — Authoritative product requirements
-- [README.md](../README.md) — Product overview and entry point
+- [BUSINESS_REQUIREMENTS.md](../BUSINESS_REQUIREMENTS.md) — Product requirements and stable BR identifiers
+- [README.md](../README.md) — Product overview and quick start
 - [docs/BDD_DEMO_SCENARIOS.md](BDD_DEMO_SCENARIOS.md) — bdd demo scenarios
-- [docs/BUSINESS_RULES.md](BUSINESS_RULES.md) — business rules
-- [docs/USER_GUIDE.md](USER_GUIDE.md) — User workflows
+- [docs/BUSINESS_RULES.md](BUSINESS_RULES.md) — Operational decisions, layout rules and verification outcomes
+- [docs/USER_GUIDE.md](USER_GUIDE.md) — Sealing, verification, trust sources and offline use
 - [requirements/qr-photo-analyzer.md](../requirements/qr-photo-analyzer.md) — qr photo analyzer
 
 ### Architecture
 
-- [docs/ARCHITECTURE.md](ARCHITECTURE.md) — architecture
+- [docs/ARCHITECTURE.md](ARCHITECTURE.md) — Data flows, module responsibilities and credential profiles
 - [docs/NAPHSIS.md](NAPHSIS.md) — Digital Issuance Framework compatibility and operational gaps
 
 ### Protocol
@@ -58,23 +58,23 @@ accuracy or actual test outcomes.
 
 ### Security
 
-- [docs/ACCOUNT_ATTESTATION.md](ACCOUNT_ATTESTATION.md) — account attestation
+- [docs/ACCOUNT_ATTESTATION.md](ACCOUNT_ATTESTATION.md) — Account setup, trust, session protocol and troubleshooting
 - [docs/EXTERNAL_KEYS.md](EXTERNAL_KEYS.md) — Optional public key lookup, trust limits and provider integration
-- [docs/GOOGLE_ATTESTATION.md](GOOGLE_ATTESTATION.md) — google attestation
+- [docs/GOOGLE_ATTESTATION.md](GOOGLE_ATTESTATION.md) — Google sign-in configuration and compatibility
 - [docs/LICENSING_AND_COMPATIBILITY.md](LICENSING_AND_COMPATIBILITY.md) — licensing and compatibility
-- [docs/REGISTRY_ADMIN.md](REGISTRY_ADMIN.md) — Registry administration, deployment and key recovery
+- [docs/REGISTRY_ADMIN.md](REGISTRY_ADMIN.md) — Offline registry operation, signing and recovery
 
 ### Development
 
 - [.github/pull_request_template.md](../.github/pull_request_template.md) — pull request template
-- [AGENTS.md](../AGENTS.md) — Agent engineering invariants
+- [AGENTS.md](../AGENTS.md) — Engineering invariants and editorial guidelines
 - [docs/CI_SHARDING.md](CI_SHARDING.md) — ci sharding
 - [docs/DEPLOYMENT.md](DEPLOYMENT.md) — Hosting and production deployment
 - [docs/DEVELOPMENT.md](DEVELOPMENT.md) — development
 - [docs/LIVE_DEPLOYMENT_CHECKS.md](LIVE_DEPLOYMENT_CHECKS.md) — live deployment checks
 - [docs/PHOTO_SCAN_BUDGET.md](PHOTO_SCAN_BUDGET.md) — photo scan budget
 - [docs/PHYSICAL_PRINT_BENCHMARK.md](PHYSICAL_PRINT_BENCHMARK.md) — physical print benchmark
-- [docs/QUICK_START.md](QUICK_START.md) — quick start
+- [docs/QUICK_START.md](QUICK_START.md) — Local setup and test commands
 - [docs/REGRESSION_LAB.md](REGRESSION_LAB.md) — regression lab
 - [docs/SCANNER_ACCEPTANCE.md](SCANNER_ACCEPTANCE.md) — scanner acceptance
 - [docs/SCANNER_INTEGRATION_COVERAGE.md](SCANNER_INTEGRATION_COVERAGE.md) — scanner integration coverage

@@ -1,89 +1,105 @@
 # Operating a QRed issuer registry
 
-Use the [registry protocol](TRUSTED_ISSUERS.md) and the [local CLI](../frontend/scripts/issuerRegistry.mjs)
-on an authority-controlled workstation. The host receives public snapshots.
-The authority sets issuer policy, controls signing keys and independently
-communicates public pins and version floors to verifier distributors.
-QRed's release pins authority `qred`, key `qred-registry-2026-01` and
-minimum version 1. The SHA-256 of the original
-[public pin file](../frontend/src/registry/registry-public-pin.json),
-including its CRLF line endings, is
+- **Existing registry** — [Continue with the current journal](#continue-an-existing-registry). Skip the setup example.
+- **New authority** — [Set up an isolated workstation](#set-up-an-isolated-authority).
+- **Lost or compromised authority key** — Stop publishing. Follow [recovery](#loss-or-compromise).
+
+The authority sets issuer policy and controls signing keys. Run the
+[CLI](../frontend/scripts/issuerRegistry.mjs) on its workstation. Send
+only public snapshots to the host.
+
+QRed pins authority `qred`, key `qred-registry-2026-01`, minimum version 1.
+The original [pin file](../frontend/src/registry/registry-public-pin.json)
+with CRLF line endings has SHA-256
 `fe0d282bcf31250c73f9e1e9257ba6348ee1a917f9106b97acc61fbd2fa614df`.
-The [bundled account entry](TRUSTED_ISSUERS.md#bundled-account-issuers)
-uses its own Ed25519 pin.
+[Account attestations](TRUSTED_ISSUERS.md#bundled-account-issuers) use a separate Ed25519 pin.
+
+The shell examples use this function from `frontend/`.
+
+```sh
+issuer_registry() { node scripts/issuerRegistry.mjs "$@"; }
+```
 
 ## Continue an existing registry
 
-**Sign on changes only.** New signatures use schema 3. Keep the current
-journal, pin, private key and authority name. Do not repeat `keygen` or
-`init`. The CLI verifies older signatures with their original deadlines.
-An existing schema 2 or expired schema 1 publication can still be audited and followed by a
-schema 3 publication. The public QRed version 1 has zero credential issuers.
-Letting it expire leaves current credential authority unconfirmed and
-does not affect account attestations or printed seals.
+**Do not repeat `keygen` or `init` to update the list.** Keep the journal,
+pin, private key and authority ID. Sign only on changes or once for migration.
 
-For the first transition, deploy the updated verifier and freshness route
-first. At the next authorized change (or once to migrate an unchanged
-list), review and sign using the existing journal. Verify the new schema
-and version and raise the release floor to the first schema 3 version
-when publishing. A previously cached verifier may need an online reload.
+For routine changes, set `base` to your private working directory and `dir`
+to your journal path. Use your existing key path in place of `$base/a.pem`.
+[Enroll an issuer](#enroll-and-review-an-issuer) or [update an authorization](#authorization-changes).
 
-For an existing Windows VeraCrypt installation:
+### First schema 3 publication
 
-1. While online, prepare the reviewed new release and its dependencies
-   in `frontend` with the pinned Node version. Keep the volume closed.
-2. Turn on airplane mode and disconnect Ethernet before mounting the
-   existing encrypted volume. Inspect its `QRed-Registry` folder.
-   Use its `journal` and `registry-signing-key.pem`. Check `audit`
-   against your protected checkpoint, then review any changes.
-3. Run `validate`, `sign`, `audit` and `export` as below. Confirm the
-   next sequential version, schema 3 and expected issuer list. Copy
-   only the new public JWS out of the volume for publication.
-4. Dismount the volume and verify that its drive is gone before
-   reconnecting. Update the encrypted backup and independent checkpoint.
-   Keep the key, passphrase, journal and container private.
+1. Deploy the updated verifier and [freshness route](TRUSTED_ISSUERS.md#publication-freshness-for-schemas-2-and-3).
+2. Audit the journal. The CLI honors earlier deadlines. Both schema 2 and
+   expired schema 1 lists can migrate.
+3. Review and sign the migration, optionally with the next authorized change.
+4. Verify schema 3 and the next version. Publish with that version as
+   the new minimum. Cached verifiers may need an online reload.
+
+QRed's first public list has no credential issuers. Its expiration leaves
+current issuer authority unconfirmed. Account attestations and printed
+seals are unaffected.
+
+### Existing Windows VeraCrypt volume
+
+1. While online, keep the volume closed. In the reviewed release's
+   `frontend/`, run `npm ci` with [the pinned Node version](../.node-version).
+2. Enable airplane mode and disconnect Ethernet. Then mount the volume.
+3. Find `journal` and `registry-signing-key.pem` in `QRed-Registry`.
+   Compare `audit` with your protected checkpoint before reviewing changes.
+4. Use your existing paths for [review, validation, signing and export](#enroll-and-review-an-issuer).
+   Confirm the next version, schema 3 and expected issuers.
+   Copy out only the public JWS for publication.
+5. Dismount the volume. Verify the drive is gone before reconnecting.
+   Update the encrypted backup and independent checkpoint. Keep the key,
+   passphrase, journal and container private.
 
 ## Set up an isolated authority
 
-Use the release pinned in [`.node-version`](../.node-version) and run
-`npm ci` in `frontend/`. This Node release labels its ML-DSA Web Crypto
-API experimental. Run the CLI on a reviewed installation with encrypted
-storage, a reliable UTC clock and a private filesystem with hard links. Keep
-the journal, backup media and keys outside every checkout and web root.
-The CLI checks the QRed path and Git ancestors and requires owner-only POSIX
-permissions on the journal directory and key. Set restrictive ACLs on Windows.
-The example shell session uses a fictional authority and a new directory.
+Use a reviewed installation with encrypted storage, a reliable UTC clock
+and a private filesystem that supports hard links. Install dependencies
+with `npm ci` in `frontend/` using [the pinned Node version](../.node-version).
+This version labels its ML-DSA Web Crypto API experimental.
+
+Keep the journal, keys and backups outside checkouts and web roots. The CLI
+checks the QRed path and Git ancestors. Restrict the journal directory and
+key to the owner on POSIX. Set restrictive ACLs on Windows. Arrange access
+controls and independent approvals separately. The CLI provides neither
+hardware signing nor administrator authentication.
+
+**New authority only.** This fictional shell example starts in `frontend/`.
+`keygen` creates a new **unencrypted** ML-DSA-65 PKCS#8 PEM. Protect it.
+Only the public `{kid, jwk}` pin goes to standard output.
 
 ```sh
 umask 077
 set -C
-reg() { node scripts/issuerRegistry.mjs "$@"; }
 base="$HOME/fictional-registry"
 mkdir "$base"
 dir="$base/journal"
-reg keygen "$base/a.pem" authority-a > "$base/a-public.json"
-reg init "$dir" fictional-county "$base/a-public.json"
+issuer_registry keygen "$base/a.pem" authority-a > "$base/a-public.json"
+issuer_registry init "$dir" fictional-county "$base/a-public.json"
 ```
 
-`keygen` exclusively creates an unencrypted ML-DSA-65 PKCS#8 PEM and prints the
-public `{kid, jwk}` pin. Protect the PEM as a signing secret. This reference
-CLI has no hardware-backed signing or administrator authentication. Operators
-must implement access controls and independent approvals outside the CLI.
-`init` accepts an optional first version (default 1). Never reuse a sequence
-number from a prior publication of the same authority.
+`init` accepts an optional starting version (default 1) after the pin file.
+Never reuse a published version for the same authority.
 
 ## Enroll and review an issuer
 
-Obtain evidence of legal authority for each jurisdiction and document type,
-domain control, the exact issuer identifier and proof of possession of each
-P-256 key through authenticated independent channels. Confirm the assertion
-method and controller for a web DID. Record evidence, reviewer identities and
-decision rationale in a protected case file outside the public record. No
-credential, photograph or personal document belongs in the journal.
+Verify independently through authenticated channels.
 
-Save a complete issuer object as `$base/issuer.json` according to the protocol.
-For example, the following fictional record uses a public example point.
-Keep it out of any real trust configuration.
+- Confirm legal authority for each jurisdiction and document type.
+- Check domain control and the exact issuer ID.
+- Require proof of possession of each P-256 key.
+- For a web DID, confirm the assertion method and controller.
+
+Protect the evidence, reviewer names and reasons in a separate case file.
+Never journal credentials, photographs or personal documents.
+
+Save the [complete issuer record](TRUSTED_ISSUERS.md#payload-schema) as
+`$base/issuer.json`. **Never trust this fictional example in production.**
 
 ```json
 {
@@ -106,131 +122,137 @@ Keep it out of any real trust configuration.
 
 ```sh
 id=did:web:records.example
-reg add "$dir" "$base/issuer.json"
-reg review "$dir" "$id"
+issuer_registry add "$dir" "$base/issuer.json"
+issuer_registry review "$dir" "$id"
 ```
 
-Compare the full proposal with the current record and the independent evidence.
-After approving, copy the **digest** from that review into the next command.
-The SHA-256 digest binds approval to the exact parsed proposal. A replacement
-proposal with different contents requires a new digest. Pending proposals
-are excluded from publication. Review is procedural and a digest alone
-does not identify the reviewer.
+Compare the full proposal with the current record and independent evidence.
+To approve, replace `REVIEWED_DIGEST` with the review's SHA-256 digest.
+It identifies the exact parsed proposal but cannot identify the reviewer.
 
 ```sh
-reg approve "$dir" "$id" REVIEWED_DIGEST
-reg validate "$dir"
-reg sign "$dir" "$base/a.pem"
-reg export "$dir" "$base/release-1.jws"
-reg audit "$dir"
-reg audit "$dir" 1
+issuer_registry approve "$dir" "$id" REVIEWED_DIGEST
+issuer_registry validate "$dir"
 ```
+
+**Before signing**, check the complete candidate, pending IDs, journal head
+and next version. The CLI excludes pending proposals. Substitute the actual
+version for `1` below. Export to a **new** file.
+
+```sh
+issuer_registry sign "$dir" "$base/a.pem"
+issuer_registry audit "$dir"
+issuer_registry audit "$dir" 1
+issuer_registry export "$dir" "$base/release-1.jws"
+```
+
+`sign` assigns the next version and UTC time. It verifies the signature
+against the selected pin before recording it. `export` requires a new
+signature after approved changes or authority rotation.
 
 ## Publish and maintain the list
 
-1. Check the complete candidate, pending IDs, journal head and sequence.
-   `sign` assigns the next version and UTC issue time. It verifies the JWS
-   against the selected authority pin before recording it. `export` writes
-   only the latest approved signed result to a **new** file. Approved
-   changes and authority rotation require signing again.
-2. Deliver the public pin, authority name and minimum accepted version to
-   distributors over an independently authenticated channel. For an isolated
-   build set `registryConfig` in
-   [config.js](../frontend/src/registry/config.js) to
-   `{ authority: "fictional-county", minimumVersion: 1, anchors: [pin] }`
-   with the operator's independently verified public file imported as `pin`.
-   Replace the QRed-specific fingerprint and expected authority in the
-   release tests for that deployment. Build on a separate host. Keep
-   private files outside CI and asset directories.
-3. Publish only the exported bytes at `/registry/issuers.jws` on the app's
-   HTTPS origin, for example by staging that single file at
-   `frontend/public/registry/issuers.jws` before a Cloudflare build. Use
-   atomic releases, no redirects, no authentication and no caching of this
-   path. Verify the downloaded bytes, signature and version independently
-   from a clean client. Check the [freshness route](TRUSTED_ISSUERS.md#publication-freshness-for-schemas-2-and-3),
-   propagation and integrity from outside the serving region. Monitor
-   actual issuer and key expirations. Test an offline restart.
-4. Repeat signing and publication on authorization, key or policy changes.
-   Publish suspensions and revocations promptly. The online freshness
-   service never needs the signing key. Block parallel publishers and compare
-   the journal head immediately before deployment. A publication cannot
-   reach disconnected clients until they synchronize.
+1. Send distributors the verified public pin, authority ID and minimum version
+   over an independently authenticated channel. For the example, import `pin` in
+   [config.js](../frontend/src/registry/config.js). Set `registryConfig` to
+   `{ authority: "fictional-county", minimumVersion: 1, anchors: [pin] }`.
+   Update that deployment's release tests with its fingerprint and authority.
+2. Keep private files out of CI and assets. For Cloudflare, stage only the
+   exported JWS at `frontend/public/registry/issuers.jws` before building
+   on a separate host.
+3. Block parallel publishers. Compare the journal head immediately before
+   deployment. Publish the exact bytes atomically at
+   [`/registry/issuers.jws`](TRUSTED_ISSUERS.md#distribution-and-signature)
+   on the app's HTTPS origin. Disable caching, redirects and authentication
+   on this path. The freshness service needs no signing key.
+4. Verify bytes, signature and version independently from a clean client.
+   Check propagation, integrity and [freshness](TRUSTED_ISSUERS.md#publication-freshness-for-schemas-2-and-3)
+   outside the serving region. Test an offline restart.
+5. Monitor issuer and key expirations. Sign and publish changes to
+   authorization, keys or policy. Publish suspensions and revocations
+   promptly. Disconnected clients must synchronize to receive changes.
 
 ## Authorization changes
 
-Each proposal replaces the previous pending proposal for that ID. Review and
-approve it again, then validate, sign and publish a new version.
+### Changes that require review
 
-- `reg update "$dir" "$base/issuer.json"` stages a complete replacement,
-  including explicit type changes or reinstatement after suspension. Keep
-  prior key IDs, material and start times. Key expiration may be shortened.
-  A retired or revoked key cannot become active again.
-- `reg rotate "$dir" "$id" "$id#one" "$base/next-key.json"` takes one new,
-  currently effective active key object. The proposal retains the old key
-  as retired and caps its expiration at rotation time. For overlap, first
-  add a second key via `update` and later retire the original via `update`.
-- For a compromised key, set `expiresAt` equal to its existing `effectiveAt`
-  in the update. Review and approve, then inspect `validate` before signing.
-  This permanently excludes all signing dates under every alias of that
-  public key across issuers. Retain the reason in private case records.
-  Use fresh material for the replacement. On migration, the CLI converts
-  legacy revoked keys to empty intervals and caps legacy retirements at
-  their first approval of retirement or their earlier expiration.
-- `reg suspend "$dir" "$id"` and `reg revoke "$dir" "$id"` immediately
-  change the approved state and discard pending edits. Publish promptly.
-  Issuer revocation is terminal in this journal. It says nothing about the
-  revocation status of a particular certificate.
+Each proposal replaces any pending edit for that issuer. Repeat
+[review and approval](#enroll-and-review-an-issuer), validate, sign and publish.
+
+| Action | Procedure |
+| --- | --- |
+| Replace a record, change types or reinstate a suspended issuer | Run `issuer_registry update "$dir" "$base/issuer.json"` with the full record. Preserve key IDs, material and start dates. Never extend a key’s expiration. Never reactivate retired or revoked keys. |
+| Rotate a key | Run `issuer_registry rotate "$dir" "$id" "$id#one" "$base/next-key.json"` with one currently effective active key. The old key remains in the record and expires no later than rotation. |
+| Overlap keys | Add a second key with `update`. Retire the first in a later update. |
+| Exclude a compromised key | Set its `expiresAt` equal to its original `effectiveAt` in an update. This permanently excludes every signing date for **all aliases across issuers**. Record the reason privately. Use fresh key material. |
+
+Migration gives legacy revoked keys empty intervals. It caps retired keys
+at the first approved retirement or earlier expiration.
+
+### Immediate changes
+
+**Issuer revocation is permanent in this journal.** It says nothing about
+individual certificate status. Both `issuer_registry suspend "$dir" "$id"` and
+`issuer_registry revoke "$dir" "$id"` immediately change the approved state and discard
+pending edits. Validate, sign and publish promptly.
 
 ## Audit, authority rotation and recovery
 
-Every change creates an exclusively linked, sequential JSON event with UTC
-time, local username, previous digest and SHA-256 checksum. Replay validates
-the chain and signed versions against the historical pins and approved
-records. `audit` prints events and the current head. Supply a version to
-inspect a particular signed payload. Archive original exported JWS files
-and independently retain each head, version, public pin and policy decision
-in immutable storage. A local writer could truncate or rewrite the journal
-and recompute hashes. The CLI provides no external transparency log.
-Replay cost grows with history.
+### Audit the journal
 
-**Rotation within one algorithm.** Generate a new key with a new ID and distribute
-both public pins in a reviewed verifier update before switching. After
-confirming adoption run `reg authority "$dir" "$base/b-public.json"` with
-the new pin, sign with the matching new PEM and publish the next version.
-Verify synchronization, then remove the old pin from new builds and raise
-the version floor. Retain old public pins for archival checks. Retire or
-destroy old private keys under the authority's custody policy.
+`audit` replays the journal and prints events and the current head.
+Pass a version to inspect its signed payload. Each change creates a
+sequential JSON event by exclusive hard link. It records UTC time, local
+username, previous digest and SHA-256 checksum. Replay checks the chain,
+historical pins, signed versions and approved records. Cost grows with history.
 
-**Migrating an ES256 registry.** Continue the existing journal and authority ID.
-Generate a new ML-DSA-65 key with `reg keygen` and a fresh key ID. Prepare a
-verifier release containing just the reviewed ML-DSA-65 pins, with its minimum
-version set to the first planned ML-DSA-65 snapshot. Prepare the snapshot with
-`reg authority`, `sign` and `export` as above. Publish the signed bytes and
-verifier together. A client that updates the verifier first shows trust as
-unavailable until it obtains the new snapshot. Test a successful synchronization
-before disconnecting. Older releases can use their last authenticated ES256
-copy within its signed lifetime.
+A local writer could rewrite or truncate the journal and recompute hashes.
+The CLI has no external transparency log. Archive original JWS files.
+Independently preserve each head, version, public pin and policy decision
+in immutable storage.
 
-Keep old public pins and signed snapshots for historical audit. The CLI replays
-each journal event with its original authority and prevents rotation back to
-ES256 after migration. Before cutover, a legacy operator can request another
-P-256 key explicitly with `reg keygen KEY.pem KID ES256`. Signature migration
-changes neither the credential keys listed in the snapshot nor the proofs
-already printed on documents.
+### Rotation within one algorithm
 
-**Loss or compromise.** Stop publishing, isolate affected systems, notify
-distributors and compare the last verified history against external
-checkpoints. Restore the encrypted journal on clean equipment. Reconcile
-each approval and revocation and test `audit` before resuming. Restore a
-known-safe key from segregated backup only for a loss with no suspected
-exposure. Otherwise generate a fresh key and distribute a mandatory app
-update excluding the compromised pin, with a higher floor. Switch the
-journal's authority key and issue a fresh snapshot. Legacy offline copies
-may still trust the compromised key. Require affected users to obtain the
-updated verifier before relying on results.
+1. Generate a fresh key and ID. Distribute both pins in a reviewed verifier update.
+2. Confirm adoption. Run `issuer_registry authority "$dir" "$base/b-public.json"` with the
+   new pin. Sign the next version with its PEM and publish.
+3. Verify synchronization. Remove the old pin from new builds and raise the
+   version floor. Archive the old public pin. Retire or destroy the old
+   private key under your custody policy.
 
-If the journal is unrecoverable, reauthorize from independently verified
-records in a new journal with a first version above all prior releases.
-Preserve revocations and historical keys. If a trustworthy version ceiling
-cannot be established, use a new authority identifier, new pins and a
-coordinated verifier release. Rehearse restore and failover regularly.
+### Migrating an ES256 registry
+
+Keep the journal and authority ID. Only legacy operators still using ES256
+can rotate to another P-256 key (`issuer_registry keygen KEY.pem KID ES256`).
+
+1. Use `issuer_registry keygen` with a fresh ID for ML-DSA-65.
+2. Prepare a verifier with **only reviewed ML-DSA-65 pins**. Set the minimum
+   version to the first planned ML-DSA-65 snapshot.
+3. Prepare the snapshot with `issuer_registry authority`, `sign` and `export`.
+4. Publish verifier and snapshot together. Test synchronization before disconnecting.
+
+A verifier updated first shows trust as unavailable until it receives the
+snapshot. Older clients can use cached ES256 lists within their signed
+lifetime. Keep historical pins and snapshots for audit. The CLI replays
+each event under its original authority and prevents rollback to ES256.
+Migration preserves listed credential keys and printed proofs.
+
+### Loss or compromise
+
+Stop publishing. Isolate affected systems and notify distributors.
+Compare the last verified history with independent checkpoints.
+
+- **Recoverable journal** — Restore the encrypted journal on clean equipment.
+  Reconcile every approval and revocation. Test `audit` before resuming.
+- **Lost key with no suspected exposure** — Restore a known-safe key from
+  segregated backup.
+- **Possible exposure** — Generate a fresh key. Distribute a mandatory
+  verifier update excluding the compromised pin with a higher version floor.
+  Switch the journal's authority key and issue a fresh snapshot. Offline
+  copies may still trust the compromised key. Require the update before use.
+- **Unrecoverable journal** — Reauthorize from independently verified records.
+  Start above every prior version. Preserve revocations and historical keys.
+  If you cannot establish the highest prior version, coordinate a verifier
+  release with a new authority ID and new pins.
+
+Rehearse restore and failover regularly.
