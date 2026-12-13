@@ -125,7 +125,6 @@ function App() {
             <button type="button" className="qred-method qred-method-primary" onClick={() => navigate("camera")}><AppIcon name="camera" /><span>Camera</span></button>
             <button type="button" className="qred-method" onClick={() => choosePhoto(true)}><AppIcon name="file" /><span>File</span></button>
           </div>
-          {supportsMdocWallet() && <button type="button" className="qred-resume" onClick={requestWallet}>Check age 18+ with wallet</button>}
           {mobile && <p className="qred-mobile-security">Use airplane mode for extra security</p>}
           {hasCheck && <button type="button" className="qred-resume" onClick={() => navigate("check")}>Return to document check</button>}
         </section>
@@ -179,7 +178,8 @@ function App() {
       </section>}
 
       <section data-qred-view="about" hidden={route !== "about"}>
-        <AboutQRed onPrepareOffline={prepareOffline} />
+        <AboutQRed onPrepareOffline={prepareOffline} hasCheck={hasCheck}
+          onRequestWallet={supportsMdocWallet() ? requestWallet : undefined} />
       </section>
     </div>
   </main>;

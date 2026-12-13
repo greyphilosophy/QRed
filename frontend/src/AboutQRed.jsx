@@ -1,7 +1,7 @@
 import { RememberedKeys } from "./personal/RememberedKeys.jsx";
 import { OfflineSources } from "./registry/OfflineSources.jsx";
 
-export function AboutQRed({ onPrepareOffline }) {
+export function AboutQRed({ onPrepareOffline, onRequestWallet, hasCheck }) {
   return <article className="qred-about-content">
     <h1>What is QRed?</h1>
     <p className="qred-intro">QRed helps you spot changes to a document’s text—even after it’s printed.</p>
@@ -29,6 +29,11 @@ export function AboutQRed({ onPrepareOffline }) {
         <p>You can check documents offline with the required resources and public keys already available. Online key lookup and account sealing require an internet connection.</p>
         <button type="button" className="qred-secondary-action" onClick={onPrepareOffline}>Prepare for offline checking</button>
       </details>
+      {onRequestWallet && <details><summary>Wallet age check (experimental)</summary>
+        <p>Use your mobile driver’s license to show whether you’re 18 or older. QRed asks for a yes or no answer without requesting your birth date.</p>
+        {hasCheck && <p>Starting a wallet check clears your current document check.</p>}
+        <button type="button" className="qred-secondary-action" onClick={onRequestWallet}>Check age 18+ with wallet</button>
+      </details>}
     </div>
     <RememberedKeys />
     <OfflineSources />

@@ -134,13 +134,41 @@ it("identifies the exact bundled issuer list and its license in About QRed witho
   expect(fetch).toHaveBeenCalledTimes(requests);
 });
 
-it.each([true, false])("checks the requested wallet age claim and gates device authentication (proof %s)", async valid => {
+function startWalletCheck() {
+  fireEvent.click(screen.getByRole("button", { name: "About QRed" }));
+  fireEvent.click(screen.getByText("Wallet age check (experimental)"));
+  expect(requestMdocAgeProof).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Check age 18+ with wallet" }));
+}
+
+it("warns before replacing a document check and preserves it when leaving About", async () => {
+  supportsMdocWallet.mockReturnValue(true);
+  verifyMdoc.mockResolvedValue(result);
+  render(<App />);
+  openFile({ name: "example.mdoc", size: 5, arrayBuffer: async () => new ArrayBuffer(5) });
+  await screen.findByRole("heading", { name: "Issuer signature verified" });
+  fireEvent.click(screen.getByRole("button", { name: "About QRed" }));
+  fireEvent.click(screen.getByText("Wallet age check (experimental)"));
+  expect(screen.getByText(/clears your current document check/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Back", exact: true }));
+  await screen.findByRole("heading", { name: "Issuer signature verified" });
+  expect(requestMdocAgeProof).not.toHaveBeenCalled();
+});
+
+it("omits the wallet option from About on unsupported browsers", () => {
+  supportsMdocWallet.mockReturnValue(false);
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "About QRed" }));
+  expect(screen.queryByText(/wallet age check/i)).toBeNull();
+  expect(screen.queryByText("Check age 18+ with wallet")).toBeNull();
+});
+
+it.each([true, false])("checks the requested wallet age claim from About and gates device authentication (proof %s)", async valid => {
   supportsMdocWallet.mockReturnValue(true);
   requestMdocAgeProof.mockResolvedValue({ ...result, deviceAuthenticated: valid });
   render(<App />);
-  const button = screen.getByRole("button", { name: "Check age 18+ with wallet" });
-  expect(requestMdocAgeProof).not.toHaveBeenCalled();
-  fireEvent.click(button);
+  expect(screen.queryByRole("button", { name: /wallet/i })).toBeNull();
+  startWalletCheck();
   expect(requestMdocAgeProof).toHaveBeenCalledOnce();
   if (valid) {
     await screen.findByRole("heading", { name: "Issuer signature verified" });
@@ -159,9 +187,14 @@ it.each(["Finish & clear", "Back"])("cancels an outstanding wallet request on %s
   let respond;
   requestMdocAgeProof.mockImplementation(() => new Promise(resolve => { respond = resolve; }));
   render(<App />);
-  fireEvent.click(screen.getByRole("button", { name: "Check age 18+ with wallet" }));
+  startWalletCheck();
   const [{ signal }] = requestMdocAgeProof.mock.calls[0];
   fireEvent.click(screen.getByRole("button", { name: action, exact: true }));
+  if (action === "Back") {
+    await screen.findByRole("heading", { name: "What is QRed?" });
+    expect(signal.aborted).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Back", exact: true }));
+  }
   await screen.findByRole("heading", { name: "Check document", exact: true });
   expect(screen.queryByRole("button", { name: "Return to document check" })).toBeNull();
   expect(signal.aborted).toBe(true);
@@ -206,7 +239,7 @@ it.each(["file", "wallet"])("withholds all fields on a revoked signer from a %s"
   requestMdocAgeProof.mockRejectedValue(error);
   render(<App />);
   const requests = fetch.mock.calls.length;
-  if (mode === "wallet") fireEvent.click(screen.getByRole("button", { name: "Check age 18+ with wallet" }));
+  if (mode === "wallet") startWalletCheck();
   else openFile({ name: "example.mdoc", size: 5, arrayBuffer: async () => new ArrayBuffer(5) });
   expect((await screen.findByRole("alert")).textContent).toContain("Signer certificate revoked");
   const check = screen.getByRole("region", { name: "ISO mdoc check" });
