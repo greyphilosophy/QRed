@@ -1,9 +1,9 @@
 import { scanQrImage } from "./scanQrImage.js";
-import { isVcQrText, qredPayloadFromScanResult } from "./qrPayload.js";
+import { isCredentialQrText, qredPayloadFromScanResult } from "./qrPayload.js";
 
-export function footerQrRegions(image, { shouldContinue = () => true, maxAreaFraction = .45 } = {}) {
+export function footerQrRegions(image, { shouldContinue = () => true, maxAreaFraction = .45, coarse = false } = {}) {
   const { data, width, height } = image;
-  const step = Math.max(2, Math.ceil(Math.max(width, height) / 480));
+  const step = Math.max(coarse ? 12 : 2, Math.ceil(Math.max(width, height) / (coarse ? 120 : 480)));
   const cols = Math.ceil(width / step), rows = Math.ceil(height / step);
   const occupied = new Uint8Array(cols * rows);
   for (let row = 0; row < rows; row++) {
@@ -44,10 +44,10 @@ export function footerQrRegions(image, { shouldContinue = () => true, maxAreaFra
   return regions.sort((a, b) => b.width * b.height - a.width * a.height).slice(0, 8);
 }
 
-export function scanFooterSeals(image, { shouldContinue = () => true, onSeal, onCredential, regions } = {}) {
+export function scanFooterSeals(image, { shouldContinue = () => true, onSeal, onCredential, regions, coarse } = {}) {
   if (!shouldContinue()) return [];
   const codes = [], found = new Set();
-  for (const box of regions ?? footerQrRegions(image, { shouldContinue })) {
+  for (const box of regions ?? footerQrRegions(image, { shouldContinue, coarse })) {
     if (!shouldContinue()) break;
     const scale = Math.max(1, Math.ceil(Math.sqrt(box.width * box.height / 2_500_000)));
     const width = Math.ceil(box.width / scale), height = Math.ceil(box.height / scale);
@@ -62,7 +62,7 @@ export function scanFooterSeals(image, { shouldContinue = () => true, onSeal, on
     const code = scanQrImage(data, width, height,
       { tryWatermark: false, maxAttempts: 4, shouldContinue });
     const payload = qredPayloadFromScanResult(code);
-    if (!payload && isVcQrText(code?.data)) onCredential?.(code.data);
+    if (!payload && isCredentialQrText(code?.data)) onCredential?.(code.data);
     if (!payload || found.has(payload)) continue;
     found.add(payload);
     codes.push({ ...code, location: code.location && Object.fromEntries(

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { execFileSync, spawnSync } from "node:child_process";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -161,4 +162,63 @@ test("standalone Vite scripts use the supported runner rather than a removed tra
   assert.equal(result.status, 1, "Retired runner references: " + result.stdout.trim());
   assert.ok(existsSync(join(root, "frontend/scripts/runViteScript.mjs")));
   assert.match(read(".github/workflows/ci.yml"), /node scripts\/runViteScript\.mjs scripts\/prepareWatermarkPrintPack\.mjs/);
+});
+
+test("offline updates propose only that source’s data and leave deployed pins and pending reviews intact", t => {
+  const cwd = mkdtempSync(join(tmpdir(), "qred-registry-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const env = { ...process.env, HOME: cwd, PATH: cwd + ":" + process.env.PATH,
+    GITHUB_REPOSITORY: "local/fixture", GITHUB_SERVER_URL: "https://example.invalid",
+    GITHUB_STEP_SUMMARY: join(cwd, "summary"), GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: "pipe" }).trim();
+  const workflow = read(".github/workflows/mobile-trust.yml");
+  assert.match(workflow, /fail-fast: false/);
+  assert.match(workflow, /node frontend\/scripts\/updateStateMdl.mjs --update/);
+  const script = join(root, "tools/ci/propose_registry.sh");
+  const propose = source => spawnSync("bash", [script, source], { cwd, env, encoding: "utf8" });
+  writeFileSync(join(cwd, "gh"), `#!/bin/bash
+case "$1 $2" in
+  "pr list")
+    if [[ $* != *"select(.isCrossRepository == false)"* ]]; then exit 3; fi
+    if [[ $* == *"--state open"* ]]; then echo "$PENDING"; else echo 0; fi ;;
+  "auth setup-git") ;;
+  "pr create") echo "$*" >> requests ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o755 });
+  git("init", "-b", "main");
+  const dir = "frontend/src/registry/vci";
+  mkdirSync(join(cwd, dir), { recursive: true });
+  const write = (name, data) => writeFileSync(join(cwd, dir, name), data);
+  const data = ["release.json", "vci_snapshot.json", "vci_snapshot.sig"];
+  for (const name of [...data, "vci_snapshot.crt"]) write(name, "original");
+  git("add", "--", dir);
+  git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-m", "baseline");
+  const base = git("rev-parse", "HEAD");
+  git("init", "--bare", "-b", "main", "destination");
+  git("remote", "add", "origin", join(cwd, "destination"));
+  git("push", "origin", "HEAD:main");
+  assert.equal(propose("Vci").status, 0);
+  assert.equal(existsSync(join(cwd, "requests")), false);
+  assert.notEqual(propose("unknown").status, 0);
+  for (const name of data) write(name, "replacement");
+  write("vci_snapshot.crt", "unreviewed");
+  write("release.json", JSON.stringify({ sha256: "a".repeat(64), checkedAt: "yesterday" }));
+  env.PENDING = "automation/registry-vci-pending";
+  assert.equal(propose("Vci").status, 0);
+  assert.equal(git("rev-parse", "HEAD"), base);
+  git("reset", "-q", "HEAD", "--", dir);
+  env.PENDING = "automation/registry-dotgov-another";
+  const result = propose("Vci");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(git("-C", "destination", "rev-parse", "main"), base);
+  const branch = git("-C", "destination", "branch", "--format=%(refname:short)", "--list", "automation/*");
+  assert.match(branch, /^automation\/registry-vci-[0-9a-f]{16,40}$/);
+  assert.equal(git("-C", "destination", "rev-parse", branch), git("rev-parse", "HEAD"));
+  assert.equal(git("diff", "--name-only", base, "HEAD"), data.map(name => dir + "/" + name).join("\n"));
+  assert.ok(readFileSync(join(cwd, "requests"), "utf8").includes("--base main --head " + branch));
+  write("release.json", JSON.stringify({ sha256: "b".repeat(64), checkedAt: "today" }));
+  assert.equal(propose("Vci").status, 0);
+  const branches = git("-C", "destination", "branch", "--list", "automation/registry-vci-*").split("\n");
+  assert.equal(branches.length, 2);
 });

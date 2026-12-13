@@ -17,3 +17,18 @@
 
 /registry/universal-verify/*
   Cache-Control: no-cache
+
+/registry/dotgov/*
+  Cache-Control: no-cache
+
+/registry/state-mdl/*
+  Cache-Control: no-cache
+
+/registry/vci/*
+  Cache-Control: no-cache
+
+/registry/vci/vci_snapshot.sig
+  Content-Type: application/octet-stream
+
+/registry/vci/vci_snapshot.crt
+  Content-Type: application/x-pem-file

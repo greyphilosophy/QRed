@@ -3,7 +3,10 @@
   "suites": {
     "vitest": [
       "frontend/scripts/createAttestationKey.test.js",
+      "frontend/scripts/updateDotGov.test.js",
       "frontend/scripts/updateMobileTrust.test.js",
+      "frontend/scripts/updateStateMdl.test.js",
+      "frontend/scripts/updateVci.test.js",
       "frontend/src/AccountSealForm.test.jsx",
       "frontend/src/App.test.jsx",
       "frontend/src/QrScanner.capture.test.jsx",
@@ -129,6 +132,7 @@
       "frontend/src/qredQr.test.js",
       "frontend/src/qredSealer.test.js",
       "frontend/src/qredVerifier.test.js",
+      "frontend/src/registry/DotGovContext.test.jsx",
       "frontend/src/registry/admin.test.js",
       "frontend/src/registry/protocol.test.js",
       "frontend/src/registry/sync.test.js",
@@ -138,6 +142,8 @@
       "frontend/src/sealFormat.test.js",
       "frontend/src/sealRepacking.test.js",
       "frontend/src/serviceWorkerOffline.test.js",
+      "frontend/src/shc/HealthCardResult.test.jsx",
+      "frontend/src/shc/verify.test.js",
       "frontend/src/signingKeys.test.js",
       "frontend/src/standaloneVerifier.test.js",
       "frontend/src/testHtmlActivityIndicator.test.js",
@@ -246,6 +252,7 @@
       "tests/test_scanner_workflow.py",
       "tests/test_sealing_ocr_acceptance.py",
       "tests/test_selected_photo_upload.py",
+      "tests/test_smart_health_card.py",
       "tests/test_vc_birth_credential.py",
       "tests/test_visual_page_seals.py",
       "tests/test_workshop_photos.py"
@@ -278,7 +285,7 @@
     {
       "path": ".github/workflows/mobile-trust.yml",
       "mode": "scheduled",
-      "purpose": "Check Universal Verify releases and propose validated offline issuer data changes for review."
+      "purpose": "Check Universal Verify, CISA and VCI releases for review and monitor state mobile license certificates for changes."
     },
     {
       "path": "docs/PHYSICAL_PRINT_BENCHMARK.md",
@@ -402,6 +409,7 @@
     "docs/PHYSICAL_PRINT_BENCHMARK.md": {"features":["camera","ocr","qr","verification","watermark"],"levels":["acceptance","physical"],"resources":["physical-equipment"]},
     "frontend/scripts/contentAwareWatermark/probe.mjs": {"features":["pdf","performance","qr","verification","watermark"],"levels":["integration","performance"],"resources":["node","pdf-raster"]},
     "frontend/scripts/createAttestationKey.test.js": {"features":["authentication","tooling"],"levels":["unit"],"resources":["node"]},
+    "frontend/scripts/updateDotGov.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/updateMobileTrust.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/ocrCropRegression/run.mjs": {"features":["ocr","performance","review","verification"],"levels":["integration","performance"],"resources":["external-corpus","native-canvas","node","ocr-model"]},
     "frontend/scripts/prepareWatermarkPrintPack.mjs": {"features":["pdf","qr","sealing","verification","watermark"],"levels":["acceptance","integration"],"resources":["node","pdf-raster"]},
@@ -410,6 +418,8 @@
     "frontend/scripts/verificationImprovements/replayInk.mjs": {"features":["ocr","performance","review","verification"],"levels":["integration","performance"],"resources":["external-corpus","node"]},
     "frontend/scripts/verificationImprovements/replayQr.mjs": {"features":["performance","qr","verification"],"levels":["integration","performance"],"resources":["external-corpus","node"]},
     "frontend/scripts/verificationImprovements/replayReadingOrder.mjs": {"features":["ocr","review","verification"],"levels":["integration"],"resources":["external-corpus","node"]},
+    "frontend/scripts/updateStateMdl.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
+    "frontend/scripts/updateVci.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/AccountSealForm.test.jsx": {"features":["authentication","sealing","ui"],"levels":["integration"],"resources":["dom-emulation","node"]},
     "frontend/src/App.test.jsx": {"features":["authentication","sealing","ui","verification"],"levels":["integration"],"resources":["dom-emulation","node"]},
     "frontend/src/QrScanner.capture.test.jsx": {"features":["camera","qr","ui","verification"],"levels":["integration"],"resources":["dom-emulation","node"]},
@@ -535,6 +545,7 @@
     "frontend/src/qredQr.test.js": {"features":["qr","seal-format"],"levels":["unit"],"resources":["node"]},
     "frontend/src/qredSealer.test.js": {"features":["seal-format","sealing","security"],"levels":["integration"],"resources":["node"]},
     "frontend/src/qredVerifier.test.js": {"features":["seal-format","security","verification"],"levels":["integration"],"resources":["node"]},
+    "frontend/src/registry/DotGovContext.test.jsx": {"features":["authentication","offline","privacy","security","ui","verification"],"levels":["integration","unit"],"resources":["dom-emulation","node"]},
     "frontend/src/registry/admin.test.js": {"features":["privacy","security","verification"],"levels":["integration"],"resources":["node"]},
     "frontend/src/registry/protocol.test.js": {"features":["security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/registry/sync.test.js": {"features":["offline","privacy","review","security","verification"],"levels":["integration","unit"],"resources":["node"]},
@@ -544,6 +555,8 @@
     "frontend/src/sealFormat.test.js": {"features":["authentication","document-bundles","qr","seal-format","sealing","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/sealRepacking.test.js": {"features":["document-bundles","qr","seal-format","sealing","verification"],"levels":["integration"],"resources":["node"]},
     "frontend/src/serviceWorkerOffline.test.js": {"features":["deployment","offline","privacy"],"levels":["integration"],"resources":["node"]},
+    "frontend/src/shc/HealthCardResult.test.jsx": {"features":["offline","privacy","qr","security","ui","verification"],"levels":["integration","unit"],"resources":["dom-emulation","node"]},
+    "frontend/src/shc/verify.test.js": {"features":["offline","privacy","qr","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/signingKeys.test.js": {"features":["authentication","seal-format","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/standaloneVerifier.test.js": {"features":["authentication","deployment","document-bundles","offline","privacy","security","ui","verification"],"levels":["integration"],"resources":["dom-emulation","node"]},
     "frontend/src/testHtmlActivityIndicator.test.js": {"features":["diagnostics","ui"],"levels":["unit"],"resources":["node"]},
@@ -651,6 +664,7 @@
     "tests/test_scanner_workflow.py": {"features":["camera","privacy","qr","ui","verification"],"levels":["e2e"],"resources":["built-app","chromium","poppler","python"]},
     "tests/test_sealing_ocr_acceptance.py": {"features":["ocr","pdf","review","sealing","security","verification"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","ocr-model","python"]},
     "tests/test_selected_photo_upload.py": {"features":["camera","qr","ui","verification"],"levels":["e2e"],"resources":["built-app","chromium","python"]},
+    "tests/test_smart_health_card.py": {"features":["offline","pdf","privacy","qr","security","ui","verification"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","node","ocr-model","pdf-raster","python"]},
     "tests/test_vc_birth_credential.py": {"features":["ocr","offline","pdf","privacy","qr","review","security","ui","verification"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","node","ocr-model","python"]},
     "tests/test_visual_page_seals.py": {"features":["offline","pdf","qr","sealing","verification","watermark"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","poppler","python"]},
     "tests/test_workshop_photos.py": {"features":["camera","qr","security","verification","watermark"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","poppler","python"]},

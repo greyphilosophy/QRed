@@ -1,3 +1,5 @@
+import { MAX_HEALTH_CARD_CHUNKS } from "../shc/limits.js";
+import { isHealthCardScan } from "../qr/qrPayload.js";
 import { inspectFinalPdfReceipt, verifyFinalPdfReceipt } from "../pdf/finalPdfReceipt.js";
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
 import { verifySealCollection } from "../sealCollection.js";
@@ -91,7 +93,8 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
           }
           item.abort.signal.throwIfAborted();
         }
-        let credential, ambiguous = false;
+        const credentials = new Set();
+        let credentialImage;
         item.summary = await scan(item.candidate.fallbackFile, {
           signal: item.abort.signal,
           onProgress: ({ pageNumber, pageCount }) => {
@@ -99,22 +102,28 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
           },
           onSeal: keep,
           onCredential: onCredential && !item.candidate.receiptPresent ? (text, image) => {
-            if (!credential) credential = { text, image };
-            else if (credential.text !== text) ambiguous = true;
+            if (credentials.size <= MAX_HEALTH_CARD_CHUNKS) credentials.add(text);
+            credentialImage ??= image;
           } : undefined,
           onOriginalPage: (seal, image, options) => keep(seal, image, { ...options, originalPage: true }),
         });
         if (!current(item)) return;
-        if (credential && !item.seals.size && item.summary.pageCount === 1 && !item.summary.failedPages.length) {
-          if (ambiguous) {
+        if (credentials.size && !item.seals.size && item.summary.pageCount === 1 && !item.summary.failedPages.length) {
+          const credential = credentials.size === 1 ? credentials.values().next().value : [...credentials];
+          if (isHealthCardScan(credential)) {
+            release();
+            publish(idle());
+            return onCredential(credential, null);
+          }
+          if (credentials.size > 1) {
             release();
             publish({ ...idle(), status: "Multiple credentials found. Scan one barcode at a time." });
             return;
           }
-          await withPdfPageCanvas(credential.image, frame => {
+          await withPdfPageCanvas(credentialImage, frame => {
             release();
             publish(idle());
-            return onCredential(credential.text, frame);
+            return onCredential(credential, frame);
           });
           return;
         }

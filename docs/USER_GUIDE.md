@@ -169,7 +169,8 @@ again and starts the download only after sealing succeeds.
 ## Check documents
 
 Choose **Camera** or **File** under **Check document**. The file picker accepts
-PDFs, photos, saved scan ZIPs and ISO mdoc files. Start with the document.
+PDFs, photos, saved scan ZIPs, ISO mdoc files and single-card
+`.smart-health-card` files. Start with the document.
 For a local seal, obtain the issuer’s public key independently through a
 trusted channel. In the app or standalone verifier, expand **Optional:
 issuer public key** and choose **Open issuer public key file**. QRed checks
@@ -223,6 +224,41 @@ The [lookup guide](EXTERNAL_KEYS.md) lists supported identifier and key
 formats. A lookup applies only to this check. For sensitive or offline
 work, obtain the public key through a trusted channel in advance.
 
+### Government domain names
+
+A verified `did:web` key or an eligible Google account seal can also show a
+US government domain registration. QRed uses the installed CISA directory.
+For an address under `wa.gov`, for example, the directory identifies the
+registrant of `wa.gov`. Several agencies may use that domain. Confirm the
+specific office and signer independently. An unlisted domain has no effect
+on the signature check.
+
+### Check a SMART Health Card
+
+Use **Camera** to scan the QR or **File** to open a photo, a single-page PDF
+with the code, or a `.smart-health-card` file containing one credential.
+Use the main QRed app. If a card has several numbered codes, choose
+**Scan next code** or **Choose next file** to collect the rest in any order.
+Finish one card before checking the next.
+
+The signature result identifies the issuer address signed into the card
+and the organization listed for that address in the VCI Directory.
+Several addresses can share a signing key. Check the directory date and
+the date the keys were last retrieved. **Historical key** means the entry
+was retained from an earlier collection. The key may have changed since.
+An unknown issuer or key means QRed could not check the signature.
+
+Open **Signed fields** to compare selected values from a verified card.
+The check cannot establish that the person presenting it is the subject,
+confirm medical facts or establish live revocation status. QRed checks
+available revocation entries in the installed copy. It does not contact
+the issuer. Choose **Finish & clear** after checking a card. The original
+file or camera image may still exist on your device.
+
+**About QRed → Offline sources** shows each source, release dates, file
+digests and links for independent inspection. Links can lead to newer
+files than a previously prepared offline copy.
+
 ### Check an ISO mdoc file
 
 Choose **File** and select a binary `.mdoc` or `.cbor` file. QRed accepts
@@ -240,7 +276,8 @@ QRed recognizes an issuer only when the issuing authority, document type and
 disclosed namespaces match the verifier’s trust configuration. The check uses
 your device clock. For supported US mobile driver’s licenses, a match can show
 **Universal Verify**, its list version, publication date, the date QRed checked
-that copy for inclusion and the recorded certificate source. No lookup is sent.
+that copy for inclusion and the recorded certificate source. A certificate published directly by
+Colorado or Georgia shows the state source and publication month instead. No lookup is sent.
 **Issuer authority unknown** can mean the issuer or the disclosed fields fall
 outside the supported set, even when the signature checks out.
 

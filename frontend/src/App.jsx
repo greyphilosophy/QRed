@@ -95,7 +95,7 @@ function App() {
 
   function prepareOffline() {
     navigate("check");
-    const details = app.current?.querySelector(".photo-check > details:last-of-type");
+    const details = app.current?.querySelector("[data-offline-preparation]");
     if (details) details.open = true;
     verification.textChecks.prepareOffline().catch(() => {});
   }
@@ -164,7 +164,7 @@ function App() {
       </section>}
 
       <section data-qred-view="check" hidden={route !== "check"} className="qred-check-view">
-        {verification.mdoc?.state !== "verified" && <div className="qred-check-toolbar" aria-label="Add pages to the document check">
+        {verification.mdoc?.state !== "verified" && !["collecting", "verified"].includes(verification.healthCard?.state) && <div className="qred-check-toolbar" aria-label="Add pages to the document check">
           <button type="button" onClick={() => navigate("camera")}><AppIcon name="camera" />Camera</button>
           <button type="button" onClick={() => choosePhoto(true)}><AppIcon name="file" />File</button>
         </div>}

@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
 import { fromBER, PrintableString } from "asn1js";
 import { decode, encode, Tagged } from "cborg";
 import { AttributeTypeAndValue, Certificate, RelativeDistinguishedNames } from "pkijs";
@@ -84,7 +85,7 @@ async function enrolledExample(state = "US-AZ") {
     certificates: [{ format: "pem", source: "https://azmvdnow.gov/certificates/",
       data: "-----BEGIN CERTIFICATE-----\n" + pem + "\n-----END CERTIFICATE-----" }],
   };
-  return { envelope, auth, entry };
+  return { envelope, auth, entry, certificate: base64 };
 }
 
 it("attributes only one verified state IACA chain to its bundled release offline", async () => {
@@ -110,6 +111,29 @@ it("attributes only one verified state IACA chain to its bundled release offline
   const result = await verifyMdoc(encode(envelope), { now });
   expect(result).toMatchObject(unknown);
   expect(result.issuerSource).toBeUndefined();
+  expect(network).not.toHaveBeenCalled();
+});
+
+it("uses the direct state source when the same certificate also appears in Universal Verify", async () => {
+  const { envelope, entry, certificate } = await enrolledExample("US-GA");
+  const bytes = encode(envelope);
+  const ga = mobileTrustData.stateAuthorities.find(row => row.province === "US-GA");
+  const sha256 = createHash("sha256").update(Buffer.from(certificate, "base64")).digest("hex");
+  const record = { ...ga, certificate, sha256, issuerId: entry.issuer_id };
+  const states = vi.spyOn(mobileTrustData, "stateAuthorities", "get").mockReturnValue([record]);
+  const list = vi.spyOn(mobileTrustData, "trustList", "get").mockReturnValue([]);
+  const network = vi.fn(() => { throw Error("Unexpected request"); });
+  vi.stubGlobal("fetch", network);
+  const known = { issuerTrusted: true, issuerName: ga.issuer,
+    issuerSource: { provider: ga.issuer, source: ga.source, publishedMonth: ga.publishedMonth, sha256 } };
+  await expect(verifyMdoc(bytes, { now })).resolves.toMatchObject(known);
+  await expect(verifyMdoc(bytes, { now, trustAnchors: [] })).resolves.toMatchObject({ issuerTrusted: false });
+  // Repeating one state pin in another directory must not make the chain ambiguous.
+  list.mockReturnValue([{ ...entry, name: ga.issuer, certificates: [{ ...entry.certificates[0], source: ga.source }] }]);
+  await expect(verifyMdoc(bytes, { now })).resolves.toMatchObject(known);
+  list.mockReturnValue([]);
+  states.mockReturnValue([{ ...record, sha256: ga.sha256 }]);
+  await expect(verifyMdoc(bytes, { now })).resolves.toMatchObject({ issuerTrusted: false });
   expect(network).not.toHaveBeenCalled();
 });
 

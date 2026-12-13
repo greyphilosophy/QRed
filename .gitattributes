@@ -2,3 +2,7 @@
 frontend/src/registry/registry-public-pin.json -text whitespace=cr-at-eol
 frontend/public/registry/issuers.jws -text
 frontend/src/registry/universal-verify/* -text
+frontend/src/registry/vci/* -text
+frontend/src/registry/vci/*.sig binary
+frontend/src/registry/dotgov/* -text
+frontend/src/registry/state-mdl/* -text

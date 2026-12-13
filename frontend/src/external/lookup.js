@@ -1,4 +1,4 @@
-import { strictUtf8 } from "../byteCodec.js";
+import { parseJson } from "../parseJson.js";
 import { readBounded } from "../registry/transport.js";
 import { assertionKeys } from "./assertionKeys.js";
 import { lookupIdentifier, planNativeLookup, providerDocument, samePlan } from "./providers.js";
@@ -7,23 +7,6 @@ import { accountKeys } from "./sshKeys.js";
 export { planLookup } from "./providers.js";
 const MAX_BYTES = 128 * 1024;
 const TIMEOUT = 10000;
-
-function parseDocument(bytes) {
-  const text = strictUtf8.decode(bytes);
-  const document = JSON.parse(text);
-  // Scan object member names after syntax validation.
-  const objects = [];
-  for (const [part, name] of text.matchAll(/("(?:[^"\\]|\\.)*")\s*(:)?|[{}]/g)) {
-    if (part === "{") objects.push(new Set());
-    else if (part === "}") objects.pop();
-    else if (part.endsWith(":")) {
-      const names = objects.at(-1), field = JSON.parse(name);
-      if (names.has(field)) throw Error("Duplicate field");
-      names.add(field);
-    }
-  }
-  return document;
-}
 
 export async function lookupKeys(plan, { signal } = {}) {
   const request = planNativeLookup(lookupIdentifier(plan));
@@ -38,7 +21,7 @@ export async function lookupKeys(plan, { signal } = {}) {
       mode: "cors", credentials: "omit", referrerPolicy: "no-referrer",
       cache: "no-store", redirect: "error", signal: controller.signal,
     });
-    const body = parseDocument(await readBounded(response, MAX_BYTES));
+    const body = parseJson(await readBounded(response, MAX_BYTES));
     if (request.accountId && (response.headers.get("x-next-page") ||
         /\brel\s*=\s*"?next\b/i.test(response.headers.get("link") ?? ""))) {
       throw Error("Incomplete account key list");

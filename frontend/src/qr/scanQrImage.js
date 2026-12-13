@@ -1,6 +1,6 @@
 import jsQR from "jsqr";
 import { maskQrCode } from "./maskQrCode.js";
-import { qredPayloadFromScanResult, isQRedEntryLink, isQRedSealText, isVcQrText } from "./qrPayload.js";
+import { qredPayloadFromScanResult, isQRedEntryLink, isQRedSealText, isCredentialQrText } from "./qrPayload.js";
 import { filterWatermark, normalizeWatermarkLuminance } from "./watermarkFilter.js";
 import { scanModuleAwareQr } from "./moduleAwareScan.js";
 import { scanPageAlignedImage } from "./pageAlignedScan.js";
@@ -211,7 +211,7 @@ export function scanQrImage(data, width, height, { tryRescaling = true, tryWater
     if (prepared.radius && !preparedWatermark) preparedWatermark = prepared;
     const code = decodePrepared(prepared, width, height, false, shouldContinue);
     attempts++;
-    const credential = onCredential && isVcQrText(code?.data);
+    const credential = onCredential && isCredentialQrText(code?.data);
     if (credential) onCredential(code.data);
     const checkAdjacent = credential && !entryToSkip && hasCorners(code);
     if (!checkAdjacent && usableResult(code)) return code;

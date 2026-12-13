@@ -125,6 +125,35 @@ standalone QR from the low-resolution illustration. The browser tests in
 `tests/test_vc_birth_credential.py` pair the real QR with synthetic print.
 Physical printing and device capture require separate validation.
 
+### SMART Health Cards
+
+The main verifier routes `shc:/` codes through the camera, image and PDF
+scanners. The [card reader](../frontend/src/shc/verify.js) accepts numeric
+encoding of one compact JWS (up to 1,195 characters), or 2–16 numbered
+parts up to 1,191 characters each. Identical repeats contribute once.
+Conflicting parts fail. The file path accepts a single JWS in a
+`.smart-health-card` JSON envelope up to 128 KiB. Partial scans stay
+in memory. The standalone seal verifier directs readers to the main app.
+
+The reader checks canonical Base64url, a bounded raw DEFLATE payload
+(up to 256 KiB inflated), unique JSON members and a protected ES256 header.
+It uses the exact issuer URL and key identifier to select one eligible P-256
+public key from the [VCI snapshot](TRUSTED_ISSUERS.md#smart-health-card-directory).
+It recomputes the public key thumbprint and verifies the original signed
+bytes, then checks the device time against `nbf` and any `exp`. The verifier
+applies cached revocations for the matching key and `vc.rid`, including
+issue-time cutoffs. These local checks cannot confirm current status.
+
+The [display profile](../frontend/src/shc/fields.js) accepts a FHIR 4.0.1
+collection of 1–64 entries with at most one patient. When a patient is
+present, supported Immunization and Observation references must point to
+that patient. The reviewed values come from the signed credential. This
+path performs no medical interpretation, paper OCR comparison, holder
+authentication or sign-in. Only an explicit request reveals signed fields.
+Unknown issuers, failed signatures, unsupported data and revoked cards
+release no patient fields or raw codes. Finishing clears the check and
+invalidates outstanding reads.
+
 ### ISO mdoc
 
 The main app reads binary [ISO/IEC 18013-5:2021](https://www.iso.org/standard/69084.html)
@@ -140,8 +169,9 @@ A deployment can independently install Issuing Authority Certificate Authority
 (IACA) certificates through the [mdoc trust configuration](../frontend/src/mdoc/trustAnchors.json).
 The local configuration starts empty. The verifier also bundles a reviewed
 [Universal Verify snapshot](../frontend/src/registry/universal-verify/release.json).
-Its [selection rules](../frontend/src/mdoc/universalVerify.js) only admit eligible
-US mobile license authorities. Static audit downloads never supply runtime trust.
+Its [selection rules](../frontend/src/mdoc/universalVerify.js) and
+[direct state records](../frontend/src/mdoc/stateMdl.js) only admit eligible
+US mobile license authorities. Identical direct and listed roots count once. Static audit downloads never supply runtime trust.
 An issuer signature can pass with an unrecognized signer. Trust requires a certificate path to a configured
 authority scoped to the document type and all disclosed namespaces. See
 [operator configuration](TRUSTED_ISSUERS.md#mdoc-authority-certificates).

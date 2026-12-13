@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../App.jsx";
-import { trustRelease } from "./mobileTrustData.js";
+import { stateAuthorities, trustRelease } from "./mobileTrustData.js";
 import { MAX_MDOC_BYTES, verifyMdoc } from "./verify.js";
 import { requestMdocAgeProof, supportsMdocWallet } from "./wallet.js";
 
@@ -80,6 +80,23 @@ it("reports the offline list used for a recognized issuer separately from the cr
   expect(check.textContent).toContain("Signer certificate revocation and individual credential status were not checked");
   expect(check.textContent).toContain(issuerSource.source);
   expect(check.querySelector(`a[href="${issuerSource.source}"]`)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(requests);
+});
+
+it("distinguishes the state publication month from the offline certificate check date", async () => {
+  const state = stateAuthorities.find(row => row.province === "US-CO");
+  const source = { ...state, provider: state.issuer, publishedMonth: "2026-07", checkedAt: "2026-09-15T23:59:00Z" };
+  verifyMdoc.mockResolvedValue({ ...result, issuerTrusted: true, issuerName: state.issuer, issuerSource: source });
+  render(<App />);
+  const requests = fetch.mock.calls.length;
+  openFile({ name: "example.mdoc", size: 5, arrayBuffer: async () => new ArrayBuffer(5) });
+  await screen.findByText("Recognized issuer");
+  const check = screen.getByRole("region", { name: "ISO mdoc check" });
+  expect(check.textContent).toContain("Published July 2026");
+  expect(check.textContent).toContain("Checked for this QRed release Sep 15, 2026");
+  expect(check.textContent).toContain(state.source);
+  expect(check.textContent).toContain(state.sha256);
+  expect(check.textContent).not.toContain("Universal Verify");
   expect(fetch).toHaveBeenCalledTimes(requests);
 });
 

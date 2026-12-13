@@ -36,7 +36,7 @@ function open(props = {}) {
   return { preview, still, bitmap, pixelReads, canvas: document.querySelector("canvas") };
 }
 
-it.each(["VC1-R0OR  ABC ", "mdoc:owBjMS4w"])("opens review without displaying the credential or engagement payload %s", async text => {
+it.each(["VC1-R0OR  ABC ", "mdoc:owBjMS4w", "shc:/12345678", "shc:/malformed"])("opens review without displaying the credential or engagement payload %s", async text => {
   const onSealDetected = vi.fn(), onReview = vi.fn();
   const { canvas } = open({ onSealDetected, onReview });
   act(() => camera.live.onResult({ status: "found", text }));
@@ -45,6 +45,17 @@ it.each(["VC1-R0OR  ABC ", "mdoc:owBjMS4w"])("opens review without displaying th
   expect(onSealDetected).toHaveBeenCalledBefore(onReview);
   expect(document.body.textContent).not.toContain(text);
   expect(document.querySelector("video")).toBeNull();
+});
+
+it("passes a multi-code SMART Health Card to review as one scan", () => {
+  const onSealDetected = vi.fn(), onReview = vi.fn();
+  const { canvas } = open({ onSealDetected, onReview });
+  const texts = ["shc:/2/2/20", "shc:/1/2/21"];
+  act(() => camera.live.onResult({ status: "found-multiple", texts }));
+  expect(onSealDetected).toHaveBeenCalledOnce();
+  expect(onSealDetected).toHaveBeenCalledWith(texts, canvas);
+  expect(onReview).toHaveBeenCalledOnce();
+  expect(document.body.textContent).not.toContain("shc:/");
 });
 
 it.each(["manual", "automatic"])("uses native still pixels after unavailable capability discovery during %s capture", async mode => {

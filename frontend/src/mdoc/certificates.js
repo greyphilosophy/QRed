@@ -2,7 +2,7 @@ import { fromBER } from "asn1js";
 import { BasicConstraints, Certificate, CertificateChainValidationEngine } from "pkijs";
 import { decodeBase64Url, encodeBase64Url } from "../byteCodec.js";
 import installedAnchors from "./trustAnchors.json" with { type: "json" };
-import { universalVerifyCandidates } from "./universalVerify.js";
+import { publicMdlCandidates } from "./stateMdl.js";
 
 const MAX_CERTIFICATE_BYTES = 16 * 1024;
 const KEY_USAGE = "2.5.29.15";
@@ -110,7 +110,7 @@ export async function checkDocumentSigner(chain, { docType, namespaces, signed, 
     if (await qualifies(parseCertificate(der), leaf, { signed, now })) matches.push({ issuer: anchor.issuer });
   }
   if (trustAnchors === undefined) {
-    const candidates = universalVerifyCandidates({ docType, namespaces,
+    const candidates = await publicMdlCandidates({ docType, namespaces,
       country: subjectAttribute(leaf, COUNTRY), province: subjectAttribute(leaf, PROVINCE) });
     for (const candidate of candidates) {
       if (await matchesRegistryRoot(candidate, leaf, { signed, now })) matches.push(candidate);

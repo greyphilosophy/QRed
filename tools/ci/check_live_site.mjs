@@ -5,7 +5,8 @@ import { parseArgs } from "node:util";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
-const mobileTrustFiles = ["trust-list.json", "release.json", "LICENSE.txt"].map(file => "registry/universal-verify/" + file);
+import { publicRegistryPaths } from "../../frontend/scripts/publicRegistries.mjs";
+
 const redirects = new Set([301, 302, 303, 307, 308]);
 const sitePages = [
   ["/", "QRed — Check or Seal Documents"],
@@ -31,7 +32,7 @@ export async function reviewedNoticeExpectations() {
     }
   }
   rows.push(...reviewed.generated);
-  for (const path of mobileTrustFiles) {
+  for (const path of publicRegistryPaths) {
     const bytes = await readFile(new URL("../../frontend/src/" + path, import.meta.url));
     rows.push([path, createHash("sha256").update(bytes).digest("hex")]);
   }
@@ -42,7 +43,7 @@ function validateNoticeExpectations(rows) {
   if (!Array.isArray(rows) || !rows.length) throw Error("Missing reviewed notice expectations");
   const paths = new Set();
   for (const [path, sha256] of rows) {
-    if (typeof path !== "string" || (!mobileTrustFiles.includes(path) && !/^(?:(?:THIRD-PARTY-NOTICES|OCR-WORKER-THIRD-PARTY-NOTICES)\.txt|(?:ocr|pdfjs)\/[a-zA-Z0-9_.\/-]+)$/.test(path))
+    if (typeof path !== "string" || (!publicRegistryPaths.includes(path) && !/^(?:(?:THIRD-PARTY-NOTICES|OCR-WORKER-THIRD-PARTY-NOTICES)\.txt|(?:ocr|pdfjs)\/[a-zA-Z0-9_.\/-]+)$/.test(path))
         || path.split("/").some(part => !part || part === "." || part === "..")
         || !/^[0-9a-f]{64}$/.test(sha256 ?? "") || paths.has(path)) {
       throw Error("Invalid reviewed notice expectation");

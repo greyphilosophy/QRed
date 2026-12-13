@@ -380,7 +380,7 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
     {active && !showSigner && retake && <PageCameraCapture pageLabel={pageName(retake)} separateOriginal={Boolean(retake.seal_sheet)} publicKey={publicKey} onClose={() => setRetake(null)}
       seals={seals.filter(seal => decodeSeal(seal)?.document_id === retake.document_id)}
       onCapture={file => { onReplacePhoto?.(retake.document_id, file); selectedByUser.current = true; setSelected(retake.document_id); }} />}
-    <details><summary>Prepare for offline checking</summary>
+    <details data-offline-preparation><summary>Prepare for offline checking</summary>
       <p>Load the text reader and PDF checking code while connected, then keep this tab open. QRed caches public resources, including the issuer list when enabled. Documents stay in this session.</p>
       <button type="button" disabled={snapshot.offlineReady || snapshot.offlinePreparing} onClick={() => checks.prepareOffline().catch(() => {})}>
         {snapshot.offlineReady ? "Offline text checking ready" : "Prepare offline checking"}

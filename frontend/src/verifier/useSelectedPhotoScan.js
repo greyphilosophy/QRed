@@ -1,3 +1,4 @@
+import { isHealthCardScan } from "../qr/qrPayload.js";
 import { useEffect, useRef, useState } from "react";
 import { preparePhotoScanner, scanPhotoInWorker } from "../qr/photoScanClient.js";
 import { readCameraPhotoFile, cameraCaptureFeedback } from "../qr/cameraPhoto.js";
@@ -41,7 +42,8 @@ export function useSelectedPhotoScan({ session, sourceEpoch, publicKey, addSeal,
       const action = cameraCaptureFeedback(
         await scanPhotoInWorker(pixels, { returnPayload: true, publicKey, signal: controller.signal, onStage: progress.stage }), captureDiagnostic);
       if (request !== requestId.current) return;
-      if (action.status === "found-multiple") action.texts.forEach((seal, index) => addSeal(seal, index === 0 ? canvas : null));
+      if (action.status === "found-multiple" && isHealthCardScan(action.texts)) addSeal(action.texts);
+      else if (action.status === "found-multiple") action.texts.forEach((seal, index) => addSeal(seal, index === 0 ? canvas : null));
       else if (action.status === "found") addSeal(action.text, canvas);
       else setNotice(action.message || "No readable seal found. Try another photo.");
       if (action.timedOut && action.message) setNotice(action.message);

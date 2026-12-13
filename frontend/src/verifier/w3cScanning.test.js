@@ -147,3 +147,63 @@ it("keeps two distinct PDF417 credentials out of a single review", async () => {
   const action = await decodePhotoWithRecovery(ctx.getImageData(0, 0, 1000, 760), { returnPayload: true, sealOnly: true });
   expect(action).toMatchObject({ status: "feedback", message: expect.stringContaining("Multiple credentials") });
 });
+
+it("preserves numeric SMART Health Card segments from camera, photo and a one-page PDF", async () => {
+  const text = "shc:/" + "1234567890".repeat(120);
+  const image = await loadImage(await QRCode.toBuffer(text, { width: 420 }));
+  const context = createCanvas(420, 420).getContext("2d");
+  context.drawImage(image, 0, 0);
+  const frame = context.getImageData(0, 0, 420, 420);
+  const scanner = createQrFrameScanner({ sealOnly: true });
+  const action = { status: "found", text };
+  expect(qrFrameAction(frame, scanner(frame.data, 420, 420), { returnPayload: true })).toEqual(action);
+  expect(await decodePhotoWithRecovery(frame, { returnPayload: true })).toEqual(action);
+
+  const pdf = await PDFDocument.create();
+  pdf.addPage([250, 250]).drawImage(await pdf.embedPng(context.canvas.toBuffer("image/png")),
+    { x: 20, y: 20, width: 210, height: 210 });
+  vi.stubGlobal("ImageData", ImageData);
+  vi.stubGlobal("document", { createElement: () => createCanvas(1, 1) });
+  const onComplete = vi.fn(), onCredential = vi.fn();
+  const check = createPdfFileCheck({ onCredential, onComplete });
+  try {
+    await check.openFile(new Blob([await pdf.save()], { type: "application/pdf" }));
+    expect(onCredential).toHaveBeenCalledWith(text, null);
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(check.hasSource()).toBe(false);
+  } finally { check.dispose(); }
+}, 15000);
+
+// Adjacent codes with identical module sizes confuse the whole-frame finder.
+// Exercise the coarser retry and keep unrelated cards out of one review.
+it.each(["chunk", "other"])("checks an adjacent SMART Health Card %s before routing a page", async kind => {
+  const texts = ["shc:/1/2/2021", kind === "chunk" ? "shc:/2/2/2122" : "shc:/2122"];
+  const context = createCanvas(600, 400).getContext("2d");
+  context.fillStyle = "white";
+  context.fillRect(0, 0, 600, 400);
+  for (const [index, text] of texts.entries()) {
+    context.drawImage(await loadImage(await QRCode.toBuffer(text, { width: 240 })), 20 + 320 * index, 80);
+  }
+  const frame = context.getImageData(0, 0, 600, 400);
+  const action = await decodePhotoWithRecovery(frame, { returnPayload: true });
+  if (kind === "chunk") expect(action).toEqual({ status: "found-multiple", texts: expect.arrayContaining(texts) });
+  else expect(action).toMatchObject({ status: "feedback", message: expect.stringContaining("Multiple credentials") });
+
+  const pdf = await PDFDocument.create();
+  pdf.addPage([300, 200]).drawImage(await pdf.embedPng(context.canvas.toBuffer("image/png")),
+    { x: 0, y: 0, width: 300, height: 200 });
+  vi.stubGlobal("ImageData", ImageData);
+  vi.stubGlobal("document", { createElement: () => createCanvas(1, 1) });
+  const onComplete = vi.fn(), onCredential = vi.fn();
+  const check = createPdfFileCheck({ onCredential, onComplete });
+  try {
+    await check.openFile(new Blob([await pdf.save()], { type: "application/pdf" }));
+    if (kind === "chunk") expect(onCredential).toHaveBeenCalledWith(expect.arrayContaining(texts), null);
+    else {
+      expect(onCredential).not.toHaveBeenCalled();
+      expect(check.getSnapshot().status).toContain("Multiple credentials");
+    }
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(check.hasSource()).toBe(false);
+  } finally { check.dispose(); }
+}, 15000);

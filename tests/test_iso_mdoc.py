@@ -36,6 +36,21 @@ def test_mobile_issuer_list_provenance_is_available_offline(browser):
         for name in ("trust-list.json", "release.json", "LICENSE.txt"):
             expect(details.locator(f'a[href="/registry/universal-verify/{name}"]')).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        registry = metadata.parents[1]
+        for label, folder, files in (
+            ("SMART Health Card issuers", "vci", ["vci_snapshot.json", "vci_snapshot.sig", "vci_snapshot.crt", "release.json"]),
+            ("US government domains", "dotgov", ["domains.json", "release.json"]),
+            ("State sources for mobile licenses", "state-mdl", ["authorities.json"]),
+        ):
+            section = page.locator("details").filter(has_text=label)
+            section.locator("summary").click()
+            for name in files:
+                expect(section.locator(f'a[href="/registry/{folder}/{name}"]')).to_be_visible()
+            records = json.loads((registry / folder / files[-1]).read_bytes())
+            for record in records if isinstance(records, list) else [records]:
+                expect(section).to_contain_text(record["sha256"])
+                expect(section.locator(f'time[datetime="{record["checkedAt"]}"]').first).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         guard.assert_quiet()
     finally:
         context.close()
