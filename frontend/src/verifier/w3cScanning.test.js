@@ -170,7 +170,7 @@ it("verifies exactly the license fields selected by the W3C index", async () => 
   expect(changed.proofValid).toBe(true);
   expect(changed.fields).toEqual(result.fields);
   expect(changed.unsigned).toContainEqual(expect.objectContaining({ id: "DBB", value: "04191989" }));
-  for (const malformed of [text.replace("ZZ0275", "ZZ0274"), text.replace("DL0041", "DL0042"), text.replace("ZZZZA", "ZZZZB"),
+  for (const malformed of [text.replace("ZZ0275", "ZZ0274"), text.replace("DL0041", "DL0042"),
     text.replace("DADNONE", "DACNONE"), text.replace("DACJOHN", "ZZXJOHN"), text + "X"]) {
     await expect(verifyLicenseCredential(malformed)).rejects.toThrow();
   }

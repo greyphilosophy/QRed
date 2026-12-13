@@ -219,6 +219,17 @@ it("offers no comparison for an ID containing only internal, unknown or empty fi
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it("keeps a damaged credential out of the unsigned comparison even when its directory lengths are valid", async () => {
+  const { barcode } = await signedLicense("did:web:office.example");
+  // The published fixture also fails its special length check if ZZA changes.
+  // A correctly sized ZZ isolates the missing credential field.
+  render(<Check barcode={barcode.replace("ZZZZA", "ZZZZB")} />);
+  fireEvent.click(screen.getByText("Check barcode"));
+  expect(await screen.findByText(/damaged or uses an unsupported credential/)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/AVERY|EXAMPLE|Compare with front of card/);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 const cheqdId = "did:cheqd:mainnet:194f52e8-5e1b-49f0-b396-3b0bddbd5304";
 
 it.each([
