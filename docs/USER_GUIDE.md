@@ -233,10 +233,22 @@ A saved file can contain sensitive information, including a portrait.
 Open **Disclosed fields** to read the values. If the issuer disclosed a portrait,
 QRed checks its bytes against the digest covered by the issuer's signature.
 The review shows the portrait's byte count. It does not display the image,
-compare faces or check liveness. Check the issuer trust result
-alongside them. Anyone can create a signing certificate. QRed recognizes an issuer only when the issuing authority, document
-type and disclosed namespaces match that deployment's trust configuration.
-The standard release ships with an empty list. The check uses your device clock.
+compare faces or check liveness.
+
+Check the issuer trust result separately. Anyone can create a signing certificate.
+QRed recognizes an issuer only when the issuing authority, document type and
+disclosed namespaces match the verifier’s trust configuration. The check uses
+your device clock. For supported US mobile driver’s licenses, a match can show
+**Universal Verify**, its list version, publication date, the date QRed checked
+that copy for inclusion and the recorded certificate source. No lookup is sent.
+**Issuer authority unknown** can mean the issuer or the disclosed fields fall
+outside the supported set, even when the signature checks out.
+
+Open **About QRed → Offline issuer list for mobile licenses** to inspect the
+installed list’s dates and SHA-256 digest. The links there let you compare
+it to the public files when online. An offline device keeps its copy until it
+loads a newer QRed release. The dates describe the list, not the validity of
+a specific license.
 A copied file gives the same issuer signature result as the original. Holder
 possession and revocation status remain unchecked in a file import.
 

@@ -1,8 +1,11 @@
 import { Buffer } from "node:buffer";
+import { fromBER, PrintableString } from "asn1js";
 import { decode, encode, Tagged } from "cborg";
+import { AttributeTypeAndValue, Certificate, RelativeDistinguishedNames } from "pkijs";
 import { afterEach, expect, it, vi } from "vitest";
 import { readFixture } from "../testSupport/fixtureFiles.js";
 import { readCbor } from "./cbor.js";
+import * as mobileTrustData from "./mobileTrustData.js";
 import { verifyMdoc, MAX_MDOC_BYTES } from "./verify.js";
 
 const namespace = "org.iso.18013.5.1";
@@ -28,13 +31,17 @@ function example() {
   return { envelope, document, signed, items, auth };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 it("checks the published Annex D DeviceResponse offline with no trusted issuer installed", async () => {
   const network = vi.fn(() => { throw Error("Unexpected request"); });
   vi.stubGlobal("fetch", network);
   const result = await verifyMdoc(response, { now });
   expect(result).toMatchObject({ docType, issuerTrusted: false, issuerName: null, deviceAuthenticated: false });
+  expect(result.issuerSource).toBeUndefined();
   expect(result.fields).toEqual(expect.arrayContaining([
     { namespace, identifier: "family_name", value: "Doe" },
     { namespace, identifier: "document_number", value: "123456789" },
@@ -46,6 +53,70 @@ it("checks the published Annex D DeviceResponse offline with no trusted issuer i
 it("recognizes the document signer under its independently pinned IACA and permitted scope", async () => {
   const result = await verifyMdoc(response, { now, trustAnchors: [anchor] });
   expect(result).toMatchObject({ issuerTrusted: true, issuerName: anchor.issuer });
+  expect(result.issuerSource).toBeUndefined();
+});
+
+function subject(name, state) {
+  return new RelativeDistinguishedNames({ typesAndValues: [
+    ["2.5.4.3", name], ["2.5.4.6", "US"], ["2.5.4.8", state],
+  ].map(([type, value]) => new AttributeTypeAndValue({ type, value: new PrintableString({ value }) })) });
+}
+
+// Issue a disposable chain for the Annex D public key, preserving the real signed MSO and disclosures.
+async function enrolledExample(state = "US-AZ") {
+  const { envelope, auth } = example();
+  const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const iaca = new Certificate({ schema: fromBER(root).result });
+  iaca.subject = iaca.issuer = subject("Fictional IACA", state);
+  await iaca.subjectPublicKeyInfo.importKey(keys.publicKey);
+  await iaca.sign(keys.privateKey, "SHA-256");
+  const leaf = new Certificate({ schema: fromBER(auth[1].get(33)).result });
+  leaf.subject = subject("Fictional signer", state);
+  leaf.issuer = iaca.subject;
+  await leaf.sign(keys.privateKey, "SHA-256");
+  auth[1].set(33, new Uint8Array(leaf.toSchema().toBER()));
+  const ski = iaca.extensions.find(ext => ext.extnID === "2.5.29.14").parsedValue.valueBlock.valueHexView;
+  const base64 = Buffer.from(iaca.toSchema().toBER()).toString("base64");
+  const pem = base64.slice(0, 64) + "\r\n" + base64.slice(64);
+  const entry = {
+    name: "Arizona Department of Transportation", entity_type: "government",
+    issuer_id: "x509_aki:" + Buffer.from(ski).toString("base64url"),
+    certificates: [{ format: "pem", source: "https://azmvdnow.gov/certificates/",
+      data: "-----BEGIN CERTIFICATE-----\n" + pem + "\n-----END CERTIFICATE-----" }],
+  };
+  return { envelope, auth, entry };
+}
+
+it("attributes only one verified state IACA chain to its bundled release offline", async () => {
+  const { envelope, auth, entry } = await enrolledExample();
+  const network = vi.fn(() => { throw Error("Unexpected request"); });
+  vi.stubGlobal("fetch", network);
+  const list = vi.spyOn(mobileTrustData, "trustList", "get").mockReturnValue([entry]);
+  const { version, publishedAt, checkedAt } = mobileTrustData.trustRelease;
+  const bytes = encode(envelope);
+  await expect(verifyMdoc(bytes, { now })).resolves.toMatchObject({
+    issuerTrusted: true, issuerName: entry.name,
+    issuerSource: { provider: "Universal Verify", version, publishedAt, checkedAt, source: entry.certificates[0].source },
+  });
+  const unknown = { issuerTrusted: false, issuerName: null };
+  await expect(verifyMdoc(bytes, { now, trustAnchors: [] })).resolves.toMatchObject(unknown);
+  list.mockReturnValue([entry, entry]);
+  await expect(verifyMdoc(bytes, { now })).resolves.toMatchObject(unknown);
+  list.mockReturnValue([{ ...entry, issuer_id: "x509_aki:" + "A".repeat(27) }]);
+  await expect(verifyMdoc(bytes, { now })).resolves.toMatchObject(unknown);
+  list.mockReturnValue([entry]);
+  const leaf = auth[1].get(33);
+  leaf[leaf.length - 1] ^= 1;
+  const result = await verifyMdoc(encode(envelope), { now });
+  expect(result).toMatchObject(unknown);
+  expect(result.issuerSource).toBeUndefined();
+  expect(network).not.toHaveBeenCalled();
+});
+
+it("withholds attribution when the authority and a valid chain belong to different states", async () => {
+  const { envelope, entry } = await enrolledExample("US-CA");
+  vi.spyOn(mobileTrustData, "trustList", "get").mockReturnValue([entry]);
+  await expect(verifyMdoc(encode(envelope), { now })).resolves.toMatchObject({ issuerTrusted: false, issuerName: null });
 });
 
 it.each([

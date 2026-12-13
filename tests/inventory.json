@@ -3,6 +3,7 @@
   "suites": {
     "vitest": [
       "frontend/scripts/createAttestationKey.test.js",
+      "frontend/scripts/updateMobileTrust.test.js",
       "frontend/src/AccountSealForm.test.jsx",
       "frontend/src/App.test.jsx",
       "frontend/src/QrScanner.capture.test.jsx",
@@ -26,6 +27,7 @@
       "frontend/src/finalPdfReceiptFormat.test.js",
       "frontend/src/mdoc/MdocResult.test.jsx",
       "frontend/src/mdoc/paperFields.test.js",
+      "frontend/src/mdoc/universalVerify.test.js",
       "frontend/src/mdoc/verify.test.js",
       "frontend/src/mdoc/wallet.test.js",
       "frontend/src/ocrBaseline.test.js",
@@ -274,6 +276,11 @@
       "purpose": "Review npm registry advisories against both lockfiles, separating frontend production and development scopes; also runnable on demand."
     },
     {
+      "path": ".github/workflows/mobile-trust.yml",
+      "mode": "scheduled",
+      "purpose": "Check Universal Verify releases and propose validated offline issuer data changes for review."
+    },
+    {
       "path": "docs/PHYSICAL_PRINT_BENCHMARK.md",
       "mode": "physical",
       "purpose": "Manual printer/phone acceptance protocol; digital tests do not establish its outcome."
@@ -391,9 +398,11 @@
   },
   "classifications": {
     ".github/workflows/dependency-audit.yml": {"features":["security","tooling"],"levels":["acceptance"],"resources":["node","public-network"]},
+    ".github/workflows/mobile-trust.yml": {"features":["offline","security","tooling"],"levels":["acceptance"],"resources":["node","public-network"]},
     "docs/PHYSICAL_PRINT_BENCHMARK.md": {"features":["camera","ocr","qr","verification","watermark"],"levels":["acceptance","physical"],"resources":["physical-equipment"]},
     "frontend/scripts/contentAwareWatermark/probe.mjs": {"features":["pdf","performance","qr","verification","watermark"],"levels":["integration","performance"],"resources":["node","pdf-raster"]},
     "frontend/scripts/createAttestationKey.test.js": {"features":["authentication","tooling"],"levels":["unit"],"resources":["node"]},
+    "frontend/scripts/updateMobileTrust.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/ocrCropRegression/run.mjs": {"features":["ocr","performance","review","verification"],"levels":["integration","performance"],"resources":["external-corpus","native-canvas","node","ocr-model"]},
     "frontend/scripts/prepareWatermarkPrintPack.mjs": {"features":["pdf","qr","sealing","verification","watermark"],"levels":["acceptance","integration"],"resources":["node","pdf-raster"]},
     "frontend/scripts/verificationImprovements/auditSavedEvidence.py": {"features":["diagnostics","ocr","review","verification"],"levels":["integration"],"resources":["external-corpus","python"]},
@@ -424,6 +433,7 @@
     "frontend/src/finalPdfReceiptFormat.test.js": {"features":["exact-pdf","pdf","seal-format","sealing","security","verification"],"levels":["unit"],"resources":["node"]},
     "frontend/src/mdoc/MdocResult.test.jsx": {"features":["privacy","review","security","ui","verification"],"levels":["integration","unit"],"resources":["dom-emulation","native-canvas","node"]},
     "frontend/src/mdoc/paperFields.test.js": {"features":["ocr","review","verification"],"levels":["unit"],"resources":["node"]},
+    "frontend/src/mdoc/universalVerify.test.js": {"features":["offline","privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/mdoc/verify.test.js": {"features":["offline","privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/mdoc/wallet.test.js": {"features":["privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/ocrBaseline.test.js": {"features":["ocr","seal-format","sealing","verification"],"levels":["integration","unit"],"resources":["node"]},

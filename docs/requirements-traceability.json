@@ -54,6 +54,8 @@
         "frontend/src/pdf/pageLayouts.test.js",
         "frontend/src/verifier/w3cScanning.test.js",
         "frontend/src/mdoc/MdocResult.test.jsx",
+        "frontend/scripts/updateMobileTrust.test.js",
+        "frontend/src/mdoc/universalVerify.test.js",
         "frontend/src/mdoc/verify.test.js",
         "frontend/src/mdoc/wallet.test.js",
         "frontend/worker/index.test.js",

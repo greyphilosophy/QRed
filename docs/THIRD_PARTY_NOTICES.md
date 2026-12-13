@@ -48,6 +48,14 @@ profile and a direct path to an installed IACA. The reviewed manifest
 includes the installed root license files for these packages and their
 locked dependencies, @noble/hashes, @peculiar/utils and bytestreamjs.
 
+The [Universal Verify trust list](https://github.com/universal-verify/trust-list)
+is a separate data distribution under the [Mozilla Public License 2.0](../frontend/src/registry/universal-verify/LICENSE.txt).
+QRed publishes the [unchanged source JSON](../frontend/src/registry/universal-verify/trust-list.json),
+the original license and [release details](../frontend/src/registry/universal-verify/release.json)
+under `/registry/universal-verify/`. The verifier applies its own scope rules
+in separate files. No executable code from the package is loaded.
+The deployed-site check compares all three public files to the release bytes.
+
 ## Post-quantum signatures
 
 The browser uses the pinned `@noble/post-quantum` package to generate local

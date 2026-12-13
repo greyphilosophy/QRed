@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { MAX_MDOC_BYTES } from "./verify.js";
 import { MdocPaperComparison } from "./MdocPaperComparison.jsx";
+import { MobileTrustInfo } from "./MobileTrustInfo.jsx";
 import "./mdoc.css";
 
 const messages = {
@@ -33,6 +34,8 @@ export function MdocResult({ check, active, onPaper, onFinish }) {
       <p><strong>{result.issuerTrusted ? "Recognized issuer" : "Issuer authority unknown"}</strong><br />
         {result.issuerTrusted ? <>This installation trusts <bdi>{result.issuerName}</bdi> for this document type and the disclosed namespaces.</>
           : "This installation could not establish an authorized issuer for these fields."}</p>
+      {state === "verified" && result.issuerTrusted && result.issuerSource &&
+        <MobileTrustInfo provider={result.issuerSource.provider} release={result.issuerSource} />}
       <p>{fromWallet ? "The wallet proved possession of the device key for this request."
         : "Holder binding was not checked. A saved file can be copied."} Signer certificate revocation and individual credential status were not checked.</p>
       <details><summary>Disclosed fields</summary>

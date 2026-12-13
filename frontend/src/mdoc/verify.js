@@ -173,5 +173,6 @@ export async function verifyMdoc(bytes, { now = Date.now(), trustAnchors, sessio
     check(deviceAuthenticated === true, "device");
   }
   return { docType, fields, issuerTrusted: signer.trusted, issuerName: signer.issuer, deviceAuthenticated,
+    ...(signer.issuerSource && { issuerSource: signer.issuerSource }),
     validFrom: new Date(validity.from).toISOString(), validUntil: new Date(validity.until).toISOString() };
 }

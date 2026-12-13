@@ -1,7 +1,9 @@
 """Exercise the real file picker, issuer signature and signed-element digests offline."""
 import base64
 import io
+import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import expect
@@ -9,6 +11,34 @@ from reportlab.pdfgen.canvas import Canvas
 
 from browser_helpers import BASE_URL, OfflineNetworkGuard, browse_files, prepare_text_for_offline, wait_for_offline_resources
 from fixture_support import fixture_path
+
+
+def test_mobile_issuer_list_provenance_is_available_offline(browser):
+    context = browser.new_context(viewport={"width": 360, "height": 800}, is_mobile=True)
+    try:
+        guard = OfflineNetworkGuard(context)
+        page = context.new_page()
+        page.goto(BASE_URL, wait_until="networkidle")
+        wait_for_offline_resources(page)
+        guard.block()
+        page.get_by_role("button", name="About QRed", exact=True).click()
+        details = page.locator("details").filter(has_text="Offline issuer list for mobile licenses")
+        expect(details.locator("summary")).to_be_visible()
+        details.locator("summary").click()
+        metadata = Path(__file__).resolve().parents[1] / "frontend/build/registry/universal-verify/release.json"
+        release = json.loads(metadata.read_bytes())
+        expect(details).to_contain_text(f"Universal Verify v{release['version']}")
+        dates = details.locator("time")
+        expect(dates).to_have_count(2)
+        for index, key in enumerate(("publishedAt", "checkedAt")):
+            expect(dates.nth(index)).to_be_visible()
+            expect(dates.nth(index)).to_have_attribute("datetime", release[key])
+        for name in ("trust-list.json", "release.json", "LICENSE.txt"):
+            expect(details.locator(f'a[href="/registry/universal-verify/{name}"]')).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        guard.assert_quiet()
+    finally:
+        context.close()
 
 
 def test_import_and_clear_iso_mdoc_offline(browser):
@@ -33,6 +63,7 @@ def test_import_and_clear_iso_mdoc_offline(browser):
         open_file(example)
         expect(result.get_by_role("heading", name="Issuer signature verified")).to_be_visible()
         expect(result).to_contain_text("Issuer authority unknown")
+        expect(result).not_to_contain_text("Universal Verify")
         result.locator("summary").filter(has_text="Disclosed fields").click()
         expect(result.get_by_text("Doe", exact=True)).to_be_visible()
         expect(result).to_contain_text("family_name")
@@ -43,6 +74,7 @@ def test_import_and_clear_iso_mdoc_offline(browser):
         expect(result.get_by_role("alert")).to_be_visible()
         expect(result).not_to_contain_text("Poe")
         expect(result).not_to_contain_text("Issuer signature verified")
+        expect(result).not_to_contain_text("Universal Verify")
         page.wait_for_load_state("networkidle")
         guard.assert_quiet()
     finally:

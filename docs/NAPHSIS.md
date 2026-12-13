@@ -4,6 +4,7 @@
 a W3C birth certificate QR and the issuer-signed contents of an ISO mdoc.
 Operators can distribute W3C issuer authorizations in a signed registry and
 install mdoc issuing-authority certificates in the verifier release.
+The included Universal Verify mobile license authorities grant no vital records authority.
 QRed's bundled account attestation entry grants no vital records authority.
 QRed signs its own registry. Its first snapshot authorizes zero credential issuers.
 An independent NAPHSIS deployment would install its own authority key. This assessment

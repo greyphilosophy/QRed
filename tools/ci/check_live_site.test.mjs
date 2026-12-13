@@ -184,13 +184,14 @@ test("CLI rejects a missing expected revision before making requests", () => {
 
 test("live notice expectations include reviewed consolidated and component attribution", async () => {
   const rows = await reviewedNoticeExpectations();
-  assert.equal(rows.length, 22);
+  assert.equal(rows.length, 25);
   assert.ok(rows.some(([path, sha]) => path === "OCR-WORKER-THIRD-PARTY-NOTICES.txt" && sha === "0841506eb4c601ea828dc606856561b1e101d0361a0a878e3d535f7855bd7a25"));
   assert.deepEqual(rows.find(([path]) => path === "ocr/v1/worker.min.js.LICENSE.txt"),
     ["ocr/v1/worker.min.js.LICENSE.txt", "45f54171aeaa1d10c0c1a66f374b7bba1f02472b1487fbe892eec04f840002ac"]);
   assert.equal(new Set(rows.map(([path]) => path)).size, rows.length);
   assert.ok(rows.every(([, hash]) => /^[0-9a-f]{64}$/.test(hash)));
-  for (const path of ["THIRD-PARTY-NOTICES.txt", "ocr/v1/LICENSE-tessdata-best.txt",
+  for (const path of ["THIRD-PARTY-NOTICES.txt", "registry/universal-verify/trust-list.json",
+    "registry/universal-verify/release.json", "registry/universal-verify/LICENSE.txt", "ocr/v1/LICENSE-tessdata-best.txt",
     "ocr/v1/LICENSE-naptha-tessdata.txt", "ocr/v1/NOTICE-english-model.txt",
     "ocr/v1/english-package.json", "pdfjs/6.5.438/wasm/LICENSE_QUICKJS"]) {
     assert.ok(rows.some(([name]) => name === path));
@@ -217,7 +218,8 @@ test("live notice probe requires exact bytes and rejects absent, stale, HTML or 
     assert.equal(report.ok, false);
     assert.ok(report.failures.some(message => message.startsWith(path + ":") && message.includes(error)));
   }
-  for (const rows of [[], [["THIRD-PARTY-NOTICES.txt", "bad"]], [["ocr/../LICENSE", hash]]]) {
+  for (const rows of [[], [["THIRD-PARTY-NOTICES.txt", "bad"]], [["ocr/../LICENSE", hash]],
+    [["registry/universal-verify/unreviewed.json", hash]]]) {
     await assert.rejects(inspectSite({ origin: "https://qred.example", fetcher: mockSite(),
       checkNotices: true, noticeExpectations: rows }), /reviewed notice expectation/);
   }
