@@ -285,9 +285,36 @@ B.2.6.2](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#sec
 Issuer authentication, trust and device possession are separate outcomes.
 File imports supply no live challenge. The [offline signer revocation check](TRUSTED_ISSUERS.md#mobile-license-signer-revocations)
 only applies to a matching authority and document signer certificate.
-Individual credential revocation is unchecked. A scan of an `mdoc:`
-engagement QR can direct users to a compatible proximity reader. QRed
-does not implement NFC or Bluetooth transport.
+Individual credential revocation is unchecked.
+
+#### Nearby mobile license
+
+The main app reads a bounded `mdoc:` DeviceEngagement QR through Camera
+or a document image. [QR parsing](../frontend/src/mdoc/proximity.js) accepts
+ISO/IEC 18013-5:2021 cipher suite 1 with P-256 and a BLE peripheral-server
+wallet. The reader ignores remote retrieval methods. Only **Connect to wallet**
+opens the Web Bluetooth chooser, filtered to the advertised service UUID.
+
+[QRed acts as the GATT client](../frontend/src/mdoc/bluetooth.js) (§8.3.3.1.1).
+It subscribes to State and Server2Client, signals Start and writes at most
+20 bytes per packet including the continuation flag. The browser hides the
+negotiated MTU. One exchange has a two-minute deadline and a 1 MiB reply
+limit. Completion signals End when possible. Clearing the check cancels
+pending work, ignores late selections and disconnects an active link.
+
+A fresh P-256 reader key and the original QR engagement bytes bind the
+session transcript with a null handover. [Key derivation](../frontend/src/mdoc/sessionKeys.js)
+uses ECDH and HKDF-SHA-256 (§9.1.1.5). Each AES-256-GCM direction sends
+one message. The reader requests only selected printed mDL fields with
+`intentToRetain` false. It requires the exact requested set and verifies
+issuer data and an ES256 device signature or an HMAC-SHA-256 device MAC
+derived with the signed device key (§9.1.3). Failed live checks never
+fall back to file verification. Results feed the same paper comparison.
+
+This experimental profile omits reader certificates, wallets that only
+act as BLE central, NFC and other document types. Browser permissions
+may outlive the check. QRed stores no Bluetooth identifiers and sends
+no QR, credential or paper to a server. See the [user guide](USER_GUIDE.md#check-a-nearby-mobile-license).
 
 #### Paper comparison
 

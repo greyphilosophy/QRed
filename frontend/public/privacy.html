@@ -22,7 +22,7 @@
   <p class="kicker">Privacy & data handling</p>
   <h1>Privacy Policy</h1>
   <p class="lead">How QRed handles document contents, account identity, and temporary technical data.</p>
-  <p class="meta">Last updated: December 12, 2026</p>
+  <p class="meta">Last updated: December 13, 2026</p>
   
 <section aria-labelledby="p1"><h2 id="p1">1. What QRed does</h2>
 <p>QRed helps people seal documents with QR codes and cryptographic signatures, and check those seals later. QRed is designed to process original PDF files, page images, extracted text, and locally held signing keys <strong>on the user's device</strong>. Normal browser sealing and verification workflows do not send original document files to QRed's server.</p>
@@ -36,6 +36,9 @@
 <h3>Offline checks and SMART Health Cards</h3>
 <p>QRed checks supported SMART Health Cards in your browser. They may contain sensitive health and identity details. QRed keeps the card, its key identifier and results on your device. The initial check uses the offline directory. Use <strong>Finish &amp; clear</strong> after checking. This does not delete the original image or file from your device.</p>
 <p>Mobile license certificates and selected signer revocation lists, SMART Health Card signing keys, bank website hosts and government and research organization domain names are included with the app. Checking them does not trigger a download. If you follow an external source link in About QRed, the linked site will receive the usual browser connection information.</p>
+<h3>Nearby mobile license (experimental)</h3>
+<p>Scanning a wallet QR alone makes no connection. Select only the fields you need, choose <strong>Connect to wallet</strong>, then select the nearby device in the browser’s Bluetooth dialog. QRed sends the selected field names and a temporary public key to that wallet. The holder reviews the request on their phone. The encrypted request marks every field for no retention.</p>
+<p>QRed checks the response locally. It does not upload the QR, license fields or paper, or save them for later checks. Use <strong>Finish &amp; clear</strong> to release the result. Your browser or operating system may remember Bluetooth permissions. The wallet controls its own activity and logs.</p>
 <h3>Optional wallet age check</h3>
 <p>On supported browsers, <strong>Check age 18+ with wallet</strong> asks your wallet for one signed field from a mobile driver’s license, <code>age_over_18</code>. It requests a yes or no answer and leaves out your name, birth date, portrait and license number. Review the request in your wallet before sharing.</p>
 <p>QRed decrypts the response in your browser and checks the signatures there. QRed does not upload the response or save it for later checks. Your browser and wallet may have their own network and logging practices.</p>

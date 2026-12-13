@@ -6,7 +6,7 @@ Open [QRed](https://qred.org/) in your browser. You can verify documents without
 | --- | --- |
 | Check a QRed seal | [Open a file](#check-documents) · [Capture paper](#capture-paper) · [Review results](#review-results) |
 | Identify a signer | [Trust sources](#trust-sources) · [Look up a key](#look-up-a-public-key) · [Remember a key](#remember-a-signing-key) |
-| Check a credential | [Birth certificate](#check-a-birth-certificate-qr) · [License barcode](#check-a-pdf417-license-barcode) · [Health card](#check-a-smart-health-card) · [Mobile license](#check-an-iso-mdoc-file) · [Wallet age check](#check-age-18-with-a-wallet) |
+| Check a credential | [Birth certificate](#check-a-birth-certificate-qr) · [License barcode](#check-a-pdf417-license-barcode) · [Health card](#check-a-smart-health-card) · [Mobile license file](#check-an-iso-mdoc-file) · [Nearby wallet](#check-a-nearby-mobile-license) · [Wallet age check](#check-age-18-with-a-wallet) |
 | Seal a PDF | [Choose a signing method](#seal-a-pdf) · [Edit pages](#edit-individual-pages) · [Fix placement](#fix-a-layout-problem) |
 | Work without a connection | [Prepare the verifier](#offline-and-cleanup) |
 
@@ -279,6 +279,7 @@ alone answers neither question.
 | [VCI Directory](#check-a-smart-health-card) | Offline, signed directory | The issuer address and key match the snapshot. Several issuers can share a key. |
 | [SMART Health Card issuer website](#check-a-smart-health-card) | Online with approval, for an eligible missing key | The site supplied the matching key. The directory supplied the issuer name. |
 | [Universal Verify and issuing jurisdictions](#check-an-iso-mdoc-file) | Offline, selected mobile license certificates | A recognized authority certified the signing key for this credential type. |
+| [Nearby wallet](#check-a-nearby-mobile-license) | QR and Bluetooth, local verification | The wallet proved control of the device key for the selected fields. Check the issuer and paper separately. |
 | [Wallet age check](#check-age-18-with-a-wallet) | Fresh wallet request, local verification | The wallet controlled the device key for this signed answer. Confirm issuer trust separately. |
 | [Mobile license signer revocations](TRUSTED_ISSUERS.md#mobile-license-signer-revocations) | Offline, covered authorities only | A listed signing certificate blocks display. This check covers signer certificates only. |
 | [CISA .gov registry](#organization-and-government-domains) | Offline, registered domain | Names the registrant. Several agencies may share it. |
@@ -417,6 +418,29 @@ Review one PDF page at a time. QRed restores decisions when the fields,
 orientation, readings and locations still match. Rotation restarts that page.
 Replacing the paper or clearing the check discards decisions.
 
+### Check a nearby mobile license
+
+This experimental check needs Web Bluetooth and a second device with a
+compatible mobile driver’s license wallet. Turn on Bluetooth on both devices.
+
+1. Ask the holder to show a fresh sharing QR in their wallet.
+2. Choose **Camera**. Frame the QR and choose **Capture now**.
+3. Select only the fields you need. All start unchecked.
+4. Choose **Connect to wallet**. Select the nearby wallet in the browser
+   dialog. The holder reviews the request on their phone.
+5. Check issuer recognition separately. The device proof applies to this
+   request. It cannot identify the person holding the phone.
+6. Choose **Photograph paper** or **Choose page photo or PDF** to compare
+   the signed fields with print. Review any differences. Select **Finish & clear**
+   when done.
+
+QRed processes the response locally. It asks for no retention. If the
+holder declines a field, start again with a fresh QR and fewer fields.
+The [Bluetooth profile](ARCHITECTURE.md#nearby-mobile-license) requires a
+wallet that advertises its service. If the browser or wallet is incompatible,
+a [saved file](#check-an-iso-mdoc-file) can still provide issuer evidence
+without live device proof.
+
 ### Check age 18+ with a wallet
 
 On supported browsers, use a mobile driver’s license in your wallet.
@@ -429,8 +453,6 @@ Starting a wallet check clears your current document check.
 4. Read **Age 18 or older** and check issuer recognition separately. The
    device proof applies to this request. It cannot identify the person
    holding the device.
-
-A proximity QR from a wallet requires a compatible proximity reader.
 
 ### Read the issuer result
 

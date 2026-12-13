@@ -2,6 +2,7 @@
 import base64
 import io
 import json
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -9,7 +10,10 @@ from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import expect
 from reportlab.pdfgen.canvas import Canvas
 
-from browser_helpers import BASE_URL, OfflineNetworkGuard, browse_files, prepare_text_for_offline, wait_for_offline_resources
+from browser_helpers import (
+    BASE_URL, NATIVE_PHOTO_CAMERA_SCRIPT, OfflineNetworkGuard, browse_files,
+    prepare_text_for_offline, start_camera, wait_for_offline_resources,
+)
 from fixture_support import fixture_path
 
 
@@ -201,6 +205,172 @@ def test_compare_separate_paper_and_mdoc_offline(browser):
         expect(result.get_by_role("alert")).to_be_visible()
         expect(result.get_by_role("region", name="Compare with paper")).to_have_count(0)
         page.wait_for_load_state("networkidle")
+        guard.assert_quiet()
+    finally:
+        context.close()
+
+
+def wallet(script, data=""):
+    return subprocess.check_output(
+        ["node", "--input-type=module", "-e",
+         "import { uri, walletReply } from './src/testSupport/nearbyWallet.js';" + script],
+        cwd=Path(__file__).resolve().parents[1] / "frontend", input=data, text=True).strip()
+
+
+def engagement_qr():
+    return wallet("import QRCode from 'qrcode'; console.log(await QRCode.toDataURL(uri, {scale: 28}));")
+
+
+def test_wallet_qr_requires_browser_support_and_cancels_on_clear(browser):
+    png = base64.b64decode(engagement_qr().split(",")[1])
+    context = browser.new_context()
+    try:
+        page = context.new_page()
+        page.goto(BASE_URL, wait_until="networkidle")
+        result = page.get_by_role("region", name="ISO mdoc check")
+        connect = page.get_by_role("button", name="Connect to wallet")
+
+        def open_qr():
+            with page.expect_file_chooser() as picker:
+                browse_files(page)
+            picker.value.set_files({"name": "engagement.png", "mimeType": "image/png", "buffer": png})
+
+        page.evaluate("Object.defineProperty(navigator, 'bluetooth', {value: undefined, configurable: true})")
+        open_qr()
+        expect(result).to_contain_text("This browser cannot connect", timeout=20000)
+        expect(connect).to_have_count(0)
+        page.get_by_role("button", name="Finish & clear", exact=True).click()
+        page.evaluate("""() => {
+            const bluetooth = { requestDevice: () => new Promise(resolve => {
+                window.respond = () => resolve({gatt: {connect() { window.connected = true; }}});
+            }) };
+            Object.defineProperty(navigator, 'bluetooth', { value: bluetooth });
+        }""")
+        open_qr()
+        page.get_by_role("checkbox", name="Given name").check(timeout=20000)
+        connect.click()
+        expect(result).to_contain_text("Select the nearby wallet")
+        page.get_by_role("button", name="Finish & clear", exact=True).click()
+        expect(page.get_by_role("heading", name="Check document")).to_be_visible()
+        page.evaluate("respond()")
+        expect(result).to_have_count(0)
+        assert not page.evaluate("window.connected")
+    finally:
+        context.close()
+
+
+def test_camera_requests_only_selected_mobile_license_fields_over_bluetooth(browser):
+    """Decode synthetic QR pixels and verify the encrypted fictional wallet reply offline over simulated GATT."""
+    qr = engagement_qr()
+    requested = []
+
+    def exchange(parts):
+        answer = json.loads(wallet("""
+            import { readFileSync } from 'node:fs';
+            const { bytes, fields } = walletReply(Uint8Array.from(JSON.parse(readFileSync(0))));
+            console.log(JSON.stringify({ bytes: [...bytes], fields }));
+        """, json.dumps(parts)))
+        requested.append(answer["fields"])
+        return answer["bytes"]
+
+    context = browser.new_context(viewport={"width": 360, "height": 800}, is_mobile=True)
+    try:
+        guard = OfflineNetworkGuard(context)
+        page = context.new_page()
+        page.clock.set_fixed_time(datetime(2021, 1, 1, tzinfo=timezone.utc))
+        page.goto(BASE_URL, wait_until="networkidle")
+        prepare_text_for_offline(page)
+        wait_for_offline_resources(page, photo=True)
+        page.get_by_role("button", name="QRed home").click()
+        guard.block()
+        page.expose_function("walletReply", exchange)
+        page.evaluate(NATIVE_PHOTO_CAMERA_SCRIPT)
+        page.evaluate("""async url => {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const still = document.createElement("canvas");
+            still.width = 2400; still.height = 3200;
+            const ctx = still.getContext("2d");
+            ctx.fillStyle = "white"; ctx.fillRect(0, 0, still.width, still.height);
+            ctx.drawImage(image, (2400 - image.width)/2, (3200 - image.height)/2);
+            window.__syntheticNativePhoto = still;
+            navigator.mediaDevices.enumerateDevices = async () => [];
+            navigator.mediaDevices.getUserMedia = async () => {
+                const preview = document.createElement("canvas");
+                preview.width = 720; preview.height = 960;
+                const stream = preview.captureStream(10);
+                window.cameraTrack = stream.getVideoTracks()[0];
+                window.timer = setInterval(() => preview.getContext("2d").fillRect(0, 0, 720, 960), 100);
+                return stream;
+            };
+            window.choices = [];
+            window.states = [];
+            const device = new EventTarget();
+            const state = new EventTarget(), receive = new EventTarget();
+            state.startNotifications = receive.startNotifications = async () => {};
+            state.stopNotifications = receive.stopNotifications = async () => {};
+            state.writeValueWithoutResponse = async data => states.push(...data);
+            const parts = [];
+            const send = { async writeValueWithoutResponse(packet) {
+                parts.push(...packet.slice(1));
+                if (packet[0] === 1) return;
+                const reply = await walletReply(parts);
+                for (let i = 0; i < reply.length; i += 19) {
+                    const chunk = Uint8Array.of(Number(i + 19 < reply.length), ...reply.slice(i, i + 19));
+                    receive.value = new DataView(chunk.buffer);
+                    receive.dispatchEvent(new Event("characteristicvaluechanged"));
+                }
+            }};
+            device.gatt = { connected: false,
+                async connect() { this.connected = true; return this; },
+                disconnect() { this.connected = false; window.disconnected = true; },
+                async getPrimaryService(id) {
+                    if (id !== "45efef74-2b2c-4837-a9a3-b0e1d05a6917") throw Error("service");
+                    return { async getCharacteristic(uuid) {
+                        return [null, state, send, receive][parseInt(uuid.slice(0, 8), 16)];
+                    }};
+                }
+            };
+            Object.defineProperty(navigator, "bluetooth", {value: { async requestDevice(options) {
+                choices.push(options); return device;
+            }}});
+        }""", qr)
+        start_camera(page)
+        page.get_by_role("button", name="Capture now", exact=True).click()
+        connect = page.get_by_role("button", name="Connect to wallet")
+        expect(connect).to_be_visible(timeout=20000)
+        expect(connect).to_be_disabled()
+        assert page.evaluate("clearInterval(timer); cameraTrack.readyState") == "ended"
+        assert page.evaluate("choices.length") == 0
+        page.get_by_role("checkbox", name="Family name").check()
+        page.get_by_role("checkbox", name="Date of issue").check()
+        connect.click()
+        result = page.get_by_role("region", name="ISO mdoc check")
+        expect(result).to_contain_text("Issuer signature verified", timeout=15000)
+        expect(result).to_contain_text("Issuer authority unknown")
+        expect(result).to_contain_text("wallet proved possession")
+        expect(result).not_to_contain_text("Age 18 or older")
+        assert page.evaluate("choices") == [{"filters": [{"services": ["45efef74-2b2c-4837-a9a3-b0e1d05a6917"]}]}]
+        assert page.evaluate("states") == [1, 2]
+        assert page.evaluate("disconnected")
+        assert len(requested) == 1 and sorted(requested[0]) == [["family_name", False], ["issue_date", False]]
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        image = Image.new("RGB", (1100, 800), "white")
+        draw = ImageDraw.Draw(image)
+        font = ImageFont.truetype("DejaVuSans.ttf", 40)
+        draw.text((70, 80), "Surname: Doe", font=font, fill="black")
+        draw.text((70, 210), "Date of issue: 2018-10-20", font=font, fill="black")
+        png = io.BytesIO()
+        image.save(png, format="PNG")
+        result.get_by_label("Paper document to compare").set_input_files(
+            {"name": "altered.png", "mimeType": "image/png", "buffer": png.getvalue()})
+        expect(result.locator(".review-reading mark")).to_have_text(["9", "8"], timeout=60000)
+        result.get_by_role("button", name="Difference found", exact=True).click()
+        expect(result).to_contain_text("1 of 1 fields reviewed · 1 different")
+        page.get_by_role("button", name="Finish & clear", exact=True).first.click()
+        expect(page.get_by_role("heading", name="Check document")).to_be_visible()
+        expect(result).to_have_count(0)
         guard.assert_quiet()
     finally:
         context.close()

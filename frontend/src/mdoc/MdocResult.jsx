@@ -1,10 +1,27 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MAX_MDOC_BYTES } from "./verify.js";
 import { MdocPaperComparison } from "./MdocPaperComparison.jsx";
 import { MobileTrustInfo } from "./MobileTrustInfo.jsx";
+import { paperClaims } from "./paperFields.js";
 import "./mdoc.css";
 
+const stages = {
+  choosing: "Select the nearby wallet in the Bluetooth dialog.",
+  connecting: "Connecting to the wallet…",
+  waiting: "Waiting for the holder to approve sharing on their phone…",
+  verifying: "Checking the issuer signature and device proof…",
+};
+
 const messages = {
+  "bad-qr": "This wallet QR is invalid or unsupported. Ask for a new mobile license QR.",
+  "unsupported-browser": "This browser cannot connect to a nearby wallet. Use a browser with Web Bluetooth or open a saved mdoc with File.",
+  "unsupported-ble": "This wallet does not offer a compatible Bluetooth connection. Use a proximity reader or open a saved mdoc with File.",
+  connection: "Could not connect. Check Bluetooth and browser permissions on this device.",
+  timeout: "The wallet connection timed out.",
+  disconnected: "The wallet disconnected before sending a complete response.",
+  session: "The wallet ended the exchange without a usable response.",
+  packet: "The Bluetooth response was invalid or too large.",
+  disclosure: "The wallet did not share exactly the requested license fields.",
   "too-large": `Choose an mdoc file no larger than ${MAX_MDOC_BYTES / 1024 / 1024} MiB.`,
   cancelled: "The wallet request ended without a credential.",
   validity: "The credential is outside its validity period.",
@@ -36,9 +53,29 @@ function SignerRevocation({ list }) {
   </>;
 }
 
-export function MdocResult({ check, active, onPaper, onFinish }) {
+function NearbyRequest({ onConnect }) {
+  const [selection, setSelection] = useState([]);
+  return <>
+    <p>Select only the fields you need. The holder approves sharing on their phone.</p>
+    <fieldset className="mdoc-selection">
+      <legend>Mobile driver’s license</legend>
+      {paperClaims.map(([id, label]) => <label key={id}>
+        <input type="checkbox" checked={selection.includes(id)} onChange={event =>
+          setSelection(event.target.checked ? [...selection, id] : selection.filter(key => key !== id))} />
+        {label}
+      </label>)}
+    </fieldset>
+    <p className="verification-note">Enable Bluetooth. QRed keeps shared fields only for this check.</p>
+    <div className="photo-actions">
+      <button type="button" disabled={!selection.length} onClick={() => onConnect(selection)}>Connect to wallet</button>
+    </div>
+  </>;
+}
+
+export function MdocResult({ check, active, onPaper, onFinish, onConnect }) {
   const heading = useRef(null);
-  const { state, result, fromWallet, checkedAt } = check;
+  const { state, result, fromWallet, nearby, checkedAt } = check;
+  const title = state === "verified" ? "Issuer signature verified" : nearby ? "Nearby wallet (experimental)" : "ISO mdoc check";
   useEffect(() => {
     if (active && state !== "checking") {
       heading.current?.focus({ preventScroll: true });
@@ -47,12 +84,15 @@ export function MdocResult({ check, active, onPaper, onFinish }) {
   }, [active, result, state]);
 
   return <section className="photo-check mdoc-result" aria-label="ISO mdoc check">
-    <h2 tabIndex={-1} ref={heading}>{state === "verified" ? "Issuer signature verified" : "ISO mdoc check"}</h2>
-    {state === "checking" && <p role="status">{fromWallet ? "Requesting age 18+ from your wallet…" : "Checking the signed file on this device…"}</p>}
+    <h2 tabIndex={-1} ref={heading}>{title}</h2>
+    {state === "ready" && <NearbyRequest onConnect={onConnect} />}
+    {state === "reading" && <p role="status">Reading wallet QR…</p>}
+    {state === "checking" && <p role="status">{nearby ? stages[check.stage] : fromWallet ? "Requesting age 18+ from your wallet…" : "Checking the signed file on this device…"}</p>}
     {messages[state] && <p role={state === "cancelled" ? "status" : "alert"}>{messages[state]}</p>}
+    {nearby && messages[state] && <p>Scan a fresh QR with Camera to try again.</p>}
     {state === "revoked" && <SignerRevocation list={check.revocation} />}
     {result && <>
-      {fromWallet && <p><strong>Age 18 or older</strong> · {result.fields[0].typedValue ? "Yes" : "No"}</p>}
+      {fromWallet && !nearby && <p><strong>Age 18 or older</strong> · {result.fields[0].typedValue ? "Yes" : "No"}</p>}
       <p>The disclosed fields match the issuer’s signed digests for <bdi>{result.docType}</bdi>.</p>
       <p><strong>{result.issuerTrusted ? "Recognized issuer" : "Issuer authority unknown"}</strong><br />
         {result.issuerTrusted ? <>This installation trusts <bdi>{result.issuerName}</bdi> for this document type and the disclosed namespaces.</>
@@ -62,10 +102,12 @@ export function MdocResult({ check, active, onPaper, onFinish }) {
       <SignerRevocation list={result.revocation} />
       <p>{fromWallet ? "The wallet proved possession of the device key for this request."
         : "Holder binding was not checked. A saved file can be copied."}</p>
-      <details><summary>Disclosed fields</summary>
+      {nearby && <p>Device proof does not establish who is holding the phone.</p>}
+      <details open={nearby || undefined}><summary>Disclosed fields</summary>
         <dl>{result.fields.map(({ namespace, identifier, value }) =>
           <div key={JSON.stringify([namespace, identifier])}>
-            <dt><bdi>{identifier}</bdi> <small>(<bdi>{namespace}</bdi>)</small></dt>
+            <dt>{nearby ? paperClaims.find(([id]) => id === identifier)?.[1] :
+              <><bdi>{identifier}</bdi> <small>(<bdi>{namespace}</bdi>)</small></>}</dt>
             <dd><bdi>{value}</bdi></dd>
           </div>)}</dl>
       </details>

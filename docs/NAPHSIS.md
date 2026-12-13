@@ -55,7 +55,7 @@ flowchart TD
   Policy --> Review["Local review"]
   Compare --> Review
   File["Saved mdoc"] --> Mdoc["Issuer signature and element digests"]
-  Wallet["Wallet age claim"] --> Mdoc
+  Wallet["Mobile license wallet"] --> Mdoc
   Wallet --> Device["Device and session check"]
   Device --> Review
   Release -->|Scoped IACA pins| Mdoc
@@ -117,11 +117,12 @@ the verifier release. The signed registry has no mdoc trust records. A file impo
 cannot establish holder possession. A recipient can pair the credential with
 a page photo or PDF and compare disclosed printable fields through the same
 local review interface as a W3C barcode. An agreement describes only the
-fields compared and cannot establish a link between the two records. The browser wallet path can verify a device-bound mobile driving licence age
-claim through OpenID4VP. Proximity exchange (NFC or Bluetooth) and presentations
-of vital records from wallets remain outside this profile. A NAPHSIS deployment
-still needs an agreed
-vital-records document type and namespace, birth-field semantics across formats,
+fields compared and cannot establish a link between the two records.
+
+For mobile licenses, QRed supports an OpenID4VP age claim and an experimental
+[QR and Bluetooth check](ARCHITECTURE.md#nearby-mobile-license) for selected
+fields. NFC and vital record presentations from wallets remain outside this
+profile. A NAPHSIS deployment still needs an agreed vital-records document type and namespace, birth-field semantics across formats,
 a certificate lifecycle policy and interoperability testing with issuers.
 
 ## Privacy and operational security

@@ -143,8 +143,9 @@ async function disclosedFields(spaces, table, algorithm) {
   return fields;
 }
 
-export async function verifyMdoc(bytes, { now = Date.now(), trustAnchors, sessionTranscript } = {}) {
+export async function verifyMdoc(bytes, { now = Date.now(), trustAnchors, sessionTranscript, readerPrivateKey } = {}) {
   check(Number.isFinite(now));
+  check(readerPrivateKey === undefined || sessionTranscript !== undefined, "device");
   const { issuerSigned, outerType, deviceSigned } = documentEnvelope(readCbor(bytes));
   record(issuerSigned, ["issuerAuth", "nameSpaces"]);
   const { headers, payload, signature, chain, mso } = readIssuerAuth(issuerSigned.get("issuerAuth"));
@@ -169,7 +170,7 @@ export async function verifyMdoc(bytes, { now = Date.now(), trustAnchors, sessio
   let deviceAuthenticated = false;
   if (sessionTranscript !== undefined) {
     check(deviceSigned, "device");
-    deviceAuthenticated = await verifyDevicePresentation({ deviceSigned, deviceKey, devicePublicKey, docType, sessionTranscript })
+    deviceAuthenticated = await verifyDevicePresentation({ deviceSigned, deviceKey, devicePublicKey, docType, sessionTranscript, readerPrivateKey })
       .catch(() => false);
     check(deviceAuthenticated === true, "device");
   }
