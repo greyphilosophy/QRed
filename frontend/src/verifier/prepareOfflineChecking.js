@@ -99,17 +99,53 @@ async function preparePdfSupport(signal) {
     if (!signal.aborted) await discardCached(`${base}offline.json`);
     throw error;
   }
+  await prepareFiles(files, signal, async file => {
+    const bytes = await publicBytes(base + file.path, signal, file.bytes);
+    if (bytes.byteLength !== file.bytes || await sha256(bytes) !== file.sha256) {
+      await discardCached(base + file.path);
+      throw new Error("An offline PDF resource is incomplete. Reconnect and try again.");
+    }
+  });
+}
+
+async function prepareFiles(files, signal, prepare) {
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(4, files.length) }, async () => {
     while (next < files.length) {
       signal.throwIfAborted();
-      const file = files[next++], bytes = await publicBytes(`${base}${file.path}`, signal, file.bytes);
-      if (bytes.byteLength !== file.bytes || await sha256(bytes) !== file.sha256) {
-        await discardCached(`${base}${file.path}`);
-        throw new Error("An offline PDF resource is incomplete. Reconnect and try again.");
-      }
+      await prepare(files[next++]);
     }
   }));
+}
+
+async function prepareApp(signal) {
+  if (typeof document === "undefined") return;
+  const manifest = document.querySelector('meta[name="qred-offline"]')?.content;
+  if (!manifest && import.meta.env.DEV) return;
+  const path = location.pathname, files = manifest?.split(" ");
+  if (!["/", "/index.html", "/verify.htm", "/verifier.html", "/verifier"].includes(path) ||
+      !files?.length || files.length > MAX_ASSETS || files.some(file => !/^\/assets\/[\w.-]+\.(?:js|css)$/.test(file))) {
+    throw new Error("Invalid offline application resource list.");
+  }
+  await prepareFiles(files, signal, url => publicBytes(url, signal, MAX_BYTES));
+  const matches = async response => {
+    if (!response?.ok || response.redirected || !response.headers.get("content-type")?.includes("text/html")) return false;
+    const html = new TextDecoder().decode(await boundedBody(response, 256 * 1024));
+    return html.includes('name="qred-offline" content="' + manifest + '"');
+  };
+  for (const name of await caches.keys()) {
+    if (!/^qred-v\d+$/.test(name)) continue;
+    const cache = await caches.open(name);
+    if (!await cache.match(files[0])) continue;
+    if (await matches(await cache.match(path))) return;
+    const page = await fetch(path, { signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+    if (!await matches(page.clone())) break;
+    signal.throwIfAborted();
+    await cache.put(path, page);
+    if (await matches(await cache.match(path))) return;
+    break;
+  }
+  throw new Error("Could not save this version of QRed. Reload while online and try again.");
 }
 
 // Only public application resources are cached. No file, page raster, signed
@@ -139,6 +175,7 @@ export async function prepareOfflineChecking({ signal } = {}) {
         loadPdfTools(),
         import("../vc/verify.js"),
         preparePdfSupport(controller.signal),
+        prepareApp(controller.signal),
         ...[pdfWorkerUrl, photoWorkerUrl].map(url => publicBytes(url, controller.signal, MAX_BYTES)),
       ]);
       controller.signal.throwIfAborted();

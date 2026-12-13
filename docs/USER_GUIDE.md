@@ -419,7 +419,7 @@ This experimental reader supports [one birth certificate format](ARCHITECTURE.md
 It compares the displayed fields only. A matching value could appear in
 the wrong place. QRed cannot issue credentials, authenticate the whole page
 or tell whether someone copied a genuine QR onto another document.
-Before disconnecting, use **Prepare offline checking** and keep the tab open.
+Before disconnecting, use **Prepare offline checking** on the main page.
 
 ### Capture paper
 
@@ -536,8 +536,12 @@ inspection. Check important numbers even if OCR has not flagged them.
 
 ## Offline and cleanup
 
-Load required application and English OCR resources before entering airplane
-mode. Use **Prepare for offline checking** if offered and keep the tab open.
+While online, open **Prepare for offline checking**, select **Prepare offline
+checking** and wait for **Offline text checking ready**. You can then reopen
+the same page offline in this browser while its cached resources are available.
+Prepare the main app and standalone verifier separately if you use both.
+Keep the tab open to retain a document and its review decisions. Reloading
+starts a new check. If the browser clears site data, prepare again online.
 Account sealing and optional online key lookup require internet access. Offline copies cannot learn about
 changed trust anchors until updated. Only public resources are cached.
 **Finish & clear** releases temporary evidence and stops workers and the

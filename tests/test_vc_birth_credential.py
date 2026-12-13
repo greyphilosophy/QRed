@@ -318,15 +318,13 @@ def test_signed_issuer_sync_survives_offline_reload_and_flags_changed_print(brow
             guard.public_paths.add("/api/registry/freshness")
         page = context.new_page()
         page.clock.set_fixed_time(clock)
-        # Sync must run before the user selects any file. Reload once online
-        # under service-worker control to cache the HTML and initial JS too.
+        # Sync and offline preparation must work on the first visit, before file selection.
         with page.expect_response(origin + "/registry/issuers.jws") as sync:
             page.goto(origin, wait_until="networkidle")
         assert sync.value.ok and sync.value.body() == (site / "registry/issuers.jws").read_bytes()
         header = sync.value.body().split(b".", 1)[0]
         assert json.loads(base64.urlsafe_b64decode(header + b"=="))["alg"] == "ML-DSA-65"
         wait_for_offline_resources(page)
-        page.reload(wait_until="networkidle")
         prepare_text_for_offline(page)
         wait_for_offline_resources(page, photo=True)
         page.get_by_role("button", name="QRed home").click()

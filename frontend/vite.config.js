@@ -7,8 +7,31 @@ import { browserBundleEvidence, workerBundleEvidence, evidenceEnabled } from "./
 // Embed metadata in the bundle so a cached/offline client reports its own revision.
 const { commit: buildId, revisionDate } = resolveBuildInfo();
 
+// Record the generated entry and its dependencies, including lazy verification code.
+function offlineEntries() {
+  return {
+    name: "qred-offline-entries", apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(_, { chunk, bundle }) {
+        if (!chunk || chunk.name === "test") return;
+        const paths = new Set();
+        function visit(item) {
+          if (item?.type !== "chunk" || paths.has(item.fileName)) return;
+          paths.add(item.fileName);
+          for (const css of item.viteMetadata?.importedCss ?? []) paths.add(css);
+          for (const file of [...item.imports, ...item.dynamicImports]) visit(bundle[file]);
+        }
+        visit(chunk);
+        const content = [...paths].sort().map(path => "/" + path).join(" ");
+        return [{ tag: "meta", attrs: { name: "qred-offline", content } }];
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), ...(evidenceEnabled ? [browserBundleEvidence()] : [])],
+  plugins: [react(), offlineEntries(), ...(evidenceEnabled ? [browserBundleEvidence()] : [])],
   ...(evidenceEnabled ? { worker: { plugins: () => [workerBundleEvidence()] } } : {}),
   define: {
     "import.meta.env.QRED_BUILD_ID": JSON.stringify(buildId),
@@ -34,6 +57,11 @@ export default defineConfig({
   build: {
     outDir: "build",
     rollupOptions: {
+      output: {
+        codeSplitting: { groups: ["dotgov", "ror", "vci"].map(name => ({
+          name, test: new RegExp("/registry/" + name + "/(?:domains|vci_snapshot)\\.json(?:\\?|$)"),
+        })) },
+      },
       input: {
         main: resolve(import.meta.dirname, "index.html"),
         verifier: resolve(import.meta.dirname, "verifier.html"),
