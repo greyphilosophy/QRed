@@ -2,7 +2,7 @@ import { isHealthCardScan } from "./qrPayload.js";
 import { createLiveScanWorker, preparePhotoScanner, scanPhotoInWorker } from "./photoScanClient.js";
 import { startCameraSession } from "./cameraSession.js";
 import { readCameraFrame, canCaptureCameraPhoto, captureCameraPhoto, readCameraPhotoFile,
-  cameraFrameDiagnostic, cameraCaptureFeedback, cameraPhotoFailure, cameraCaptureContext } from "./cameraPhoto.js";
+  cameraFrameDiagnostic, cameraCaptureFeedback, cameraPhotoFailure, pauseAfterCapture, cameraCaptureContext } from "./cameraPhoto.js";
 
 export const MANUAL_CAPTURE_PENDING_TIMEOUT_MS = 4000;
 
@@ -186,14 +186,14 @@ export function startCameraCaptureCoordinator({ video, canvas, lightButton, fram
       } else {
         action = cameraPhotoFailure(captureDiagnostic);
       }
-      autoPaused = autoCapture && (action.timedOut || (!preserveGate && action.captureFailed));
+      autoPaused = autoCapture && pauseAfterCapture(action, preserveGate);
       handleScanAction(action, nativeBlob);
     } catch (error) {
       if (!current() || error.name === "AbortError") return;
       diagnosticReport?.recordError("capture");
       pendingManualCapture = false;
       pendingManualCaptureStartedAt = null;
-      autoPaused = autoCapture && !preserveGate;
+      autoPaused = autoCapture && pauseAfterCapture(null, preserveGate);
       onFeedback(image ? error.message : "The camera frame could not be read. Try Capture now again, or choose a photo.", { photo: nativeBlob });
     } finally {
       attemptProgress.stop();

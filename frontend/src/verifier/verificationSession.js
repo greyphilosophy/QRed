@@ -15,7 +15,7 @@ export function collectionProgressMessage(progress, proof) {
 // camera frames and key lookup policy remain with their callers.
 export function createVerificationSession() {
   let revision = 0, externalKey = null;
-  let snapshot = { seals: [], results: [], busy: false, session: 0, progress: null };
+  let snapshot = { publicKey: "", keyOrigin: "selected", seals: [], results: [], busy: false, session: 0, progress: null };
   const listeners = new Set();
 
   function publish(changes) {
@@ -27,7 +27,27 @@ export function createVerificationSession() {
   return {
     getSnapshot: () => snapshot,
     getExternalKey: () => externalKey,
-    forgetExternalKey() { externalKey = null; },
+    getPublicKey: () => snapshot.publicKey,
+    selectKey(value, { source = "selected", pdfFileCheck, checks, verifyPage } = {}) {
+      const publicKey = typeof value === "function" ? value(snapshot.publicKey) : value;
+      if (publicKey === snapshot.publicKey && source === snapshot.keyOrigin && !externalKey) return;
+      externalKey = null;
+      revision += 1;
+      publish({ publicKey, keyOrigin: source, results: [] });
+      if (pdfFileCheck?.hasSource()) return pdfFileCheck.reverify();
+      checks?.clear();
+      return this.verify(publicKey, verifyPage);
+    },
+    collect(seal, frame, photos, verifyPage, options) {
+      const captured = photos.capture(seal, frame, options);
+      if (!this.add(seal)) return captured;
+      return Promise.all([captured, this.verify(snapshot.publicKey, verifyPage)]);
+    },
+    acceptPdf({ seals, results, images }, photos) {
+      photos.adopt(images);
+      photos.bindResults(results);
+      this.acceptVerified(seals, results);
+    },
     async useExternalKey(results, keys, plan, signal, pdfFileCheck) {
       const target = lookupTarget(results, { recheck: true });
       const request = revision;

@@ -3,10 +3,6 @@ import { assembleChunks } from "./chunks.js";
 import { MAX_HEALTH_CARD_FILE_BYTES } from "./limits.js";
 import { verifyHealthCardFile, verifySmartHealthCard } from "./verify.js";
 
-export function isHealthCardFile(file) {
-  return /\.smart-health-card$/i.test(file.name) || file.type === "application/smart-health-card";
-}
-
 export function useHealthCard() {
   const [healthCard, setHealthCard] = useState(null);
   const parts = useRef([]);

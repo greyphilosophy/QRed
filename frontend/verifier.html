@@ -437,7 +437,7 @@
     import "./src/qr/cameraLight.css";
     import { startCameraSession } from "./src/qr/cameraSession.js";
     import { observePageScanGuide } from "./src/qr/pageScanGuide.js";
-    import { readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto } from "./src/qr/cameraPhoto.js";
+    import { readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, pauseAfterCapture, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto } from "./src/qr/cameraPhoto.js";
     import { mountPhotoScanProgress } from "./src/qr/mountPhotoScanProgress.js";
     import { createLiveScanWorker, preparePhotoScanner, scanPhotoInWorker } from "./src/qr/photoScanClient.js";
     import { decodeSeal as decodeQRedSeal, verifyQRedSeals } from "./src/qredVerifier.js";
@@ -446,7 +446,8 @@
     import { mountPdfSealInput } from "./src/verifier/mountPdfSealInput.jsx";
     import { readVerificationKeyFile } from "./src/signingKeys.js";
     import { rememberedKeyFor } from "./src/personal/rememberedKeys.js";
-    import { isHealthCardScan } from "./src/qr/qrPayload.js";
+    import { isHealthCardScan, isCredentialText, isMdocEngagement } from "./src/qr/qrPayload.js";
+    import { isPaperPdf, isMdocFile, isHealthCardFile } from "./src/verifier/fileTypes.js";
     import { isLocalSealVersion } from "./src/signatureProfile.js";
     import { authProvider } from "./src/authProviders.js";
     import { createVerificationSession, collectionProgressMessage } from "./src/verifier/verificationSession.js";
@@ -475,7 +476,6 @@
       isScanning: false,
       camera: null,
       defaultKeysPromise: null,
-      publicKey: "",
       startGeneration: 0,
       photoPickerGeneration: 0,
       keyReadGeneration: 0,
@@ -490,6 +490,7 @@
       document.getElementById("scanTarget").disabled = !!photoScanProgress.getSnapshot();
     });
     var collection = createVerificationSession();
+    function currentPublicKey() { return collection.getPublicKey() || state.defaultPublicKey || ""; }
     var photoComparison = mountPhotoTextVerification(document.getElementById("photoTextComparison"));
     var scanPhotos = createScanPhotoCollection(function(images) {
       state.scanImages = images;
@@ -506,10 +507,10 @@
           clearResultDetails();
           if (pdfFileCheck.hasSource()) return pdfFileCheck.reverify({ verify: verifyLocally });
           photoComparison.clear();
-          return collection.verify(state.publicKey || state.defaultPublicKey || "", verifyLocally);
+          return collection.verify(currentPublicKey(), verifyLocally);
         },
         onExternalKeys: publicKeyFileInput?.disabled ? undefined : (keys, plan, signal) => collection.useExternalKey(snapshot.results, keys, plan, signal, pdfFileCheck),
-        verifying: snapshot.busy, publicKey: state.publicKey || state.defaultPublicKey || "",
+        verifying: snapshot.busy, publicKey: currentPublicKey(),
         collectionProgress: snapshot.progress,
         seals: snapshot.seals,
         onScanMore: async function() {
@@ -549,16 +550,14 @@
       if (btnScan) btnScan.textContent = "Check document";
     }
     var pdfFileCheck = createPdfFileCheck({
-      getPublicKey: () => state.publicKey || state.defaultPublicKey || "",
+      getPublicKey: currentPublicKey,
       verifyPage: verifyWithDefaultKey,
       getExternalKey: collection.getExternalKey,
       onBegin: resetPdfResults,
       onCancel: resetPdfResults,
       onReverify: () => resetPdfResults({ retainKey: true }),
-      onComplete: function({ seals, results, images }) {
-        scanPhotos.adopt(images); scanPhotos.bindResults(results);
-        collection.acceptVerified(seals, results);
-      },
+      onComplete: result => collection.acceptPdf(result, scanPhotos),
+      onCredential: text => directToApp(isHealthCardScan(text) ? "SMART Health Card" : "credential"),
     });
     pdfFileCheck.subscribe(function() { updatePhotoComparison(); refreshCollectionHint(); });
     function beginPhotoCheck() {
@@ -646,7 +645,9 @@
       var file = event.target.files?.[0]; event.target.value = "";
       if (!file) { pagePhotoInput.oncancel?.(); return; }
       state.photoPickerGeneration++; pagePhotoInput.oncancel = null;
-      if (file.type === "application/pdf" || /\.pdf$/i.test(file.name || "")) return pdfFileCheck.openFile(file);
+      if (isHealthCardFile(file)) return directToApp("SMART Health Card");
+      if (isMdocFile(file)) return directToApp("mdoc");
+      if (isPaperPdf(file)) return pdfFileCheck.openFile(file);
       beginPhotoCheck();
       if (!state.isScanning) {
         state.startGeneration++;
@@ -668,7 +669,7 @@
       collection.clear();
       pdfInput.update(collection.getSnapshot().session);
       issuerKeyControls.open = false;
-      publicKeyFileStatus.textContent = state.publicKey ? "Using the public key selected in this tab." : "";
+      publicKeyFileStatus.textContent = collection.getPublicKey() ? "Using the public key selected in this tab." : "";
       scanPhotos.clear();
       sealList.innerHTML = "";
       sealList.classList.remove("visible");
@@ -701,13 +702,10 @@
       try {
         var key = await readVerificationKeyFile(file);
         if (!isCurrent()) return;
-        collection.forgetExternalKey();
-        state.publicKey = key.publicKey;
         publicKeyFileStatus.textContent = key.derivedFromPrivateKey
           ? "Private key recognized. Using its public key to check collected seals."
           : "Public key opened. New and collected seals are checked with this key.";
-        if (pdfFileCheck.hasSource()) await pdfFileCheck.reverify();
-        else await collection.verify(state.publicKey, verifyWithDefaultKey);
+        await collection.selectKey(key.publicKey, { pdfFileCheck, checks: photoComparison, verifyPage: verifyWithDefaultKey });
       } catch (error) {
         if (isCurrent()) publicKeyFileStatus.textContent = "Key import failed: " + error.message;
       } finally {
@@ -738,7 +736,7 @@
 
     function verifyLocally(seals, publicKey) {
       return verifyQRedSeals(seals, publicKey, undefined, {
-        rememberedKeyFor, defaultKey: !state.publicKey, demoKeyOnly: !state.publicKey && state.demoKeyOnly,
+        rememberedKeyFor, defaultKey: !collection.getPublicKey(), demoKeyOnly: !collection.getPublicKey() && state.demoKeyOnly,
       });
     }
 
@@ -839,7 +837,7 @@
         if (previewError && !state.photoScan && !processingCapture) cameraError(previewError);
       }
       var liveScan = createLiveScanWorker({
-        getPublicKey: () => state.publicKey || state.defaultPublicKey || "",
+        getPublicKey: currentPublicKey,
         returnPayload: true,
         requirePageQuality: !sealOnly, sealOnly,
         onQuality: function(quality) {
@@ -923,19 +921,20 @@
             : await captureCameraPhoto(video, photoCanvas, options);
           if (!current()) return;
           if (!still) {
-            acquisitionFailed = true; autoPaused = !preserveGate;
+            acquisitionFailed = true; autoPaused = pauseAfterCapture(null, preserveGate);
             collectFrame(cameraPhotoFailure(captureDiagnostic));
             return;
           }
           progress.photoReady();
-          var action = await scanPhotoInWorker(still, { returnPayload: true, publicKey: state.publicKey || state.defaultPublicKey || "", sealOnly, signal: controller.signal, onStage: progress.stage });
+          var action = await scanPhotoInWorker(still, { returnPayload: true, publicKey: currentPublicKey(), sealOnly, signal: controller.signal, onStage: progress.stage });
           if (current()) {
-            if (action.timedOut) autoPaused = true;
+            autoPaused = pauseAfterCapture(action, preserveGate);
             if (nativeBlob && (action.timedOut || action.status === "feedback")) offerFailedPhoto(nativeBlob);
             collectFrame(action, photoCanvas);
           }
         } catch (error) {
           if (current() && error.name !== "AbortError") {
+            autoPaused = pauseAfterCapture(null, preserveGate);
             if (nativeBlob) offerFailedPhoto(nativeBlob);
             hint.textContent = error.message;
           }
@@ -995,19 +994,27 @@
       updatePhotoComparison();
     }
 
+    function directToApp(kind) {
+      pdfFileCheck.clear();
+      resetPdfResults();
+      showResult("QR_CONTENT", { content: "Use the main QRed app to check this " + kind + " on your device." });
+    }
+
     function processScannedSeal(sealStr, frame, options = {}) {
       if (options.session !== undefined && options.session !== collection.getSnapshot().session) return;
       beginPhotoCheck();
+      if (isHealthCardScan(sealStr)) return directToApp("SMART Health Card");
+      if (isCredentialText(sealStr)) return directToApp("credential");
+      if (isMdocEngagement(sealStr)) return directToApp("mdoc");
       if (!decodeSeal(sealStr)) {
         stopScanning();
         btnScan.textContent = "Check document";
-        showResult("QR_CONTENT", { content: isHealthCardScan(sealStr)
-          ? "Use the main QRed app to check this SMART Health Card on your device." : sealStr });
+        showResult("QR_CONTENT", { content: sealStr });
         return;
       }
-      var captured = scanPhotos.capture(sealStr, frame, { replace: options.replaceImage, originalPage: options.originalPage, documentId: options.documentId, pdfPage: options.pdfPage });
-      if (!collection.add(sealStr)) return captured;
-      return Promise.all([captured, collection.verify(state.publicKey, verifyWithDefaultKey)]);
+      return collection.collect(sealStr, frame, scanPhotos, verifyWithDefaultKey, {
+        replace: options.replaceImage, originalPage: options.originalPage, documentId: options.documentId, pdfPage: options.pdfPage,
+      });
     }
 
     function currentCollectionProgressMessage(progress) {
@@ -1169,12 +1176,12 @@
           : String(sealStrings || "").split("\n");
 
         var seals = raw.map(function(s) { return String(s || "").trim(); }).filter(Boolean);
-        if (publicKey !== undefined) state.publicKey = publicKey || "";
+        if (publicKey !== undefined) await collection.selectKey(publicKey || "");
         collection.add(seals);
-        var results = await collection.verify(state.publicKey, verifyQRedSeals);
+        var results = await collection.verify(collection.getPublicKey(), verifyQRedSeals);
         var id = decodeSeal(seals[0])?.documentId;
         var result = results?.find(function(item) { return item.document_id === id; });
-        if (!result) result = await verifyQRedSeals(seals, state.publicKey);
+        if (!result) result = await verifyQRedSeals(seals, collection.getPublicKey());
         if (result.status === "INCOMPLETE" || !id) showResult(result.status, result);
 
         return result;

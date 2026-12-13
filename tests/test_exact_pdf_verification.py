@@ -176,6 +176,19 @@ def test_exact_pdf_skips_ocr_and_replacement_cannot_inherit_success(browser, tmp
         observations["alteredOcrActions"] = page.evaluate("window.__exactPdfOcrActions")
         assert observations["alteredOcrActions"], "Observer must see real recognition on the fallback path"
         observations["changedReviewCount"] = int(review.locator(".photo-differences").get_attribute("data-count"))
+        # Reimporting an equivalent key must preserve the actual recorded decision on both routes.
+        review.get_by_role("button", name="Difference found", exact=True).click()
+        summary = page.get_by_role("region", name="Review summary", exact=True)
+        if not summary.is_visible():
+            review.get_by_role("button", name="Review summary", exact=True).click()
+        expect(summary).to_contain_text("1 of 1 review decisions recorded")
+        key_input = page.get_by_label("Open issuer public key file", exact=True)
+        key_input.set_input_files({
+            "name": "same-issuer.txt", "mimeType": "text/plain", "buffer": PUBLIC_KEY.rstrip("=").encode(),
+        })
+        expect(key_input).to_be_enabled()
+        expect(summary).to_contain_text("Review finished — discrepancies recorded")
+        assert page.evaluate("window.__exactPdfOcrActions") == observations["alteredOcrActions"]
         observations["changedReviews"] = cards
         guard.assert_quiet()
         assert not errors, errors

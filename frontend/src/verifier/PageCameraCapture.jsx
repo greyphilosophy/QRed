@@ -7,7 +7,7 @@ import { observePageScanGuide } from "../qr/pageScanGuide.js";
 import { decodeSeal } from "../qredVerifier.js";
 import { bytesEqual, qrPayloadBytes } from "../sealFormat.js";
 import { CameraCaptureNotice, PhotoScanProgress, usePhotoScanProgress } from "../qr/PhotoScanProgress.jsx";
-import { readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto } from "../qr/cameraPhoto.js";
+import { readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, pauseAfterCapture, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto } from "../qr/cameraPhoto.js";
 
 // Match bytes from the already authenticated collection, not an untrusted page
 // number or chunk identifier supplied by the new photo.
@@ -179,9 +179,7 @@ export function PageCameraCapture({ pageLabel, seals = [], publicKey = "", separ
       if (!current()) return;
       if (!still) {
         acquisitionFailed.current = true;
-        // Automatic shots keep their page-movement gate. A manual failure must
-        // not immediately become an automatic retry from a freshly reset gate.
-        autoPaused.current = !preserveGate;
+        autoPaused.current = pauseAfterCapture(null, preserveGate);
         setError(cameraPhotoFailure(captureDiagnostic.current).message);
         return;
       }
@@ -194,11 +192,12 @@ export function PageCameraCapture({ pageLabel, seals = [], publicKey = "", separ
       }
       const action = await scanPhotoInWorker(still, { returnPayload: true, publicKey: publicKeyRef.current, signal: controller.signal, onStage: attemptProgress.stage });
       if (!current()) return;
-      if (action.timedOut) autoPaused.current = true;
+      autoPaused.current = pauseAfterCapture(action, preserveGate);
       if (nativeBlob && (action.timedOut || action.status === "feedback")) setFailedPhoto(nativeBlob);
       await acceptFrame(cameraCaptureFeedback(action, captureDiagnostic.current), canvas, epoch, controller);
     } catch (cause) {
       if (current() && cause.name !== "AbortError") {
+        autoPaused.current = pauseAfterCapture(null, preserveGate);
         if (nativeBlob) setFailedPhoto(nativeBlob);
         setError(cause.message);
       }

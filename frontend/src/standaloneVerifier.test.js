@@ -10,12 +10,13 @@ import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import { startCameraSession } from "./qr/cameraSession.js";
 import { observePageScanGuide } from "./qr/pageScanGuide.js";
-import { readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto } from "./qr/cameraPhoto.js";
+import { readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, pauseAfterCapture, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto } from "./qr/cameraPhoto.js";
 import { createQrFrameScanner } from "./qr/scanQrImage.js";
 import { createLiveScanWorker, scanPhotoInWorker } from "./qr/photoScanClient.js";
 import { mountPhotoScanProgress } from "./qr/mountPhotoScanProgress.js";
 import { rememberKey, rememberedKeyFor, rememberedKey, editRememberedKey } from "./personal/rememberedKeys.js";
-import { isHealthCardScan } from "./qr/qrPayload.js";
+import { isHealthCardScan, isCredentialText, isMdocEngagement } from "./qr/qrPayload.js";
+import { isPaperPdf, isMdocFile, isHealthCardFile } from "./verifier/fileTypes.js";
 import { qrFrameAction } from "./qr/decodePhoto.js";
 import * as verifier from "./qredVerifier.js";
 import { createQRedSeals } from "./qredSealer.js";
@@ -70,9 +71,9 @@ function loadStandalone(overrides = {}) {
     terminate() { this.stopped = true; }
   });
   const bindings = {
-    isLocalSealVersion, isHealthCardScan, rememberedKeyFor,
+    isLocalSealVersion, rememberedKeyFor, isHealthCardScan, isCredentialText, isMdocEngagement, isPaperPdf, isMdocFile, isHealthCardFile,
     authProvider, startCameraSession, observePageScanGuide, createLiveScanWorker, readVerificationKeyFile, createVerificationSession, collectionProgressMessage, createPdfFileCheck, ...verifier, decodeQRedSeal: verifier.decodeSeal,
-    preparePhotoScanner: vi.fn(), scanPhotoInWorker, readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto,
+    preparePhotoScanner: vi.fn(), scanPhotoInWorker, readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, pauseAfterCapture, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto,
     createScanPhotoCollection: callback => createScanPhotoCollection(callback, async () => new Blob(["frame"], { type: "image/png" })),
     mountPhotoTextVerification: () => ({ update: vi.fn(), prepare: vi.fn().mockResolvedValue(), clear: vi.fn() }),
     mountPdfSealInput: () => ({ update: vi.fn() }),
@@ -212,6 +213,10 @@ it("publishes exact-file state in standalone, rechecks trust, and clears it befo
   expect(document.querySelector("#resultMeta .collection-progress").textContent).toBe("All QR seals collected.");
   expect(document.querySelector("#resultMeta .collection-progress").hidden).toBe(false);
   expect(document.getElementById("statusText").textContent).toBe("All QR seals collected.");
+  // Importing the same explicitly selected key used to discard completed page reviews.
+  const unchanged = check.getSnapshot();
+  await chooseKey(publicKey.replace(/=$/, ""));
+  expect(check.getSnapshot()).toBe(unchanged);
   await chooseKey("Eia2iJ9vDsWocr42GjIagNI0cOVVjy8F2l-6_QgMCdI=");
   expect(update.mock.lastCall[4].pdfCheck).toMatchObject({ proof: null, receiptStatus: "untrusted" });
   expect(document.querySelector("#resultMeta .collection-progress").textContent).toBe(update.mock.lastCall[4].collectionProgress.message);
@@ -1130,4 +1135,27 @@ it.each(["shc:/12345678", " SHC:/12345678"])("directs health cards to the creden
   submit(text);
   expect(document.body.textContent).not.toContain("12345678");
   expect(document.getElementById("resultContent").textContent).toContain("SMART Health Card");
+});
+
+it.each([["card.smart-health-card", "SMART Health Card"], ["sample.mdoc", "mdoc"]])(
+  "directs %s to the main app without opening it as a photo", async (name, kind) => {
+    const readCameraPhotoFile = vi.fn();
+    loadStandalone({ readCameraPhotoFile });
+    await document.getElementById("pagePhotoInput").onchange({ target: { files: [{ name }], value: "" } });
+    expect(readCameraPhotoFile).not.toHaveBeenCalled();
+    expect(document.getElementById("resultContent").textContent).toContain(kind);
+  });
+
+it("keeps the standalone shutter paused after a manual worker error until retry", async () => {
+  const setup = setupStandaloneCapture({ captureCameraPhoto: async () => setup.pixels });
+  setup.scan.mockRejectedValueOnce(new Error("Decoder unavailable"));
+  fireEvent.click(document.getElementById("btnScan"));
+  await waitFor(() => expect(setup.camera).toBeDefined());
+  const button = document.getElementById("btnCapture");
+  fireEvent.click(button);
+  await waitFor(() => expect(document.getElementById("pageGuideHint").textContent).toContain("Decoder unavailable"));
+  setup.camera.onFrame();
+  expect(setup.live.scan).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await waitFor(() => expect(setup.scan).toHaveBeenCalledTimes(2));
 });

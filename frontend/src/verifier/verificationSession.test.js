@@ -81,3 +81,16 @@ it("keeps other pages usable when one verifier fails", async () => {
   expect(session.getSnapshot().results.map(result => result.status)).toEqual(["ERROR", "UNVERIFIED"]);
   expect(session.getSnapshot().results[0].error_message).toBe("Cannot read this record");
 });
+
+it("rechecks a change of key source but keeps the same selection and its review intact", async () => {
+  const session = createVerificationSession();
+  const pdfFileCheck = { hasSource: () => true, reverify: vi.fn() };
+  await session.selectKey(keys.publicKey, { source: "demo", pdfFileCheck });
+  await session.selectKey(keys.publicKey, { pdfFileCheck });
+  expect(pdfFileCheck.reverify).toHaveBeenCalledTimes(2);
+  const selected = session.getSnapshot();
+  expect(selected.keyOrigin).toBe("selected");
+  await session.selectKey(keys.publicKey, { pdfFileCheck });
+  expect(session.getSnapshot()).toBe(selected);
+  expect(pdfFileCheck.reverify).toHaveBeenCalledTimes(2);
+});
