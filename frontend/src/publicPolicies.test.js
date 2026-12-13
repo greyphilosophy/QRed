@@ -34,6 +34,19 @@ describe("public QRed policy and security pages", () => {
     expect(html).toContain("hosting infrastructure");
   });
 
+  it.each(["privacy", "security"])("%s explains how to avoid sending page fingerprints during sign-in preparation", slug => {
+    const text = readProjectFile("../public/" + slug + ".html").replace(/<[^>]+>/g, "");
+    expect(text).toMatch(/Private key \(offline\) before choosing a PDF/i);
+    expect(text).toMatch(/page commitments[^.]*QRed Worker[^.]*before you choose a provider/i);
+  });
+
+  it.each(["privacy", "security"])("%s describes the limited wallet request and local response processing", slug => {
+    const html = readProjectFile("../public/" + slug + ".html");
+    expect(html).toContain("Check age 18+ with wallet");
+    expect(html).toContain("age_over_18");
+    expect(html).toMatch(/decrypts the response (?:in your browser|locally)/i);
+  });
+
   it.each(["privacy", "security"])("%s distinguishes a voluntary key request from the public list refresh", slug => {
     const html = readProjectFile("../public/" + slug + ".html");
     expect(html).toContain("did:web");
@@ -51,6 +64,11 @@ describe("public QRed policy and security pages", () => {
     expect(html).toContain("QRed data deletion request");
     expect(html).toContain("identity provider");
     expect(html).toContain("cannot remotely erase or revoke every copy");
+  });
+
+  it("includes the listed SMART Health Card issuer among optional key sources", () => {
+    const html = readProjectFile("../public/terms.html");
+    expect(html).toMatch(/public key lookups[^.]*SMART Health Card issuer/i);
   });
 
   it("avoids implying CJIS authorization or a legal guarantee", () => {

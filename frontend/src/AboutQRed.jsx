@@ -20,7 +20,8 @@ export function AboutQRed({ onPrepareOffline }) {
         <p>A successful check does not prove that the document’s claims are true. Comparing a photograph or a changed file cannot guarantee that every visible detail is unchanged.</p>
       </details>
       <details><summary>What happens to my files?</summary>
-        <p>Your PDF, scan photos and SMART Health Cards are processed on your device. Creating seals with an online account sends your account details, fingerprints of the pages and finished file, file length, and page counts to QRed. The PDF itself stays on your device.</p>
+        <p>Your PDF, scan photos and SMART Health Cards stay on your device. To keep page fingerprints there too, choose <strong>Private key (offline)</strong> before selecting a PDF.</p>
+        <p>When account signing is available, preparing sign-in links sends page fingerprints to QRed before you choose a provider. Signing in shares account details with QRed. Finishing an account seal also sends the finished file’s fingerprint, length and page counts.</p>
         <p>Only save a signing key on a device you trust. Anyone sharing this browser profile can see your labels. Finish &amp; clear leaves saved keys in place.</p>
         <p>If you approve an online key lookup, the displayed site can see the issuer identifier, your IP address and the time of the request. Confirm the identifier independently before you trust a signature.</p>
       </details>

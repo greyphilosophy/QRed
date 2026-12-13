@@ -1,5 +1,8 @@
 # QRed trusted issuer registry
 
+For a comparison of the signed registry, bundled directories and optional
+online key lookups, see the [trust sources table](USER_GUIDE.md#trust-sources).
+
 The [authority workstation](REGISTRY_ADMIN.md) approves issuers and signs
 a complete, public list. The website distributes one static file. An
 independent operator can run both roles or give an app host the signed bytes
