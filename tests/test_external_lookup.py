@@ -6,84 +6,22 @@ from urllib.parse import urlsplit
 import pytest
 from playwright.sync_api import expect
 
-from browser_helpers import (
-    BASE_URL, OfflineNetworkGuard, browse_files, choose_layout, show_seal_details, stamp_and_save,
-)
+from browser_helpers import BASE_URL, OfflineNetworkGuard, show_seal_details
 from fixture_support import DEMO_PUBLIC_KEY, fixture_path
-
-
-def _issue(page, tmp_path, identifier, *, ssh=False):
-    page.goto(BASE_URL, wait_until="networkidle")
-    page.get_by_role("button", name="Seal PDF", exact=True).click()
-    page.get_by_role("button", name="Private key (offline)", exact=True).click()
-    page.get_by_role("button", name="Generate key pair", exact=True).click()
-    expect(page.locator("#signing-key-status")).to_contain_text("Key pair generated.")
-    action = "Save SSH public key" if ssh else "Save public key"
-    expect(page.get_by_role("button", name=action, exact=True)).to_be_enabled()
-    with page.expect_download() as download:
-        page.get_by_role("button", name=action, exact=True).click()
-    public = download.value.path().read_text().strip()
-    if ssh:
-        assert download.value.suggested_filename.endswith(".pub")
-        assert public.startswith("ssh-ed25519 ")
-    if identifier:
-        page.get_by_label("Public key identifier (optional)", exact=True).fill(identifier)
-    choose_layout(page, "seal-sheets")
-    source = fixture_path("sealing-ocr", "QRed_Clear_Control.pdf")
-    sealed, result = stamp_and_save(page, source, tmp_path / "sealed.pdf")
-    assert b"%QRED-FINAL-PDF-1 " in sealed.read_bytes()
-    return public, sealed, result["key_id"]
-
-
-def _record_lookups(page, url, body):
-    requests = []
-
-    def resolve(route):
-        request = route.request
-        requests.append((request.method, request.url, request.post_data_buffer, request.all_headers()))
-        route.fulfill(json=body, headers={"Access-Control-Allow-Origin": "*"})
-
-    page.context.route(url, resolve)
-    return requests
-
-
-def _check_requests(requests, url, key_id):
-    for verb, target, body, headers in requests:
-        assert (verb, target, body) == ("GET", url, None)
-        assert not {"referer", "cookie", "authorization"}.intersection(headers)
-        assert all(key_id not in header for header in headers.values())
-
-
-def _open_file(page, source):
-    with page.expect_file_chooser() as chosen:
-        browse_files(page)
-    chosen.value.set_files(source)
-
-
-def _check_prompt(prompt, provider, url, identifier, *, manual=None):
-    if manual:
-        field = prompt.get_by_label("Issuer DID or account", exact=True)
-        expect(field).to_have_value("")
-        expect(prompt.get_by_role("button", name="Look up key", exact=True)).to_be_disabled()
-        field.fill(manual)
-    expect(prompt).to_contain_text("Key source · " + provider)
-    expect(prompt).to_contain_text(urlsplit(url).hostname)
-    expect(prompt).to_contain_text(identifier)
-    expect(prompt).to_contain_text("IP address")
-    expect(prompt.get_by_role("button", name="Look up key", exact=True)).to_be_enabled()
+from signing_key_support import check_prompt, check_requests, issue_pdf, open_file, record_lookups
 
 
 @pytest.mark.parametrize("embedded", [True, False], ids=["signed-web-did", "manual-cheqd-did"])
 def test_native_pdf_lookup_uses_only_the_disclosed_did(page, tmp_path, embedded):
-    did = "did:web:fictional.wa.gov" if embedded else "did:cheqd:mainnet:55dbc8bf-fba3-4117-855c-1e0dc1d3bb47"
+    did = "did:web:dshs.wa.gov" if embedded else "did:cheqd:mainnet:55dbc8bf-fba3-4117-855c-1e0dc1d3bb47"
     provider = "did:web" if embedded else "cheqd"
     method = did + "#one"
-    url = ("https://fictional.wa.gov/.well-known/did.json" if embedded
+    url = ("https://dshs.wa.gov/.well-known/did.json" if embedded
            else "https://resolver.cheqd.net/1.0/identifiers/" + did)
     host = urlsplit(url).hostname
     page.set_viewport_size({"width": 390, "height": 844})
     guard = OfflineNetworkGuard(page.context)
-    public, sealed, key_id = _issue(page, tmp_path, method if embedded else None)
+    public, sealed, key_id = issue_pdf(page, tmp_path, method if embedded else None)
     guard.assert_quiet()
 
     document = {
@@ -93,7 +31,7 @@ def test_native_pdf_lookup_uses_only_the_disclosed_did(page, tmp_path, embedded)
             "publicKeyJwk": {"kty": "OKP", "crv": "Ed25519", "x": public},
         }],
     }
-    requests = _record_lookups(page, url, document if embedded else {"didDocument": document})
+    requests = record_lookups(page, url, document if embedded else {"didDocument": document})
     # Start with no sealer memory. The downloaded PDF is the verifier's only document input.
     page.goto("about:blank")
     page.goto(BASE_URL + ("/" if embedded else "/verify.htm"), wait_until="networkidle")
@@ -102,10 +40,11 @@ def test_native_pdf_lookup_uses_only_the_disclosed_did(page, tmp_path, embedded)
     finish = page.get_by_role("button", name="Finish & clear", exact=True)
 
     def open_pdf():
-        _open_file(page, sealed)
+        open_file(page, sealed)
         expect(exact).to_have_attribute("data-status", "untrusted", timeout=60000)
-        _check_prompt(prompt, provider, url, did, manual=None if embedded else method)
+        check_prompt(prompt, provider, url, did, manual=None if embedded else method)
         expect(page.get_by_text("CISA .gov directory")).to_have_count(0)
+        expect(page.get_by_text("Research Organization Registry ·")).to_have_count(0)
         guard.assert_quiet()
 
     open_pdf()
@@ -123,12 +62,16 @@ def test_native_pdf_lookup_uses_only_the_disclosed_did(page, tmp_path, embedded)
     expect(signer).to_contain_text(method)
     expect(signer).to_contain_text("Signer identity unconfirmed.")
     if embedded:
+        expect(signer).to_contain_text("Organization for dshs.wa.gov")
+        expect(signer).to_contain_text("Washington Department of Social and Health Services")
+        expect(signer).to_contain_text("Research Organization Registry · 01g7ypx22")
         expect(signer).to_contain_text("Parent domain wa.gov")
         expect(signer).to_contain_text("CISA .gov directory")
         expect(signer).to_contain_text("does not verify the signer or their authority")
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     else:
         expect(signer).not_to_contain_text("CISA .gov directory")
+        expect(signer).not_to_contain_text("Research Organization Registry")
     finish.click()
 
     # Finish clears the downloaded key and any consent to fetch it.
@@ -143,7 +86,7 @@ def test_native_pdf_lookup_uses_only_the_disclosed_did(page, tmp_path, embedded)
     expect(signer).to_have_count(0)
     guard.assert_quiet()
     assert len(requests) == 2
-    _check_requests(requests, url, key_id)
+    check_requests(requests, url, key_id)
 
 
 def _demo_ssh_key():
@@ -153,12 +96,12 @@ def _demo_ssh_key():
 
 def _check_account(page, guard, provider, url, source, key_id, rejected, allowed, *, manual=False):
     response = [rejected]
-    requests = _record_lookups(page, url, response)
-    _open_file(page, source)
+    requests = record_lookups(page, url, response)
+    open_file(page, source)
     prompt = page.locator(".external-lookup")
     expect(prompt).to_be_visible(timeout=60000)
     account = provider.lower() + ":ExampleSigner"
-    _check_prompt(prompt, provider, url, account, manual=account if manual else None)
+    check_prompt(prompt, provider, url, account, manual=account if manual else None)
     prompt.get_by_role("button", name="Continue offline", exact=True).click()
     prompt.get_by_role("button", name="Show online lookup", exact=True).click()
     assert requests == []
@@ -179,13 +122,13 @@ def _check_account(page, guard, provider, url, source, key_id, rejected, allowed
     expect(prompt).to_have_count(0)
     guard.assert_quiet()
     assert len(requests) == 2
-    _check_requests(requests, url, key_id)
+    check_requests(requests, url, key_id)
 
 
 def test_github_account_signed_into_pdf_matches_exported_ssh_key(page, tmp_path):
     page.set_viewport_size({"width": 390, "height": 844})
     guard = OfflineNetworkGuard(page.context)
-    public, sealed, key_id = _issue(page, tmp_path, "github:ExampleSigner", ssh=True)
+    public, sealed, key_id = issue_pdf(page, tmp_path, "github:ExampleSigner", ssh=True)
     guard.assert_quiet()
     page.goto("about:blank")
     page.goto(BASE_URL, wait_until="networkidle")

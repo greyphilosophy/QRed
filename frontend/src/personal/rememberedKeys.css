@@ -1,0 +1,13 @@
+.personal-key { margin: .75rem 0; overflow-wrap: anywhere; }
+.personal-key + .personal-key { border-top: 1px solid #b8c6d9; padding-top: .75rem; }
+.personal-key-info { color: #455570; font-size: .9rem; }
+.personal-key label { display: block; font-weight: 600; }
+.personal-key input[type=text], .personal-key .personal-key-actions button {
+  min-height: 44px; border: 1px solid #94a3b8; border-radius: .5rem; background: white;
+  color: #172033; font: inherit; padding: .5rem .75rem; box-sizing: border-box;
+}
+.personal-key input[type=text] { display: block; width: 100%; font-size: 1rem; margin-top: .25rem; }
+.personal-key-actions { margin-top: .45rem; display: flex; flex-wrap: wrap; gap: .4rem; }
+.personal-key .personal-key-actions button { margin: 0; cursor: pointer; }
+.personal-key .personal-key-actions button[type=submit] { background: #1e4cbd; color: white; }
+.personal-key [role=alert] { color: #a03212; }

@@ -184,7 +184,7 @@ test("CLI rejects a missing expected revision before making requests", () => {
 
 test("live notice expectations include reviewed consolidated and component attribution", async () => {
   const rows = await reviewedNoticeExpectations();
-  assert.equal(rows.length, 32);
+  assert.equal(rows.length, 36);
   assert.ok(rows.some(([path, sha]) => path === "OCR-WORKER-THIRD-PARTY-NOTICES.txt" && sha === "0841506eb4c601ea828dc606856561b1e101d0361a0a878e3d535f7855bd7a25"));
   assert.deepEqual(rows.find(([path]) => path === "ocr/v1/worker.min.js.LICENSE.txt"),
     ["ocr/v1/worker.min.js.LICENSE.txt", "45f54171aeaa1d10c0c1a66f374b7bba1f02472b1487fbe892eec04f840002ac"]);
@@ -192,6 +192,7 @@ test("live notice expectations include reviewed consolidated and component attri
   assert.ok(rows.every(([, hash]) => /^[0-9a-f]{64}$/.test(hash)));
   for (const path of ["THIRD-PARTY-NOTICES.txt", "registry/universal-verify/trust-list.json",
     "registry/universal-verify/release.json", "registry/universal-verify/LICENSE.txt",
+    "registry/ror/domains.json", "registry/ror/release.json", "registry/crl/lists.json", "registry/crl/release.json",
     "registry/dotgov/domains.json", "registry/dotgov/release.json", "registry/state-mdl/authorities.json",
     "registry/vci/vci_snapshot.json", "registry/vci/vci_snapshot.sig", "registry/vci/vci_snapshot.crt",
     "registry/vci/release.json", "ocr/v1/LICENSE-tessdata-best.txt",

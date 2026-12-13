@@ -5,4 +5,6 @@ frontend/src/registry/universal-verify/* -text
 frontend/src/registry/vci/* -text
 frontend/src/registry/vci/*.sig binary
 frontend/src/registry/dotgov/* -text
+frontend/src/registry/crl/* -text
+frontend/src/registry/ror/* -text
 frontend/src/registry/state-mdl/* -text

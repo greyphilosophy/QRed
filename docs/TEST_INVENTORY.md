@@ -116,6 +116,7 @@ collected from these two files remain assigned to the same five CI jobs.
 | `test_pdf_sealing.py` | PDF sealing, extraction, multipart records and resealing |
 | `test_key_management.py` | Keys, import and signature verification |
 | `test_qr_image_uploads.py` | Rendered QR recovery |
+| `test_personal_keys.py` | Save a verified key, reopen the signed PDF offline, recheck with consent and forget |
 | `test_smart_health_card.py` | Real QR pixels, signed card files and PDFs, withheld patient data and disposable issuer verification |
 | `test_camera_scanning.py` | Frame capture and continuous collection |
 | `test_qred_deployment.py` | Static deployment endpoint checks |

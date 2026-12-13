@@ -3,8 +3,10 @@
   "suites": {
     "vitest": [
       "frontend/scripts/createAttestationKey.test.js",
+      "frontend/scripts/updateCrl.test.js",
       "frontend/scripts/updateDotGov.test.js",
       "frontend/scripts/updateMobileTrust.test.js",
+      "frontend/scripts/updateRor.test.js",
       "frontend/scripts/updateStateMdl.test.js",
       "frontend/scripts/updateVci.test.js",
       "frontend/src/AccountSealForm.test.jsx",
@@ -69,6 +71,8 @@
       "frontend/src/pdfPageMembership.test.js",
       "frontend/src/pdfVisualEvidence.test.js",
       "frontend/src/pdfWatermark.test.js",
+      "frontend/src/personal/RememberedKeys.test.jsx",
+      "frontend/src/personal/verification.test.js",
       "frontend/src/publicPolicies.test.js",
       "frontend/src/qr/adaptiveConfidence.test.js",
       "frontend/src/qr/adaptiveDispatch.regression.test.js",
@@ -240,6 +244,7 @@
       "tests/test_mobile_landing.py",
       "tests/test_network_privacy.py",
       "tests/test_pdf_sealing.py",
+      "tests/test_personal_keys.py",
       "tests/test_photo_color_management.py",
       "tests/test_photo_ocr_accuracy.py",
       "tests/test_photo_offline.py",
@@ -285,7 +290,7 @@
     {
       "path": ".github/workflows/mobile-trust.yml",
       "mode": "scheduled",
-      "purpose": "Check Universal Verify, CISA and VCI releases for review and monitor state mobile license certificates for changes."
+      "purpose": "Propose updates to Universal Verify, CISA, VCI, ROR and mobile license signer revocation lists. Monitor direct certificate publications."
     },
     {
       "path": "docs/PHYSICAL_PRINT_BENCHMARK.md",
@@ -409,6 +414,7 @@
     "docs/PHYSICAL_PRINT_BENCHMARK.md": {"features":["camera","ocr","qr","verification","watermark"],"levels":["acceptance","physical"],"resources":["physical-equipment"]},
     "frontend/scripts/contentAwareWatermark/probe.mjs": {"features":["pdf","performance","qr","verification","watermark"],"levels":["integration","performance"],"resources":["node","pdf-raster"]},
     "frontend/scripts/createAttestationKey.test.js": {"features":["authentication","tooling"],"levels":["unit"],"resources":["node"]},
+    "frontend/scripts/updateCrl.test.js": {"features":["offline","security","tooling","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/updateDotGov.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/updateMobileTrust.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/ocrCropRegression/run.mjs": {"features":["ocr","performance","review","verification"],"levels":["integration","performance"],"resources":["external-corpus","native-canvas","node","ocr-model"]},
@@ -418,6 +424,7 @@
     "frontend/scripts/verificationImprovements/replayInk.mjs": {"features":["ocr","performance","review","verification"],"levels":["integration","performance"],"resources":["external-corpus","node"]},
     "frontend/scripts/verificationImprovements/replayQr.mjs": {"features":["performance","qr","verification"],"levels":["integration","performance"],"resources":["external-corpus","node"]},
     "frontend/scripts/verificationImprovements/replayReadingOrder.mjs": {"features":["ocr","review","verification"],"levels":["integration"],"resources":["external-corpus","node"]},
+    "frontend/scripts/updateRor.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node","python"]},
     "frontend/scripts/updateStateMdl.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/updateVci.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/AccountSealForm.test.jsx": {"features":["authentication","sealing","ui"],"levels":["integration"],"resources":["dom-emulation","node"]},
@@ -482,6 +489,8 @@
     "frontend/src/pdfPageMembership.test.js": {"features":["document-bundles","pdf","seal-format","sealing"],"levels":["integration"],"resources":["node","pdf-raster"]},
     "frontend/src/pdfVisualEvidence.test.js": {"features":["ocr","offline","pdf","sealing","watermark"],"levels":["acceptance","integration"],"resources":["node","ocr-model","pdf-raster"]},
     "frontend/src/pdfWatermark.test.js": {"features":["pdf","qr","sealing","watermark"],"levels":["acceptance","integration"],"resources":["node","ocr-model","pdf-raster","poppler"]},
+    "frontend/src/personal/RememberedKeys.test.jsx": {"features":["authentication","offline","privacy","security","ui","verification"],"levels":["integration","unit"],"resources":["dom-emulation","node"]},
+    "frontend/src/personal/verification.test.js": {"features":["authentication","offline","privacy","qr","security","verification"],"levels":["integration","unit"],"resources":["dom-emulation","node"]},
     "frontend/src/publicPolicies.test.js": {"features":["deployment","privacy","tooling"],"levels":["unit"],"resources":["node"]},
     "frontend/src/qr/adaptiveConfidence.test.js": {"features":["qr","verification","watermark"],"levels":["unit"],"resources":["node"]},
     "frontend/src/qr/adaptiveDispatch.regression.test.js": {"features":["performance","qr","verification","watermark"],"levels":["integration","performance"],"resources":["node","pdf-raster"]},
@@ -652,6 +661,7 @@
     "tests/test_mobile_landing.py": {"features":["authentication","camera","deployment","ocr","sealing","ui","verification"],"levels":["e2e"],"resources":["built-app","chromium","ocr-model","pdf-raster","python"]},
     "tests/test_network_privacy.py": {"features":["ocr","offline","privacy","sealing","security","verification"],"levels":["e2e"],"resources":["built-app","chromium","ocr-model","poppler","python"]},
     "tests/test_pdf_sealing.py": {"features":["document-bundles","pdf","qr","seal-format","sealing","security","verification","watermark"],"levels":["e2e"],"resources":["built-app","chromium","ocr-model","poppler","python"]},
+    "tests/test_personal_keys.py": {"features":["authentication","exact-pdf","offline","pdf","privacy","qr","sealing","security","ui","verification"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","ocr-model","python"]},
     "tests/test_photo_color_management.py": {"features":["camera","ocr","qr","verification"],"levels":["e2e"],"resources":["built-app","chromium","python"]},
     "tests/test_photo_ocr_accuracy.py": {"features":["ocr","qr","review","verification","watermark"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","ocr-model","python"]},
     "tests/test_photo_offline.py": {"features":["camera","ocr","offline","privacy","qr","verification"],"levels":["e2e"],"resources":["built-app","chromium","ocr-model","python"]},

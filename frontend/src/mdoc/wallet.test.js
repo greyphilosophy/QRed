@@ -6,6 +6,8 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { readFixture } from "../testSupport/fixtureFiles.js";
 import { bytesToHex, decodeBase64Url, encodeBase64Url, sha256, utf8 } from "../byteCodec.js";
 import { readCbor } from "./cbor.js";
+import * as mobileTrustData from "./mobileTrustData.js";
+import { RevokedSignerError } from "./signerRevocation.js";
 import { dcApiSessionTranscript, requestMdocAgeProof, supportsMdocWallet } from "./wallet.js";
 
 const origin = "https://example.com";
@@ -36,7 +38,9 @@ async function sign(privateKey, payload) {
   return new Uint8Array(await crypto.subtle.sign(signingAlgorithm, privateKey, structure));
 }
 
-async function makeDeviceResponse(transcript, { value = true, identifier = "age_over_18", mac = false, wrongDevice = false } = {}) {
+async function makeDeviceResponse(transcript, {
+  value = true, identifier = "age_over_18", mac = false, wrongDevice = false, certificate = certBytes,
+} = {}) {
   const item = tag({ digestID: 0, elementIdentifier: identifier, elementValue: value, random: new Uint8Array(16) });
   const signed = new Tagged(0, "2020-10-02T00:00:00Z");
   const mso = {
@@ -47,7 +51,7 @@ async function makeDeviceResponse(transcript, { value = true, identifier = "age_
   const payload = encode(tag(mso));
   const issuerSigned = {
     nameSpaces: { [namespace]: [item] },
-    issuerAuth: [protectedBytes, new Map([[33, certBytes]]), payload, await sign(issuer.privateKey, payload)],
+    issuerAuth: [protectedBytes, new Map([[33, certificate]]), payload, await sign(issuer.privateKey, payload)],
   };
   const nameSpaces = tag(new Map());
   const authBytes = encode(tag(["DeviceAuthentication", readCbor(transcript), docType, nameSpaces]));
@@ -77,7 +81,7 @@ function wallet(options = {}) {
   return get;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("matches the independent OpenID4VP 1.0 B.2.6.2 session transcript", async () => {
   const key = { kty: "EC", crv: "P-256",
@@ -136,4 +140,33 @@ it("does not invoke the wallet for an aborted request or unsupported protocol", 
   vi.stubGlobal("DigitalCredential", { userAgentAllowsProtocol: () => false });
   await expect(requestMdocAgeProof()).rejects.toThrow(/unavailable/);
   expect(get).not.toHaveBeenCalled();
+});
+
+it("withholds the age claim for a revoked signer and checks device proof before disclosing the reason", async () => {
+  const network = vi.fn(() => { throw Error("Unexpected request"); });
+  vi.stubGlobal("fetch", network);
+  const keys = await newSigningPair();
+  const root = Certificate.fromBER(Buffer.from(readFixture("iso-mdoc", "utopia-iaca.b64").toString(), "base64"));
+  await root.subjectPublicKeyInfo.importKey(keys.publicKey);
+  await root.sign(keys.privateKey, "SHA-256");
+  const der = new Uint8Array(root.toSchema().toBER());
+  const anchor = { issuer: "Fictional Utopia", certificate: encodeBase64Url(der), docType, namespaces: [namespace] };
+  const leaf = Certificate.fromBER(certBytes);
+  await leaf.sign(keys.privateKey, "SHA-256");
+  const certificate = new Uint8Array(leaf.toSchema().toBER());
+  const list = {
+    issuer: anchor.issuer, issuerSha256: bytesToHex(await sha256(der)), source: "https://example.test/utopia.crl",
+    thisUpdate: "2020-12-01T00:00:00Z", nextUpdate: "2021-02-01T00:00:00Z", serials: [],
+  };
+  const lists = vi.spyOn(mobileTrustData, "signerLists", "get").mockReturnValue([list]);
+  const request = () => requestMdocAgeProof({ now, trustAnchors: [anchor] });
+  wallet({ certificate });
+  await expect(request()).resolves.toMatchObject({
+    issuerTrusted: true, deviceAuthenticated: true, revocation: { status: "unlisted" },
+  });
+  lists.mockReturnValue([{ ...list, serials: [bytesToHex(leaf.serialNumber.valueBlock.valueHexView)] }]);
+  await expect(request()).rejects.toBeInstanceOf(RevokedSignerError);
+  wallet({ certificate, wrongDevice: true });
+  await expect(request()).rejects.toMatchObject({ code: "device" });
+  expect(network).not.toHaveBeenCalled();
 });

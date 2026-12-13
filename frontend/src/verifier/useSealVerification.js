@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { rememberedKeyFor } from "../personal/rememberedKeys.js";
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
 import { isPaperFile, useMdoc } from "../mdoc/useMdoc.js";
 import { useHealthCard } from "../shc/useHealthCard.js";
@@ -19,7 +20,7 @@ export function useSealVerification() {
   const keyOrigin = useRef("selected");
   const [defaultChecked, setDefaultChecked] = useState(false);
   const verifyPage = useCallback((seals, key) =>
-    verifyQRedSeals(seals, key, undefined, { defaultKey: keyOrigin.current !== "selected", demoKeyOnly: keyOrigin.current === "demo" }), []);
+    verifyQRedSeals(seals, key, undefined, { rememberedKeyFor, defaultKey: keyOrigin.current !== "selected", demoKeyOnly: keyOrigin.current === "demo" }), []);
   const [notice, setNotice] = useState("");
   const [hasActivity, setHasActivity] = useState(false);
   const [scanImages, setScanImages] = useState({ photos: [], notice: "" });
@@ -161,6 +162,12 @@ export function useSealVerification() {
 
   return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages, credential, healthCard, openHealthCard, mdoc, openMdoc, attachPaper, paperCandidate,
     selectedKey: publicKey && keyOrigin.current === "selected",
+    onKeyRemoved: () => {
+      if (collection.getSnapshot().results !== snapshot.results) return;
+      if (pdfFileCheck.hasSource()) return pdfFileCheck.reverify();
+      textChecks.clear();
+      return collection.verify(publicKeyRef.current, verifyPage);
+    },
     onExternalKeys: defaultChecked ? (keys, plan, signal) => collection.useExternalKey(snapshot.results, keys, plan, signal, pdfFileCheck) : undefined,
     scanning, setScanning, textChecks, clear, hasActivity, markActivity, pdfFileCheck, pdfCheck, beginPhotoCheck, sourceEpoch,
     replacePhoto: (id, file) => {

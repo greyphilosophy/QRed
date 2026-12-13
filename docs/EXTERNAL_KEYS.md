@@ -64,6 +64,28 @@ The provider does not authenticate the signer to QRed or attest to the seal.
 This option is unavailable for ML-DSA, account attestations, W3C
 credentials and mdocs.
 
+## Remembered public keys
+
+[Remember this signing key](USER_GUIDE.md#remember-a-signing-key) is a second,
+optional step for a successful native signature checked with an imported key
+or a published key. The browser stores up to 64 entries in
+`qred.remembered-keys.v1` for this origin. Each contains a canonical public
+key, user label, save date and optional provider and host. Paths, account
+handles, private keys, responses, documents and signatures are excluded.
+Anyone with access to the profile can edit the list. Treat each label as a
+personal note. Use the full SHA-256 digest in About to confirm a key independently.
+
+For v3, v6 and v7 the algorithm and eight-byte key ID must select exactly one
+candidate. Each page signature must verify with that full key. A selected
+file takes priority. A remembered key can also verify a final PDF receipt
+only with matching authenticated records. When a key is forgotten, a check
+depending on it is recomputed locally. This has no effect on an independently
+selected file or the current check’s approved online response.
+
+Online rechecks follow the same consent and address rules as initial requests.
+A successful recheck requires the exact saved public key at that destination.
+Failure leaves the local evidence in place and never implies a current listing.
+
 ## How a lookup works
 
 1. Try local verification first. The optional signed [v3/v6/v7 identifier](COMPACT_SEALS_V3.md#record-layout)

@@ -74,12 +74,20 @@ describe("public QRed policy and security pages", () => {
 
   it("publishes registry provenance and limits independently of the application", () => {
     const html = readProjectFile("../public/security.html");
-    for (const file of ["state-mdl/authorities.json", "dotgov/domains.json", "vci/vci_snapshot.json",
+    for (const file of ["ror/domains.json", "ror/release.json", "crl/lists.json", "crl/release.json",
+      "state-mdl/authorities.json", "dotgov/domains.json", "vci/vci_snapshot.json",
       "vci/vci_snapshot.crt", "vci/vci_snapshot.sig", "vci/release.json", "dotgov/release.json"]) {
       expect(html).toContain('href="/registry/' + file + '"');
     }
     expect(html).toContain("CC BY 4.0");
     expect(html).toContain("CC0");
+  });
+
+  it.each(["privacy", "data-deletion"])("%s explains persistent local keys and removal", slug => {
+    const html = readProjectFile("../public/" + slug + ".html");
+    expect(html).toContain("Remembered signing keys");
+    expect(html).toContain("Forget");
+    expect(html).toContain("Finish &amp; clear");
   });
 
   it("links the four pages from About QRed and the standalone verifier", () => {

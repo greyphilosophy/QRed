@@ -63,15 +63,24 @@ The deployed-site check compares all three public files to the release bytes.
   The original signed `vci_snapshot.json`, its signature and the pinned
   signing certificate are distributed unmodified under `/registry/vci/`.
   QRed adds a separate release record and uses selected fields in its reader.
+- [Research Organization Registry](https://ror.readme.io/docs/data-dump),
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+  The reduced index of active organizations under `/registry/ror/` contains
+  unambiguous domains, ROR identifiers and display names. Its release
+  record gives the source version and checksums.
 - [CISA .gov data](https://github.com/cisagov/dotgov-data),
   [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
   QRed extracts only registered domains and organizations, sorted by domain.
   The published files under `/registry/dotgov/` include the source revision and digests.
-- [Colorado Department of Revenue](https://dmv.colorado.gov/applewallet)
-  and [Georgia Department of Driver Services](https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id)
-  publish verification certificates for mobile license readers. The
+- [Colorado Department of Revenue](https://dmv.colorado.gov/applewallet),
+  [Georgia Department of Driver Services](https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id),
+  [Ohio Department of Public Safety](https://bmvonline.dps.ohio.gov/home/Certificate)
+  and [Puerto Rico DTOP](https://www.idmovil.pr.gov/) publish verification certificates for mobile license readers. The
   [source records](../frontend/src/registry/state-mdl/authorities.json)
-  give the state download locations and certificate hashes. Only the public
+  give download locations and certificate hashes. The
+  [signer certificate revocation lists](../frontend/src/registry/crl/lists.json)
+  identify each issuing authority and its public distribution point.
+  Only the public
   verification material and its provenance are included. No broader license
   to state website material or state endorsement is asserted.
 

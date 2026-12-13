@@ -10,6 +10,7 @@ on:
       - '.github/workflows/mobile-trust.yml'
       - 'tools/ci/propose_registry.sh'
       - 'frontend/scripts/update*.mjs'
+      - 'frontend/scripts/extractRor.py'
 
 permissions:
   contents: read
@@ -29,7 +30,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: ".node-version"
-      - name: Check published Colorado and Georgia certificates against reviewed pins
+      - name: Check published mobile ID certificates against reviewed pins
         run: node frontend/scripts/updateStateMdl.mjs --update
 
   refresh:
@@ -42,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [MobileTrust, DotGov, Vci]
+        source: [MobileTrust, DotGov, Vci, Ror, Crl]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,6 +51,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: ".node-version"
+      - name: Install the pinned ASN.1 and certificate libraries for revocation checks
+        if: matrix.source == 'Crl'
+        working-directory: frontend
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check upstream data and verify the proposed copy offline
         run: |
           node frontend/scripts/update${{ matrix.source }}.mjs --update

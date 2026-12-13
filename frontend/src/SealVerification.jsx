@@ -136,7 +136,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       busy={photoScan.busy || pdfState.busy} /> :
     mdoc ? <MdocResult key={verification.sourceEpoch} check={mdoc} active={active} onPaper={verification.attachPaper} onFinish={onFinish || verification.clear} /> : credential ? <BirthCredential key={credential.id} active={active} credential={credential} onFinish={onFinish || verification.clear} /> :
     <PhotoTextVerification active={active} publicKey={publicKey} results={results} seals={seals} session={verification.session} checks={verification.textChecks}
-      pdfCheck={verification.pdfCheck} onExternalKeys={!openingKey && !photoScan.busy && verification.onExternalKeys}
+      pdfCheck={verification.pdfCheck} onKeyRemoved={verification.onKeyRemoved} onExternalKeys={!openingKey && !photoScan.busy && verification.onExternalKeys}
       scanPhotos={verification.scanImages?.photos} captureNotice={verification.scanImages?.notice}
       collectionProgress={verification.progress}
       onScanMore={onScanMore} onChooseMore={onChooseMore} addingPage={photoScan.busy}

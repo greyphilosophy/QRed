@@ -22,5 +22,30 @@
     "sha256": "df00a6e5292b5bd0975f6b08026f94e8399be13bb302a21255071b6127711209",
     "issuerId": "x509_aki:ha2w6kpJ7GofsERhWO8B65n1TXY",
     "certificate": "MIIDWTCCAv+gAwIBAgITI/09piTOWTZfOKSyWlyAGq7vojAKBggqhkjOPQQDAjCBnTEOMAwGA1UECBMFVVMtR0ExCzAJBgNVBAYTAlVTMRAwDgYDVQQHEwdDb255ZXJzMS4wLAYDVQQKEyVHZW9yZ2lhIERlcGFydG1lbnQgb2YgRHJpdmVyIFNlcnZpY2VzMQ8wDQYDVQQLEwZEUklWRVMxKzApBgNVBAMTIkdlb3JnaWEgUm9vdCBDZXJ0aWZpY2F0ZSBBdXRob3JpdHkwHhcNMjYwOTAyMDYwMDAwWhcNMzEwOTAyMDYwMDAwWjCBnTEOMAwGA1UECBMFVVMtR0ExCzAJBgNVBAYTAlVTMRAwDgYDVQQHEwdDb255ZXJzMS4wLAYDVQQKEyVHZW9yZ2lhIERlcGFydG1lbnQgb2YgRHJpdmVyIFNlcnZpY2VzMQ8wDQYDVQQLEwZEUklWRVMxKzApBgNVBAMTIkdlb3JnaWEgUm9vdCBDZXJ0aWZpY2F0ZSBBdXRob3JpdHkwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQhGuMMGXoIs8b2OyeMka4sSxbTFnxAbVRYLYph8ReKlH0Yh2NwYGd8b+tj7uyPh6nYHzJGNt9klg/8IiqNTuago4IBGjCCARYwDgYDVR0PAQH/BAQDAgEGMBIGA1UdEwEB/wQIMAYBAf8CAQAwHQYDVR0OBBYEFIWtsOpKSexqH7BEYVjvAeuZ9U12MEgGA1UdEgRBMD+BI2dyb3VwaXRwcm9kdWN0aW9uc3VwcG9ydEBkZHMuZ2EuZ292hhhodHRwczovL2Rkcy5nZW9yZ2lhLmdvdi8wdQYDVR0fBG4wbDBqoGigZoZkaHR0cHM6Ly93cy5kcml2ZXMuZ2EuZ292L1dlYlNlcnZpY2VzL05BL0dTcC9jcmwvY3JsL3Jldm9jYXRpb25zLzkxYzVlOGQ1NWVmNzQ1MzY5MDFjNjZmOTVkNzNlMTA3LmNybDAQBgkrBgEEAYPFIQEEA0dTUDAKBggqhkjOPQQDAgNIADBFAiARhefLqPDEssaqxEIjKaay5lst0RRxVSJXt7npXv5FZQIhAKQn+MOAM7JCEtciqla+Wa2r30xRmEm7P25DCPgsVtGZ"
+  },
+  {
+    "province": "US-OH",
+    "issuer": "Ohio Department of Public Safety",
+    "publishedMonth": null,
+    "checkedAt": "2026-12-13T01:34:21.000Z",
+    "source": "https://bmvonline.dps.ohio.gov/home/Certificate",
+    "certificateUrl": "https://bmvonline.dps.ohio.gov/bmvonline/home/Downloads/ohio_mdl_iaca_root_2024.zip",
+    "archiveSha256": "70fcd2dd2cee8967482aafb91dc9056bbee50b9740c2c405df723e0bd5c698d1",
+    "pemSha256": "373a40d4bacd185a55624aa53a142c4e74401af5908e6b8b7d6fcda7dfc37715",
+    "sha256": "0d3985a06928690e240320838ea1d3b8bac183888254cc9fe25671c8f9ab4760",
+    "issuerId": "x509_aki:Lx4k_1KTsUo51qvuBREJwYHbXwg",
+    "certificateRef": "universal-verify/trust-list.json"
+  },
+  {
+    "province": "US-PR",
+    "issuer": "PR Department of Transportation and Public Works",
+    "publishedMonth": null,
+    "checkedAt": "2026-12-13T01:34:02.000Z",
+    "source": "https://www.idmovil.pr.gov/",
+    "certificateUrl": "https://docs.pr.gov/files/ID_movil-mDL/Certificado_IACA/PRDTOPProdCA.pem",
+    "pemSha256": "c3c6629ff6d5ce407f96e66f10af44adc511f3fb2ccf764172d28926dcf7794b",
+    "sha256": "ded9020bea46090c7540724a69fbb50e814d5ea45333dfe1a78a3cd2a7f27270",
+    "issuerId": "x509_aki:Gjv4xc68io-nxd-htquQiI5OM9w",
+    "certificateRef": "universal-verify/trust-list.json"
   }
 ]

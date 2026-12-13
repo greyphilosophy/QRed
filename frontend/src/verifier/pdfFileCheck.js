@@ -1,3 +1,4 @@
+import { nativeVerificationKey } from "../external/nativeKey.js";
 import { MAX_HEALTH_CARD_CHUNKS } from "../shc/limits.js";
 import { isHealthCardScan } from "../qr/qrPayload.js";
 import { inspectFinalPdfReceipt, verifyFinalPdfReceipt } from "../pdf/finalPdfReceipt.js";
@@ -26,7 +27,7 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
     source.abort.abort(); source.check?.abort(); source.captures.clear();
     source = null;
   }
-  async function verifyScanned(item, { recheck = false } = {}) {
+  async function verifyScanned(item, { recheck = false, verify = verifyPage } = {}) {
     if (!current(item) || !item.scanned) return;
     item.check?.abort();
     const checking = new AbortController();
@@ -37,11 +38,14 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
       if (recheck) onReverify();
       const seals = [...item.seals];
       const externalKey = getExternalKey();
-      const results = await verifySealCollection(seals, getPublicKey(), verifyPage, externalKey);
+      const results = await verifySealCollection(seals, getPublicKey(), verify, externalKey);
       if (!valid()) return;
       // The standalone verifier may resolve its external default key while
       // verifying records. The receipt still has to use that same trusted key.
-      const proof = await verifyReceipt(item.candidate, { publicKey: externalKey?.publicKey || getPublicKey(), verifiedPages: results,
+      const key = results[0]?.[nativeVerificationKey];
+      const savedKey = key?.remembered && results.every(page => page[nativeVerificationKey]?.publicKey === key.publicKey)
+        ? key.publicKey : null;
+      const proof = await verifyReceipt(item.candidate, { publicKey: externalKey?.publicKey || savedKey || getPublicKey(), verifiedPages: results,
         signal: checking.signal });
       if (!valid()) return;
       const matched = proof.status === "matched";
@@ -136,8 +140,8 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
         publish({ ...idle(), receiptStatus: "error", status: `Could not read PDF seals: ${error.message}` });
       }
     },
-    reverify() {
-      if (source?.scanned) return verifyScanned(source, { recheck: true });
+    reverify({ verify } = {}) {
+      if (source?.scanned) return verifyScanned(source, { recheck: true, verify });
     },
     cancel() {
       if (!source) return;

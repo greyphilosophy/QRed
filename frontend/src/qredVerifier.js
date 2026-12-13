@@ -16,7 +16,7 @@ import { tokenizeDocumentText, compareWordSequences, compareDocumentText } from 
 import { attestationMessage, pageCommitment } from "./attestation.js";
 import { decodeDocumentBundle } from "./documentBundle.js";
 import { matchesFingerprint, sealKeyReference } from "./external/keyReference.js";
-import { lookupScope } from "./external/nativeKey.js";
+import { lookupScope, nativeVerificationKey } from "./external/nativeKey.js";
 import { accountIssuer } from "./registry/accountIssuer.js";
 import trustedAuthorities from "./trustedAuthorities.json";
 
@@ -120,7 +120,7 @@ export async function verifyQRedSeals(seals, publicKey, authorities = trustedAut
   return verifyPageEnvelope(metadata, first.document_id, sealSheet, publicKey, authorities, options);
 }
 
-async function verifyPageEnvelope(metadata, documentId, sealSheet, publicKey, authorities, { demoKeyOnly, defaultKey = demoKeyOnly, externalKey }) {
+async function verifyPageEnvelope(metadata, documentId, sealSheet, publicKey, authorities, { demoKeyOnly, defaultKey = demoKeyOnly, externalKey, rememberedKeyFor }) {
   let content, body, evidence;
   try {
     body = metadata.encoding === "plaintext" ? metadata.data : await decompressBytes([metadata.data], metadata.encoding);
@@ -145,20 +145,29 @@ async function verifyPageEnvelope(metadata, documentId, sealSheet, publicKey, au
   else if (external) publicKey = externalKey.publicKey;
   else if (demoKeyOnly && metadata.algorithm !== ED25519) publicKey = "";
   const missing = () => ({ ...result, status: "UNVERIFIED", error_message: "No trusted public key available for signature verification" });
-  if (!publicKey?.trim()) return missing();
-  let isValid = false;
+  let isValid = false, remembered = false;
   try {
     const reference = sealKeyReference(metadata);
+    if (reference && !external && rememberedKeyFor &&
+        (!publicKey?.trim() || (defaultKey && !await matchesFingerprint(reference, publicKey)))) {
+      const saved = rememberedKeyFor(metadata);
+      if (!saved) return missing();
+      publicKey = saved.publicKey;
+      remembered = true;
+    }
+    if (!publicKey?.trim()) return missing();
     const keyMatches = reference ? await matchesFingerprint(reference, publicKey) : await computeKeyId(publicKey) === metadata.key_id;
     if (!keyMatches && defaultKey && reference) return missing();
     const message = metadata.version === "4"
       ? attestationMessage(metadata, await pageCommitment(metadata, body))
       : sealSignatureMessage(metadata, body);
     isValid = keyMatches &&
-      await verifySignature(metadata.signature, message, publicKey, metadata.version, external ? { zip215: false } : undefined);
+      await verifySignature(metadata.signature, message, publicKey, metadata.version, external || remembered ? { zip215: false } : undefined);
   } catch { /* malformed keys or signatures are invalid */ }
   if (!isValid) return { ...result, status: "INVALID", error_message: "Digital signature verification failed" };
   return { ...result, status: "VALID", signature_valid: true, metadata_authenticated: true,
     ...(external ? { externalSource: externalKey.source } : {}),
+    ...(metadata.version !== "4" && (remembered || external || (rememberedKeyFor && !defaultKey))
+      ? { [nativeVerificationKey]: { publicKey, remembered } } : {}),
     ...(metadata.version === "4" ? { identity_authenticated: true, account_issuer: accountIssuer(metadata, publicKey) } : {}) };
 }

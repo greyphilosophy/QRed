@@ -1,8 +1,9 @@
 import { fromBER } from "asn1js";
 import { BasicConstraints, Certificate, CertificateChainValidationEngine } from "pkijs";
-import { decodeBase64Url, encodeBase64Url } from "../byteCodec.js";
+import { bytesToHex, decodeBase64Url, encodeBase64Url, sha256 } from "../byteCodec.js";
 import installedAnchors from "./trustAnchors.json" with { type: "json" };
-import { publicMdlCandidates } from "./stateMdl.js";
+import { paddedUsagePins, publicMdlCandidates } from "./stateMdl.js";
+import { signerRevocation } from "./signerRevocation.js";
 
 const MAX_CERTIFICATE_BYTES = 16 * 1024;
 const KEY_USAGE = "2.5.29.15";
@@ -52,14 +53,27 @@ function subjectAttribute(cert, oid) {
   return attributes[0]?.value.valueBlock.value;
 }
 
-async function qualifies(root, leaf, { signed, now }) {
+export async function parseAuthorityCertificate(bytes, publishedDigest) {
+  const root = parseCertificate(bytes);
   const { cert, extensions } = root;
   const basic = extensions.get(BASIC_CONSTRAINTS);
   if (!basic?.critical || !(basic.parsedValue instanceof BasicConstraints)
       || !basic.parsedValue.cA || basic.parsedValue.pathLenConstraint !== 0
-      || !hasUsage(extensions, 0x06) || extensions.has(EXTENDED_KEY_USAGE)
-      || !cert.subject.isEqual(cert.issuer) || !leaf.issuer.isEqual(cert.subject)
-      || !validAt(cert, signed) || !validAt(cert, now) || !validAt(leaf, now)) return false;
+      || extensions.has(EXTENDED_KEY_USAGE) || !cert.subject.isEqual(cert.issuer)) return null;
+  if (hasUsage(extensions, 0x06)) return root;
+  const usage = extensions.get(KEY_USAGE);
+  const bits = usage?.parsedValue?.valueBlock;
+  const value = bits?.valueHexView;
+  const pin = paddedUsagePins[subjectAttribute(cert, PROVINCE)];
+  if (!pin || publishedDigest !== pin || !usage?.critical || bits?.unusedBits !== 7
+      || value?.length !== 2 || value[0] !== 0x06 || value[1] !== 0
+      || bytesToHex(await sha256(bytes)) !== pin) return null;
+  return root;
+}
+
+async function qualifies({ cert }, leaf, { signed, now }) {
+  if (!leaf.issuer.isEqual(cert.subject) || !validAt(cert, signed)
+      || !validAt(cert, now) || !validAt(leaf, now)) return false;
   const country = subjectAttribute(cert, COUNTRY);
   const province = subjectAttribute(cert, PROVINCE);
   if (!/^[A-Z]{2}$/.test(country ?? "") || country !== subjectAttribute(leaf, COUNTRY)
@@ -74,7 +88,8 @@ async function qualifies(root, leaf, { signed, now }) {
 
 async function matchesRegistryRoot(candidate, leaf, timing) {
   try {
-    const root = parseCertificate(decodeBase64Url(candidate.certificate));
+    const root = await parseAuthorityCertificate(decodeBase64Url(candidate.certificate), candidate.issuerSource?.sha256);
+    if (!root) return false;
     const ski = root.extensions.get(SUBJECT_KEY_IDENTIFIER)?.parsedValue?.valueBlock?.valueHexView;
     return ski?.length > 0 && candidate.issuerId === "x509_aki:" + encodeBase64Url(ski)
       && subjectAttribute(root.cert, PROVINCE) === subjectAttribute(leaf, PROVINCE)
@@ -106,8 +121,8 @@ export async function checkDocumentSigner(chain, { docType, namespaces, signed, 
         || !namespaces.every(namespace => anchor.namespaces.includes(namespace))) continue;
     requireCertificate(typeof anchor.issuer === "string" && anchor.issuer.trim().length > 0
       && typeof anchor.certificate === "string" && anchor.certificate.length <= 4 * Math.ceil(MAX_CERTIFICATE_BYTES / 3));
-    const der = decodeBase64Url(anchor.certificate);
-    if (await qualifies(parseCertificate(der), leaf, { signed, now })) matches.push({ issuer: anchor.issuer });
+    const root = await parseAuthorityCertificate(decodeBase64Url(anchor.certificate));
+    if (root && await qualifies(root, leaf, { signed, now })) matches.push({ issuer: anchor.issuer, certificate: anchor.certificate });
   }
   if (trustAnchors === undefined) {
     const candidates = await publicMdlCandidates({ docType, namespaces,
@@ -117,5 +132,8 @@ export async function checkDocumentSigner(chain, { docType, namespaces, signed, 
     }
   }
   const match = matches.length === 1 ? matches[0] : null;
-  return { publicKey, trusted: Boolean(match), issuer: match?.issuer ?? null, issuerSource: match?.issuerSource };
+  const revocation = match ? await signerRevocation(match, leaf.serialNumber.valueBlock.valueHexView, now) : undefined;
+  const trusted = Boolean(match) && revocation?.status !== "revoked";
+  return { publicKey, trusted, issuer: trusted ? match.issuer : null, issuerSource: trusted ? match.issuerSource : undefined,
+    revocation };
 }

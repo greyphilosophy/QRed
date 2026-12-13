@@ -1,7 +1,8 @@
 import { createHash, X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { strictUtf8 } from "../src/byteCodec.js";
-import { stateCertificate } from "../src/mdoc/stateMdl.js";
+import { trustList } from "../src/mdoc/mobileTrustData.js";
+import { paddedUsagePins, stateCertificate } from "../src/mdoc/stateMdl.js";
 import { parseJson } from "../src/parseJson.js";
 import { readBounded } from "../src/registry/transport.js";
 
@@ -16,7 +17,17 @@ const releases = new Map([
     sha256: "df00a6e5292b5bd0975f6b08026f94e8399be13bb302a21255071b6127711209",
     issuerId: "x509_aki:ha2w6kpJ7GofsERhWO8B65n1TXY",
   }],
+  ["US-OH", {
+    month: null, path: "/bmvonline/home/Downloads/ohio_mdl_iaca_root_2024.zip",
+    sha256: paddedUsagePins["US-OH"], issuerId: "x509_aki:Lx4k_1KTsUo51qvuBREJwYHbXwg",
+  }],
+  ["US-PR", {
+    month: null, path: "https://docs.pr.gov/files/ID_movil-mDL/Certificado_IACA/PRDTOPProdCA.pem",
+    sha256: paddedUsagePins["US-PR"], issuerId: "x509_aki:Gjv4xc68io-nxd-htquQiI5OM9w",
+  }],
 ]);
+
+const digest = data => createHash("sha256").update(data).digest("hex");
 
 function requireMatch(ok, reason) {
   if (!ok) throw Error("Review state mobile license certificates: " + reason);
@@ -26,13 +37,19 @@ export async function checkSnapshot(records) {
   requireMatch(Array.isArray(records) && records.length === releases.size, "unexpected number of records");
   for (const [province, { month, path, sha256, issuerId }] of releases) {
     const row = records.find(item => item.province === province);
-    requireMatch(row && Object.keys(row).length === 10 && (province === "US-CO"
-      ? row.certificateRef === "universal-verify/trust-list.json" : typeof row.certificate === "string"), province);
+    const hasPem = province === "US-OH" || province === "US-PR";
+    requireMatch(row && Object.keys(row).length === (province === "US-OH" ? 11 : 10)
+      && (province === "US-GA" ? typeof row.certificate === "string" :
+        row.certificateRef === "universal-verify/trust-list.json"), province);
     const base64 = await stateCertificate(row);
     requireMatch(base64 && row.sha256 === sha256 && row.issuerId === issuerId
       && row.publishedMonth === month && row.certificateUrl === new URL(path, row.source).href
-      && typeof row.archiveSha256 === "string" && /^[0-9a-f]{64}$/.test(row.archiveSha256)
-      && row.checkedAt === new Date(row.checkedAt).toISOString() && row.checkedAt > month, province + " metadata");
+      && (province === "US-PR" || (typeof row.archiveSha256 === "string" && /^[0-9a-f]{64}$/.test(row.archiveSha256)))
+      && row.checkedAt === new Date(row.checkedAt).toISOString() && (!month || row.checkedAt > month), province + " metadata");
+    if (hasPem) {
+      const record = trustList.find(entry => entry.issuer_id === issuerId);
+      requireMatch(row.pemSha256 === digest(record.certificates[0].data), province + " published PEM");
+    }
     const root = new X509Certificate(Buffer.from(base64, "base64"));
     const subject = root.subject.split("\n");
     requireMatch(root.raw.toString("base64") === base64 && root.ca && root.checkIssued(root) && root.verify(root.publicKey)
@@ -40,29 +57,35 @@ export async function checkSnapshot(records) {
   }
 }
 
-function currentLink(page, source) {
+function currentLink(page, { source, province, pemSha256 }) {
+  if (province === "US-OH") {
+    const hashes = [...page.matchAll(/SHA256:\s*([a-f0-9]{64})\b/gi)];
+    requireMatch(hashes.length === 1 && hashes[0][1].toLowerCase() === pemSha256, province + " fingerprint changed");
+  }
+  const title = province === "US-OH" ? /Download\s+IACA\s+Certificate/i :
+    province === "US-PR" ? /Descargar\s+el\s+Certificado/i : /IACA\s+Root\s+Certificate/i;
   const links = [];
   for (const match of page.matchAll(/<a\s+[^<>]*?\bhref="([^"]+)"[^<>]*>/gi)) {
     const label = page.slice(match.index + match[0].length, match.index + match[0].length + 1024)
       .split(/<\/a>/i, 1)[0].replace(/<[^>]*>/g, " ");
-    if (/IACA\s+Root\s+Certificate/i.test(label) && !/previous/i.test(label)) {
+    if (title.test(label) && !/previous/i.test(label)) {
       links.push(new URL(match[1], source).href);
     }
   }
   return links.length === 1 ? links[0] : null;
 }
 
-// Each state publishes a dated download. Monitor changes to both the link and the reviewed ZIP.
 export async function monitorSources(records, fetcher = fetch) {
   await checkSnapshot(records);
   const get = async (url, limit) => readBounded(await fetcher(url, {
     signal: AbortSignal.timeout(15_000), redirect: "error", credentials: "omit",
   }), limit);
-  for (const { province, source, certificateUrl, archiveSha256 } of records) {
+  for (const row of records) {
+    const { province, source, certificateUrl, archiveSha256, pemSha256 } = row;
     const page = strictUtf8.decode(await get(source, 512 * 1024));
-    requireMatch(currentLink(page, source) === certificateUrl, province + " publication changed");
+    requireMatch(currentLink(page, row) === certificateUrl, province + " publication changed");
     const bytes = await get(certificateUrl, 64 * 1024);
-    requireMatch(createHash("sha256").update(bytes).digest("hex") === archiveSha256, province + " ZIP changed");
+    requireMatch(digest(bytes) === (archiveSha256 ?? pemSha256), province + " download changed");
   }
 }
 

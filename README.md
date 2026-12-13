@@ -41,6 +41,11 @@ or username and your IP address.
 Confirm the identifier independently. A signature match alone cannot identify
 the signer or authorize an issuer.
 
+After verifying a local-key signature, choose [Remember this signing key](docs/USER_GUIDE.md#remember-a-signing-key)
+to recognize it offline on later documents. Only save keys on a browser profile you trust.
+Eligible domain matches can also show an organization from the Research
+Organization Registry and a parent government domain from CISA.
+
 - An exact PDF result shows signer information and authenticates the complete
   issued file and ordered signed records without OCR.
 - For page review, check **Signer information** first, then choose
@@ -73,7 +78,9 @@ on the device. Add a photo or PDF page to compare its visible fields against
 the disclosed mdoc values. The issuer trust result depends on the issuing authority
 certificates in that release. For supported US mobile driver’s licenses, QRed
 ships [selected authorities from Universal Verify and state publications](docs/TRUSTED_ISSUERS.md#mdoc-authority-certificates).
-About QRed shows the list version, dates and digest. Supported browsers also offer a
+Where available, signed revocation lists identify revoked document signer
+certificates. Individual license status remains unknown. About QRed shows
+source dates and digests. Supported browsers also offer a
 [wallet age check](docs/USER_GUIDE.md#check-age-18-with-a-wallet) that requests
 the signed 18+ claim and verifies device possession for that request.
 

@@ -1,4 +1,4 @@
-import { lookupScope } from "./external/nativeKey.js";
+import { lookupScope, nativeVerificationKey } from "./external/nativeKey.js";
 import { decodeSeal, verifyQRedSeals } from "./qredVerifier.js";
 
 function documentMembership(result) {
@@ -30,7 +30,9 @@ export async function verifySealCollection(seals, publicKey, verify = verifyQRed
   const results = (await Promise.all([...groups].map(async ([id, group]) => {
     try {
       let result = await verify(group, publicKey);
-      if (externalKey && result.status === "UNVERIFIED" && lookupScope(result.pages?.[0] || result) === externalKey.scope) {
+      const page = result.pages?.[0] || result;
+      if (externalKey && (result.status === "UNVERIFIED" || (result.status === "VALID" && page[nativeVerificationKey]?.remembered))
+          && lookupScope(page) === externalKey.scope) {
         result = await verifyQRedSeals(group, "", undefined, { externalKey });
       }
       return result.document_bundle && result.pages ? result.pages : [{ ...result, document_id: result.document_id || id }];

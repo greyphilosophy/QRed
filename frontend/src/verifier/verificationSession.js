@@ -29,7 +29,7 @@ export function createVerificationSession() {
     getExternalKey: () => externalKey,
     forgetExternalKey() { externalKey = null; },
     async useExternalKey(results, keys, plan, signal, pdfFileCheck) {
-      const target = lookupTarget(results);
+      const target = lookupTarget(results, { recheck: true });
       const request = revision;
       if (!target || snapshot.results !== results || signal.aborted) return false;
       const candidate = await matchingKey(target, keys, plan);

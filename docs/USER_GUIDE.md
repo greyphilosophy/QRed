@@ -43,7 +43,7 @@ pair and share its public key. Keep the old public key for earlier seals.
 Use **Save private key** and keep that file secure. It is unencrypted and
 anyone holding it can sign as you. Use **Save public key** to share only
 the public file through a trusted channel. **Use public key to verify** selects
-it on this device. QRed keeps keys in memory without uploading or saving them
+it on this device. The sealing form keeps keys in memory without uploading or saving them
 in browser storage. Signing leaves the document and seal contents readable.
 
 Key files have a 4 KiB limit. ML-DSA files carry a [QRed prefix](COMPACT_SEALS_V3.md#local-key-files)
@@ -233,8 +233,28 @@ claimed issuer publishes that same key.
    requests. Never rely on a failed signature.
 
 The [lookup guide](EXTERNAL_KEYS.md) lists supported identifier and key
-formats. A lookup applies only to this check. For sensitive or offline
-work, obtain the public key through a trusted channel in advance.
+formats. A lookup applies only to this check. Saving a key is optional.
+
+### Remember a signing key
+
+1. Open a QRed seal and check it with a public key file or an approved online lookup.
+2. In **Signer information**, independently confirm the key with the signer.
+   Select **Remember this signing key**, enter a label and select **Save key**.
+3. A later check in this browser can verify signatures from that key offline,
+   even without an issuer identifier. **Your label** is your own note.
+   **Recheck key online** lets you inspect the destination before approving a
+   fresh request. If the seal has no identifier, enter one independently.
+
+A previously saved key can still verify signatures after the publisher removes it.
+Confirm the signer’s current authority separately. A key file you explicitly
+open takes precedence. This option applies to native local-key signatures.
+Account seals, W3C credentials, SMART Health Cards and mdocs keep their own checks.
+
+Anyone using this browser profile can read or edit the list. Choose a
+non-sensitive label. **Finish & clear** leaves saved keys in place.
+Use **Rename** or **Forget** beside a key or open **About QRed → Remembered
+signing keys** to manage the list. Confirm **Forget key** to remove it.
+Clearing site data removes the whole list.
 
 ### Government domain names
 
@@ -242,8 +262,11 @@ A verified `did:web` key or an eligible Google account seal can also show a
 US government domain registration. QRed uses the installed CISA directory.
 For an address under `wa.gov`, for example, the directory identifies the
 registrant of `wa.gov`. Several agencies may use that domain. Confirm the
-specific office and signer independently. An unlisted domain has no effect
-on the signature check.
+specific office and signer independently. QRed also shows an organization
+when the exact domain has a single active Research Organization Registry
+entry. For example, `dshs.wa.gov` can identify a specific department within
+`wa.gov`. A directory entry does not establish employment or authority.
+An unlisted domain has no effect on the signature check.
 
 ### Check a SMART Health Card
 
@@ -289,7 +312,8 @@ disclosed namespaces match the verifier’s trust configuration. The check uses
 your device clock. For supported US mobile driver’s licenses, a match can show
 **Universal Verify**, its list version, publication date, the date QRed checked
 that copy for inclusion and the recorded certificate source. A certificate published directly by
-Colorado or Georgia shows the state source and publication month instead. No lookup is sent.
+Colorado, Georgia, Ohio or Puerto Rico shows the issuing jurisdiction and
+its publication month when available. No lookup is sent.
 **Issuer authority unknown** can mean the issuer or the disclosed fields fall
 outside the supported set, even when the signature checks out.
 
@@ -299,7 +323,14 @@ it to the public files when online. An offline device keeps its copy until it
 loads a newer QRed release. The dates describe the list, not the validity of
 a specific license.
 A copied file gives the same issuer signature result as the original. Holder
-possession and revocation status remain unchecked in a file import.
+possession and the individual license’s status remain unchecked in a file import.
+
+For a covered issuer, QRed checks the document signer certificate against
+a signed list included with this release. A listed certificate blocks display
+of the signed information, including a wallet age result. An unlisted signer
+may have been revoked since publication. Check **About QRed → Offline sources
+→ Mobile license signer revocations** for dates. Missing or outdated lists
+leave current status unknown.
 
 To compare paper, choose **Photograph paper** or **Choose page photo or PDF**.
 Under **Open a document file**, choose **Open an mdoc and paper together**
