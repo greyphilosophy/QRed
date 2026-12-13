@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from "react";
+import { DotGovContext } from "../registry/DotGovContext.jsx";
 import { IDENTITY_PROVIDERS } from "../authProviders.js";
 import "./signerInformation.css";
 
@@ -36,13 +37,15 @@ function needsConfirmation(answer) {
 
 const sealTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-function Account({ identity, provider, answer, onAnswer }) {
+function Account({ identity, issuer, provider, answer, onAnswer }) {
   const addressId = useId();
   return <>
     <div className="signer-email"><bdi dir="ltr" id={addressId}>{identity.email}</bdi></div>
     <div>{identity.name_source === identity.provider ? "Profile name" : "Self-declared name"} · <bdi>{identity.name}</bdi></div>
     <p className="photo-note">Account authenticated through {provider}. People can choose their own display name.</p>
     {identity.provider !== "google" && <p className="photo-note">QRed did not separately verify control of this mailbox.</p>}
+    {issuer?.id === "https://qred.org" && identity.provider === "google" && identity.name_source === "google" &&
+      <DotGovContext email={identity.email} />}
     <fieldset className="signer-recognition" aria-describedby={addressId}>
       <legend>Do you recognize this email address?</legend>
       <div>{[["yes", "Yes"], ["no", "No"], ["unsure", "Not sure"]].map(([value, label]) =>
@@ -61,7 +64,7 @@ function Signer({ group: { identity, issuer, source, timestamp, algorithm, keyId
     {multiple && pages.every(Number.isInteger) && <strong>Page{pages.length === 1 ? "" : "s"} {pages.join(", ")}</strong>}
     {issuer && <p className="photo-note">Account attestation signed by <strong>{issuer.organization}</strong> ({issuer.domain}).</p>}
     {identity?.email && provider
-      ? <Account identity={identity} provider={provider} answer={answer} onAnswer={onAnswer} /> : <>
+      ? <Account identity={identity} issuer={issuer} provider={provider} answer={answer} onAnswer={onAnswer} /> : <>
       <div className="signer-name">Signing key ID{keyId && <> · <code>{keyId}</code></>}</div>
       {algorithm && <div className="photo-note">Signature algorithm · {algorithm}</div>}
       {source ? <>
@@ -71,6 +74,7 @@ function Signer({ group: { identity, issuer, source, timestamp, algorithm, keyId
         </> : <>
           <p>Signature matches a key from <strong>{source.provider} · <bdi>{source.host}</bdi></strong>.</p>
           <div className="photo-note"><bdi>{source.id}</bdi></div>
+          <DotGovContext source={source} />
         </>}
         <p className="signer-warning"><strong>Signer identity unconfirmed.</strong>{" "}
           {source.account

@@ -1,3 +1,4 @@
+import { isHealthCardScan } from "./qrPayload.js";
 import { createLiveScanWorker, preparePhotoScanner, scanPhotoInWorker } from "./photoScanClient.js";
 import { startCameraSession } from "./cameraSession.js";
 import { readCameraFrame, canCaptureCameraPhoto, captureCameraPhoto, readCameraPhotoFile,
@@ -95,7 +96,8 @@ export function startCameraCaptureCoordinator({ video, canvas, lightButton, fram
     if (scanAction.status === "found-multiple") {
       captureReported = true;
       let shouldStop = false, added = false;
-      for (const text of scanAction.texts) {
+      const readings = isHealthCardScan(scanAction.texts) ? [scanAction.texts] : scanAction.texts;
+      for (const text of readings) {
         if (seen.has(text)) continue;
         seen.add(text);
         added = true;

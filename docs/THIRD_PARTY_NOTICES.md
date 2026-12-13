@@ -56,6 +56,25 @@ under `/registry/universal-verify/`. The verifier applies its own scope rules
 in separate files. No executable code from the package is loaded.
 The deployed-site check compares all three public files to the release bytes.
 
+## Public verification data
+
+- [VCI Directory](https://github.com/the-commons-project/vci-directory),
+  The Commons Project, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  The original signed `vci_snapshot.json`, its signature and the pinned
+  signing certificate are distributed unmodified under `/registry/vci/`.
+  QRed adds a separate release record and uses selected fields in its reader.
+- [CISA .gov data](https://github.com/cisagov/dotgov-data),
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+  QRed extracts only registered domains and organizations, sorted by domain.
+  The published files under `/registry/dotgov/` include the source revision and digests.
+- [Colorado Department of Revenue](https://dmv.colorado.gov/applewallet)
+  and [Georgia Department of Driver Services](https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id)
+  publish verification certificates for mobile license readers. The
+  [source records](../frontend/src/registry/state-mdl/authorities.json)
+  give the state download locations and certificate hashes. Only the public
+  verification material and its provenance are included. No broader license
+  to state website material or state endorsement is asserted.
+
 ## Post-quantum signatures
 
 The browser uses the pinned `@noble/post-quantum` package to generate local

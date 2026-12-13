@@ -1,0 +1,74 @@
+import { MobileTrustInfo } from "../mdoc/MobileTrustInfo.jsx";
+import { stateAuthorities, trustRelease } from "../mdoc/mobileTrustData.js";
+import domains from "./dotgov/release.json" with { type: "json" };
+import vci from "./vci/release.json" with { type: "json" };
+
+const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+
+function Source({ title, links, children }) {
+  return <details>
+    <summary>{title}</summary>
+    {children}
+    <div className="qred-policy-links">
+      <nav aria-label={title}>
+        {links.map(([url, label]) =>
+          <a key={url} href={url} target="_blank" rel="noopener noreferrer">{label}</a>)}
+      </nav>
+    </div>
+  </details>;
+}
+
+function DirectoryDates({ release }) {
+  return <p className="qred-directory-dates">
+    Published <time dateTime={release.publishedAt}>{date.format(new Date(release.publishedAt))}</time><br />
+    Checked for this QRed release <time dateTime={release.checkedAt}>{date.format(new Date(release.checkedAt))}</time><br />
+    List SHA-256<br /><code>{release.sha256}</code>
+  </p>;
+}
+
+export function OfflineSources() {
+  return <section aria-label="Offline sources">
+    <h2>Offline sources</h2>
+    <p>These checks use the copy in this app. Dates are in UTC. The linked files may be newer than your offline copy.</p>
+    <div className="qred-about-details">
+      <Source title="Offline issuer list for mobile licenses" links={[
+        ["/registry/universal-verify/trust-list.json", "Issuer list (JSON)"],
+        ["/registry/universal-verify/release.json", "Release and digest"],
+        ["/registry/universal-verify/LICENSE.txt", "License"],
+        ["https://github.com/universal-verify/trust-list", "Publisher on GitHub"],
+      ]}>
+        <p>QRed uses selected authorities in this list for supported US mobile driver’s licenses. It checks signatures on this device without contacting the publisher.</p>
+        <MobileTrustInfo provider="Universal Verify" release={trustRelease} />
+      </Source>
+      <Source title="State sources for mobile licenses" links={[
+        ["/registry/state-mdl/authorities.json", "State records and digests"],
+        ...stateAuthorities.map(state => [state.source, state.issuer]),
+      ]}>
+        <p>QRed also checks certificates published directly by these states. A certificate present in both sources counts once.</p>
+        {stateAuthorities.map(state =>
+          <MobileTrustInfo key={state.sha256} provider={state.issuer} release={state} />)}
+      </Source>
+      <Source title="SMART Health Card issuers" links={[
+        ["/registry/vci/vci_snapshot.json", "Signed list"],
+        ["/registry/vci/vci_snapshot.sig", "Signature"],
+        ["/registry/vci/vci_snapshot.crt", "Signing certificate"],
+        ["/registry/vci/release.json", "Release and digest"],
+        ["https://github.com/the-commons-project/vci-directory", "VCI Directory"],
+        ["https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"],
+      ]}>
+        <p><strong>VCI Directory · The Commons Project</strong></p>
+        <p>QRed checks the issuer address and signing key together using an unmodified copy of the signed directory. Individual entries can be older than the list. Your health card stays on this device.</p>
+        <DirectoryDates release={vci} />
+      </Source>
+      <Source title="US government domains" links={[
+        ["/registry/dotgov/domains.json", "Domain names and organizations"],
+        ["/registry/dotgov/release.json", "Release and digest"],
+        ["https://github.com/cisagov/dotgov-data/tree/" + domains.commit, "CISA source (CC0)"],
+      ]}>
+        <p><strong>CISA .gov registry</strong></p>
+        <p>QRed keeps only domains and registrant names. Many agencies can use the same domain. A directory entry cannot establish who signed a document or whether they had permission.</p>
+        <DirectoryDates release={domains} />
+      </Source>
+    </div>
+  </section>;
+}

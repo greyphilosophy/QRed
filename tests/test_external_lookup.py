@@ -75,10 +75,10 @@ def _check_prompt(prompt, provider, url, identifier, *, manual=None):
 
 @pytest.mark.parametrize("embedded", [True, False], ids=["signed-web-did", "manual-cheqd-did"])
 def test_native_pdf_lookup_uses_only_the_disclosed_did(page, tmp_path, embedded):
-    did = "did:web:records.example" if embedded else "did:cheqd:mainnet:55dbc8bf-fba3-4117-855c-1e0dc1d3bb47"
+    did = "did:web:fictional.wa.gov" if embedded else "did:cheqd:mainnet:55dbc8bf-fba3-4117-855c-1e0dc1d3bb47"
     provider = "did:web" if embedded else "cheqd"
     method = did + "#one"
-    url = ("https://records.example/.well-known/did.json" if embedded
+    url = ("https://fictional.wa.gov/.well-known/did.json" if embedded
            else "https://resolver.cheqd.net/1.0/identifiers/" + did)
     host = urlsplit(url).hostname
     page.set_viewport_size({"width": 390, "height": 844})
@@ -105,6 +105,7 @@ def test_native_pdf_lookup_uses_only_the_disclosed_did(page, tmp_path, embedded)
         _open_file(page, sealed)
         expect(exact).to_have_attribute("data-status", "untrusted", timeout=60000)
         _check_prompt(prompt, provider, url, did, manual=None if embedded else method)
+        expect(page.get_by_text("CISA .gov directory")).to_have_count(0)
         guard.assert_quiet()
 
     open_pdf()
@@ -121,6 +122,13 @@ def test_native_pdf_lookup_uses_only_the_disclosed_did(page, tmp_path, embedded)
     expect(signer).to_contain_text(host)
     expect(signer).to_contain_text(method)
     expect(signer).to_contain_text("Signer identity unconfirmed.")
+    if embedded:
+        expect(signer).to_contain_text("Parent domain wa.gov")
+        expect(signer).to_contain_text("CISA .gov directory")
+        expect(signer).to_contain_text("does not verify the signer or their authority")
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    else:
+        expect(signer).not_to_contain_text("CISA .gov directory")
     finish.click()
 
     # Finish clears the downloaded key and any consent to fetch it.

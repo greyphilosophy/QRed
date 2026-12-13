@@ -9,7 +9,7 @@ import { createPhotoScanPreparation } from "./photoScanPreparation.js";
 import { assessPageLayout, promotedPhotoMethods } from "./photoScanPlan.js";
 import { scanDecisionDiagnostic, scanStageDiagnostic } from "./photoScanDiagnostics.js";
 import { pageScanQualityFeedback } from "./pageCaptureQuality.js";
-import { isQRedEntryLink, isQRedSealText, isVcQrText, qredPayloadFromScanResult } from "./qrPayload.js";
+import { isHealthCardScan, isQRedEntryLink, isQRedSealText, isCredentialQrText, qredPayloadFromScanResult } from "./qrPayload.js";
 import { decodeSeal, qredTextFromPhotoScanResult, qredPayloadFromPhotoScanResult,
   qredTextFromScanResult } from "../qredVerifier.js";
 
@@ -23,7 +23,11 @@ export function qrScanAction(data, width, height, code, { returnPayload = false 
 }
 
 function credentialAction(credentials) {
-  if (credentials.size > 1) return { status: "feedback", message: "Multiple credentials found. Frame one barcode at a time." };
+  if (credentials.size > 1) {
+    const texts = [...credentials];
+    if (isHealthCardScan(texts)) return { status: "found-multiple", texts };
+    return { status: "feedback", message: "Multiple credentials found. Frame one barcode at a time." };
+  }
   return credentials.size ? { status: "found", text: credentials.values().next().value } : null;
 }
 
@@ -32,9 +36,9 @@ function qrOnlyFrameAction(image, code, options) {
   if (code?.codes) {
     const texts = code.codes.map(result => qrScanAction(data, width, height, result, options))
       .filter(action => action.status === "found").map(action => action.text);
-    if (options.returnPayload && texts.some(isVcQrText)) {
+    if (options.returnPayload && texts.some(isCredentialQrText)) {
       const seals = texts.filter(text => decodeSeal(text));
-      return seals.length ? { status: "found-multiple", texts: seals } : credentialAction(new Set(texts.filter(isVcQrText)));
+      return seals.length ? { status: "found-multiple", texts: seals } : credentialAction(new Set(texts.filter(isCredentialQrText)));
     }
     return texts.length ? { status: "found-multiple", texts } : { status: "continue" };
   }
@@ -46,7 +50,7 @@ export function qrFrameAction(image, code, options = {}) {
   if (!options.returnPayload || action.status === "feedback" ||
       (action.texts || [action.text]).some(text => decodeSeal(text))) return action;
   const credentials = new Set(pdf417Credentials(image, options.shouldContinue));
-  if (isVcQrText(action.text)) credentials.add(action.text);
+  for (const text of action.texts || [action.text]) if (isCredentialQrText(text)) credentials.add(text);
   return credentialAction(credentials) || action;
 }
 
@@ -175,6 +179,7 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
       const complete = originalCollectionAction();
       if (complete && (yield* acceptAction(complete))) return complete;
     }
+    const fineScanFinished = sheetContinue();
     const preparation = createPhotoScanPreparation(image);
     const alignedScanner = createPageAlignedScanner(image, { preparation, acceptPayload });
     // Inspection and the first direct read share an allowance and retained
@@ -321,7 +326,10 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
     // Isolate adjacent dark footer symbols before the expensive watermark
     // fallback. Whole-frame finder triples can span two different symbols.
     const footerAttempted = shouldContinue();
-    const footer = footerAttempted ? attempt("footer", () => scanFooterSeals(image, { shouldContinue, onSeal: keepPartial, onCredential })) : [];
+    const footer = footerAttempted ? attempt("footer", () => scanFooterSeals(image, {
+      shouldContinue, onSeal: keepPartial, onCredential,
+      coarse: fineScanFinished && !partials.size && !credentials.size,
+    })) : [];
     const footerTexts = footer.map(qredPayloadFromScanResult).filter(text => decodeSeal(text));
     for (const text of footerTexts) keepPartial(text);
     if (footerAttempted) reportOutcome("footer", footerTexts.length > 0, !shouldContinue());

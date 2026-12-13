@@ -1,3 +1,4 @@
+import { MAX_HEALTH_CARD_CHUNKS } from "../shc/limits.js";
 import { Inflate } from "pako/lib/inflate.js";
 import { decodeTransport, isSealFragment, MAX_SEAL_TEXT_BYTES, qrPayloadBytes, qrPayloadText, strictUtf8 } from "../sealFormat.js";
 import { decodePageEvidence } from "../pageEvidence.js";
@@ -18,6 +19,16 @@ export function isMdocEngagement(text) {
 
 export function isVcQrText(text) {
   return typeof text === "string" && text.startsWith("VC1-R") && !isQRedSealText(text);
+}
+
+export function isHealthCardScan(value) {
+  return typeof value === "string" ? /^\s*shc:/i.test(value) :
+    Array.isArray(value) && value.length > 0 && value.length <= MAX_HEALTH_CARD_CHUNKS &&
+    value.every(text => typeof text === "string" && /^shc:\/\d{1,2}\/\d{1,2}\//i.test(text));
+}
+
+export function isCredentialQrText(text) {
+  return isVcQrText(text) || isHealthCardScan(text);
 }
 
 export function isLicenseBarcode(text) {

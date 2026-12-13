@@ -72,6 +72,16 @@ describe("public QRed policy and security pages", () => {
     expect(svg).not.toMatch(/<foreignObject\b/i);
   });
 
+  it("publishes registry provenance and limits independently of the application", () => {
+    const html = readProjectFile("../public/security.html");
+    for (const file of ["state-mdl/authorities.json", "dotgov/domains.json", "vci/vci_snapshot.json",
+      "vci/vci_snapshot.crt", "vci/vci_snapshot.sig", "vci/release.json", "dotgov/release.json"]) {
+      expect(html).toContain('href="/registry/' + file + '"');
+    }
+    expect(html).toContain("CC BY 4.0");
+    expect(html).toContain("CC0");
+  });
+
   it("links the four pages from About QRed and the standalone verifier", () => {
     const files = ["./AboutQRed.jsx", "../verifier.html"];
     for (const name of files) {

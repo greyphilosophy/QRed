@@ -1,0 +1,4 @@
+.health-card { overflow-wrap: anywhere; }
+.health-card dt { margin-top: .7rem; }
+.health-card dd { margin: .15rem 0 0; font-weight: 600; }
+.health-card [role="alert"] { color: #9f1239; }

@@ -47,6 +47,69 @@ remove the pin as well as revoking its entry and replace offline copies.
 A name change or state flag alone does not disable native verification.
 See [account setup](ACCOUNT_ATTESTATION.md) for Worker configuration.
 
+## Public directories in the verifier release
+
+[GitHub Actions](../.github/workflows/mobile-trust.yml) checks each source
+independently at 14:37 UTC daily, on demand and when the updater changes.
+The checks use fixed public sources. None runs in response to a scan.
+The browser uses the compiled data and never installs keys from the public
+audit links. A new app release updates those copies. Devices with cached
+copies continue using their installed data and dates.
+
+Run the commands below from the repository root using the pinned Node version.
+`--check` validates local input without a network connection. `--update`
+checks the upstream release. Inspect proposed data and metadata in Git,
+review key changes and rerun the tests. The job stages only the data files
+for its source. A pending review holds further proposals for that source.
+If Actions cannot open a PR, the job summary links to the proposed branch.
+A failed check leaves the deployed files unchanged. No signing key or
+credential data is required from the reader.
+
+### Government domain directory
+
+`node frontend/scripts/updateDotGov.mjs --update` resolves the latest revision
+of [CISA’s current-full.csv](https://github.com/cisagov/dotgov-data), downloads
+that revision over HTTPS and checks the format and revision order. The CSV is
+not signed. The [release record](../frontend/src/registry/dotgov/release.json)
+identifies the source commit, original SHA-256 and reduced directory SHA-256.
+Only registered domain and organization names enter the list. Contact details,
+address columns and DNS data stay out. A contact-only change does not rewrite it.
+
+[Domain context](../frontend/src/registry/DotGovContext.jsx) requires an eligible
+verified `did:web` method or an authenticated, recognized QRed Google account
+attestation with a provider-sourced name. A subdomain matches only at a DNS
+label boundary. CISA includes on-hold registrations. Its metadata says nothing
+about current control of a subdomain, the named individual, a signing key or
+the documents someone may issue. It never changes a trust decision.
+
+### SMART Health Card directory
+
+`node frontend/scripts/updateVci.mjs --update` obtains the
+[VCI Directory](https://github.com/the-commons-project/vci-directory)
+snapshot and detached signature. The updater pins the certificate file
+digest, verifies the SHA-512 signature over the original bytes and checks
+the signing certificate dates, schema, issuer URLs, key material, counters
+and retrieval times. Updates must be at most seven days old when retrieved.
+Older publications, changes at an identical timestamp and backward issuer
+retrieval dates fail. A new signing certificate requires separate review.
+The installed snapshot remains usable offline. The build rechecks the exact
+signed data and its [release metadata](../frontend/src/registry/vci/release.json).
+
+To audit a released copy, compare the files under `/registry/vci/` with the
+repository commit. In that directory, run the following in Bash.
+
+```sh
+openssl dgst -sha512 -verify <(openssl x509 -in vci_snapshot.crt -pubkey -noout) \
+  -signature vci_snapshot.sig vci_snapshot.json
+```
+
+Check the pinned certificate separately against the publisher. The signature
+authenticates the snapshot. Each issuer entry has its own `lastRetrieved`.
+An older entry can verify a historical signature without establishing that the
+key is still published. The verifier reports when another issuer URL lists
+the same key. The directory applies only to [SMART Health Cards](https://spec.smarthealth.cards/).
+No patient data or per-issuer query goes to the directory.
+
 ## mdoc authority certificates
 
 ISO mdocs use a certificate trust store distributed in the verifier release.
@@ -93,6 +156,24 @@ To reproduce the checks from the repository root, use the pinned Node version.
 - Compare the public files under `/registry/universal-verify/` with the release
   commit. About QRed shows the SHA-256 digest of the exact list used on the device.
   The deployment probe checks all three public files byte for byte.
+
+### State certificate publications
+
+[Colorado](https://dmv.colorado.gov/applewallet) and
+[Georgia](https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id)
+publish public roots for mobile license verification. The [reviewed records](../frontend/src/registry/state-mdl/authorities.json)
+pin the source, publication month, archive and DER digests and key identifier.
+Colorado’s exact certificate is already in the Universal Verify source file.
+QRed independently checks it against the state pin. Georgia’s October 2026
+certificate supplements the prior listed root. The same document, namespace,
+jurisdiction, key and chain restrictions apply. A duplicate of the same
+certificate receives state attribution and counts once. Distinct matching
+roots leave the issuer unrecognized.
+
+`node frontend/scripts/updateStateMdl.mjs --update` compares the published
+links and archive hashes with the reviewed records. A changed link or archive
+requires independent inspection of the certificate, key identifier, validity
+and scope before updating the pins. The job cannot install a replacement.
 
 ### Additional deployment authorities
 

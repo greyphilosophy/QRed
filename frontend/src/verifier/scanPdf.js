@@ -5,7 +5,7 @@ import { scanQrImage } from "../qr/scanQrImage.js";
 import { decodeSeal, qredPayloadFromPhotoScanResult, verifyQRedSeals } from "../qredVerifier.js";
 import { scanPageAlignedImage } from "../qr/pageAlignedScan.js";
 import { footerQrRegions, scanFooterSeals } from "../qr/footerSealScan.js";
-import { isVcQrText, qredPayloadFromScanResult } from "../qr/qrPayload.js";
+import { isCredentialQrText, qredPayloadFromScanResult } from "../qr/qrPayload.js";
 import { SEALS_PER_SHEET } from "../pdf/sealSheetLayout.js";
 import { createPdfOriginalRasterCache } from "./pdfOriginalRasterCache.js";
 
@@ -187,7 +187,7 @@ export async function scanPdfPage(image, { onSeal = () => {}, onCredential, sign
         ownsPixels = true;
       }
       const payload = qredPayloadFromPhotoScanResult(data, region.width, region.height, code);
-      if (isVcQrText(payload)) onCredential?.(payload);
+      if (isCredentialQrText(payload)) onCredential?.(payload);
       if (decodeSeal(payload) && !seals.has(payload)) {
         seals.add(payload);
         await onSeal(payload, image);

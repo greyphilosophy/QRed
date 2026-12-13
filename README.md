@@ -62,12 +62,17 @@ list contains no approved issuers. Individual certificate revocation remains una
 See [registry administration](docs/REGISTRY_ADMIN.md) and the
 [NAPHSIS compatibility assessment](docs/NAPHSIS.md).
 
+For a [SMART Health Card](docs/USER_GUIDE.md#check-a-smart-health-card),
+scan the QR code or open a `.smart-health-card` file. The app checks the
+signature against a signed VCI Directory snapshot on your device. Open
+**Signed fields** to compare the supported values, then **Finish & clear**.
+
 For an [ISO mdoc file](docs/USER_GUIDE.md#check-an-iso-mdoc-file), choose **File**.
 QRed checks the issuer signature, validity dates and disclosed data elements
 on the device. Add a photo or PDF page to compare its visible fields against
 the disclosed mdoc values. The issuer trust result depends on the issuing authority
 certificates in that release. For supported US mobile driver’s licenses, QRed
-ships [selected authorities from Universal Verify](docs/TRUSTED_ISSUERS.md#mdoc-authority-certificates).
+ships [selected authorities from Universal Verify and state publications](docs/TRUSTED_ISSUERS.md#mdoc-authority-certificates).
 About QRed shows the list version, dates and digest. Supported browsers also offer a
 [wallet age check](docs/USER_GUIDE.md#check-age-18-with-a-wallet) that requests
 the signed 18+ claim and verifies device possession for that request.

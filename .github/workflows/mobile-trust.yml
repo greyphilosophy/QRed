@@ -1,4 +1,4 @@
-name: Check mobile license issuer list
+name: Check offline verification sources
 
 on:
   schedule:
@@ -8,17 +8,17 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/mobile-trust.yml'
-      - 'frontend/scripts/updateMobileTrust.mjs'
+      - 'tools/ci/propose_registry.sh'
+      - 'frontend/scripts/update*.mjs'
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
-  group: mobile-trust-update
+  group: offline-source-updates
 
 jobs:
-  refresh:
+  states:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -29,31 +29,32 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: ".node-version"
-      - name: Verify standalone npm release and stage data only
+      - name: Check published Colorado and Georgia certificates against reviewed pins
+        run: node frontend/scripts/updateStateMdl.mjs --update
+
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [MobileTrust, DotGov, Vci]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+      - name: Check upstream data and verify the proposed copy offline
         run: |
-          node frontend/scripts/updateMobileTrust.mjs --update
-          node frontend/scripts/updateMobileTrust.mjs --check
-          git add -- frontend/src/registry/universal-verify/{trust-list,release}.json
-      - name: Propose changed issuer data for review
+          node frontend/scripts/update${{ matrix.source }}.mjs --update
+          node frontend/scripts/update${{ matrix.source }}.mjs --check
+      - name: Propose reviewed data files only
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if git diff --cached --quiet; then exit 0; fi
-          version=$(node -p 'require("./frontend/src/registry/universal-verify/release.json").version')
-          [[ "$version" =~ ^0\.2\.[0-9]+$ ]]
-          branch="automation/mobile-trust-$version"
-          title="Review Universal Verify issuer list $version"
-          count=$(gh pr list --state all --base main --head "$branch" --json number --jq length)
-          if (( count > 0 )); then exit 0; fi
-          gh auth setup-git
-          echo "Review [issuer changes](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...$branch)" >> "$GITHUB_STEP_SUMMARY"
-          existing=$(git ls-remote --heads origin "refs/heads/$branch")
-          if [[ -n "$existing" ]]; then
-            echo "::error::Review the existing branch before opening a pull request."
-            exit 1
-          fi
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "$title"
-          git push --force-with-lease="refs/heads/$branch:" origin "HEAD:refs/heads/$branch"
-          gh pr create --base main --head "$branch" --title "$title" \
-            --body "Review the issuer and certificate changes against their independent sources. Approve CI and check the scope and offline tests before merging. See docs/TRUSTED_ISSUERS.md."
+        run: bash tools/ci/propose_registry.sh "${{ matrix.source }}"

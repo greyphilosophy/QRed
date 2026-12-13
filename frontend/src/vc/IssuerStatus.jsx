@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { DotGovContext } from "../registry/DotGovContext.jsx";
 import { registryClock } from "../registry/clock.js";
 import { freshness } from "../registry/protocol.js";
 import { getLastRegistryCheck, getRegistrySnapshot, subscribeRegistry } from "../registry/sync.js";
@@ -74,6 +75,7 @@ export function IssuerStatus({ result, onKeys }) {
           {!issuerTrusted && " This lookup does not verify the issuer’s identity or authority."}</p>
         : <p>{result.keyId?.startsWith("did:web:") ? "Signature matched the issuer-list key used at scan time." :
           "Signature matches the key in this barcode."}</p>}
+      {!unavailable && <DotGovContext source={result.source} listedMethod={issuerTrusted || saved ? result.keyId : null} />}
       <p className="issuer-outcome" aria-live="polite">
         {state === "stale" && !saved && reason !== "excluded" && "Saved list · "}
         {outcome}

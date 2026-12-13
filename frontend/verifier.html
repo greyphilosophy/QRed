@@ -445,6 +445,7 @@
     import { createScanPhotoCollection } from "./src/verifier/scanPhotos.js";
     import { mountPdfSealInput } from "./src/verifier/mountPdfSealInput.jsx";
     import { readVerificationKeyFile } from "./src/signingKeys.js";
+    import { isHealthCardScan } from "./src/qr/qrPayload.js";
     import { isLocalSealVersion } from "./src/signatureProfile.js";
     import { authProvider } from "./src/authProviders.js";
     import { createVerificationSession, collectionProgressMessage } from "./src/verifier/verificationSession.js";
@@ -984,7 +985,8 @@
       if (!decodeSeal(sealStr)) {
         stopScanning();
         btnScan.textContent = "Check document";
-        showResult("QR_CONTENT", { content: sealStr });
+        showResult("QR_CONTENT", { content: isHealthCardScan(sealStr)
+          ? "Use the main QRed app to check this SMART Health Card on your device." : sealStr });
         return;
       }
       var captured = scanPhotos.capture(sealStr, frame, { replace: options.replaceImage, originalPage: options.originalPage, documentId: options.documentId, pdfPage: options.pdfPage });

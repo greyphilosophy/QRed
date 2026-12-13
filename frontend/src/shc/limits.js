@@ -1,0 +1,2 @@
+export const MAX_HEALTH_CARD_CHUNKS = 16;
+export const MAX_HEALTH_CARD_FILE_BYTES = 128 * 1024;

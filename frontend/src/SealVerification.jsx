@@ -4,7 +4,9 @@ import { isLocalSealVersion } from "./signatureProfile.js";
 import { isPaperFile, isPaperPdf } from "./mdoc/MdocPaperComparison.jsx";
 import { MdocResult } from "./mdoc/MdocResult.jsx";
 import { isMdocFile, useMdoc } from "./mdoc/useMdoc.js";
-import { isMdocEngagement, isQRedEntryLink, isCredentialText } from "./qr/qrPayload.js";
+import { HealthCardResult } from "./shc/HealthCardResult.jsx";
+import { isHealthCardFile, useHealthCard } from "./shc/useHealthCard.js";
+import { isHealthCardScan, isMdocEngagement, isQRedEntryLink, isCredentialText } from "./qr/qrPayload.js";
 import { BirthCredential } from "./vc/BirthCredential.jsx";
 import { useBirthCredential } from "./vc/useBirthCredential.js";
 import { readVerificationKeyFile } from "./signingKeys.js";
@@ -36,22 +38,38 @@ export function useSealVerification() {
   const captureEpoch = useRef(0);
   const [sourceEpoch, setSourceEpoch] = useState(0);
   const { credential, checkCredential, clearCredential } = useBirthCredential();
+  const { healthCard, clearHealthCard, checkHealthCard } = useHealthCard();
   const [paperCandidate, setPaperCandidate] = useState(null);
   const { mdoc, clearMdoc, checkMdoc, attachPaper } = useMdoc();
   const beginNewDocument = useCallback(({ file, reason } = {}) => {
     setPaperCandidate(isPaperFile(file) ? file : null);
     captureEpoch.current += 1; setSourceEpoch(captureEpoch.current);
+    clearHealthCard({ keepParts: reason === "upload" });
     clearCredential(); clearMdoc(); textChecks.clear(); photoCollection.clear(); collection.reset({ retainKey: reason === "trust" });
     setHasActivity(true); setNotice(""); setScanningState(false);
-  }, [clearCredential, clearMdoc, textChecks, photoCollection, collection]);
+  }, [clearCredential, clearMdoc, clearHealthCard, textChecks, photoCollection, collection]);
+  const acceptCredential = useCallback((text, frame) => {
+    if (isHealthCardScan(text)) {
+      setPaperCandidate(null);
+      return checkHealthCard({ codes: text });
+    }
+    clearHealthCard();
+    return checkCredential(text, frame);
+  }, [checkHealthCard, clearHealthCard, checkCredential]);
   const [pdfFileCheck] = useState(() => createPdfFileCheck({ getPublicKey: () => publicKeyRef.current, verifyPage, getExternalKey: collection.getExternalKey,
     onBegin: beginNewDocument,
-    onCredential: (text, frame) => { void checkCredential(text, frame); },
+    onCredential: (text, frame) => { void acceptCredential(text, frame); },
     onComplete: ({ seals, results, images }) => {
+      clearHealthCard();
       photoCollection.adopt(images); photoCollection.bindResults(results);
       collection.acceptVerified(seals, results);
     },
   }));
+  const openHealthCard = useCallback(file => {
+    pdfFileCheck.clear();
+    beginNewDocument();
+    return checkHealthCard({ file });
+  }, [pdfFileCheck, beginNewDocument, checkHealthCard]);
   const openMdoc = useCallback((file, paper) => {
     pdfFileCheck.clear();
     beginNewDocument();
@@ -60,9 +78,9 @@ export function useSealVerification() {
   const pdfCheck = useSyncExternalStore(pdfFileCheck.subscribe, pdfFileCheck.getSnapshot);
   const beginPhotoCheck = useCallback(file => {
     setPaperCandidate(isPaperFile(file) ? file : null);
-    clearCredential(); clearMdoc();
+    clearCredential(); clearMdoc(); clearHealthCard({ keepParts: true });
     if (pdfFileCheck.hasSource()) { pdfFileCheck.clear(); textChecks.clear(); }
-  }, [pdfFileCheck, textChecks, clearCredential, clearMdoc]);
+  }, [pdfFileCheck, textChecks, clearCredential, clearMdoc, clearHealthCard]);
   const setScanning = useCallback(value => {
     if (value) beginPhotoCheck();
     setScanningState(value);
@@ -80,10 +98,10 @@ export function useSealVerification() {
   useEffect(() => photoCollection.bindResults(snapshot.results), [photoCollection, snapshot.results]);
   useEffect(() => () => { pdfFileCheck.dispose(); photoCollection.clear(); textChecks.dispose(); }, [pdfFileCheck, photoCollection, textChecks]);
   const clear = useCallback(() => {
-    clearCredential(); clearMdoc(); pdfFileCheck.clear(); textChecks.clear(); photoCollection.clear(); collection.clear();
+    clearCredential(); clearMdoc(); clearHealthCard(); pdfFileCheck.clear(); textChecks.clear(); photoCollection.clear(); collection.clear();
     setPaperCandidate(null); setHasActivity(false);
     setNotice("Check cleared. Camera off."); setScanning(false);
-  }, [pdfFileCheck, textChecks, photoCollection, collection, setScanning, clearCredential, clearMdoc]);
+  }, [pdfFileCheck, textChecks, photoCollection, collection, setScanning, clearCredential, clearMdoc, clearHealthCard]);
   const markActivity = useCallback(() => {
     if (collection.getSnapshot().session === snapshot.session) setHasActivity(true);
   }, [collection, snapshot.session]);
@@ -111,16 +129,19 @@ export function useSealVerification() {
   const addSeal = useCallback((text, frame, { replaceImage = false, originalPage = false, documentId, pdfPage = false } = {}) => {
     if (collection.getSnapshot().session !== snapshot.session || captureEpoch.current !== sourceEpoch) return;
     markActivity();
-    const isCredential = isCredentialText(text);
+    const health = isHealthCardScan(text);
+    const isCredential = health || isCredentialText(text);
     if (isCredential && collection.getSnapshot().seals.length) {
-      setNotice("A W3C credential cannot be added to a QRed check. Finish and clear this check, then scan the credential again.");
+      setPaperCandidate(null);
+      setNotice(`A ${health ? "SMART Health Card" : "W3C credential"} cannot be added to a QRed check. Finish and clear this check, then scan the credential again.`);
       return;
     }
     beginPhotoCheck();
     if (isCredential) {
       setNotice("");
-      return checkCredential(text, frame);
+      return acceptCredential(text, frame);
     }
+    clearHealthCard();
     if (isMdocEngagement(text)) {
       setNotice("This QR code starts a nearby wallet connection. Use a compatible proximity reader, or choose File to check a saved mdoc.");
       return;
@@ -137,9 +158,9 @@ export function useSealVerification() {
     const captured = photoCollection.capture(text, frame, { replace: replaceImage, originalPage, documentId, pdfPage });
     if (collection.add(text)) return Promise.all([captured, collection.verify(publicKeyRef.current, verifyPage)]);
     return captured;
-  }, [photoCollection, collection, snapshot.session, sourceEpoch, markActivity, beginPhotoCheck, checkCredential, verifyPage]);
+  }, [photoCollection, collection, snapshot.session, sourceEpoch, markActivity, beginPhotoCheck, acceptCredential, clearHealthCard, verifyPage]);
 
-  return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages, credential, mdoc, openMdoc, attachPaper, paperCandidate,
+  return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages, credential, healthCard, openHealthCard, mdoc, openMdoc, attachPaper, paperCandidate,
     selectedKey: publicKey && keyOrigin.current === "selected",
     onExternalKeys: defaultChecked ? (keys, plan, signal) => collection.useExternalKey(snapshot.results, keys, plan, signal, pdfFileCheck) : undefined,
     scanning, setScanning, textChecks, clear, hasActivity, markActivity, pdfFileCheck, pdfCheck, beginPhotoCheck, sourceEpoch,
@@ -159,8 +180,8 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
   const fileDetails = useRef(null);
   const issuerKeyDetails = useRef(null);
   const photoProgressRegion = useRef(null);
-  const { seals, publicKey, setPublicKey, results, notice, setNotice, busy, addSeal, credential, mdoc } = verification;
-  const showingCredential = Boolean(credential || mdoc);
+  const { seals, publicKey, setPublicKey, results, notice, setNotice, busy, addSeal, credential, healthCard, mdoc } = verification;
+  const showingCredential = Boolean(credential || mdoc || healthCard);
   const photoScan = useSelectedPhotoScan({
     session: verification.session, sourceEpoch: verification.sourceEpoch,
     publicKey, addSeal, setNotice,
@@ -177,8 +198,8 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     return () => { keyRead.current += 1; };
   }, [verification.session, credential?.id, showingCredential]);
   useEffect(() => {
-    if ((credential?.state === "signed" || mdoc) && fileDetails.current) fileDetails.current.open = false;
-  }, [credential, mdoc]);
+    if ((credential?.state === "signed" || mdoc || healthCard) && fileDetails.current) fileDetails.current.open = false;
+  }, [credential, mdoc, healthCard]);
   const hasLocalSeals = seals.some(seal => isLocalSealVersion(decodeSeal(seal)?.version)) ||
     results.some(result => isLocalSealVersion(result.version));
   useEffect(() => {
@@ -208,6 +229,11 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
+    if (isHealthCardFile(file)) {
+      input.value = "";
+      startFileActivity();
+      return verification.openHealthCard(file);
+    }
     if (isMdocFile(file)) {
       input.value = "";
       startFileActivity();
@@ -261,7 +287,9 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       {pdfState.busy && <button type="button" onClick={() => pdfControls.current?.stop()}>Stop reading PDF</button>}
     </div>}
     {notice && notice !== "Check cleared. Camera off." && <p role="status">{notice}</p>}
-    {mdoc ? <MdocResult key={verification.sourceEpoch} check={mdoc} active={active} onPaper={verification.attachPaper} onFinish={onFinish || verification.clear} /> : credential ? <BirthCredential key={credential.id} active={active} credential={credential} onFinish={onFinish || verification.clear} /> :
+    {healthCard ? <HealthCardResult key={verification.sourceEpoch} check={healthCard} active={active} onScanMore={onScanMore} onChooseMore={onChooseMore}
+      busy={photoScan.busy || pdfState.busy} /> :
+    mdoc ? <MdocResult key={verification.sourceEpoch} check={mdoc} active={active} onPaper={verification.attachPaper} onFinish={onFinish || verification.clear} /> : credential ? <BirthCredential key={credential.id} active={active} credential={credential} onFinish={onFinish || verification.clear} /> :
     <PhotoTextVerification active={active} publicKey={publicKey} results={results} seals={seals} session={verification.session} checks={verification.textChecks}
       pdfCheck={verification.pdfCheck} onExternalKeys={!openingKey && !photoScan.busy && verification.onExternalKeys}
       scanPhotos={verification.scanImages?.photos} captureNotice={verification.scanImages?.notice}
@@ -285,7 +313,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       <p className="verification-note">Obtain the key from the issuer through a trusted channel. The default demo key is public test data and proves no issuer identity.</p>
     </details>}
     <details className="verification-details" ref={fileDetails}><summary>Open a document file</summary>
-    <p className="verification-note">Choose a PDF, photo, scan ZIP, or an ISO mdoc (.mdoc or .cbor). To compare paper with an mdoc, you can choose both files together. Files stay in this browser.</p>
+    <p className="verification-note">Choose a PDF, photo, scan ZIP, SMART Health Card (.smart-health-card), or ISO mdoc (.mdoc or .cbor). To compare paper with an mdoc, you can choose both files together. Files stay in this browser.</p>
     <details>
       <summary>Optional: use airplane mode</summary>
       <p>Load QRed, then enable airplane mode and turn Wi-Fi and Bluetooth off in your device settings to limit network access while you work. Keep this tab open.</p>
@@ -293,7 +321,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     </details>
     <label htmlFor="qr-image">Choose QR image</label>
     <input id="qr-image" type="file" accept="image/*" onChange={readImage} />
-    <input id="qr-scan-file" type="file" aria-label="Browse for a PDF, photo, scan ZIP or mdoc" hidden onChange={readSelectedFile} />
+    <input id="qr-scan-file" type="file" aria-label="Browse for a PDF, photo, scan ZIP, SMART Health Card or mdoc" hidden onChange={readSelectedFile} />
     <label htmlFor="mdoc-paper-files">Open an mdoc and paper together</label>
     <input id="mdoc-paper-files" type="file" multiple accept=".mdoc,.cbor,.pdf,application/cbor,application/pdf,image/jpeg,image/png,image/webp"
       onChange={readPairedFiles} />

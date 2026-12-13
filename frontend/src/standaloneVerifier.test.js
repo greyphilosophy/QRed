@@ -14,6 +14,7 @@ import { readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFa
 import { createQrFrameScanner } from "./qr/scanQrImage.js";
 import { createLiveScanWorker, scanPhotoInWorker } from "./qr/photoScanClient.js";
 import { mountPhotoScanProgress } from "./qr/mountPhotoScanProgress.js";
+import { isHealthCardScan } from "./qr/qrPayload.js";
 import { qrFrameAction } from "./qr/decodePhoto.js";
 import * as verifier from "./qredVerifier.js";
 import { createQRedSeals } from "./qredSealer.js";
@@ -68,7 +69,7 @@ function loadStandalone(overrides = {}) {
     terminate() { this.stopped = true; }
   });
   const bindings = {
-    isLocalSealVersion,
+    isLocalSealVersion, isHealthCardScan,
     authProvider, startCameraSession, observePageScanGuide, createLiveScanWorker, readVerificationKeyFile, createVerificationSession, collectionProgressMessage, createPdfFileCheck, ...verifier, decodeQRedSeal: verifier.decodeSeal,
     preparePhotoScanner: vi.fn(), scanPhotoInWorker, readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto,
     createScanPhotoCollection: callback => createScanPhotoCollection(callback, async () => new Blob(["frame"], { type: "image/png" })),
@@ -1075,4 +1076,12 @@ it("offers the same individual-seal mode on the standalone verifier", async () =
   expect(document.getElementById("pageGuideHint").textContent).toContain("one large QR");
   fireEvent.change(document.getElementById("scanTarget"), { target: { value: "page" } });
   expect(setup.callbacks).toMatchObject({ requirePageQuality: true, sealOnly: false });
+});
+
+it.each(["shc:/12345678", " SHC:/12345678"])("directs health cards to the credential reader without showing the raw patient payload %s", text => {
+  let submit;
+  loadStandalone({ mountPdfSealInput: (_element, callback) => { submit = callback; return { update: vi.fn() }; } });
+  submit(text);
+  expect(document.body.textContent).not.toContain("12345678");
+  expect(document.getElementById("resultContent").textContent).toContain("SMART Health Card");
 });
