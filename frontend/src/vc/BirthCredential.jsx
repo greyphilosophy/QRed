@@ -7,13 +7,15 @@ import "./birthCredential.css";
 const errors = {
   unavailable: "The credential checker could not load. Prepare offline checking while connected and try again.",
   unsupported: "This barcode is damaged or uses an unsupported credential format.",
-  "no-credential": "License barcode read. No supported W3C credential was found.",
   invalid: "Signature check failed. Do not rely on this credential.",
 };
 
 export function BirthCredential({ credential: { state, result, frame, onKeys }, active, onFinish }) {
   const heading = useRef(null);
   const license = result?.credentialType === "AamvaDriversLicenseScannableInformation";
+  const title = state === "no-credential" ? "License barcode read"
+    : state !== "signed" ? "W3C credential check"
+      : license ? "Driver’s license credential" : "Birth certificate credential";
   useEffect(() => {
     if (active && state !== "checking") {
       heading.current?.focus({ preventScroll: true });
@@ -22,8 +24,9 @@ export function BirthCredential({ credential: { state, result, frame, onKeys }, 
   }, [active, state]);
 
   return <section className="photo-check birth-credential" aria-label="W3C credential check">
-    <h2 ref={heading} tabIndex={-1}>{state !== "signed" ? "W3C credential check" : license ? "Driver’s license credential" : "Birth certificate credential"}</h2>
+    <h2 ref={heading} tabIndex={-1}>{title}</h2>
     {state === "checking" && <p role="status">Checking the barcode signature on this device…</p>}
+    {state === "no-credential" && <p role="status">No supported digital signature was found. QRed can’t verify who issued this license.</p>}
     {errors[state] && <p role="alert">{errors[state]}</p>}
     {(state === "signed" || state === "missing-key") && <IssuerStatus result={result} onKeys={active ? onKeys : undefined} />}
     {state === "signed" && license && <LicenseReview result={result} frame={frame} active={active} onFinish={onFinish} />}

@@ -6,6 +6,7 @@ import { decodeSeal } from "../qredVerifier.js";
 import { createQRedSeals } from "../qredSealer.js";
 import { qrPngBytes } from "../pdfClientSeal.js";
 import { decodePhotoWithRecovery } from "../qr/decodePhotoRecovery.js";
+import { actionTexts } from "../qr/photoScanActions.js";
 import { createQrFrameScanner, scanQrImage } from "../qr/scanQrImage.js";
 import { qrFrameAction } from "../qr/decodePhoto.js";
 import { isVcQrText } from "../qr/qrPayload.js";
@@ -113,6 +114,44 @@ it.each(["birth", "license"])("hands off the %s PDF417 from real pixels in both 
     expect(digest(frame.data)).toBe(original);
   }
 });
+
+// A dark, textured surface can look like barcode bars after local thresholding.
+// The whole photo must still yield the same credential as the isolated symbol.
+it("reads a license on a textured surface and gives a nearby QRed seal priority", async () => {
+  const barcode = await pdf417Frame("license");
+  const expected = qrFrameAction(barcode, null, { returnPayload: true });
+  expect(expected.status).toBe("found");
+  const ctx = createCanvas(1000, 1100).getContext("2d");
+  const surface = ctx.createImageData(1000, 1100);
+  let seed = 1;
+  for (let i = 0; i < surface.data.length; i += 4) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    surface.data.fill(seed >>> 26, i, i + 3);
+    surface.data[i + 3] = 255;
+  }
+  ctx.putImageData(surface, 0, 0);
+  ctx.fillStyle = "#ddd";
+  ctx.fillRect(30, 250, 940, 580);
+  ctx.putImageData(barcode, 45, 385);
+  const frame = ctx.getImageData(0, 0, 1000, 1100), original = digest(frame.data);
+  expect(qrFrameAction(frame, null, { returnPayload: true })).toEqual(expected);
+  // Exercise completed layout inspection independent of CPU load. An interrupted
+  // inspection deliberately retains the deep search under the real deadline.
+  vi.stubGlobal("performance", { now: () => 0 });
+  const stages = [];
+  expect(await decodePhotoWithRecovery(frame, { returnPayload: true,
+    onStage: ({ stage }) => stages.push(stage) })).toEqual(expected);
+  expect(stages).toContain("ordinary-qr");
+  expect(stages).not.toContain("page-aligned");
+  expect(digest(frame.data)).toBe(original);
+
+  const { seals } = await createQRedSeals({ ...unpaddedDemoKeys, content: "Fictional card enclosure",
+    timestamp: "2026-10-24T12:00:00Z" });
+  ctx.drawImage(await loadImage(await qrPngBytes(seals[0])), 360, 730, 280, 280);
+  const mixed = ctx.getImageData(0, 0, 1000, 1100);
+  expect(qrFrameAction(mixed, null, { returnPayload: true })).toEqual(expected);
+  expect(actionTexts(await decodePhotoWithRecovery(mixed, { returnPayload: true }))).toEqual([seals[0]]);
+}, 20000);
 
 it("verifies exactly the license fields selected by the W3C index", async () => {
   const { verifyLicenseCredential } = await import("../vc/verify.js");

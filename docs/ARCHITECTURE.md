@@ -113,7 +113,12 @@ Both W3C barcode profiles share these checks. Individual credential status remai
 ### W3C PDF417 barcodes
 
 The main app runs ZXing locally on a bounded luminance copy in both
-orientations for camera, photo and single-page PDF inputs. Exact `VC1-R`
+orientations for camera, photo and single-page PDF inputs. If local thresholding
+finds no credential in an orientation, the reader retries that view with a
+single threshold from the image histogram, within the same deadline. After
+ordinary QR and footer checks, a single license can finish before deep page
+recovery when inspection finds no strong watermark pattern, compact region,
+rectified grid or competing seal. Exact `VC1-R`
 birth certificate text follows the [QR workflow](#birth-certificate-qr).
 
 The [W3C AAMVA license profile](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/#aamva-driver-license-and-identification-documents)

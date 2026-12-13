@@ -9,7 +9,7 @@ import { createPhotoScanPreparation } from "./photoScanPreparation.js";
 import { assessPageLayout, promotedPhotoMethods } from "./photoScanPlan.js";
 import { scanDecisionDiagnostic, scanStageDiagnostic } from "./photoScanDiagnostics.js";
 import { pageScanQualityFeedback } from "./pageCaptureQuality.js";
-import { isHealthCardScan, isQRedEntryLink, isQRedSealText, isCredentialQrText, qredPayloadFromScanResult } from "./qrPayload.js";
+import { isHealthCardScan, isLicenseBarcode, isQRedEntryLink, isQRedSealText, isCredentialQrText, qredPayloadFromScanResult } from "./qrPayload.js";
 import { decodeSeal, qredTextFromPhotoScanResult, qredPayloadFromPhotoScanResult,
   qredTextFromScanResult } from "../qredVerifier.js";
 
@@ -328,11 +328,15 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
     const footerAttempted = shouldContinue();
     const footer = footerAttempted ? attempt("footer", () => scanFooterSeals(image, {
       shouldContinue, onSeal: keepPartial, onCredential,
-      coarse: fineScanFinished && !partials.size && !credentials.size,
+      coarse: fineScanFinished && !partials.size && (!credentials.size || isLicenseBarcode(credentialOnly()?.text)),
     })) : [];
     const footerTexts = footer.map(qredPayloadFromScanResult).filter(text => decodeSeal(text));
     for (const text of footerTexts) keepPartial(text);
     if (footerAttempted) reportOutcome("footer", footerTexts.length > 0, !shouldContinue());
+    const card = credentialOnly();
+    if (isLicenseBarcode(card?.text) && inspected.status === "ready" && layout.decision === "uncertain" &&
+        regionsEvidence.status === "ready" && !regionsEvidence.regions.length &&
+        scanRectified.assessment?.()?.reason === "no-grid") return card;
     const chunks = [...partials].map(decodeSeal);
     // One sheet may carry several independent signed pages. Collect all
     // conventional symbols we can see before returning the first record.

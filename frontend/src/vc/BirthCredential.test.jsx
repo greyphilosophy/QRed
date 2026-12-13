@@ -196,6 +196,18 @@ function Check({ barcode }) {
   </>;
 }
 
+it("reports a license read without a supported credential and keeps its fields private", async () => {
+  const dl = "DLDACAVERY\nDCSEXAMPLE\r";
+  const barcode = "@\n\x1e\rANSI 999999100001DL0031" + String(dl.length).padStart(4, "0") + dl;
+  render(<Check barcode={barcode} />);
+  fireEvent.click(screen.getByText("Check barcode"));
+  expect(await screen.findByRole("heading", { name: "License barcode read" })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain("No supported digital signature");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(document.body.textContent).not.toMatch(/AVERY|EXAMPLE|Signature matches|Compare with paper/);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 const cheqdId = "did:cheqd:mainnet:194f52e8-5e1b-49f0-b396-3b0bddbd5304";
 
 it.each([

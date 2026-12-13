@@ -453,9 +453,10 @@ list cannot confirm current authority.
 
 ### Check a PDF417 license barcode
 
-1. Capture the stacked barcode on the back of the card. **No supported W3C
-   credential was found** means the barcode supplied no supported signed
-   fields. The license may still be genuine.
+1. Capture the stacked barcode on the back of the card. If you see
+   **License barcode read** with **No supported digital signature was found**,
+   QRed can’t verify the issuer from this barcode. The license may still be
+   genuine. Scanning the same barcode again won’t add a signature.
 2. [Check the issuer result](#read-the-issuer-result). Under **Signature coverage**,
    check which fields the issuer signed. Expand **Outside signature coverage**
    for unsigned values, such as a birth date the issuer left out.
