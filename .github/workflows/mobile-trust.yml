@@ -36,7 +36,7 @@ jobs:
         with:
           node-version-file: ".node-version"
       - name: Check published mobile ID certificates against reviewed pins
-        run: node frontend/scripts/updateStateMdl.mjs --update
+        run: node frontend/scripts/updateStateMdl.mjs --update --warn-page-timeout=US-IL
 
   refresh:
     if: github.ref == 'refs/heads/main'

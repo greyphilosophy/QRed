@@ -131,3 +131,38 @@ it("still detects changed certificate bytes after a publication timeout", async 
   await expect(monitorSources(rows, get)).rejects.toThrow("US-CO download changed");
   expect(get.mock.calls.map(([url]) => url)).toEqual([co.source, co.source, co.certificateUrl]);
 });
+
+const warnIllinois = { warnPageTimeout: "US-IL" };
+
+function timeoutsAt(...urls) {
+  const get = publishedSources();
+  return vi.fn(async url => {
+    if (urls.includes(url)) throw new DOMException("Timeout", "TimeoutError");
+    return get(url);
+  });
+}
+
+it("requires the Illinois page by default and reports a missed link check only after verifying all downloads", async () => {
+  await expect(monitorSources(rows, timeoutsAt(il.source))).rejects.toThrow("US-IL " + il.source);
+  const get = timeoutsAt(il.source);
+  await expect(monitorSources(rows, get, warnIllinois)).resolves.toEqual(["US-IL " + il.source]);
+  expect(get.mock.calls.map(([url]) => url)).toEqual(rows.flatMap(row =>
+    row.province === il.province ? [il.source, il.source, il.certificateUrl] : [row.source, row.certificateUrl]));
+  await expect(monitorSources(rows, publishedSources(), warnIllinois)).resolves.toEqual([]);
+});
+
+it("keeps other pages and every certificate mandatory even after a missed Illinois page", async () => {
+  for (const url of [co.source, oh.source, il.certificateUrl, pr.certificateUrl]) {
+    await expect(monitorSources(rows, timeoutsAt(il.source, url), warnIllinois)).rejects.toThrow(url);
+  }
+  const get = timeoutsAt(il.source);
+  await expect(monitorSources(rows, url =>
+    url === il.certificateUrl ? new Response("changed") : get(url), warnIllinois)).rejects.toThrow("US-IL download changed");
+});
+
+it("rejects changed Illinois links and HTTP errors even when a page timeout would be reported separately", async () => {
+  for (const page of [new Response(ilPage.replace("IACAroot", "NewRoot")), new Response("", { status: 403 })]) {
+    const get = publishedSources();
+    await expect(monitorSources(rows, url => url === il.source ? page : get(url), warnIllinois)).rejects.toThrow("US-IL");
+  }
+});
