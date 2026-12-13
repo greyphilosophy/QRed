@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { matchMdocFields, mdocPaperFields } from "./paperFields.js";
+import { mdocPaperFields } from "./paperFields.js";
+import { matchLabelledFields } from "../verifier/credentialFieldMatch.js";
+import { licenseCoverage } from "../vc/aamva.js";
+import { matchBirthFields } from "../vc/birthPageMatch.js";
 
 const namespace = "org.iso.18013.5.1";
 const surname = { namespace, identifier: "family_name", value: "Doe" };
@@ -17,7 +20,7 @@ function reading(...lines) {
 
 it("prefers the corresponding labelled reading over an identical value elsewhere", () => {
   const fields = mdocPaperFields([surname]);
-  const match = (...lines) => matchMdocFields(fields, reading(...lines))[0];
+  const match = (...lines) => matchLabelledFields(fields, reading(...lines))[0];
   expect(match("Surname: Poe", "Witness: Doe")).toMatchObject({ observed: "Poe", status: "different" });
   expect(match("Witness: Doe")).toMatchObject({ observed: "Doe", status: "uncertain" });
   expect(match("Surname: Doe", "Surname: Poe").status).toBe("uncertain");
@@ -27,7 +30,7 @@ it("prefers the corresponding labelled reading over an identical value elsewhere
 it("preserves namespace identity and requires review for a shared label", () => {
   const fields = mdocPaperFields([surname, { ...surname, namespace: "org.example" }]);
   expect(new Set(fields.map(field => field.id)).size).toBe(2);
-  const matched = matchMdocFields(fields, reading("Family name: Doe"));
+  const matched = matchLabelledFields(fields, reading("Family name: Doe"));
   expect(matched.map(field => field.status)).toEqual(["uncertain", "uncertain"]);
 });
 
@@ -35,5 +38,50 @@ it("compares a custom field by its printed label and cannot compare binary displ
   const fields = mdocPaperFields([{ namespace: "org.example", identifier: "record_number", value: "A123" },
     { namespace, identifier: "portrait", value: "Binary data (34 bytes)", comparable: false }]);
   expect(fields).toHaveLength(1);
-  expect(matchMdocFields(fields, reading("Record number:A123"))[0]).toMatchObject({ status: "match", observed: "A123" });
+  expect(matchLabelledFields(fields, reading("Record number:A123"))[0]).toMatchObject({ status: "match", observed: "A123" });
+});
+
+// The protected component index here covers DBB only. The public W3C sample
+// leaves DBB unsigned, so it cannot exercise this signed date comparison.
+const license = licenseCoverage(new Map([["DBB", "10052023"], ["DBD", "10052022"]]), "uACAA");
+const mobile = mdocPaperFields([{ namespace, identifier: "birth_date", value: "2023-10-05" }]);
+const birth = [{ id: "birthDate", label: "Date of birth", value: "2023-10-05" }];
+
+it.each(["DOB:", "D.O.B.:", "D. O. B.:", "Date of birth:", "Birthdate:"])(
+  "locates the original and changed year under %s in each credential's own date format", label => {
+    for (const [fields, match, changed] of [
+      [license.fields, matchLabelledFields, "10052022"],
+      [mobile, matchLabelledFields, "2022-10-05"],
+      [birth, matchBirthFields, "2022-10-05"],
+    ]) {
+      const [{ value, id }] = fields;
+      for (const [observed, status] of [[value, "match"], [changed, "different"]]) {
+        const page = reading("Date of issue: " + value, label + " " + observed);
+        expect(match(fields, page)).toMatchObject([{ id, value, status, observed, boxes: [page.words.at(-1).bbox] }]);
+      }
+    }
+  });
+
+it("keeps printed aliases out of signed values, exposes competing dates and excludes unsigned fields", () => {
+  expect(license.canonical).toBe("DBB10052023\n");
+  expect(license.unsigned).toMatchObject([{ id: "DBD", value: "10052022" }]);
+  const page = reading("DOB: 10052023", "D.O.B.:10052022", "Issue date: 10052022");
+  expect(matchLabelledFields(license.fields, page)).toMatchObject([{
+    id: "DBB", value: "10052023", observed: "10052022", alternatives: ["10052023"],
+    status: "uncertain", boxes: [page.words[2].bbox],
+  }]);
+  const weak = reading("D.O.B.: 10052023");
+  weak.words[1].confidence = 12;
+  expect(matchLabelledFields(license.fields, weak)[0].status).toBe("uncertain");
+});
+
+it("shares license number aliases while preserving mdoc namespaces and literal values", () => {
+  const { fields } = licenseCoverage(new Map([["DAQ", "A.B"]]), "uAgAA");
+  const identity = { identifier: "document_number", value: "A.B" };
+  const documents = mdocPaperFields([{ ...identity, namespace }, { ...identity, namespace: "org.example" }]);
+  for (const label of ["Licence number", "DL No."]) {
+    const page = reading(label + ": AB");
+    expect(matchLabelledFields(fields, page)).toMatchObject([{ id: "DAQ", status: "different", observed: "AB" }]);
+    expect(matchLabelledFields(documents, page)).toMatchObject([{ status: "different" }, { status: "missing" }]);
+  }
 });

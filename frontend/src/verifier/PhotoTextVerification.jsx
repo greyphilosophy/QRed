@@ -16,6 +16,7 @@ import { SignerInformation, useSignerReview } from "./SignerInformation.jsx";
 import { VerificationOutcome } from "./VerificationOutcome.jsx";
 import { pdfReceiptNotice } from "./pdfFileCheck.js";
 import { usePdfPagePreview } from "./usePdfPagePreview.js";
+import { usePageReviews } from "./usePageReviews.js";
 import { useReviewHistory } from "./useReviewHistory.js";
 import "./photoTextVerification.css";
 
@@ -72,14 +73,13 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
   const [checks] = useState(() => providedChecks || createPageTextChecks());
   const snapshot = useSyncExternalStore(checks.subscribe, checks.getSnapshot);
   const [selected, setSelected] = useState(""), [retake, setRetake] = useState(null);
-  const [reviews, setReviews] = useState({}), [showSummary, setShowSummary] = useState(false), [viewer, setViewer] = useState(null);
-  const [autoAdvance, setAutoAdvance] = useState(true), [reviewDeparture, setReviewDeparture] = useState(null);
-  const summaryHeading = useRef(null), focusFinding = useRef(false), autoAdvanced = useRef(false);
+  const [showSummary, setShowSummary] = useState(false), [viewer, setViewer] = useState(null);
+  const [reviewDeparture, setReviewDeparture] = useState(null);
+  const summaryHeading = useRef(null), focusFinding = useRef(false);
   const selectedByUser = useRef(false), heading = useRef(null), focusPage = useRef(null);
   const findingHeading = useRef(null), overviewHeading = useRef(null);
   useEffect(() => {
     if (active) return;
-    autoAdvanced.current = false;
     // Keep the review and reading position, but release camera resources and
     // modal focus/scroll locks when another task view is shown. Returning to
     // this view must not reopen a camera without a fresh retake action.
@@ -89,6 +89,7 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
   useEffect(() => { checks.update(results, scanPhotos, { scanning, verifying }); }, [checks, results, scanPhotos, scanning, verifying]);
   useEffect(() => () => { if (!providedChecks) checks.dispose(); }, [checks, providedChecks]);
   const pages = useMemo(() => [...snapshot.pages].sort((a, b) => (a.page.page_number ?? 0) - (b.page.page_number ?? 0)), [snapshot.pages]);
+  const { reviews, saveReview, manualNavigation, decide, autoAdvance, onAutoAdvanceChange } = usePageReviews(active, pages);
   const page = pages.find(item => item.id === selected) || pages[0];
   const signers = useSignerReview(results);
   const [reviewedScope, setReviewedScope] = useState(null);
@@ -113,13 +114,6 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
   }, [active, showSigner, signers.scope, scanning, verifying]);
   useEffect(() => {
     setReviewDeparture(previous => previous && pageAtPosition(previous.from) && pageAtPosition(previous.to) ? previous : null);
-    setReviews(previous => {
-      const kept = Object.fromEntries(Object.entries(previous).filter(([id, saved]) => {
-        const current = pages.find(item => item.id === id);
-        return current && currentReview(saved, current) === saved;
-      }));
-      return Object.keys(kept).length === Object.keys(previous).length ? previous : kept;
-    });
   }, [pages]);
   useEffect(() => {
     if (!active || selectedByUser.current || scanning || verifying) return;
@@ -150,10 +144,6 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
     summaryHeading.current?.focus({ preventScroll: true });
     summaryHeading.current?.scrollIntoView?.({ block: "start" });
   }, [active, showSummary, showSigner]);
-  function saveReview(target, changes) {
-    setReviews(previous => ({ ...previous, [target.id]: { ...currentReview(previous[target.id], target),
-      comparison: target.comparison, captureId: target.captureId, reference: target.reference, ...changes } }));
-  }
   function pageAtPosition(position) {
     const target = pages.find(item => item.id === position.pageId);
     if (!target || target.comparison !== position.comparison || target.captureId !== position.captureId
@@ -170,7 +160,7 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
   }
   function restorePosition(position) {
     if (verifying) return;
-    autoAdvanced.current = false;
+    manualNavigation();
     if (position.step === "signer") {
       setReviewedScope(null); setViewer(null); setRetake(null); setShowSummary(false);
       return;
@@ -190,7 +180,7 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
     focusPage.current = !position.summary && !targetItems.length ? target.id : null;
   }
   function selectPage(id, index, departure = null) {
-    autoAdvanced.current = false;
+    manualNavigation();
     const next = pages.find(item => item.id === id);
     if (!next) return;
     const nextIndex = Math.min(index ?? currentReview(reviews[id], next).index, Math.max(0, (queues.get(id)?.length || 0) - 1));
@@ -207,7 +197,7 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
     }
   }
   function selectFinding(index) {
-    autoAdvanced.current = false;
+    manualNavigation();
     if (!page || !items[index]) return;
     if (index !== activeFinding) rememberReview(reviewPosition(page, index));
     selectedByUser.current = true;
@@ -219,16 +209,8 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
       focusFinding.current = false;
     }
   }
-  function decide(value, event) {
-    if (autoAdvanced.current && event?.detail > 1) return;
-    saveReview(page, { decisions: { ...review.decisions, [items[activeFinding].id]: value } });
-    if (autoAdvance && value !== undefined) {
-      nextReading(nextAfterDecision);
-      autoAdvanced.current = true;
-    } else autoAdvanced.current = false;
-  }
   function openSummary() {
-    autoAdvanced.current = false;
+    manualNavigation();
     if (!showSummary) rememberReview(reviewPosition(page, activeFinding, true));
     selectedByUser.current = true; setShowSummary(true); setViewer(null);
   }
@@ -337,8 +319,9 @@ function PageChecks({ receiptHeading, onExternalKeys, results = EMPTY, seals = E
         {page.error && <p role="alert">{page.error}</p>}
         {comparison && <>
           <ReviewPanel page={previewPage} items={items} index={activeFinding} decisions={review.decisions}
-            contentCount={contentDifferences.length} headingRef={findingHeading} onDecision={decide} onEnlarge={enlarge}
-            autoAdvance={autoAdvance} onAutoAdvanceChange={value => { autoAdvanced.current = false; setAutoAdvance(value); }}
+            contentCount={contentDifferences.length} headingRef={findingHeading} onEnlarge={enlarge}
+            onDecision={(value, event) => decide(page, items[activeFinding], value, event, () => nextReading(nextAfterDecision))}
+            autoAdvance={autoAdvance} onAutoAdvanceChange={onAutoAdvanceChange}
             phaseLabel={order[positionIndex]?.fromSeal ? "Check the seal against the document" : "Check for extra text or marks"}
             previousLabel={!previous && !departedReading ? "Previous step, signer information" : "Previous reading"}
             onPrevious={previousReading} onNext={() => nextReading(next)} nextPage={next && next.page !== page} onOverview={viewFullPage} onSummary={openSummary} />

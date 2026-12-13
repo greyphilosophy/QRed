@@ -81,3 +81,28 @@ def test_imported_issuer_key_authenticates_the_first_selected_image(page, path, 
     else:
         expect(page.locator("#resultStatus")).to_have_text("Seal authenticated", timeout=60000)
         expect(page.locator("#resultContent")).to_contain_text("Approved total: $123.45")
+
+
+@pytest.mark.parametrize("path", ["/", "/verify.htm"], ids=["home", "standalone"])
+def test_import_after_unreadable_pdf_leaves_the_read_error_visible(page, path):
+    """A key change used to leave an unreadable PDF stuck on checking forever."""
+    page.goto(BASE_URL + path, wait_until="networkidle")
+    broken = {"name": "unreadable.pdf", "mimeType": "application/pdf", "buffer": b"not a PDF"}
+    if path == "/":
+        with page.expect_file_chooser() as chosen:
+            browse_files(page)
+        chosen.value.set_files(broken)
+    else:
+        page.get_by_label("Open PDF to verify", exact=True).set_input_files(broken)
+
+    error = page.get_by_text("Could not read PDF seals:", exact=False)
+    expect(error).to_be_visible()
+    details = page.locator("#issuer-key-options" if path == "/" else "#issuerKeyControls")
+    details.locator("summary").click()
+    page.get_by_label("Open issuer public key file", exact=True).set_input_files({
+        "name": "issuer-public-key.txt", "mimeType": "text/plain",
+        "buffer": DEMO_PUBLIC_KEY.encode(),
+    })
+    expect(page.get_by_text("Public key opened.", exact=False)).to_be_visible()
+    expect(error).to_be_visible()
+    expect(page.get_by_role("button", name="Stop reading PDF")).to_have_count(0)

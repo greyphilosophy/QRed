@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8 } from "../byteCodec.js";
 import { PagePhoto, ReviewTotals } from "./PhotoTextVerification.jsx";
 import { ReadingViewer, ReviewPanel } from "./ReviewReading.jsx";
-import { reviewCounts } from "./reviewFindings.js";
+import { currentReview, reviewCounts } from "./reviewFindings.js";
+import { usePageReviews } from "./usePageReviews.js";
 import { useReviewHistory } from "./useReviewHistory.js";
 import BirthDateCheck from "../vc/BirthDateCheck.jsx";
 import { readBirthPage } from "../vc/birthPageOcr.js";
@@ -32,14 +35,25 @@ function pageReview(fields, reading, url, matchFields, failed = false) {
   const priority = item => item.status === "match" ? 4 : item.id === "birthDate" ? 0 :
     item.status === "different" ? 1 : item.status === "uncertain" ? 2 : 3;
   items.sort((a, b) => priority(a) - priority(b));
-  return { values, items, located, failed, page: { url, width: reading?.width, height: reading?.height,
+  const fingerprint = reading
+    ? bytesToHex(sha256(utf8.encode(JSON.stringify([reading.width, reading.height, reading.words]))))
+    : failed ? "failed" : "manual";
+  return { values, items, located, failed, fingerprint, page: { url, width: reading?.width, height: reading?.height,
     page: { content: "" }, comparison: { words } } };
 }
 
-export function CredentialPageReview({ fields, frame, active, onFinish, matchFields = matchBirthFields }) {
+export function CredentialPageReview({ pageNumber, pageCount, ...props }) {
+  const session = usePageReviews(props.active);
+  useEffect(() => { session.manualNavigation(); }, [pageNumber]);
+  if (pageNumber && !props.frame) return null;
+  const label = pageCount > 1 ? `Page ${pageNumber} of ${pageCount}` : null;
+  return <PageReading key={pageNumber} id={pageNumber ?? 1} label={label} session={session} {...props} />;
+}
+
+function PageReading({ fields, frame, active, onFinish, matchFields = matchBirthFields, id, label, session }) {
   const [review, setReview] = useState(() => frame ? null : pageReview(fields));
   const [progress, setProgress] = useState();
-  const [turns, setTurns] = useState();
+  const [turns, setTurns] = useState(() => session.reviews[id]?.captureId);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!frame) return;
@@ -64,15 +78,23 @@ export function CredentialPageReview({ fields, frame, active, onFinish, matchFie
       if (url) URL.revokeObjectURL(url);
     };
   }, [frame, fields, attempt, matchFields, turns]);
+  function reread() {
+    session.forgetReview(id);
+    session.manualNavigation();
+    setReview(null);
+    setProgress();
+    setAttempt(attempt + 1);
+  }
   if (!review) return <>
     <p role="status">Reading the page and locating signed fields on this device…</p>
     <progress max="1" value={progress} aria-label="Printed-text recognition" />
   </>;
   return <>
     {review.failed && <div role="alert"><p>Text recognition failed. Compare the fields by eye or try again.</p>
-      <button type="button" onClick={() => { setReview(null); setProgress(); setAttempt(attempt + 1); }}>Read page again</button></div>}
-    <FieldReview review={review} active={active} frame={review.preview || frame} onFinish={onFinish}
-      onRotate={() => { setReview(null); setProgress(); setTurns(((review.turns ?? 0) + 1) % 4); }} />
+      <button type="button" onClick={reread}>Read page again</button></div>}
+    <FieldReview review={review} active={active} frame={review.preview || frame} onFinish={onFinish} label={label}
+      session={session} evidence={{ id, comparison: review.fingerprint, captureId: review.turns, reference: fields }}
+      onRotate={() => { setTurns(((review.turns ?? 0) + 1) % 4); reread(); }} />
   </>;
 }
 
@@ -81,14 +103,18 @@ function focus(ref) {
   ref.current?.scrollIntoView?.({ block: "start" });
 }
 
-function FieldReview({ review: { values, items, page, located, failed }, active, frame, onFinish, onRotate }) {
+function FieldReview({ review: { values, items, page, located, failed }, active, frame, onFinish, onRotate, label, session, evidence }) {
   const flagged = items.filter(item => item.status !== "match");
   const completeMatch = located && !flagged.length;
-  const [decisions, setDecisions] = useState({});
-  const [position, setPosition] = useState({ index: 0, summary: completeMatch, all: false });
+  const previous = session.reviews[evidence.id];
+  const saved = currentReview(previous, evidence);
+  useEffect(() => {
+    if (previous && previous !== saved) session.forgetReview(evidence.id);
+  }, [previous, saved, evidence.id]);
+  const [initial] = useState({ index: 0, summary: completeMatch, all: false });
+  const { decisions, position = initial } = saved;
   const [viewer, setViewer] = useState(null);
-  const [autoAdvance, setAutoAdvance] = useState(true);
-  const advanced = useRef(false), reading = useRef(null), overview = useRef(null), summaryHeading = useRef(null);
+  const reading = useRef(null), overview = useRef(null), summaryHeading = useRef(null);
   const { index, summary } = position;
   const all = position.all || items.some(item => item.status === "match" && decisions[item.id]);
   const matchSummary = summary && completeMatch && !all;
@@ -97,9 +123,9 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
   const item = queue[index];
   const date = values.find(field => field.id === "birthDate")?.value;
   function restore(next) {
-    advanced.current = false;
+    session.manualNavigation();
     setViewer(null);
-    setPosition(next);
+    session.saveReview(evidence, { position: next });
   }
   const remember = useReviewHistory({ active, position, onRestore: restore });
   function move(nextIndex, showSummary = false, includeAll = all) {
@@ -113,10 +139,7 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
   }
   const next = () => index + 1 < queue.length ? move(index + 1) : move(index, true);
   function decide(value, event) {
-    if (advanced.current && event?.detail > 1) return;
-    setDecisions(previous => ({ ...previous, [item.id]: value }));
-    if (autoAdvance && value) { next(); advanced.current = true; }
-    else advanced.current = false;
+    session.decide(evidence, item, value, event, next);
   }
   const previousPosition = useRef(position);
   useEffect(() => {
@@ -140,8 +163,9 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
   </details>;
   const reviewAll = matched > 0 && !all &&
     <button type="button" className="photo-overview-link" onClick={() => move(0, false, true)}>Review all fields</button>;
+  const summaryTitle = <h3 tabIndex={-1} ref={summaryHeading}>Review summary{label && ` · ${label}`}</h3>;
   if (matchSummary) return <section className="review-summary birth-match" aria-label="Review summary">
-    <h3 tabIndex={-1} ref={summaryHeading}>Review summary</h3>
+    {summaryTitle}
     {progress}
     <p className="photo-note">The signature covers the credential fields. Check the page for changes that text recognition might have missed.</p>
     {signedFields}
@@ -155,14 +179,14 @@ function FieldReview({ review: { values, items, page, located, failed }, active,
     {progress}
     {signedFields}
     {summary ? <section className="review-summary" aria-label="Review summary">
-      <h3 tabIndex={-1} ref={summaryHeading}>Review summary</h3>
+      {summaryTitle}
       <p className="review-summary-status" role="status">{counts.reviewed} of {counts.total} fields reviewed · {counts.differs} different · {counts.unsure} uncertain</p>
       <ReviewTotals total={counts} />
       <button type="button" onClick={() => move(resume < 0 ? 0 : resume)}>{counts.pending ? "Continue review" : "Revisit readings"}</button>
     </section> : <>
       <ReviewPanel page={page} items={queue} index={index} decisions={decisions} contentCount={flagged.length}
         headingRef={reading} onDecision={decide} onEnlarge={page.url ? (mode, opener) => setViewer({ mode, opener }) : undefined}
-        autoAdvance={autoAdvance} onAutoAdvanceChange={value => { advanced.current = false; setAutoAdvance(value); }}
+        autoAdvance={session.autoAdvance} onAutoAdvanceChange={session.onAutoAdvanceChange}
         onPrevious={index > 0 ? () => move(index - 1) : undefined} onNext={next}
         onOverview={page.url ? () => focus(overview) : undefined} onSummary={() => move(index, true)} />
       {page.url && <section className="photo-full-page" aria-label="Full page photo">

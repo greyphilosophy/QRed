@@ -410,16 +410,27 @@ def test_pdf417_license_separates_coverage_and_compares_card_front_offline(offli
     outside.locator("summary").click()
     expect(outside).to_contain_text("Date of birth (DBB)")
     expect(outside).to_contain_text("04191988")
-    front = Image.new("RGB", (850, 380), "white")
-    draw = ImageDraw.Draw(front)
-    font = ImageFont.truetype("DejaVuSans.ttf", 32)
-    for i, line in enumerate(["Given name: JANE", "Family name: SMITH", "License number: F987654321"]):
-        draw.text((40, 30 + i * 100), line, fill="black", font=font)
-    image = io.BytesIO()
-    front.save(image, format="PNG")
-    result.get_by_label("Paper document to compare").set_input_files({
-        "name": "front.png", "mimeType": "image/png", "buffer": image.getvalue()})
+
+    def compare_front(name, number_line):
+        front = Image.new("RGB", (850, 380), "white")
+        draw = ImageDraw.Draw(front)
+        font = ImageFont.truetype("DejaVuSans.ttf", 32)
+        for i, line in enumerate([f"Given name: {name}", "Family name: SMITH", number_line]):
+            draw.text((40, 30 + i * 100), line, fill="black", font=font)
+        image = io.BytesIO()
+        front.save(image, format="PNG")
+        result.get_by_label("Paper document to compare").set_input_files({
+            "name": "front.png", "mimeType": "image/png", "buffer": image.getvalue()})
+
+    compare_front("JANE", "License number: F987654321")
     reading = result.locator(".review-reading")
     expect(reading).to_contain_text("JANE", timeout=30000)
     expect(reading).to_contain_text("JOHN")
     expect(reading).not_to_contain_text("04191988")
+
+    # The same printed label must locate a changed digit as well as an exact value.
+    compare_front("JOHN", "Licence number: F987654321")
+    expect(result.locator(".birth-progress")).to_contain_text("3 of 3 fields matched by OCR", timeout=30000)
+    compare_front("JOHN", "Licence number: F987654322")
+    expect(reading.locator("mark")).to_have_text(["1", "2"], timeout=30000)
+    expect(result.locator(".birth-observed")).to_contain_text("F987654322")

@@ -527,20 +527,23 @@
       });
     }
     updatePhotoComparison([]);
+    function resetPdfResults({ retainKey = false } = {}) {
+      state.captureEpoch++;
+      photoComparison.clear(); scanPhotos.clear(); collection.reset({ retainKey });
+      stopScanning();
+      ["resultStatus", "resultMeta", "resultContent", "errorMsg"].forEach(function(id) {
+        document.getElementById(id).textContent = "";
+      });
+      document.getElementById("resultView").classList.remove("visible");
+      if (btnScan) btnScan.textContent = "Check document";
+    }
     var pdfFileCheck = createPdfFileCheck({
       getPublicKey: () => state.publicKey || state.defaultPublicKey || "",
       verifyPage: verifyWithDefaultKey,
       getExternalKey: collection.getExternalKey,
-      onBegin: function({ reason }) {
-        state.captureEpoch++;
-        photoComparison.clear(); scanPhotos.clear(); collection.reset({ retainKey: reason === "trust" });
-        stopScanning();
-        ["resultStatus", "resultMeta", "resultContent", "errorMsg"].forEach(function(id) {
-          document.getElementById(id).textContent = "";
-        });
-        document.getElementById("resultView").classList.remove("visible");
-        if (btnScan) btnScan.textContent = "Check document";
-      },
+      onBegin: resetPdfResults,
+      onCancel: resetPdfResults,
+      onReverify: () => resetPdfResults({ retainKey: true }),
       onComplete: function({ seals, results, images }) {
         scanPhotos.adopt(images); scanPhotos.bindResults(results);
         collection.acceptVerified(seals, results);
@@ -548,7 +551,7 @@
     });
     pdfFileCheck.subscribe(function() { updatePhotoComparison(); refreshCollectionHint(); });
     function beginPhotoCheck() {
-      if (pdfFileCheck.hasSource()) { pdfFileCheck.clear(); photoComparison.clear(); }
+      if (pdfFileCheck.clear()) photoComparison.clear();
     }
     var pdfInput = mountPdfSealInput(document.getElementById("pdfSealInput"), processScannedSeal, pdfFileCheck);
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function() {});

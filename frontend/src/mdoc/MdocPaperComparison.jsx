@@ -3,10 +3,9 @@ import { MAX_FINAL_PDF_BYTES } from "../finalPdfReceiptFormat.js";
 import { CredentialPageReview } from "../verifier/CredentialPageReview.jsx";
 import { PageCameraCapture } from "../verifier/PageCameraCapture.jsx";
 import { renderPdfPagePhoto } from "../verifier/pdfPagePhoto.js";
-import { matchMdocFields, mdocPaperFields } from "./paperFields.js";
-
-export const isPaperPdf = file => file?.type === "application/pdf" || /\.pdf$/i.test(file?.name || "");
-export const isPaperFile = file => isPaperPdf(file) || /^image\/(jpeg|png|webp)$/.test(file?.type);
+import { mdocPaperFields } from "./paperFields.js";
+import { matchLabelledFields } from "../verifier/credentialFieldMatch.js";
+import { isPaperFile, isPaperPdf } from "./useMdoc.js";
 
 function PdfPaperReview({ file, ...review }) {
   const [number, setNumber] = useState(1);
@@ -28,8 +27,8 @@ function PdfPaperReview({ file, ...review }) {
       <button type="button" disabled={number === count} onClick={() => setNumber(number + 1)}>Next PDF page</button>
     </div>}
     {page?.number !== number ? <p role="status">Opening PDF page {number}…</p> : page.error ?
-      <p role="alert">Could not open this PDF page. Choose a page photo or another PDF.</p> :
-      <CredentialPageReview key={number} {...review} frame={page.frame} />}
+      <p role="alert">Could not open this PDF page. Choose a page photo or another PDF.</p> : null}
+    <CredentialPageReview {...review} pageNumber={number} pageCount={count} frame={page?.number === number ? page.frame : null} />
   </>;
 }
 
@@ -42,7 +41,7 @@ export function MdocPaperComparison({ check, active, onPaper, onFinish }) {
 export function CredentialPaperComparison({ fields, paper, paperRevision, skipped = 0, active, onPaper, onFinish }) {
   const [camera, setCamera] = useState(false);
   const input = useRef(null);
-  const review = { fields, active, onFinish, matchFields: matchMdocFields };
+  const review = { fields, active, onFinish, matchFields: matchLabelledFields };
   useEffect(() => { if (!active) setCamera(false); }, [active]);
   return <section className="birth-credential" aria-label="Compare with paper">
     <h3>Compare with paper</h3>
