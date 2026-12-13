@@ -151,6 +151,9 @@ describe("optional evidence budget", () => {
   });
   it.each([false, true])("reserves a full ML-DSA-65 signature before spending spare QR space (multipage %s)", async multiple => {
     const options = { version: "6", multiple, encodingStrategy: "plaintext", maxPageSeals: 2 };
+    // A direct planner call can bypass layout preflight. Even a blank page requires the full signature.
+    await expect(planPageEvidence({ ...base, blank: true, text: "" }, { ...options, maxPageSeals: 1 }))
+      .rejects.toThrow(/ML-DSA-65.*multiple QR codes/);
     const limit = 2 * (2953 - 40) - (4 + (multiple ? 53 : 17) + 3309);
     expect(evidenceBodyBudget(1, options)).toBe(limit);
     expect(evidenceBodyBudget(limit + 1, options)).toBe(0);

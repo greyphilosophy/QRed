@@ -1,7 +1,7 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeSigningKey, deriveSigningPublicKey, generateSigningKeyPair, readSigningKeyFile, readVerificationKeyFile, validateSigningKeyPair } from "./signingKeys.js";
+import { decodeSigningKey, deriveSigningPublicKey, generateSigningKeyPair, readSigningKeyFile, readVerificationKeyFile, validateSigningKeyPair, withLocalSigner } from "./signingKeys.js";
 import { createQRedSeals } from "./qredSealer.js";
 import { verifyQRedSeals } from "./qredVerifier.js";
 import { qrPayloadBytes, sealString } from "./sealFormat.js";
@@ -58,6 +58,14 @@ describe("Ed25519 signing keys", () => {
     vi.stubGlobal("crypto", undefined);
     await expect(generateSigningKeyPair()).rejects.toThrow(/HTTPS.*Web Crypto/);
   });
+});
+
+it.each(["Ed25519", "ML-DSA-44", "ML-DSA-65"])("retires the %s signing operation when its callback settles", async algorithm => {
+  const key = algorithm === "Ed25519" ? privateKey : `QRed-${algorithm}-private:${privateKey.slice(0, -1)}`;
+  // Zeroed bytes are still a usable Ed25519 seed. A stale callback must reject
+  // rather than quietly signing another record as a different identity.
+  const sign = await withLocalSigner({ privateKey: key }, signer => signer.sign);
+  await expect(sign(new Uint8Array([1]))).rejects.toThrow(/Signing has finished/);
 });
 
 describe("saved key files", () => {

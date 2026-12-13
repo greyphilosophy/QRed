@@ -2,12 +2,13 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { sealPdfInBrowser } from "./pdfClientSeal.js";
 import { DEFAULT_PAGE_LAYOUT } from "./pdf/pageScaling.js";
+import { manualPlacement } from "./pdf/pageLayouts.js";
 import { completeSealedPdfDownload } from "./pdf/sealingCompletion.js";
 import { createSealingAttempt } from "./pdf/sealingAttempt.js";
 import { PdfToolsLoadError } from "./pdf/loadPdfTools.js";
 import { usePreparedAccountSeal } from "./pdf/usePreparedAccountSeal.js";
-import { deriveSigningPublicKey, validateSigningKeyPair } from "./signingKeys.js";
-import { ED25519, ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
+import { normalizeSigningKey } from "./signingKeys.js";
+import { ED25519, localSealVersion, ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
 import { planNativeLookup, supportedDidMethods } from "./external/providers.js";
 import { useSigningKeys } from "./useSigningKeys.js";
 import { checkAccountSignInStatus, attestPagesWithAccount } from "./accountSealing.js";
@@ -72,6 +73,8 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
   const cancelling = phase === "cancelling";
   const [progress, setProgress] = useState(null);
   const [method, setMethod] = useState(null);
+  const version = method === "private-key" ? localSealVersion(keys.algorithm ?? ED25519) : "4";
+  const { reason: manualLimit, conflicts } = manualPlacement(version, pageLayouts);
   const [checkingAccount, setCheckingAccount] = useState(false);
   const [signingIdentity, setSigningIdentity] = useState(null);
   const provider = authProvider(attempt.current?.provider ?? method);
@@ -243,12 +246,9 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
     setSigningIdentity(null);
     attempt.transition(request, "sealing");
     try {
-      // Private-key/offline sealing never requires an account network request.
-      const matchingPublicKey = await deriveSigningPublicKey(keys.privateKey);
-      await validateSigningKeyPair({ privateKey: keys.privateKey, publicKey: matchingPublicKey });
-      if (!attempt.isActive(request)) return;
+      const privateKey = normalizeSigningKey(keys.privateKey, "private");
       const result = await sealPdfInBrowser({
-        file, privateKey: keys.privateKey, publicKey: matchingPublicKey, issuerDid: issuerDid || undefined, bootstrapUrl: BOOTSTRAP_URL,
+        file, privateKey, publicKey: keys.publicKey || undefined, issuerDid: issuerDid || undefined, bootstrapUrl: BOOTSTRAP_URL,
         encodingStrategy: "automatic", pageScalingStrategy, pageLayouts: choices, preparationCache, signal: controller.signal,
         onProgress: update => {
           if (attempt.isActive(request)) setProgress(update);
@@ -309,7 +309,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
 
   if (editing) return <div className="pdf-seal-form">
     {documentHeader}
-    <PageLayoutDraft file={file} defaultLayout={pageScalingStrategy}
+    <PageLayoutDraft file={file} defaultLayout={pageScalingStrategy} version={version}
       pageLayouts={pageLayouts} problems={editorProblems} offline={method === "private-key"}
       onApply={applyLayouts} onCancel={() => {
         if (editorProblems.length) setMessage("Sealing stopped. Your previous layouts are unchanged.");
@@ -476,8 +476,13 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
         </div>}
         {keys.status && <p id="signing-key-status" role="status" className={`seal-status${keys.error ? " seal-status-error" : ""}`}>{keys.status}</p>}
         {keys.algorithm && <strong aria-live="polite">Signing with {keys.algorithm}.</strong>}
+        {conflicts.length > 0 && <div role="alert" className="seal-status seal-status-error">
+          <p>{manualLimit}</p>
+          <button type="button" className="seal-inline-action" disabled={loading || keys.busy}
+            onClick={() => openEditor([])}>Edit {conflicts.length === 1 ? "page" : "pages"} {conflicts.join(", ")}</button>
+        </div>}
         <button type="button" className="seal-primary-action seal-save-action" onClick={() => sealPdf()}
-          disabled={loading || keys.busy || invalidIdentifier} aria-busy={loading}>
+          disabled={loading || keys.busy || invalidIdentifier || conflicts.length > 0} aria-busy={loading}>
           {loading ? "Sealing..." : "Seal and save PDF"}
         </button>
         <details className="seal-help-details">

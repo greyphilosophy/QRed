@@ -15,6 +15,15 @@ function saveText(text, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function replacesPrivateKey(current, next) {
+  if (!current.trim() || current === next) return false;
+  try {
+    return normalizeSigningKey(current, "private") !== normalizeSigningKey(next, "private");
+  } catch {
+    return true;
+  }
+}
+
 export function useSigningKeys(onUsePublicKey) {
   const [privateKey, setKey] = useState("");
   const [issuerDid, setIssuerDid] = useState("");
@@ -27,9 +36,13 @@ export function useSigningKeys(onUsePublicKey) {
   const [visible, setVisible] = useState(false);
   const derivedFor = useRef("");
 
-  function setPrivateKeyValue(value) {
-    if (privateKey && privateKey !== value) setIssuerDid("");
+  function setPrivateKeyValue(value, { confirmReplacement = false } = {}) {
+    if (replacesPrivateKey(privateKey, value)) {
+      if (confirmReplacement && !window.confirm("Replace the current signing keys with this private key? Save your current private key first if you want to reuse it.")) return false;
+      setIssuerDid("");
+    }
     setKey(value);
+    return true;
   }
 
   useEffect(() => {
@@ -81,13 +94,11 @@ export function useSigningKeys(onUsePublicKey) {
     try {
       const key = await readSigningKeyFile(file, "private");
       const matchingPublicKey = await deriveSigningPublicKey(key);
-      const currentPrivateKey = privateKey.trim().replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-      if (currentPrivateKey && currentPrivateKey !== key && !window.confirm("Replace the current signing keys with this private key? Save your current private key first if you want to reuse it.")) {
+      if (!setPrivateKeyValue(key, { confirmReplacement: true })) {
         reportStatus("Key import cancelled. Current keys kept.");
         return;
       }
       derivedFor.current = key;
-      setPrivateKeyValue(key);
       setPublicKey(matchingPublicKey);
       setVisible(false);
       reportStatus("Private key opened. Matching public key derived. You can seal a PDF now.");

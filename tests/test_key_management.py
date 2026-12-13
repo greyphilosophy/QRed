@@ -143,6 +143,14 @@ class TestKeyGenerationImportAndSignatureVerification:
         # Changing the next key's settings must leave the imported pair in force.
         algorithm.select_option("ML-DSA-65" if profile == "ML-DSA-44" else "ML-DSA-44")
         expect(page.get_by_text(f"Signing with {profile}.", exact=True)).to_be_visible()
+        page.get_by_label("Open PDF", exact=True).set_input_files(simple_pdf_path)
+        page.get_by_role("button", name="Edit page layouts").click()
+        expect(page.get_by_role("img", name="Original page 1")).to_be_visible()
+        layout = page.get_by_role("combobox", name="Seal on this page")
+        for mode in ("visible", "pale"):
+            expect(layout.locator(f'option[value="{mode}"]')).to_have_js_property("disabled", profile == "ML-DSA-65")
+        expect(layout.locator('option[value="seal-sheets"]')).to_be_enabled()
+        page.get_by_role("button", name="Cancel", exact=True).click()
         sealed, result = stamp_and_save(page, simple_pdf_path, tmp_path / "sealed.pdf")
         assert result["algorithm"] == profile
         assert result["version"] == version

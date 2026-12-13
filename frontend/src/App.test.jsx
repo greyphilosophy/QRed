@@ -565,6 +565,52 @@ describe("App PDF signing keys", () => {
     expect(screen.getByLabelText(`Open ${kind} key file`).value).toBe("");
   });
 
+  it.each([
+    ["Ed25519", " " + privateKey.replace("_", "/") + " ", privateKey.slice(0, -1), "github:Example"],
+    ["ML-DSA-44", " QRed-ML-DSA-44-private:" + privateKey.slice(0, -1) + " ", "QRed-ML-DSA-44-private:" + privateKey.slice(0, -1), "did:web:issuer.example"],
+  ])("keeps the public identifier when reopening an equivalent %s private key", async (algorithm, pasted, saved, identifier) => {
+    render(<PdfSealForm />);
+    chooseOfflineSealing();
+    const input = screen.getByLabelText("Public key identifier (optional)");
+    fireEvent.change(screen.getByLabelText("Private Key"), { target: { value: pasted } });
+    await screen.findByText(`Signing with ${algorithm}.`);
+    fireEvent.change(input, { target: { value: identifier } });
+    const file = keyFile(saved, "private.txt");
+    fireEvent.change(screen.getByLabelText("Open private key file"), { target: { files: [file] } });
+    await screen.findByText(/Private key opened/);
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(input.value).toBe(identifier);
+    fireEvent.change(screen.getByLabelText("Private Key"), { target: { value: pasted } });
+    expect(input.value).toBe(identifier);
+    fireEvent.change(screen.getByLabelText("Open PDF"), { target: { files: [new File(["pdf"], "reopened.pdf")] } });
+    fireEvent.click(screen.getByRole("button", { name: "Seal and save PDF" }));
+    await screen.findByText(/Sealed reopened\.pdf/);
+    expect(sealPdfInBrowser).toHaveBeenCalledWith(expect.objectContaining({ issuerDid: identifier }));
+  });
+
+  it.each([
+    ["a different algorithm", "QRed-ML-DSA-65-private:", ""],
+    ["invalid padding on a labeled seed", "QRed-ML-DSA-44-private:", "="],
+    ["invalid Ed25519 padding", "", "=="],
+  ])("confirms replacement and resets the identifier for %s", async (_, prefix, padding) => {
+    render(<PdfSealForm />);
+    chooseOfflineSealing();
+    const input = screen.getByLabelText("Public key identifier (optional)");
+    const seed = privateKey.slice(0, -1);
+    fireEvent.change(screen.getByLabelText("Private Key"), { target: { value: prefix + seed + padding } });
+    fireEvent.change(input, { target: { value: "did:web:issuer.example" } });
+    const file = keyFile((prefix ? "QRed-ML-DSA-44-private:" : "") + seed, "private.txt");
+    window.confirm.mockReturnValueOnce(false);
+    const open = () => fireEvent.change(screen.getByLabelText("Open private key file"), { target: { files: [file] } });
+    open();
+    await screen.findByText("Key import cancelled. Current keys kept.");
+    expect(input.value).toBe("did:web:issuer.example");
+    open();
+    await screen.findByText(/Private key opened/);
+    expect(window.confirm).toHaveBeenCalledTimes(2);
+    expect(input.value).toBe("");
+  });
+
   it("keeps keys on a file read failure and allows retrying a cancelled replacement", async () => {
     render(<PdfSealForm />);
     chooseOfflineSealing();

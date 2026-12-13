@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { signAsync } from "@noble/ed25519";
+import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
+import { deriveSigningPublicKey } from "./signingKeys.js";
 import { prepareAccountPdfSeal, sealPdfInBrowser } from "./pdfClientSeal.js";
 import { attestationMessage, decodeFixedBase64, pageCommitment } from "./attestation.js";
 import { computeKeyId } from "./sealSignature.js";
@@ -9,6 +11,14 @@ import { verifyQRedSeals } from "./qredVerifier.js";
 import { verifySealCollection } from "./sealCollection.js";
 import { finalPdfReceiptHeader, finalPdfReceiptMessage, finalPdfRecordRoot } from "./finalPdfReceiptFormat.js";
 import { inspectFinalPdfReceipt, verifyFinalPdfReceipt } from "./pdf/finalPdfReceipt.js";
+
+// Pass through the real key expansion, signing and verification. Retain references
+// to the scratch buffers long enough to inspect them after each attempt.
+vi.mock("@noble/post-quantum/ml-dsa.js", async importOriginal => {
+  const original = await importOriginal();
+  const scheme = original.ml_dsa44;
+  return { ...original, ml_dsa44: { ...scheme, keygen: vi.fn(scheme.keygen), sign: vi.fn(scheme.sign) } };
+});
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes";
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
@@ -24,6 +34,38 @@ async function sourceFile() {
 // sheets. Authenticating before placement finishes would leave the final
 // bytes unmatched; require an authenticated receipt for the delivered file.
 describe("sealing final PDF receipt", () => {
+  it("expands a local key once per PDF and clears the working key on success, cancellation and failure", async () => {
+    const key = "QRed-ML-DSA-44-private:" + privateKey;
+    const expected = await deriveSigningPublicKey(key);
+    const pdf = await PDFDocument.create();
+    pdf.addPage([612, 792]);
+    pdf.addPage([612, 792]);
+    const file = new File([await pdf.save()], "blank-pages.pdf", { type: "application/pdf" });
+    const options = { file, privateKey: key, publicKey: expected, pageScalingStrategy: "seal-sheets", preparationCache: {} };
+    const checkAttempt = async (attempt, signatures) => {
+      ml_dsa44.keygen.mockClear();
+      ml_dsa44.sign.mockClear();
+      await attempt();
+      expect(ml_dsa44.keygen).toHaveBeenCalledOnce();
+      expect(ml_dsa44.sign).toHaveBeenCalledTimes(signatures);
+      expect(ml_dsa44.keygen.mock.calls[0][0].every(byte => byte === 0)).toBe(true);
+      expect(ml_dsa44.keygen.mock.results[0].value.secretKey.every(byte => byte === 0)).toBe(true);
+    };
+    await checkAttempt(async () => {
+      const result = await sealPdfInBrowser(options);
+      const verifiedPages = await verifySealCollection(result.pageSealStrings.flat(), expected);
+      expect(verifiedPages.map(page => page.status)).toEqual(["VALID", "VALID"]);
+      const receipt = inspectFinalPdfReceipt(new Uint8Array(await result.blob.arrayBuffer()));
+      expect(await verifyFinalPdfReceipt(receipt, { publicKey: expected, verifiedPages })).toMatchObject({ status: "matched" });
+    }, 3);
+    const cancel = new AbortController();
+    await checkAttempt(() => expect(sealPdfInBrowser({ ...options, signal: cancel.signal,
+      onProgress: ({ stage }) => { if (stage === "saving") cancel.abort(); },
+    })).rejects.toMatchObject({ name: "AbortError" }), 2);
+    const other = await deriveSigningPublicKey("QRed-ML-DSA-44-private:" + publicKey);
+    await checkAttempt(() => expect(sealPdfInBrowser({ ...options, publicKey: other })).rejects.toThrow(/does not match/), 0);
+  }, 30_000);
+
   it("derives the local public key and signs the actual final output after backup sheets are appended", async () => {
     const result = await sealPdfInBrowser({ file: await sourceFile(), privateKey: privateKey + "=", pageScalingStrategy: "seal-sheets" });
     expect(result.sheetCount).toBe(1);

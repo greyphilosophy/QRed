@@ -114,6 +114,20 @@ it("authenticates a single ML-DSA-44 seal from a rendered page without a backup 
     .toMatchObject({ status: "matched", mode: 7, originalPages: 1, finalPages: 1 });
 }, 30_000);
 
+it("rejects every incompatible manual placement before running OCR on any page", async () => {
+  const file = await fixture(["Invoice 100", "Parts 34", "Shipping 11"]);
+  const pair = await generateSigningKeyPair("ML-DSA-65");
+  const stages = [];
+  // The first page fits. Waiting until the first incompatible page still wastes OCR on earlier pages.
+  await expect(sealPdfInBrowser({ file, ...pair, onProgress: update => stages.push(update.stage),
+    pageLayouts: { 1: sheet, 2: { ...visible, mode: "pale" }, 3: visible } })).rejects.toMatchObject({
+    pageProblems: [2, 3].map(pageNumber => ({ pageNumber, reason: expect.stringMatching(/ML-DSA-65/) })),
+  });
+  expect(stages).not.toContain("recognizing");
+  expect(stages).not.toContain("rechecking");
+  expect(stages).not.toContain("signing");
+}, 30000);
+
 it("replans when the signing algorithm changes and authenticates ML-DSA-65 pages from a backup sheet", async () => {
   const pdf = await PDFDocument.create();
   pdf.addPage([300, 340]).drawText("Delivery 2037", { x: 25, y: 306, size: 10 });

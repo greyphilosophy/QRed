@@ -1,4 +1,4 @@
-import { createQRedSeals, DEFAULT_BOOTSTRAP_URL } from "./qredSealer.js";
+import { createSignedRecord, DEFAULT_BOOTSTRAP_URL } from "./qredSealer.js";
 import { PageLayoutError } from "./pdf/pageLayoutError.js";
 import { resolveLayouts, snapshotLayouts } from "./pdf/pageLayouts.js";
 import { withPageSealTransport } from "./sealRepacking.js";
@@ -9,7 +9,7 @@ import { flattenPdfForSealing } from "./pdf/flattenPdf.js";
 import { loadPdfTools } from "./pdf/loadPdfTools.js";
 import { sealingCheckpoint } from "./pdf/sealingProgress.js";
 import { attachFinalPdfReceipt } from "./pdf/finalPdfReceipt.js";
-import { deriveSigningPublicKey, signingKeyAlgorithm } from "./signingKeys.js";
+import { signingKeyAlgorithm, withLocalSigner } from "./signingKeys.js";
 import { localSealVersion } from "./signatureProfile.js";
 import { verifyQRedSeals } from "./qredVerifier.js";
 
@@ -74,26 +74,26 @@ async function preparePageSealing(options) {
   }));
   return {
     pages,
-    async complete(attestations = null, progress = { signal, onProgress }) {
+    async complete({ attestations, progress, signer }) {
       await sealingCheckpoint(progress, "signing");
       if (attested && (!Array.isArray(attestations) || attestations.length !== plans.length)) {
         throw new Error("Missing page attestations");
       }
-      const signed = await Promise.allSettled(plans.map((page, index) => createQRedSeals({
-        content: page.text, pageEvidence: page.pageEvidence, privateKey, publicKey, issuerDid,
+      const signed = await Promise.allSettled(plans.map((page, index) => createSignedRecord({
+        content: page.text, pageEvidence: page.pageEvidence, publicKey, issuerDid,
         bootstrapUrl, encodingStrategy, timestamp, pageContext: contexts[index],
         // Only watermark-eligible text pages need the one-or-four split.
         preferFourQrPage: page.hasPdfText && layouts[index].watermark,
         maxPageSeals: layouts[index].maxPageSeals,
         attestation: attestations?.[index],
-      })));
+      }, signer)));
       progress.signal?.throwIfAborted();
       const failures = signed.filter(item => item.status === "rejected");
       const fatal = failures.find(item => !(item.reason instanceof PageLayoutError));
       if (fatal) throw fatal.reason;
       if (failures.length) throw new PageLayoutError(failures.flatMap(item => item.reason.pageProblems));
       const results = signed.map(item => item.value);
-      const signingPublicKey = attested ? attestations[0].public_key : publicKey || await deriveSigningPublicKey(privateKey);
+      const signingPublicKey = attested ? attestations[0].public_key : signer.publicKey;
       const authorities = attested ? { [results[0].key_id]: signingPublicKey } : undefined;
       const verifiedPages = await Promise.all(results.map(result => verifyQRedSeals(result.seals, signingPublicKey, authorities)));
       progress.signal?.throwIfAborted();
@@ -103,7 +103,7 @@ async function preparePageSealing(options) {
 }
 
 async function finishPdfSeal({ file, prepared, pageSealResults, plans, pageScalingStrategy, pageLayouts,
-  privateKey, signingPublicKey, verifiedPages, signFinalPdf, signal, onProgress }) {
+  signer, signingPublicKey, verifiedPages, signFinalPdf, signal, onProgress }) {
   // For seal sheets, sign the validated snapshot of form appearances but keep
   // the original pages and their live fields in the delivered document.
   const originalPages = resolveLayouts(plans.length, pageScalingStrategy, pageLayouts).every(layout => !layout.footer);
@@ -113,7 +113,7 @@ async function finishPdfSeal({ file, prepared, pageSealResults, plans, pageScali
   });
   await sealingCheckpoint({ signal, onProgress }, "saving");
   const blob = await attachFinalPdfReceipt(new Uint8Array(await placement.blob.arrayBuffer()), {
-    privateKey, publicKey: signingPublicKey, verifiedPages, signFinalPdf, signal,
+    signer, publicKey: signingPublicKey, verifiedPages, signFinalPdf, signal,
   });
   const pageSealStrings = placement.pageSealStrings ?? pageSealResults.map(result => result.seals);
   const printedResults = pageSealResults.map((result, index) => withPageSealTransport(result, pageSealStrings[index]));
@@ -143,7 +143,7 @@ export async function prepareAccountPdfSeal({ file, bootstrapUrl = DEFAULT_BOOTS
     async finish(attestations, { signal: finishSignal = signal, onProgress: finishProgress = onProgress, signFinalPdf } = {}) {
       if (typeof signFinalPdf !== "function") throw new Error("Account sealing requires final PDF attestation");
       const progress = { signal: finishSignal, onProgress: finishProgress };
-      const { results, plans, signingPublicKey, verifiedPages } = await plan.complete(attestations, progress);
+      const { results, plans, signingPublicKey, verifiedPages } = await plan.complete({ attestations, progress });
       return finishPdfSeal({
         file, prepared, pageSealResults: results, plans, pageScalingStrategy, pageLayouts,
         signingPublicKey, verifiedPages, signFinalPdf, ...progress,
@@ -162,9 +162,14 @@ export async function sealPdfInBrowser({ file, privateKey, publicKey, issuerDid,
     pageScalingStrategy, pageLayouts, preparationCache, signal, onProgress,
   });
   const attestations = attestPages ? await attestPages(plan.pages) : null;
-  const { results: pageSealResults, plans, signingPublicKey, verifiedPages } = await plan.complete(attestations);
-  return finishPdfSeal({
-    file, prepared, pageSealResults, plans, pageScalingStrategy, pageLayouts,
-    privateKey, signingPublicKey, verifiedPages, signFinalPdf, signal, onProgress,
-  });
+  const progress = { signal, onProgress };
+  async function finish(signer) {
+    const { results: pageSealResults, plans, signingPublicKey, verifiedPages } = await plan.complete({ attestations, signer, progress });
+    return finishPdfSeal({
+      file, prepared, pageSealResults, plans, pageScalingStrategy, pageLayouts,
+      signer, signingPublicKey, verifiedPages, signFinalPdf, signal, onProgress,
+    });
+  }
+  signal?.throwIfAborted();
+  return attestPages ? finish() : withLocalSigner({ privateKey, publicKey: publicKey || undefined }, finish);
 }

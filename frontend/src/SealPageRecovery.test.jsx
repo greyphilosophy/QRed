@@ -101,6 +101,60 @@ it("clears the optional public identifier when the signing key changes", () => {
   expect(input.value).toBe("");
 });
 
+it("preserves manual overrides but requires repair when the actual signing key needs multiple codes", async () => {
+  offline();
+  await screen.findByText("Signing with Ed25519.");
+  const chooseNextKey = value => fireEvent.change(screen.getByLabelText("New key algorithm"), { target: { value } });
+  chooseNextKey("ML-DSA-65");
+  fireEvent.click(button("Edit page layouts"));
+  await screen.findByRole("img", { name: "Original page 1" });
+  expect(screen.getByRole("option", { name: "Place a visible QR" }).disabled).toBe(false);
+  fireEvent.click(button("Page 2"));
+  await screen.findByRole("img", { name: "Original page 2" });
+  await setMode("visible");
+  fireEvent.click(button("Page 3"));
+  await screen.findByRole("img", { name: "Original page 3" });
+  await setMode("pale");
+  fireEvent.click(button("Apply layouts"));
+
+  const useKey = async profile => {
+    fireEvent.change(screen.getByLabelText("Private Key"), {
+      target: { value: `QRed-${profile}-private:${"A".repeat(43)}` },
+    });
+    await screen.findByText(`Signing with ${profile}.`);
+  };
+  await useKey("ML-DSA-65");
+  chooseNextKey("ML-DSA-44");
+  expect(button("Seal and save PDF").disabled).toBe(true);
+  expect(screen.getByRole("alert").textContent).toMatch(/ML-DSA-65.*2, 3/);
+  fireEvent.click(button("Edit pages 2, 3"));
+  expect((await choice()).value).toBe("visible");
+  expect(button("Apply layouts").disabled).toBe(true);
+  await setMode("seal-sheets");
+  expect(button("Apply layouts").disabled).toBe(true);
+  fireEvent.click(button("Cancel"));
+
+  await useKey("ML-DSA-44");
+  expect(button("Seal and save PDF").disabled).toBe(false);
+  fireEvent.click(button("Edit page layouts"));
+  expect((await choice()).value).toBe("");
+  fireEvent.click(button("Page 2, custom layout"));
+  expect((await choice()).value).toBe("visible");
+  fireEvent.click(button("Cancel"));
+
+  await useKey("ML-DSA-65");
+  fireEvent.click(button("Edit page layouts"));
+  await setMode("seal-sheets");
+  fireEvent.click(button("Go to page 3"));
+  await setMode("");
+  fireEvent.click(button("Apply layouts"));
+  fireEvent.click(button("Seal and save PDF"));
+  await screen.findByText(/Download started/);
+  expect(sealPdfInBrowser).toHaveBeenCalledOnce();
+  expect(sealPdfInBrowser.mock.lastCall[0].pageLayouts).toEqual({ 2: { mode: "seal-sheets" } });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("retries the failed pages with the new draft, previous choices and same private preparation cache", async () => {
   const file = offline();
   fireEvent.click(button("Edit page layouts"));
