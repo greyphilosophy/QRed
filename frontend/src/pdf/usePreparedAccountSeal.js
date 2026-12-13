@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { prepareAccountPdfSeal } from "../pdfClientSeal.js";
-import { beginAccountSignIn, finishAccountSignIn, accountSealingAvailable } from "../accountSealing.js";
+import { prepareAccountSignIn, finishAccountSignIn, accountSealingAvailable } from "../accountSealing.js";
 import { AUTH_PROVIDERS } from "../authProviders.js";
 import { ACCOUNT_SESSION_SECONDS } from "../accountAuthLimits.js";
 
@@ -52,10 +52,9 @@ export function usePreparedAccountSeal({ active, file, pageScalingStrategy, page
       });
       if (controller.signal.aborted) return;
       setProgress({ stage: "authorizing" });
+      const startSession = prepareAccountSignIn(preparedPdf.pages);
       const results = await Promise.allSettled(enabled.map(async providerId => {
-        const session = await beginAccountSignIn(providerId, preparedPdf.pages, {
-          signal: controller.signal,
-        });
+        const session = await startSession(providerId, { signal: controller.signal });
         createdSessions.push(session);
         return [providerId, session];
       }));
