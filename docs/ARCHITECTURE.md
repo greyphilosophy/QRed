@@ -16,7 +16,7 @@ Text and graphics are not interchangeable: source OCR can capture visible letter
 
 `pdf/sourceOcr.js` owns the OCR worker and PDF raster lifecycle. `pdf/sourceReadings.js` reconciles independently recognized words with native PDF text and geometry using pure functions. The PDF reader imports that reconciliation directly; its existing export from `sourceOcr.js` remains available.
 
-Account and private-key sealing share `pdf/sealingCompletion.js` for the final download and confirmation message. Authorization, cancellation and active-request checks stay with the calling workflow.
+Account and private-key sealing share `runSealingAttempt` in `PdfSealForm.jsx` for progress, cancellation, layout recovery and cleanup. Only the active attempt can call `pdf/sealingCompletion.js` for the final download and confirmation. The provider link and authorization steps remain specific to account signing.
 
 `pdf/sealingAttempt.js` owns the active attempt's request and phase (`idle`, `authenticating`, `sealing`, or `cancelling`). `PdfSealForm.jsx` reads the same snapshot for its controls that asynchronous callbacks use to check the current phase. Provider clicks reserve the request immediately and defer the visible phase change until native link navigation can run. Cancellation retains ownership and the busy state until the operation settles.
 
