@@ -1,12 +1,17 @@
 import { labelAliases, printedLabels } from "../verifier/credentialLabels.js";
 
-const drivingLicenceLabels = new Map([
+const paperLabels = [
   ["given_name", printedLabels.givenName],
   ["family_name", printedLabels.familyName],
   ["birth_date", printedLabels.birthDate],
   ["issue_date", printedLabels.issueDate],
   ["expiry_date", printedLabels.expiryDate],
   ["document_number", printedLabels.documentNumber],
+];
+export const paperClaims = paperLabels.map(([id, labels]) => [id, labels[0]]);
+
+const drivingLicenceLabels = new Map([
+  ...paperLabels,
   ["age_over_18", ["Age 18 or older", "Age over 18"]],
 ]);
 

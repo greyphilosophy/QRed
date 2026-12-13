@@ -3,3 +3,7 @@
 .mdoc-result dt { margin-top: .7rem; }
 .mdoc-result dt small { color: #475569; }
 .mdoc-result dd { margin: .15rem 0 0; font-weight: 600; }
+.mdoc-selection { min-width: 0; margin: 1rem 0; padding: .5rem 1rem; border: 1px solid var(--qred-line); border-radius: 10px; }
+.mdoc-selection legend { font-weight: 600; }
+.mdoc-result .mdoc-selection label { display: flex; margin: 0; font-weight: 500; gap: .65rem; min-height: 44px; align-items: center; cursor: pointer; }
+.mdoc-selection input[type="checkbox"] { width: 1.15rem; height: 1.15rem; margin: 0; }

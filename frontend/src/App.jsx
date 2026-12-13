@@ -66,7 +66,9 @@ function App() {
   }, [route, verification.scanning]);
 
   useEffect(() => {
-    if (route !== "check" && verification.mdoc?.fromWallet && verification.mdoc.state === "checking") verification.clear();
+    const { mdoc } = verification;
+    if (route !== "check" && ((mdoc?.fromWallet && mdoc.state === "checking") ||
+        (route !== "camera" && mdoc?.nearby && ["reading", "ready"].includes(mdoc.state)))) verification.clear();
   }, [route, verification.mdoc, verification.clear]);
 
   function choosePhoto(browseFiles = true) {

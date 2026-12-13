@@ -19,7 +19,7 @@ export async function dcApiSessionTranscript(origin, nonce, publicJwk) {
   return encode([null, null, ["OpenID4VPDCAPIHandover", hash]]);
 }
 
-export async function requestMdocAgeProof({ signal, ...verifierOptions } = {}) {
+export async function requestMdocAgeProof({ signal, now, trustAnchors } = {}) {
   if (!supportsMdocWallet()) throw new Error("Wallet presentations are unavailable in this browser.");
   const origin = globalThis.location.origin;
   const nonce = encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
@@ -64,7 +64,7 @@ export async function requestMdocAgeProof({ signal, ...verifierOptions } = {}) {
       presentations.age[0].length > Math.ceil(MAX_MDOC_BYTES * 4 / 3) || !/^[\w-]+$/.test(presentations.age[0])) {
     throw new Error("The wallet did not return the requested presentation.");
   }
-  const result = await verifyMdoc(decodeBase64Url(presentations.age[0]), { ...verifierOptions, sessionTranscript });
+  const result = await verifyMdoc(decodeBase64Url(presentations.age[0]), { now, trustAnchors, sessionTranscript });
   const [field] = result.fields;
   if (result.deviceAuthenticated !== true || result.docType !== docType || result.fields.length !== 1 ||
       field.namespace !== namespace || field.identifier !== "age_over_18" || typeof field.typedValue !== "boolean") {

@@ -133,7 +133,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     {notice && notice !== "Check cleared. Camera off." && <p role="status">{notice}</p>}
     {healthCard ? <HealthCardResult key={verification.sourceEpoch} check={healthCard} active={active} onScanMore={onScanMore} onChooseMore={onChooseMore}
       busy={photoScan.busy || pdfState.busy} /> :
-    mdoc ? <MdocResult key={verification.sourceEpoch} check={mdoc} active={active} onPaper={verification.attachPaper} onFinish={onFinish || verification.clear} /> : credential ? <BirthCredential key={credential.id} active={active} credential={credential} onFinish={onFinish || verification.clear} /> :
+    mdoc ? <MdocResult key={verification.sourceEpoch} check={mdoc} onConnect={verification.connectNearby} active={active} onPaper={verification.attachPaper} onFinish={onFinish || verification.clear} /> : credential ? <BirthCredential key={credential.id} active={active} credential={credential} onFinish={onFinish || verification.clear} /> :
     <PhotoTextVerification active={active} publicKey={publicKey} results={results} seals={seals} session={verification.session} checks={verification.textChecks}
       pdfCheck={verification.pdfCheck} onKeyRemoved={verification.onKeyRemoved} onExternalKeys={!openingKey && !photoScan.busy && verification.onExternalKeys}
       scanPhotos={verification.scanImages?.photos} captureNotice={verification.scanImages?.notice}

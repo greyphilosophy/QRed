@@ -35,7 +35,8 @@ even when its original QR code still verifies.
 Use the main app for [birth certificates](docs/USER_GUIDE.md#check-a-birth-certificate-qr),
 [PDF417 licenses](docs/USER_GUIDE.md#check-a-pdf417-license-barcode),
 [SMART Health Cards](docs/USER_GUIDE.md#check-a-smart-health-card),
-[mobile license files](docs/USER_GUIDE.md#check-an-iso-mdoc-file)
+[mobile license files](docs/USER_GUIDE.md#check-an-iso-mdoc-file),
+[nearby wallets](docs/USER_GUIDE.md#check-a-nearby-mobile-license)
 and [wallet age checks](docs/USER_GUIDE.md#check-age-18-with-a-wallet).
 See the [trust sources table](docs/USER_GUIDE.md#trust-sources) for coverage and limits.
 

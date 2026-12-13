@@ -43,6 +43,10 @@ describe("public QRed policy and security pages", () => {
   it.each(["privacy", "security"])("%s describes the limited wallet request and local response processing", slug => {
     const html = readProjectFile("../public/" + slug + ".html");
     expect(html).toContain("Check age 18+ with wallet");
+    expect(html).toContain("Connect to wallet");
+    expect(html).toContain("no retention");
+    expect(html).toContain("remember Bluetooth permissions");
+    expect(html).toContain("does not upload the QR");
     expect(html).toContain("age_over_18");
     expect(html).toMatch(/decrypts the response (?:in your browser|locally)/i);
   });

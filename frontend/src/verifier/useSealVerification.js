@@ -31,7 +31,7 @@ export function useSealVerification() {
   const { credential, checkCredential, clearCredential } = useBirthCredential();
   const { healthCard, clearHealthCard, checkHealthCard } = useHealthCard();
   const [paperCandidate, setPaperCandidate] = useState(null);
-  const { mdoc, clearMdoc, checkMdoc, attachPaper } = useMdoc();
+  const { mdoc, clearMdoc, checkMdoc, prepareNearby, connectNearby, attachPaper } = useMdoc();
   const resetPageChecks = useCallback(({ retainKey = false } = {}) => {
     captureEpoch.current += 1;
     setSourceEpoch(captureEpoch.current);
@@ -48,13 +48,19 @@ export function useSealVerification() {
     setHasActivity(true); setNotice(""); setScanningState(false);
   }, [clearCredential, clearMdoc, clearHealthCard, resetPageChecks]);
   const acceptCredential = useCallback((text, frame) => {
+    if (isMdocEngagement(text)) {
+      clearHealthCard();
+      clearCredential();
+      setPaperCandidate(null);
+      return prepareNearby(text);
+    }
     if (isHealthCardScan(text)) {
       setPaperCandidate(null);
       return checkHealthCard({ codes: text });
     }
     clearHealthCard();
     return checkCredential(text, frame);
-  }, [checkHealthCard, clearHealthCard, checkCredential]);
+  }, [checkHealthCard, clearHealthCard, checkCredential, clearCredential, prepareNearby]);
   const [pdfFileCheck] = useState(() => createPdfFileCheck({ getPublicKey: collection.getPublicKey, verifyPage, getExternalKey: collection.getExternalKey,
     onBegin: beginNewDocument,
     onCancel: beginNewDocument,
@@ -73,7 +79,7 @@ export function useSealVerification() {
   const openMdoc = useCallback((file, paper) => {
     pdfFileCheck.clear();
     beginNewDocument();
-    return checkMdoc(file, paper);
+    return checkMdoc({ file, paper });
   }, [pdfFileCheck, beginNewDocument, checkMdoc]);
   const pdfCheck = useSyncExternalStore(pdfFileCheck.subscribe, pdfFileCheck.getSnapshot);
   const beginPhotoCheck = useCallback(file => {
@@ -123,10 +129,11 @@ export function useSealVerification() {
     if (collection.getSnapshot().session !== snapshot.session || captureEpoch.current !== sourceEpoch) return;
     markActivity();
     const health = isHealthCardScan(text);
-    const isCredential = health || isCredentialText(text);
+    const nearby = isMdocEngagement(text);
+    const isCredential = nearby || health || isCredentialText(text);
     if (isCredential && collection.getSnapshot().seals.length) {
       setPaperCandidate(null);
-      setNotice(`A ${health ? "SMART Health Card" : "W3C credential"} cannot be added to a QRed check. Finish and clear this check, then scan the credential again.`);
+      setNotice(`A ${health ? "SMART Health Card" : nearby ? "wallet QR" : "W3C credential"} cannot be added to a QRed check. Finish and clear this check, then scan the credential again.`);
       return;
     }
     beginPhotoCheck();
@@ -135,10 +142,6 @@ export function useSealVerification() {
       return acceptCredential(text, frame);
     }
     clearHealthCard();
-    if (isMdocEngagement(text)) {
-      setNotice("This QR code starts a nearby wallet connection. Use a compatible proximity reader, or choose File to check a saved mdoc.");
-      return;
-    }
     if (isQRedEntryLink(text)) {
       setNotice("That code opens qred.org. Scan the pale watermark to read the document seal.");
       return;
@@ -151,7 +154,7 @@ export function useSealVerification() {
     return collection.collect(text, frame, photoCollection, verifyPage, { replace: replaceImage, originalPage, documentId, pdfPage });
   }, [photoCollection, collection, snapshot.session, sourceEpoch, markActivity, beginPhotoCheck, acceptCredential, clearHealthCard, verifyPage]);
 
-  return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages, credential, healthCard, openHealthCard, mdoc, openMdoc, attachPaper, paperCandidate,
+  return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages, credential, healthCard, openHealthCard, mdoc, openMdoc, connectNearby, attachPaper, paperCandidate,
     selectedKey: publicKey && keyOrigin === "selected",
     onKeyRemoved: () => {
       if (collection.getSnapshot().results !== snapshot.results) return;

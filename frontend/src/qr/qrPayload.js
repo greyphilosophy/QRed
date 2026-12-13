@@ -14,7 +14,7 @@ export function isQRedSealText(text) {
 }
 
 export function isMdocEngagement(text) {
-  return typeof text === "string" && /^mdoc:[A-Za-z0-9_-]+$/i.test(text);
+  return typeof text === "string" && /^mdoc:/i.test(text);
 }
 
 export function isVcQrText(text) {
@@ -28,7 +28,7 @@ export function isHealthCardScan(value) {
 }
 
 export function isCredentialQrText(text) {
-  return isVcQrText(text) || isHealthCardScan(text);
+  return isVcQrText(text) || isHealthCardScan(text) || isMdocEngagement(text);
 }
 
 export function isLicenseBarcode(text) {

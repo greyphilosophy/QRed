@@ -100,6 +100,7 @@ PDF417. Keep these checks outside QRed seal collections and exact PDF verificati
 - Before displaying any field, verify the issuer signature on the [Mobile Security Object](docs/ARCHITECTURE.md#iso-mdoc), its validity and every disclosed issuer-signed element’s digest.
 - Require a path to an independently installed authority approved for the type and disclosed namespaces before reporting issuer trust.
 - File imports provide no proof of device possession. For wallet age checks, verify the device signature against the current browser request. Accept only the requested signed Boolean age claim.
+- For a [nearby wallet QR](docs/ARCHITECTURE.md#nearby-mobile-license), require explicit field selection and Bluetooth approval. Request no retention. Require device proof bound to this exchange and exactly the selected signed license fields before offering paper comparison. Clear or cancel the exchange when the check ends.
 
 #### Issuer authority and status
 
