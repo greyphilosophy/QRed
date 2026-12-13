@@ -236,6 +236,13 @@ links and download hashes with the reviewed records. A changed link or file
 requires independent inspection of the certificate, key identifier, validity
 and scope before updating the pins. The job cannot install a replacement.
 
+The read-only state monitor also runs on same-repository pull requests
+that change this check, its workflow or the pinned records. The job uses
+a standard macOS runner. Each timed-out URL gets one additional attempt
+with a fresh deadline. After two timeouts the monitor checks the other
+pinned URLs and fails the audit with the missing jurisdictions and URLs.
+An unexpected publication link or digest still fails immediately.
+
 ### Mobile license signer revocations
 
 The [offline lists](../frontend/src/registry/crl/lists.json) include each signed

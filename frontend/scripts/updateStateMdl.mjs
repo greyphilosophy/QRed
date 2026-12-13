@@ -82,16 +82,33 @@ function currentLink(page, { source, province, pemSha256 }) {
 
 export async function monitorSources(records, fetcher = fetch) {
   await checkSnapshot(records);
-  const get = async (url, limit) => readBounded(await fetcher(url, {
-    signal: AbortSignal.timeout(15_000), redirect: "error", credentials: "omit",
-  }), limit);
+  const timeouts = [];
+  async function get(province, url, limit) {
+    for (const deadline of [15_000, 20_000]) {
+      const signal = AbortSignal.timeout(deadline);
+      try {
+        const response = await fetcher(url, {
+          signal, redirect: "error", credentials: "omit",
+          headers: { "User-Agent": "QRed-registry-monitor/1.0 (+https://qred.org/security.html)" },
+        });
+        return await readBounded(response, limit);
+      } catch (error) {
+        if (error.name !== "TimeoutError" && error.cause?.code !== "UND_ERR_CONNECT_TIMEOUT" && !signal.aborted) {
+          throw Error(province + " request failed at " + url, { cause: error });
+        }
+      }
+    }
+    timeouts.push(province + " " + url);
+    return null;
+  }
   for (const row of records) {
     const { province, source, certificateUrl, archiveSha256, pemSha256 } = row;
-    const page = strictUtf8.decode(await get(source, 512 * 1024));
-    requireMatch(currentLink(page, row) === certificateUrl, province + " publication changed");
-    const bytes = await get(certificateUrl, 64 * 1024);
-    requireMatch(digest(bytes) === (archiveSha256 ?? pemSha256), province + " download changed");
+    const page = await get(province, source, 512 * 1024);
+    if (page) requireMatch(currentLink(strictUtf8.decode(page), row) === certificateUrl, province + " publication changed");
+    const bytes = await get(province, certificateUrl, 64 * 1024);
+    if (bytes) requireMatch(digest(bytes) === (archiveSha256 ?? pemSha256), province + " download changed");
   }
+  requireMatch(!timeouts.length, "timed out twice at " + timeouts.join(", "));
 }
 
 if (import.meta.main) {
