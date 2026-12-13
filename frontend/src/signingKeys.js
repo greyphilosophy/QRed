@@ -32,6 +32,7 @@ export function decodeSigningKey(value, kind) {
     if (trimmed.startsWith(prefix) && encoded.length === Math.ceil(length * 4 / 3) && /^[A-Za-z0-9_-]+$/.test(encoded)) {
       const bytes = decodeBase64Url(encoded);
       if (bytes.length === length && encodeBase64Url(bytes) === encoded) return bytes;
+      bytes.fill(0);
     }
     throw new Error(`${label} must be a QRed ${algorithm} ${kind} key with its original label.`);
   }
@@ -40,12 +41,17 @@ export function decodeSigningKey(value, kind) {
   if (!/^[A-Za-z0-9+/_-]{43}=?$/.test(trimmed)) throw invalid();
   const bytes = decodeBase64Url(trimmed);
   const normalized = trimmed.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  if (bytes.length !== 32 || encodeBase64Url(bytes) !== normalized) throw invalid();
+  if (bytes.length !== 32 || encodeBase64Url(bytes) !== normalized) {
+    bytes.fill(0);
+    throw invalid();
+  }
   return bytes;
 }
 
 export function normalizeSigningKey(value, kind) {
-  return encodeSigningKey(decodeSigningKey(value, kind), kind, signingKeyAlgorithm(value));
+  const bytes = decodeSigningKey(value, kind);
+  try { return encodeSigningKey(bytes, kind, signingKeyAlgorithm(value)); }
+  finally { if (kind === "private") bytes.fill(0); }
 }
 
 function exportedSigningKey(file) {
@@ -87,45 +93,61 @@ export async function generateSigningKeyPair(algorithm = ED25519) {
   const scheme = mlDsa.get(algorithm);
   if (scheme) {
     const seed = crypto.getRandomValues(new Uint8Array(scheme.lengths.seed));
-    const privateKey = encodeSigningKey(seed, "private", algorithm);
-    seed.fill(0);
-    return { privateKey, publicKey: await deriveSigningPublicKey(privateKey) };
+    try {
+      const privateKey = encodeSigningKey(seed, "private", algorithm);
+      return { privateKey, publicKey: await deriveSigningPublicKey(privateKey) };
+    } finally { seed.fill(0); }
   }
   if (algorithm !== ED25519) throw new Error("Unsupported local signature algorithm");
   const { secretKey, publicKey } = await keygenAsync();
-  return { privateKey: encodeBase64Url(secretKey), publicKey: encodeBase64Url(publicKey) };
+  try { return { privateKey: encodeBase64Url(secretKey), publicKey: encodeBase64Url(publicKey) }; }
+  finally { secretKey.fill(0); }
 }
 
-async function publicBytesFor(seed, algorithm) {
-  if (algorithm === ED25519) return getPublicKeyAsync(seed);
-  const { secretKey, publicKey } = mlDsa.get(algorithm).keygen(seed);
-  secretKey.fill(0);
-  return publicKey;
-}
-
-export async function deriveSigningPublicKey(privateKey) {
+export async function withLocalSigner({ privateKey, publicKey }, use) {
   const algorithm = signingKeyAlgorithm(privateKey);
-  const bytes = await publicBytesFor(decodeSigningKey(privateKey, "private"), algorithm);
-  return encodeSigningKey(bytes, "public", algorithm);
+  const scheme = mlDsa.get(algorithm);
+  const seed = decodeSigningKey(privateKey, "private");
+  let secret;
+  try {
+    const expanded = scheme?.keygen(seed);
+    secret = expanded?.secretKey ?? seed;
+    if (scheme) seed.fill(0);
+    const derived = expanded?.publicKey ?? await getPublicKeyAsync(seed);
+    if (publicKey !== undefined && (signingKeyAlgorithm(publicKey) !== algorithm ||
+        !bytesEqual(decodeSigningKey(publicKey, "public"), derived))) {
+      throw new Error("The public key does not match the private key. Derive the public key from your private key, or generate a new pair.");
+    }
+    return await use(Object.freeze({
+      publicKey: encodeSigningKey(derived, "public", algorithm),
+      version: localSealVersion(algorithm),
+      async sign(message) {
+        if (!secret) throw new Error("Signing has finished.");
+        return scheme ? scheme.sign(message, secret) : signAsync(message, secret);
+      },
+    }));
+  } finally {
+    seed.fill(0);
+    secret?.fill(0);
+    secret = null;
+  }
+}
+
+export function deriveSigningPublicKey(privateKey) {
+  return withLocalSigner({ privateKey }, signer => signer.publicKey);
 }
 
 export async function validateSigningKeyPair({ privateKey, publicKey }) {
-  const algorithm = signingKeyAlgorithm(privateKey);
-  const privateBytes = decodeSigningKey(privateKey, "private");
   const publicBytes = decodeSigningKey(publicKey, "public");
-  if (signingKeyAlgorithm(publicKey) !== algorithm || !bytesEqual(publicBytes, await publicBytesFor(privateBytes, algorithm))) {
-    throw new Error("The public key does not match the private key. Derive the public key from your private key, or generate a new pair.");
-  }
-  return { privateBytes, publicBytes, version: localSealVersion(algorithm) };
+  return withLocalSigner({ privateKey, publicKey }, ({ version }) => ({
+    version, publicBytes, privateBytes: decodeSigningKey(privateKey, "private"),
+  }));
 }
 
 export async function signLocal(message, privateBytes, version) {
-  if (version === "3") return signAsync(message, privateBytes);
   if (!isLocalSealVersion(version)) throw new Error("Unsupported local signature version");
-  const scheme = mlDsa.get(signatureAlgorithm(version));
-  const { secretKey } = scheme.keygen(privateBytes);
-  try { return scheme.sign(message, secretKey); }
-  finally { secretKey.fill(0); }
+  const privateKey = encodeSigningKey(privateBytes, "private", signatureAlgorithm(version));
+  return withLocalSigner({ privateKey }, signer => signer.sign(message));
 }
 
 export async function verifySignature(signature, message, publicKey, version, options) {

@@ -57,7 +57,9 @@ you can fill in **Public key identifier (optional)**. Enter a supported
 decentralized identifier (DID) such as `did:web:records.example#signing`
 or a cheqd mainnet DID. Ed25519 also supports the account identifiers
 below. QRed signs the identifier into each local seal.
-It stays in memory while you use the form. QRed does not save it as a
+It stays in memory while you use the form. Reopening the same key keeps
+the identifier, even if the file uses a different supported Base64 spelling.
+Replacing the private key clears the identifier. QRed does not save it as a
 preference. Anyone with the seal can read it. Use an identifier shared across documents
 and keep private details out of it. Sealing makes no lookup. Recipients
 need an updated verifier to read seals with this extra field.
@@ -136,6 +138,13 @@ box on the receipt. Choose **Apply layouts** to keep the changes or
 | **Footer on larger paper** | Add three inches below the page while keeping the original content size. |
 | **Footer with smaller content** | Shrink the content to fit the footer on the original paper size. |
 
+An **ML-DSA-65** signature needs multiple codes. With that key loaded,
+both manual placements and **Use box** are unavailable. If you already
+placed a square, choose **Edit** for the listed pages and pick another
+layout, such as **Separate seal pages**. QRed keeps your existing choices
+until you change them. A key that allows one code still needs room for the
+page evidence.
+
 If QRed suggests an empty outlined square, choose **Use box** to place a
 visible QR there or **Ignore** to keep the current layout. Check that the
 box is actually meant for a QR, especially on forms or preprinted paper.
@@ -185,7 +194,10 @@ without OCR. The result shows **Signer information** directly, with no extra
 review step. The preview shows the page count and lists original pages and
 seal sheets separately only when QRed added sheets. Opening a replacement
 PDF starts a fresh check with the selected trust settings. Replacing the file,
-changing trust or cancelling the check clears the previous file proof. Other PDFs and photos use comparison. A missing
+changing trust or cancelling the check clears the previous file proof.
+Opening a public key rechecks a scanned PDF and keeps the paper available
+for comparison with an mdoc. If QRed could not read the file, open a
+readable PDF to start again. Other PDFs and photos use comparison. A missing
 receipt does not by itself establish tampering. See [final PDF receipts](FINAL_PDF_RECEIPTS.md).
 
 ### Look up a public key
@@ -293,7 +305,11 @@ To compare paper, choose **Photograph paper** or **Choose page photo or PDF**.
 Under **Open a document file**, choose **Open an mdoc and paper together**
 to select the mdoc and a JPEG, PNG, WebP or PDF in one step.
 If you opened an unsealed page first, choose **Compare this paper with an mdoc**.
-Review one PDF page at a time. Check the signed value beside the independent
+Review one PDF page at a time. When you return to a page, QRed restores
+your place and decisions if the signed fields, orientation, recognized text
+and locations still agree. Rotating a page starts its review again.
+Replacing the paper or clearing the check discards those decisions.
+Check the signed value beside the independent
 page reading, inspect flagged fields and record your decisions. A field can
 agree even when the documents describe different records. Binary and compound
 fields, including portraits, stay outside the text review. Prepare offline

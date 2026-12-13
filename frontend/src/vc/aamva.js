@@ -1,5 +1,6 @@
 import { decodeBase64Url, encodeBase64Url } from "../byteCodec.js";
 import { isLicenseBarcode } from "../qr/qrPayload.js";
+import { labelAliases, printedLabels } from "../verifier/credentialLabels.js";
 
 const mandatory = {
   DAC: "Given name", DAD: "Middle name", DAG: "Street address", DAI: "City", DAJ: "State or province",
@@ -9,8 +10,12 @@ const mandatory = {
   DDE: "Family name truncation", DDF: "Given name truncation", DDG: "Middle name truncation",
 };
 const optional = { DAW: "Weight (lb)", DCK: "Inventory control number", DDA: "Compliance type" };
-const aliases = { DAC: ["first name", "given names"], DCS: ["last name", "surname"], DAQ: ["document number", "dl no"],
-  DBB: ["dob", "birth date"], DBA: ["expires", "expiry date"] };
+const aliases = {
+  DAC: printedLabels.givenName, DCS: printedLabels.familyName, DAQ: printedLabels.documentNumber,
+  DBB: printedLabels.birthDate, DBA: printedLabels.expiryDate, DBD: printedLabels.issueDate,
+  DBC: printedLabels.gender, DAG: printedLabels.streetAddress, DAI: printedLabels.addressLocality,
+  DAJ: printedLabels.addressRegion, DAK: printedLabels.postalCode,
+};
 
 export function requireLicense(condition) {
   if (!condition) throw Error("Unsupported license barcode");
@@ -75,7 +80,7 @@ export function licenseCoverage(optical, index) {
   const fields = [], unsigned = [];
   for (const [id, value] of optical) {
     const label = mandatory[id] || optional[id] || id;
-    const descriptor = { id, label, value, aliases: [label.toLowerCase(), ...(aliases[id] || [])] };
+    const descriptor = { id, label, value, aliases: labelAliases(label, ...(aliases[id] || [])) };
     (ids.includes(id) ? fields : unsigned).push(descriptor);
   }
   return { fields, unsigned, canonical: ids.map(id => id + optical.get(id) + "\n").join("") };

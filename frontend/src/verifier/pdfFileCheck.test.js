@@ -116,6 +116,51 @@ it.each(["cancel", "clear", "dispose"])("discards a late successful proof after 
   expect(test.reader.read).not.toHaveBeenCalled(); test.checks.dispose();
 });
 
+it("keeps a failed PDF read terminal on a key change and accepts a fresh upload", async () => {
+  const test = setup();
+  test.scan.mockImplementationOnce(async (_file, callbacks) => {
+    await callbacks.onSeal(seals[0], null);
+    throw new Error("Invalid PDF structure");
+  });
+  await test.control.openFile(delivered);
+  const failed = test.control.getSnapshot();
+  expect(failed).toMatchObject({ busy: false, receiptStatus: "error", status: "Could not read PDF seals: Invalid PDF structure" });
+  // Changing the key cannot finish a failed scan or promote its partial record set.
+  test.setKey("");
+  await test.control.reverify();
+  expect(test.control.getSnapshot()).toBe(failed);
+  expect(test.control.hasSource()).toBe(false);
+  expect(test.complete).not.toHaveBeenCalled();
+  await test.control.openFile(delivered);
+  expect(test.control.getSnapshot()).toMatchObject({ busy: false, receiptStatus: "untrusted" });
+  expect(test.complete).toHaveBeenCalledOnce();
+  test.control.dispose(); test.checks.dispose();
+});
+
+it("uses the latest key when a scan finishes without starting a second document", async () => {
+  const waiting = deferred(), entered = deferred();
+  const test = setup();
+  test.scan.mockImplementationOnce(async (_file, callbacks) => {
+    await callbacks.onSeal(seals[0], null);
+    callbacks.onProgress({ pageNumber: 1, pageCount: 1 });
+    entered.resolve();
+    return waiting.promise;
+  });
+  test.setKey("");
+  const opening = test.control.openFile(delivered);
+  await entered.promise;
+  const scanning = test.control.getSnapshot();
+  test.setKey(keys.publicKey);
+  await test.control.reverify();
+  expect(test.control.getSnapshot()).toBe(scanning);
+  expect(test.begin).toHaveBeenCalledOnce();
+  waiting.resolve(summary(1));
+  await opening;
+  expect(test.control.getSnapshot()).toMatchObject({ busy: false, receiptStatus: "matched" });
+  expect(test.scan).toHaveBeenCalledOnce();
+  test.control.dispose(); test.checks.dispose();
+});
+
 it("rechecks retained upload records on key changes without reusing old proof or rescanning QR codes", async () => {
   const test = setup(); await test.control.openFile(delivered);
   test.setKey(""); const rechecking = test.control.reverify();
@@ -128,6 +173,7 @@ it("rechecks retained upload records on key changes without reusing old proof or
   test.setKey(keys.publicKey); await test.control.reverify();
   expect(test.control.getSnapshot()).toMatchObject({ receiptStatus: "matched", status: "" });
   expect(test.scan).toHaveBeenCalledOnce();
+  expect(test.begin).toHaveBeenCalledOnce();
   test.control.dispose(); test.checks.dispose();
 });
 

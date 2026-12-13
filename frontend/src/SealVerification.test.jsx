@@ -1023,6 +1023,24 @@ it("resumes a pending PDF and discards its buffered pieces when reading is stopp
   expect(screen.queryByRole("button", { name: "Stop reading PDF" })).toBeNull();
 });
 
+it("keeps the selected paper available for mdoc comparison after a key change", async () => {
+  vi.mocked(scanPdfSeals).mockResolvedValue({ sealCount: 0, pagesWithSeals: 0, pageCount: 1, missingPages: [1], failedPages: [] });
+  renderFilesApp();
+  const file = new NodeFile(["%PDF-1.4"], "plain.pdf", { type: "application/pdf" });
+  fireEvent.change(screen.getByLabelText("Open PDF to verify"), { target: { files: [file] } });
+  await screen.findByText(/Found 0 QRed seals/);
+  const paperInput = () => screen.queryByLabelText("Compare this paper with an mdoc");
+  expect(paperInput()).toBeTruthy();
+  selectKey(publicKey);
+  await screen.findByText(/Public key opened/);
+  await screen.findByText(/Found 0 QRed seals/);
+  expect(verificationView.props.verification.paperCandidate).toBe(file);
+  expect(paperInput()).toBeTruthy();
+  expect(scanPdfSeals).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "Finish & clear" }));
+  expect(paperInput()).toBeNull();
+});
+
 it.each(["no seals", "read error"])("finishes an inactive PDF with %s without changing route or focus and keeps its result reachable", async outcome => {
   let finish, fail;
   vi.mocked(scanPdfSeals).mockImplementation(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));

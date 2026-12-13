@@ -1,78 +1,46 @@
-import { splitOcrLine } from "../ocrLineGeometry.js";
-import { validObservedBox } from "../verifier/photoReadingOrder.js";
-import { MAX_PHOTO_TOKENS, OCR_REVIEW_THRESHOLD } from "../verifier/photoTextComparison.js";
+import { compareField, observationText, splitLabel, valueRows } from "../verifier/credentialFieldMatch.js";
+import { labelKey, printedLabels } from "../verifier/credentialLabels.js";
 
-const labels = {
-  birthDate: /^(date of birth|birth ?date|d\.?o\.?b\.?)$/,
-  otherDate: /^(date (issued|filed|registered|of (issue|certification|registration|filing))|issued|certified|filed|registered|(certification|issue|registration|filing|expiration) date|expires)$/,
+const roles = new Map();
+for (const [role, names] of Object.entries({
+  birthDate: printedLabels.birthDate,
+  otherDate: [...printedLabels.issueDate, ...printedLabels.expiryDate, "Date filed", "Date registered",
+    "Date of certification", "Date of registration", "Date of filing", "Issued", "Certified", "Filed",
+    "Registered", "Certification date", "Registration date", "Filing date"],
+  gender: printedLabels.gender,
+  addressLocality: printedLabels.addressLocality,
+  addressRegion: printedLabels.addressRegion,
+  streetAddress: printedLabels.streetAddress,
+  postalCode: printedLabels.postalCode,
+  addressCountry: ["Country"],
+})) {
+  for (const name of names) roles.set(labelKey(name), role);
+}
+
+const nameLabels = {
   name: /^(name( of (child|registrant|newborn))?|child's name|newborn name)$/,
   mother: /^(mother('s name)?|name of mother)$/,
   father: /^(father('s name)?|name of father)$/,
   prior: /^(prior name|maiden name( of mother)?|mother's maiden name|name (prior to|before) marriage)$/,
-  gender: /^(sex|gender)$/,
-  addressLocality: /^(city|town|locality)$/,
-  addressRegion: /^(state|region|province)$/,
-  streetAddress: /^street( address)?$/,
-  postalCode: /^(zip( code)?|postal code)$/,
-  addressCountry: /^country$/,
 };
 
-const textOf = words => words.map(w => w.text).join(" ").trim().normalize("NFC");
+const textOf = words => observationText(words).trim();
 const key = text => text.toLowerCase().replaceAll("’", "'").replace(/[:,]$/, "");
 const fieldRole = field => field.id.startsWith("parent") ? field.label.toLowerCase()
   : field.id.startsWith("priorName") ? "prior" : field.id;
 
 function labelOf(words) {
-  const text = key(textOf(words));
-  return Object.keys(labels).find(role => labels[role].test(text));
+  const text = labelKey(textOf(words));
+  return roles.get(text) || Object.keys(nameLabels).find(role => nameLabels[role].test(text));
 }
 
-function parseLine(words, identify) {
-  for (let n = Math.min(5, words.length); n > 0; n--) {
-    const label = words.slice(0, n), last = label.at(-1);
-    const colon = last.text.indexOf(":");
-    const attached = colon > 0 && colon < last.text.length - 1;
-    if (attached) label[n - 1] = { ...last, text: last.text.slice(0, colon) };
-    const role = identify(label);
-    if (!role) continue;
-    if (role === "addressLocality" && !attached && words[1]?.text.endsWith(",")) break;
-    const value = words.slice(n);
-    if (attached) value.unshift({ ...last, text: last.text.slice(colon + 1) });
-    return { role, words: value, label };
-  }
-  const suffix = identify(words.slice(-1));
+function birthLine(words) {
+  const row = splitLabel(words, labelOf);
+  if (row.role === "addressLocality" && !row.attached && row.words[0]?.text.endsWith(",")) return { words };
+  if (row.role) return row;
+  const suffix = labelOf(words.slice(-1));
   if (suffix === "mother" || suffix === "father") return { role: suffix, words: words.slice(0, -1) };
-  return { words };
-}
-
-function nearbyLabel(word, headings) {
-  const b = word.bbox, h = b.y1 - b.y0;
-  let nearest = Infinity, role;
-  for (const heading of headings) {
-    const left = heading.label[0].bbox, right = heading.label.at(-1).bbox;
-    if (h > 3 * (left.y1 - left.y0)) continue;
-    const overlap = Math.min(b.y1, left.y1) - Math.max(b.y0, left.y0);
-    const gap = b.y0 - left.y1;
-    const beside = overlap >= Math.min(h, left.y1 - left.y0) / 2 && right.x1 <= b.x0;
-    const below = gap >= 0 && gap <= 2 * h && Math.abs(left.x0 - b.x0) <= 2 * h;
-    const distance = beside ? (b.x0 - right.x1) / 10 : below ? gap : Infinity;
-    if (distance <= 2 * h && distance < nearest) {
-      nearest = distance;
-      role = heading.role;
-    }
-  }
-  return role;
-}
-
-export function valueRows({ words, width, height }, identify = labelOf) {
-  if (words.length > MAX_PHOTO_TOKENS || words.reduce((n, word) => n + word.text.length, 0) > 60000)
-    throw new RangeError("Too much text on this page.");
-  const lines = splitOcrLine(words).filter(line => line.every(({ bbox }) =>
-    validObservedBox(bbox) && bbox.x1 <= width && bbox.y1 <= height)).map(line => parseLine(line, identify));
-  const headings = lines.filter(line => !line.words.length);
-  return lines.map(({ role, words }) => ({
-    role: role || (words.length ? nearbyLabel(words[0], headings) : undefined), words,
-  }));
+  return row;
 }
 
 const isoDate = /^\d{4}-\d\d-\d\d$/;
@@ -154,19 +122,8 @@ function values(field, rows, reserved) {
   return matches.length ? matches : guesses;
 }
 
-export function compareField(field, candidates) {
-  if (!candidates.length) return { ...field, status: "missing", observed: "", boxes: [] };
-  const expected = field.value.normalize("NFC");
-  const selected = candidates.find(c => c.observed !== expected) || candidates[0];
-  const { words, observed } = selected;
-  const alternatives = [...new Set(candidates.map(c => c.observed))].filter(v => v !== observed).slice(0, 4);
-  const unclear = selected.uncertain || candidates.length > 1 || words.some(w => !(w.confidence >= OCR_REVIEW_THRESHOLD && w.confidence <= 100));
-  const status = unclear ? "uncertain" : observed === expected ? "match" : "different";
-  return { ...field, status, observed, boxes: words.map(w => w.bbox), ...(alternatives.length && { alternatives }) };
-}
-
 export function matchBirthFields(fields, page) {
-  const rows = valueRows(page), reserved = new Set(), results = new Map();
+  const rows = valueRows(page, birthLine), reserved = new Set(), results = new Map();
   for (const field of [...fields].sort((a, b) => b.value.length - a.value.length)) {
     const candidates = field.id === "birthDate" ? dates(field, rows) : values(field, rows, reserved);
     if (candidates.length === 1 && !candidates[0].uncertain)

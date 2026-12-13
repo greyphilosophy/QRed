@@ -1,26 +1,21 @@
-import { useEffect, useImperativeHandle, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPdfFileCheck } from "./pdfFileCheck.js";
 import "./pdfSealInput.css";
 
-export function PdfSealInput({ check: providedCheck, session = 0, controlsRef, onActivity, onStateChange, hideStatus = false }) {
+export function PdfSealInput({ check: providedCheck, session = 0, onActivity, hideStatus = false }) {
   const [ownedCheck] = useState(() => providedCheck || createPdfFileCheck());
   const check = providedCheck || ownedCheck;
   const { busy, status } = useSyncExternalStore(check.subscribe, check.getSnapshot);
-  useEffect(() => { onStateChange?.({ busy, status }); }, [busy, status, onStateChange]);
   useEffect(() => { check.clear(); return () => check.clear(); }, [check, session]);
   useEffect(() => () => { if (!providedCheck) check.dispose(); }, [check, providedCheck]);
 
-  function openFile(file) {
-    if (!file) return;
-    onActivity?.();
-    return check.openFile(file);
-  }
-  useImperativeHandle(controlsRef, () => ({ openFile, stop: () => check.cancel() }));
   function openPdf(event) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = "";
-    return openFile(file);
+    if (!file) return;
+    onActivity?.();
+    return check.openFile(file);
   }
   return <div className="pdf-seal-input">
     <label htmlFor="verify-pdf">Open PDF to verify</label>

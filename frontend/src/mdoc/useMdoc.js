@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_MDOC_BYTES, verifyMdoc } from "./verify.js";
 import { requestMdocAgeProof } from "./wallet.js";
 
+export const isPaperPdf = file => file?.type === "application/pdf" || /\.pdf$/i.test(file?.name || "");
+export const isPaperFile = file => isPaperPdf(file) || /^image\/(jpeg|png|webp)$/.test(file?.type);
+
 export function isMdocFile(file) {
   return /\.(?:mdoc|cbor)$/i.test(file.name) ||
     ["application/cbor", "application/vnd.iso.mdoc"].includes(file.type);

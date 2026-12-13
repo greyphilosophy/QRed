@@ -1,9 +1,8 @@
 import { encodePageEvidence, encodeVisualReference, PageEvidenceSizeError } from "../pageEvidence.js";
-import { MAX_ENCODED_IDENTITY_BYTES } from "../attestation.js";
 import { signatureAlgorithm } from "../signatureProfile.js";
 import { encodedBodyCandidates, selectBodyEncoding } from "../sealCompression.js";
-import { chunkHeaderBytes, MAX_CHUNKS, sealEnvelopeOverhead, utf8 } from "../sealFormat.js";
-import { evidenceBodyBudget, MAX_PDF_SEALS, recordCapacity, recordQrCount } from "../sealBudget.js";
+import { chunkHeaderBytes, MAX_CHUNKS, utf8 } from "../sealFormat.js";
+import { evidenceBodyBudget, recordBudget, recordQrCount } from "../sealBudget.js";
 import { qredPayloadCapacity } from "../qredQr.js";
 import { PageLayoutError } from "./pageLayoutError.js";
 import { isLetterSizedPage } from "./pageScaling.js";
@@ -35,12 +34,9 @@ function readableFooterCapacity(page, count, version) {
 }
 
 export async function planPageEvidence(page, options = {}) {
-  const { version = options.attested ? "4" : "3", multiple = false, encodingStrategy = "automatic",
-    maxPageSeals = MAX_PDF_SEALS, compactWatermarks = false } = options;
-  const minimumHeader = sealEnvelopeOverhead({ version, multiple, issuerDid: options.issuerDid });
-  const maximumHeader = sealEnvelopeOverhead({ version, multiple, issuerDid: options.issuerDid, identityBytes: MAX_ENCODED_IDENTITY_BYTES });
-  const capacity = recordCapacity(maxPageSeals, version);
-  if (minimumHeader >= capacity) {
+  const { encodingStrategy = "automatic", compactWatermarks = false } = options;
+  const { version, maxPageSeals, minimumHeader, maximumHeader, capacity, fitsHeader } = recordBudget(options);
+  if (!fitsHeader) {
     throw new PageLayoutError([{ pageNumber: page.pageNumber || 1,
       reason: `${signatureAlgorithm(version)} signatures require multiple QR codes. Choose a layout with appended seal sheets.` }]);
   }

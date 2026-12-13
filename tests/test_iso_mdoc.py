@@ -150,6 +150,14 @@ def test_compare_separate_paper_and_mdoc_offline(browser):
         result.get_by_role("button", name="Next PDF page").click()
         expect(result.get_by_role("region", name="Review summary")).to_contain_text(
             "4 of 4 fields matched by OCR", timeout=60000)
+        # Returning to the changed page must retain its decision while the clean page stays independent.
+        result.get_by_role("button", name="Previous PDF page").click()
+        summary = result.get_by_role("region", name="Review summary")
+        expect(summary).to_contain_text("1 of 1 fields reviewed · 1 different", timeout=60000)
+        expect(summary).to_contain_text("Page 1 of 2")
+        result.get_by_role("button", name="Revisit readings").click()
+        expect(result.get_by_role("button", name="Difference found", exact=True)).to_have_attribute("aria-pressed", "true")
+        expect(result.locator(".review-reading mark")).to_have_text(["9", "8"])
         result.get_by_role("button", name="Remove paper").click()
         expect(result).to_contain_text("Printed fields have not been checked")
         expect(result.get_by_role("region", name="Review summary")).to_have_count(0)

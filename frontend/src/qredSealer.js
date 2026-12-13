@@ -6,7 +6,7 @@ import { signatureAlgorithm } from "./signatureProfile.js";
 import { qredPayloadCapacity } from "./qredQr.js";
 import { encodedBodyCandidates, selectBodyEncoding } from "./sealCompression.js";
 import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
-import { deriveSigningPublicKey, signLocal, validateSigningKeyPair } from "./signingKeys.js";
+import { withLocalSigner } from "./signingKeys.js";
 import { attestationMessage, pageCommitment, decodeFixedBase64 } from "./attestation.js";
 import { verifyAsync } from "@noble/ed25519";
 import { chunkHeaderBytes, DEFAULT_BOOTSTRAP_URL, MAX_CHUNKS, MAX_SEAL_TEXT_BYTES,
@@ -52,11 +52,16 @@ export function canonicalizeText(text) {
   return collapsed.join("\n");
 }
 
-export async function createQRedSeals({
-  content, privateKey, publicKey, issuerDid, pageContext = null, pageEvidence = null, attestation = null,
+export async function createQRedSeals({ privateKey, publicKey, ...options }) {
+  if (options.attestation) return createSignedRecord({ ...options, publicKey });
+  return withLocalSigner({ privateKey, publicKey: publicKey || undefined }, signer => createSignedRecord(options, signer));
+}
+
+export async function createSignedRecord({
+  content, publicKey, issuerDid, pageContext = null, pageEvidence = null, attestation = null,
   timestamp = new Date().toISOString(), bootstrapUrl = DEFAULT_BOOTSTRAP_URL, encodingStrategy = "automatic",
   preferFourQrPage = false, maxPageSeals = MAX_PDF_SEALS,
-}) {
+}, signer) {
   const canonical = canonicalizeText(content);
   const evidence = pageEvidence ? decodePageEvidence(pageEvidence) : null;
   if (evidence && (evidence.text !== canonical || !pageContext)) throw new Error("Page evidence does not match the page text");
@@ -64,15 +69,14 @@ export async function createQRedSeals({
   if (!["automatic", "plaintext", "zlib", "gzip"].includes(encodingStrategy)) throw new Error(`Unsupported encoding strategy: ${encodingStrategy}`);
   const textBytes = pageEvidence || utf8.encode(canonical);
   if (textBytes.length > MAX_SEAL_TEXT_BYTES) throw new Error("Seal text exceeds the 8 MiB limit");
-  if (!attestation && !publicKey) publicKey = await deriveSigningPublicKey(privateKey);
-  const local = attestation ? null : await validateSigningKeyPair({ privateKey, publicKey });
-  const version = local ? local.version : "4";
+  if (!attestation && !signer) throw new Error("Missing page attestation or local signer");
+  const version = attestation ? "4" : signer.version;
   if (issuerDid !== undefined && (attestation || !planNativeLookup(issuerDid, signatureAlgorithm(version)))) {
     throw new Error("Invalid public key identifier");
   }
   const metadata = {
     version, algorithm: signatureAlgorithm(version), timestamp: attestation?.timestamp || timestamp,
-    key_id: attestation?.key_id || await computeKeyId(publicKey),
+    key_id: attestation?.key_id || await computeKeyId(attestation ? publicKey : signer.publicKey),
     ...(issuerDid !== undefined ? { issuer_did: issuerDid } : {}),
     ...(evidence ? { page_evidence: true } : {}),
     pdf: Boolean(pageContext), page_number: pageContext?.pageNumber ?? null,
@@ -89,7 +93,7 @@ export async function createQRedSeals({
       throw new Error("QRed attestation does not match this page");
     }
   } else {
-    signature = await signLocal(sealSignatureMessage(metadata, textBytes), local.privateBytes, version);
+    signature = await signer.sign(sealSignatureMessage(metadata, textBytes));
   }
   const { candidates, failures } = await encodedBodyCandidates(textBytes, encodingStrategy, async (body, encoding) => {
     const chunks = await splitRecord(encodeEnvelope(metadata, signature, body, encoding), metadata.version,

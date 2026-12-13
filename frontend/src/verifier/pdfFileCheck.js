@@ -12,7 +12,7 @@ const idle = () => ({ busy: false, status: "", receiptStatus: null, proof: null,
 // ordered page records; none of its captures reach the OCR queue before the
 // file proof has settled. The callers own their ordinary photo collection.
 export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = () => null, verifyPage = verifyQRedSeals,
-  onBegin = () => {}, onComplete = () => {}, onCredential, scan = scanPdfSeals,
+  onBegin = () => {}, onReverify = () => {}, onCancel = () => {}, onComplete = () => {}, onCredential, scan = scanPdfSeals,
   inspect = inspectFinalPdfReceipt, verifyReceipt = verifyFinalPdfReceipt } = {}) {
   const listeners = new Set();
   let state = idle(), source = null, generation = 0, disposed = false;
@@ -26,7 +26,7 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
     source.abort.abort(); source.check?.abort(); source.captures.clear();
     source = null;
   }
-  async function finish(item) {
+  async function verifyScanned(item, { recheck = false } = {}) {
     if (!current(item) || !item.scanned) return;
     item.check?.abort();
     const checking = new AbortController();
@@ -34,6 +34,7 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
     const valid = () => current(item) && item.check === checking && !checking.signal.aborted;
     publish({ busy: true, proof: null, receiptStatus: "pending", status: "Checking PDF signatures on this device…" });
     try {
+      if (recheck) onReverify();
       const seals = [...item.seals];
       const externalKey = getExternalKey();
       const results = await verifySealCollection(seals, getPublicKey(), verifyPage, externalKey);
@@ -69,7 +70,7 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
       // These calls precede the first await and every scan callback. In
       // particular, a replacement PDF with no QR codes clears the old result.
       publish({ ...idle(), uploadId: item.id, busy: true, receiptStatus: "pending", status: "Opening PDF on this device…" });
-      onBegin({ uploadId: item.id, reason: "upload", file });
+      onBegin({ uploadId: item.id, file });
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (!current(item)) return;
@@ -128,25 +129,28 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
           return;
         }
         item.scanned = true;
-        await finish(item);
+        await verifyScanned(item);
       } catch (error) {
-        if (current(item)) publish({ busy: false, receiptStatus: "error", proof: null,
-          status: `Could not read PDF seals: ${error.message}` });
+        if (!current(item)) return;
+        release();
+        publish({ ...idle(), receiptStatus: "error", status: `Could not read PDF seals: ${error.message}` });
       }
     },
     reverify() {
-      if (!source || disposed) return;
-      source.check?.abort();
-      publish({ busy: true, proof: null, receiptStatus: "pending", status: "Checking PDF with the selected trusted key…" });
-      onBegin({ uploadId: source.id, reason: "trust" });
-      return finish(source);
+      if (source?.scanned) return verifyScanned(source, { recheck: true });
     },
     cancel() {
-      release(); generation++;
+      if (!source) return;
+      release();
       publish({ ...idle(), status: "PDF checking stopped. No results from this upload were retained." });
-      onBegin({ reason: "cancel" });
+      onCancel();
     },
-    clear() { release(); generation++; publish(idle()); },
+    clear() {
+      if (!source && !state.status) return false;
+      release();
+      publish(idle());
+      return true;
+    },
     dispose() { this.clear(); disposed = true; listeners.clear(); },
   };
 }

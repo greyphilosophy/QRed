@@ -1,7 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 import { decodeFixedBase64, encodeIdentity } from "../attestation.js";
 import { bytesEqual, bytesToHex, concatenate, encodeBase64Url, sha256, utf8 } from "../sealFormat.js";
-import { signLocal, validateSigningKeyPair, verifySignature } from "../signingKeys.js";
+import { withLocalSigner, verifySignature } from "../signingKeys.js";
 import { computeKeyId } from "../sealSignature.js";
 import trustedAuthorities from "../trustedAuthorities.json";
 import {
@@ -188,7 +188,7 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
 }
 
 /** Finalize only after all page rendering and backup-sheet decisions are done. */
-export async function attachFinalPdfReceipt(input, { privateKey, publicKey, verifiedPages, signFinalPdf, signal } = {}) {
+export async function attachFinalPdfReceipt(input, { privateKey, publicKey, signer, verifiedPages, signFinalPdf, signal } = {}) {
   signal?.throwIfAborted();
   const source = byteInput(input);
   const suppliedPages = snapshotPages(verifiedPages), mode = Number(suppliedPages?.[0]?.version);
@@ -218,10 +218,12 @@ export async function attachFinalPdfReceipt(input, { privateKey, publicKey, veri
         !bytesEqual(encodeIdentity(receipt.identity), encodeIdentity(pages.identity))) throw new Error("Final PDF attestation changed the authenticated account or signing session");
     signature = decodeFixedBase64(receipt.signature, 64);
   } else {
-    const { privateBytes, version } = await validateSigningKeyPair({ privateKey, publicKey });
-    if (version !== String(mode)) throw new Error("The signing key does not match this PDF receipt mode");
-    signal?.throwIfAborted();
-    signature = await signLocal(message, privateBytes, version);
+    const signReceipt = local => {
+      if (local.version !== String(mode)) throw new Error("The signing key does not match this PDF receipt mode");
+      signal?.throwIfAborted();
+      return local.sign(message);
+    };
+    signature = signer ? await signReceipt(signer) : await withLocalSigner({ privateKey, publicKey }, signReceipt);
   }
   signal?.throwIfAborted();
   if (!await verifySignature(signature, message, publicKey, String(mode), { zip215: false })) {

@@ -1,8 +1,19 @@
 import { MAX_CHUNKS } from "../sealFormat.js";
-import { MAX_PDF_SEALS } from "../sealBudget.js";
+import { MAX_PDF_SEALS, recordBudget } from "../sealBudget.js";
+import { signatureAlgorithm } from "../signatureProfile.js";
 import { usesSealSheets, usesWatermarks } from "./sealSheets.js";
 
 const overrides = new Set(["watermark", "visible", "pale", "seal-sheets", "legal-footer", "shrink-footer"]);
+const MANUAL_SEALS = 1;
+export const isManualLayout = mode => mode === "visible" || mode === "pale";
+
+export function manualPlacement(version, choices = {}) {
+  if (recordBudget({ version, maxPageSeals: MANUAL_SEALS }).fitsHeader) return { conflicts: [] };
+  return {
+    reason: `${signatureAlgorithm(version)} signatures require multiple QR codes. Manual placement allows only one. Choose an automatic layout or one with appended seal sheets.`,
+    conflicts: Object.keys(choices).filter(key => isManualLayout(choices[key].mode)).map(Number),
+  };
+}
 
 export function snapshotLayouts(layouts = {}) {
   const snapshot = {};
@@ -16,7 +27,7 @@ export function snapshotLayouts(layouts = {}) {
 export function layoutFor(number, defaultLayout, overrides) {
   const choice = overrides?.[number];
   const mode = choice?.mode ?? defaultLayout;
-  const manual = mode === "visible" || mode === "pale";
+  const manual = isManualLayout(mode);
   const strict = choice?.mode === "watermark";
   const watermark = usesWatermarks(mode);
   const sheets = usesSealSheets(mode);
@@ -24,7 +35,7 @@ export function layoutFor(number, defaultLayout, overrides) {
   const captureBaseline = mode !== "legal-footer" && mode !== "shrink-footer";
   return {
     mode, choice, manual, strict, watermark, sheets, footer, captureBaseline,
-    maxPageSeals: manual ? 1 : sheets ? MAX_CHUNKS : MAX_PDF_SEALS,
+    maxPageSeals: manual ? MANUAL_SEALS : sheets ? MAX_CHUNKS : MAX_PDF_SEALS,
     compactWatermarks: watermark && !sheets,
   };
 }

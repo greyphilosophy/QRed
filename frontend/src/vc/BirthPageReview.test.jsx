@@ -1,6 +1,8 @@
 /* @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { CredentialPaperComparison } from "../mdoc/MdocPaperComparison.jsx";
+import * as pdf from "../verifier/pdfPagePhoto.js";
 import { BirthCredential } from "./BirthCredential.jsx";
 import * as ocr from "./birthPageOcr.js";
 import * as registry from "../registry/sync.js";
@@ -177,4 +179,63 @@ it.each([
   expect(screen.getByText(message)).toBeTruthy();
   expect(screen.getByText("Revocation status unavailable")).toBeTruthy();
   expect(Boolean(screen.queryByText("Issuer authority unconfirmed"))).toBe(!status.issuerTrusted);
+});
+
+function paperReview() {
+  const fields = [{ id: "DBB", label: "Date of birth", aliases: ["dob"], value: "10052023" }];
+  const file = new File(["paper"], "paper.pdf", { type: "application/pdf" });
+  vi.spyOn(pdf, "renderPdfPagePhoto").mockImplementation(async (_file, number, signal, onCount) => {
+    signal.throwIfAborted();
+    onCount(2);
+    return new Blob([String(number)]);
+  });
+  const comparison = revision => <CredentialPaperComparison active fields={fields} paper={file} paperRevision={revision} />;
+  const view = render(comparison(1));
+  return () => view.rerender(comparison(2));
+}
+
+it("restores only the current PDF page’s decision and discards it on paper replacement", async () => {
+  // A repeated field and identical reading on another page still need a separate decision.
+  ocr.readBirthPage.mockResolvedValue(page("DOB: 10052022"));
+  const replace = paperReview();
+  const difference = () => screen.findByRole("button", { name: "Difference found" });
+  fireEvent.click(await difference());
+  const summary = () => screen.findByRole("region", { name: "Review summary" });
+  expect((await summary()).textContent).toContain("1 of 1 fields reviewed · 1 different");
+  fireEvent.click(screen.getByText("Next PDF page"));
+  expect((await difference()).getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(screen.getByText("Can't tell"));
+  expect((await summary()).textContent).toContain("1 of 1 fields reviewed · 0 different · 1 uncertain");
+  fireEvent.click(screen.getByText("Previous PDF page"));
+  const returned = await summary();
+  expect(returned.textContent).toContain("1 of 1 fields reviewed · 1 different");
+  expect(returned.textContent).toContain("Page 1 of 2");
+  fireEvent.click(within(returned).getByText("Revisit readings"));
+  expect((await difference()).getAttribute("aria-pressed")).toBe("true");
+  expect(ocr.readBirthPage).toHaveBeenCalledTimes(3);
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(window.history.state)).not.toMatch(/DBB|1005202|blob:/);
+  replace();
+  expect((await difference()).getAttribute("aria-pressed")).toBe("false");
+});
+
+it.each(["text", "location"])("invalidates decisions after PDF %s changes and on explicit rotation", async change => {
+  const date = change === "text" ? "10052021" : "10052022";
+  const changed = page("DOB: " + date);
+  if (change === "location") changed.words[1].bbox.x0 += 4;
+  ocr.readBirthPage.mockResolvedValueOnce(page("DOB: 10052022")).mockResolvedValue(changed);
+  paperReview();
+  const difference = () => screen.findByRole("button", { name: "Difference found" });
+  fireEvent.click(await difference());
+  fireEvent.click(screen.getByText("Next PDF page"));
+  await difference();
+  fireEvent.click(screen.getByText("Previous PDF page"));
+  expect((await difference()).getAttribute("aria-pressed")).toBe("false");
+  expect(document.querySelector(".birth-observed").textContent).toContain(date);
+  fireEvent.click(screen.getByLabelText("Automatically load next"));
+  fireEvent.click(await difference());
+  expect((await difference()).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByText("Rotate page"));
+  expect((await difference()).getAttribute("aria-pressed")).toBe("false");
+  expect(ocr.readBirthPage.mock.lastCall[1].turns).toBe(1);
 });

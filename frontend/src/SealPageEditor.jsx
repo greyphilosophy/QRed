@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { loadPdfTools } from "./pdf/loadPdfTools.js";
 import { planFooterLayout } from "./pdf/qrLayout.js";
 import { DEFAULT_WATERMARK_MARGIN_POINTS } from "./qr/watermarkLayout.js";
-import { layoutFor } from "./pdf/pageLayouts.js";
+import { isManualLayout, layoutFor, manualPlacement } from "./pdf/pageLayouts.js";
 import "./sealPageEditor.css";
 
 const layouts = {
@@ -24,7 +24,6 @@ const descriptions = {
   visible: "Place one dark QR in a blank area. QRed checks for existing content before printing the seal.",
 };
 
-const manual = mode => mode === "visible" || mode === "pale";
 const inches = points => Number((points / 72).toFixed(2));
 const percent = (points, edge) => (100 * points / edge) + "%";
 const clamp = (value, max) => Math.min(Math.max(value, 0), max);
@@ -221,17 +220,20 @@ function EstimateMarks({ paper, mode }) {
   </span>;
 }
 
-function PageLayout({ preview, number, defaultLayout, choice, change }) {
+function PageLayout({ preview, number, defaultLayout, choice, change, manualLimit }) {
   const { canvas, page } = useRaster(preview, number);
   const [suggestion, setSuggestion] = useState(0);
   const ready = page && !page.failed;
   const mode = choice?.mode ?? defaultLayout;
   const paper = ready && estimate(page, mode, number);
-  const suggested = ready && !manual(mode) && !paper.strip && page.suggestions[suggestion];
+  const manual = isManualLayout(mode);
+  const canPlace = ready && !manualLimit;
+  const suggested = canPlace && !manual && !paper.strip && page.suggestions[suggestion];
+  const caption = !manual ? "Estimated layout" : canPlace ? "Sample QR" : "Original page";
   const selectMode = value => {
-    if (!value) change(null);
-    else if (manual(value)) change({ mode: value, box: choice?.box ?? startingBox(page, value) });
-    else change({ mode: value });
+    if (!value) return change(null);
+    if (!isManualLayout(value)) return change({ mode: value });
+    if (canPlace) change({ mode: value, box: choice?.box ?? startingBox(page, value) });
   };
   const defaultTitle = { "watermark-sheets": "Watermarks", automatic: "Watermarks or footer" }[defaultLayout] ?? layouts[defaultLayout];
   return <div className="page-editor-layout">
@@ -240,23 +242,24 @@ function PageLayout({ preview, number, defaultLayout, choice, change }) {
         style={ready ? { aspectRatio: paper.width / paper.height, maxWidth: 470 * paper.width / paper.height } : {}}>
         <canvas ref={canvas} role="img" aria-label={`Original page ${number}`}
           style={ready ? { width: percent(paper.scale ?? 1, 1), height: percent(page.height * (paper.scale ?? 1), paper.height) } : {}} />
-        {ready && (manual(mode) ? <MovableSeal page={page} choice={choice} change={change} />
-          : <EstimateMarks paper={paper} mode={mode} />)}
+        {ready && !manual && <EstimateMarks paper={paper} mode={mode} />}
+        {canPlace && manual && <MovableSeal page={page} choice={choice} change={change} />}
         {suggested && <span className="page-editor-box" style={placement(suggested, paper)} />}
       </div>
       {!page && <p role="status">Loading page {number}…</p>}
       {page?.failed && <p role="alert">Page preview unavailable. Choose an automatic layout or separate seal pages.</p>}
-      {ready && <p>{inches(paper.width)} × {inches(paper.height)} in · {manual(mode) ? "Sample QR" : "Estimated layout"}</p>}
+      {ready && <p>{inches(paper.width)} × {inches(paper.height)} in · {caption}</p>}
     </div>
     <div className="page-editor-options">
       <label>Seal on this page
         <select value={choice?.mode ?? ""} onChange={event => selectMode(event.target.value)}>
           <option value="">Default · {defaultTitle}</option>
           {Object.entries(layouts).map(([value, title]) => <option key={value} value={value}
-            disabled={manual(value) && !ready}>{title}</option>)}
+            disabled={isManualLayout(value) && !canPlace}>{title}</option>)}
         </select>
       </label>
-      <p>{descriptions[mode]}</p>
+      {manualLimit && <p>{manualLimit}</p>}
+      {(!manualLimit || !manual) && <p>{descriptions[mode]}</p>}
       {suggested && <div className="page-editor-suggestion">
         <strong>Possible QR box · {inches(suggested.size)} in</strong>
         <div>
@@ -264,7 +267,7 @@ function PageLayout({ preview, number, defaultLayout, choice, change }) {
           <button type="button" className="seal-inline-action" onClick={() => setSuggestion(value => value + 1)}>Ignore</button>
         </div>
       </div>}
-      {manual(mode) && ready && <>
+      {manual && canPlace && <>
         <p>Drag to move, pull the corner to resize, or set the position in points (72 per inch).</p>
         <Geometry choice={choice} change={change} page={page} />
         <p>Seal size · {inches(choice.box.size)} in square</p>
@@ -276,11 +279,12 @@ function PageLayout({ preview, number, defaultLayout, choice, change }) {
   </div>;
 }
 
-export function SealPageEditor({ file, defaultLayout, choices, onChange, problems = [], onDone, onCancel, retrying, retryLabel }) {
+export function SealPageEditor({ file, defaultLayout, version, choices, onChange, problems = [], onDone, onCancel, retrying, retryLabel }) {
   const id = useId();
   const panel = useRef(null);
   const { preview, failed } = usePreview(file) ?? {};
-  const [number, select] = useState(problems[0]?.pageNumber ?? 1);
+  const { reason: manualLimit, conflicts } = manualPlacement(version, choices);
+  const [number, select] = useState(conflicts[0] ?? problems[0]?.pageNumber ?? 1);
   const issue = problems.findIndex(p => p.pageNumber === number);
   const nextProblem = problems[issue + 1] ?? problems[0];
   const overrides = Object.keys(choices);
@@ -310,12 +314,17 @@ export function SealPageEditor({ file, defaultLayout, choices, onChange, problem
     {failed ? <p role="alert">Unable to open the PDF preview. Close the editor and check the file.</p> :
       !preview ? <p role="status">Opening PDF preview…</p> : <>
         {preview.pageCount > 1 && <PageStrip {...{ preview, number, select, choices, problems }} />}
-        <PageLayout key={number} {...{ preview, number, defaultLayout, change }} choice={choices[number]} />
+        {conflicts.length > 0 && <div className="page-editor-issue">
+          <p role="alert">Change the manual layout on {conflicts.length === 1 ? "page" : "pages"} {conflicts.join(", ")}.</p>
+          {!conflicts.includes(number) && <button type="button" className="seal-inline-action"
+            onClick={() => select(conflicts[0])}>Go to page {conflicts[0]}</button>}
+        </div>}
+        <PageLayout key={number} {...{ preview, number, defaultLayout, change, manualLimit }} choice={choices[number]} />
         {flatten && <p>Footer layouts flatten interactive fields throughout the PDF.</p>}
       </>}
     <div className="page-editor-actions">
       <button type="button" className="seal-secondary-action" onClick={() => onCancel()}>Cancel</button>
-      <button type="button" className="seal-primary-action" disabled={!preview}
+      <button type="button" className="seal-primary-action" disabled={!preview || conflicts.length > 0}
         onClick={() => onDone()}>{retrying ? retryLabel || "Retry" : "Apply layouts"}</button>
     </div>
   </section>;

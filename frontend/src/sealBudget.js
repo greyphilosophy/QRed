@@ -11,14 +11,20 @@ export function recordQrCount(length, version = "3") {
   return length <= MAX_QR_PAYLOAD_BYTES ? 1 : Math.ceil(length / (MAX_QR_PAYLOAD_BYTES - chunkHeaderBytes(version)));
 }
 
+export function recordBudget(options = {}) {
+  const { version = options.attested ? "4" : "3", multiple = false, maxPageSeals = MAX_PDF_SEALS } = options;
+  const minimumHeader = sealEnvelopeOverhead({ version, multiple, issuerDid: options.issuerDid });
+  const maximumHeader = sealEnvelopeOverhead({ version, multiple, issuerDid: options.issuerDid, identityBytes: MAX_ENCODED_IDENTITY_BYTES });
+  const capacity = recordCapacity(maxPageSeals, version);
+  return { version, maxPageSeals, minimumHeader, maximumHeader, capacity, fitsHeader: minimumHeader < capacity };
+}
+
 // The account identity is unknown when the page commitment is bound. Reserve
 // its maximum size and omit optional evidence when the QR count is uncertain.
 export function evidenceBodyBudget(baseLength, options = {}) {
-  const { version = options.attested ? "4" : "3", multiple = false, maxPageSeals = MAX_PDF_SEALS } = options;
-  const minimum = sealEnvelopeOverhead({ version, multiple, issuerDid: options.issuerDid });
-  const maximum = sealEnvelopeOverhead({ version, multiple, issuerDid: options.issuerDid, identityBytes: MAX_ENCODED_IDENTITY_BYTES });
-  const needed = recordQrCount(baseLength + minimum, version);
+  const { version, maxPageSeals, minimumHeader, maximumHeader } = recordBudget(options);
+  const needed = recordQrCount(baseLength + minimumHeader, version);
   if (needed > maxPageSeals) return 0;
-  const limit = recordCapacity(needed, version) - maximum;
+  const limit = recordCapacity(needed, version) - maximumHeader;
   return baseLength <= limit ? limit : 0;
 }

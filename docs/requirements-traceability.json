@@ -46,6 +46,8 @@
       "id": "BR-04",
       "contract": "docs/COMPACT_SEALS_V3.md",
       "tests": [
+        "frontend/src/App.test.jsx",
+        "frontend/src/pdfClientSeal.receipt.test.js",
         "frontend/src/external/keyResolution.test.js",
         "frontend/src/external/lookup.test.js",
         "tests/test_external_lookup.py",
@@ -115,8 +117,10 @@
       "id": "BR-06",
       "contract": "docs/FINAL_PDF_RECEIPTS.md",
       "tests": [
+        "frontend/src/SealVerification.test.jsx",
         "frontend/src/finalPdfReceiptFormat.test.js",
         "tests/test_key_management.py",
+        "tests/test_issuer_key_before_scan.py",
         "frontend/src/pdfClientSeal.receipt.test.js",
         "frontend/src/pdf/pageLayouts.test.js",
         "frontend/src/pdf/finalPdfReceipt.test.js",
@@ -130,6 +134,7 @@
       "id": "BR-07",
       "contract": "docs/WATERMARK_READABILITY_REQUIREMENTS.md",
       "tests": [
+        "tests/test_key_management.py",
         "frontend/src/SealPageEditor.test.jsx",
         "frontend/src/SealPageRecovery.test.jsx",
         "frontend/src/pdf/editorPreview.test.js",

@@ -32,7 +32,7 @@ Authenticate complete signed records using an independently trusted issuer publi
 
 Support local signing with Ed25519 by default and a choice of ML-DSA-44 or ML-DSA-65 for post-quantum signatures. Allow a single QR code for a complete ML-DSA-44 record that fits. Both verifier routes must check each record with the algorithm specified by its version and a matching independent public key. Use the same algorithm and key for the finished PDF. If the chosen signature and required evidence cannot fit, offer layout recovery without changing the signing algorithm.
 
-Allow an optional signed public key identifier in local seals. Check available keys locally first. For an unknown key, a recipient can use an independently confirmed identifier to retrieve a candidate key from a supported did:web host or cheqd. For local Ed25519 seals, also support public signing keys listed by a GitHub or GitLab account. Let the signer export just the public key in SSH format for publication. Accept a recipient-supplied identifier only if the seal omits one.
+Allow an optional signed public key identifier in local seals. Keep the identifier when reopening an equivalent encoding of the same private key and clear it on replacement. Check available keys locally first. For an unknown key, a recipient can use an independently confirmed identifier to retrieve a candidate key from a supported did:web host or cheqd. For local Ed25519 seals, also support public signing keys listed by a GitHub or GitLab account. Let the signer export just the public key in SSH format for publication. Accept a recipient-supplied identifier only if the seal omits one.
 
 For both local seals and supported W3C credentials, require one matching signing key at the approved source. Verify the original signature locally and name the source. For a GitHub or GitLab match, show which account lists the key and leave signer identity unconfirmed. A lookup cannot establish account control, grant authority, replace a failed signature or override an exclusion.
 
@@ -60,6 +60,8 @@ Across the available pages, guide the reviewer through flagged sealed wording an
 
 Advance automatically after a review decision by default, with an option to stay on the current reading. Support revisiting readings with Previous and browser Back/Forward while preserving recorded decisions. Navigation alone must not record or clear a decision.
 
+Keep decisions for each page of an mdoc paper comparison in memory only for that check. Reuse them only for the same paper, page, signed fields, orientation and recognized reading including locations. Recognize equivalent printed labels across supported credentials while respecting the signature coverage of each format. Ambiguous readings require review.
+
 For possible extra text or uncertain lettering over artwork, ask whether it looks like part of the original document. Offer **Looks original**, **Looks added**, and **Can't tell** choices. Separate distant additions with reliable word positions so each gets its own close-up and decision. Label unconfirmed QRed markings separately and keep the standard caption distinct from signed text. Text comparisons retain **No difference**, **Difference found**, and **Can't tell**. Both use the same left-to-right decision meanings and colors; observations do not change the seal authentication result.
 
 For a supported birth certificate with a valid QR signature, automatically read the visible page and compare the displayed signed fields. Show the summary immediately when every displayed field matches by OCR, keeping issuer authorization and credential status visible. Flag changed, unclear and missing values for the same one-at-a-time review. A changed birth year must be located and highlighted on a legible page without requiring a manual crop. Allow manual comparison when the scan contains only the QR or the page cannot be read. A field match establishes neither issuer authority nor whole-page authenticity.
@@ -68,7 +70,7 @@ Contract: [SEALING_OCR_ACCEPTANCE](docs/SEALING_OCR_ACCEPTANCE.md).
 
 ### BR-06 — Exact-file verification
 
-New outputs receive a final-file receipt or issuance fails. Exact success requires authenticated finished bytes and complete ordered records under the appropriate trusted key. Show signer information directly in the exact-file result without requiring OCR or a review step. Missing or invalid proof cannot produce exact success. Replacement input, cancellation or changed trust revokes prior proof.
+New outputs receive a final-file receipt or issuance fails. Exact success requires authenticated finished bytes and complete ordered records under the appropriate trusted key. Show signer information directly in the exact-file result without requiring OCR or a review step. Missing or invalid proof cannot produce exact success. Replacement input, cancellation or changed trust revokes prior proof. A key change rechecks an available PDF without replacing the paper or restarting a failed read.
 
 Contract: [FINAL_PDF_RECEIPTS](docs/FINAL_PDF_RECEIPTS.md).
 
@@ -76,7 +78,7 @@ Contract: [FINAL_PDF_RECEIPTS](docs/FINAL_PDF_RECEIPTS.md).
 
 Prefer automatic placements that keep the QR corner patterns clear of original artwork. Check page-aligned seals under simulated low contrast before accepting them. Prefer recoverable pale watermarks, with verified fallbacks or complete document bundles on appended sheets according to the selected layout. Original sheets carry up to four payload codes and appended sheets up to six. Never silently omit required evidence. Digital preflight does not establish physical print reliability.
 
-Let an issuer preview the PDF and override the document layout on individual pages. A manually positioned square controls where the code prints. The signed evidence still covers the original page in its document. Treat a detected empty box as a suggestion requiring confirmation. If an explicit placement fails, return the issuer to the affected page with the reason and their choices intact. Let them select an alternative and retry before any download.
+Let an issuer preview the PDF and override the document layout on individual pages. A manually positioned square controls where the code prints. The signed evidence still covers the original page in its document. Treat a detected empty box as a suggestion requiring confirmation. If the active signature alone cannot fit a manual placement, disable that choice and identify incompatible pages before OCR. If an explicit placement fails, return the issuer to the affected page with the reason and their choices intact. Let them select an alternative and retry before any download.
 
 Contract: [WATERMARK_READABILITY_REQUIREMENTS](docs/WATERMARK_READABILITY_REQUIREMENTS.md).
 

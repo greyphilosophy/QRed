@@ -53,6 +53,26 @@ it("offers empty boxes without changing a page until one is accepted, with no ch
   expect(changed).toHaveBeenLastCalledWith({ 3: { mode: "watermark" } });
 });
 
+it("offers manual layouts and QR box suggestions only when the signature can fit one code", async () => {
+  renderPage.mockResolvedValue({ ...page, suggestions: [{ x: 36, y: 108, size: 144 }] });
+  const { rerender } = render(<Draft version="6" />);
+  await waitForPage();
+  const option = name => screen.getByRole("option", { name });
+  expect(option("Place a pale watermark").disabled).toBe(true);
+  expect(option("Place a visible QR").disabled).toBe(true);
+  expect(option("Auto-positioned watermark").disabled).toBe(false);
+  expect(option("Separate seal pages").disabled).toBe(false);
+  expect(screen.queryByRole("button", { name: "Use box" })).toBeNull();
+  expect(screen.getByText(/ML-DSA-65.*multiple QR codes/)).toBeTruthy();
+  expect(button("Apply layouts").disabled).toBe(false);
+  for (const version of ["7", "4"]) {
+    rerender(<Draft version={version} />);
+    expect(option("Place a visible QR").disabled).toBe(false);
+    expect(option("Place a pale watermark").disabled).toBe(false);
+    expect(button("Use box")).toBeTruthy();
+  }
+});
+
 it("moves and resizes in displayed points with arrow or keyboard input, keeping the QR inside the page", async () => {
   const changed = vi.fn();
   render(<Draft changed={changed} />);

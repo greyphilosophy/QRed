@@ -1,5 +1,5 @@
 import { loadPdfTools } from "./loadPdfTools.js";
-import { layoutFor } from "./pageLayouts.js";
+import { layoutFor, manualPlacement } from "./pageLayouts.js";
 import { PageLayoutError } from "./pageLayoutError.js";
 import { planPageEvidence } from "./pageEvidencePlan.js";
 
@@ -19,6 +19,9 @@ function preparationFor(owner, source, version, issuerDid, encodingStrategy) {
 
 export async function prepareEvidence({ file, source, version, issuerDid, encodingStrategy, pageScalingStrategy, pageLayouts,
   preparationCache, signal, onProgress }) {
+  signal?.throwIfAborted();
+  const { reason, conflicts } = manualPlacement(version, pageLayouts);
+  if (conflicts.length) throw new PageLayoutError(conflicts.map(pageNumber => ({ pageNumber, reason })));
   const { readPdfPagesWithEvidence } = await loadPdfTools();
   const cache = preparationFor(preparationCache, source, version, issuerDid, encodingStrategy);
   const layout = number => layoutFor(number, pageScalingStrategy, pageLayouts);
