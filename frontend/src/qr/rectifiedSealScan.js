@@ -17,6 +17,12 @@ import { collectModuleSamples, classifyModuleSamples, classifyLocalModuleSamples
 
 const MAX_NATIVE_SAMPLE_PIXELS = 12_000_000;
 const SIDE = 900, BORDER = 0.04, INTERIOR = 1 - 2 * BORDER;
+// A version 7 finder reaches furthest inward with a 36px border, 26px of
+// search, (3.5 + 3 × 1.03) modules at 18.4px and a 1px smoothing neighbor.
+// The resulting 185px depend on full 32px normalization tiles at both edges.
+const FINDER_REACH = 185, NEAR_END = 224, FAR_START = 672;
+const FINDERS = [[0, 0], [1, 0], [0, 1]];
+const SMOOTHED_DEVIATION = 3;
 const finderDark = (row, col) => row === 0 || col === 0 || row === 6 || col === 6 ||
   (row >= 2 && row <= 4 && col >= 2 && col <= 4);
 
@@ -25,18 +31,45 @@ function rectifiedImage(image, mapping, region) {
     region.x + region.width * ((x + 0.5) / SIDE - BORDER) / INTERIOR,
     region.y + region.height * ((y + 0.5) / SIDE - BORDER) / INTERIOR);
   const data = new Uint8ClampedArray(SIDE * SIDE * 4).fill(255);
-  for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
-    const p = toPhoto(x, y), xx = Math.floor(p.x), yy = Math.floor(p.y);
-    if (xx < 0 || yy < 0 || xx + 1 >= image.width || yy + 1 >= image.height) continue;
-    const dx = p.x - xx, dy = p.y - yy, input = (yy * image.width + xx) * 4;
-    for (let channel = 0; channel < 3; channel++) {
-      const at = offset => image.data[offset + channel];
-      data[(y * SIDE + x) * 4 + channel] =
-        (at(input) * (1 - dx) + at(input + 4) * dx) * (1 - dy) +
-        (at(input + image.width * 4) * (1 - dx) + at(input + image.width * 4 + 4) * dx) * dy;
+  const project = (left, top, right, bottom) => {
+    for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+      const p = toPhoto(x, y), xx = Math.floor(p.x), yy = Math.floor(p.y);
+      if (xx < 0 || yy < 0 || xx + 1 >= image.width || yy + 1 >= image.height) continue;
+      const dx = p.x - xx, dy = p.y - yy, input = (yy * image.width + xx) * 4;
+      for (let channel = 0; channel < 3; channel++) {
+        const at = offset => image.data[offset + channel];
+        data[(y * SIDE + x) * 4 + channel] =
+          (at(input) * (1 - dx) + at(input + 4) * dx) * (1 - dy) +
+          (at(input + image.width * 4) * (1 - dx) + at(input + image.width * 4 + 4) * dx) * dy;
+      }
     }
+  };
+  project(0, 0, NEAR_END, NEAR_END);
+  project(FAR_START, 0, SIDE, NEAR_END);
+  project(0, FAR_START, NEAR_END, SIDE);
+  const gray = normalizeWatermarkLuminance(data, SIDE, SIDE);
+  const complete = () => {
+    project(NEAR_END, 0, FAR_START, NEAR_END);
+    project(0, NEAR_END, SIDE, FAR_START);
+    project(NEAR_END, FAR_START, SIDE, SIDE);
+    gray.set(normalizeWatermarkLuminance(data, SIDE, SIDE));
+  };
+  return { data, width: SIDE, height: SIDE, toPhoto, gray, complete };
+}
+
+// Standard deviation is at most half the range. The smoother averages
+// exposed values only, and the more tolerant search still requires σ > 3.
+function hasFinderContrast(gray, right, bottom) {
+  const left = right ? SIDE - FINDER_REACH : 0, top = bottom ? SIDE - FINDER_REACH : 0;
+  let low = 255, high = 0;
+  for (let y = top; y < top + FINDER_REACH; y++) for (let x = left; x < left + FINDER_REACH; x++) {
+    const value = gray[y * SIDE + x];
+    if (value < 160) continue;
+    low = Math.min(low, value);
+    high = Math.max(high, value);
+    if (high - low > 2 * SMOOTHED_DEVIATION) return true;
   }
-  return { data, width: SIDE, height: SIDE, toPhoto };
+  return false;
 }
 
 function findCorners(gray, minDeviation = 5) {
@@ -55,7 +88,7 @@ function findCorners(gray, minDeviation = 5) {
     return count >= 40 && variance > minDeviation ** 2 * count
       ? (cross - sum * pattern / count) / Math.sqrt(variance * (count - pattern * pattern / count)) : -1;
   };
-  return [[0, 0], [1, 0], [0, 1]].map(([right, bottom]) => {
+  return FINDERS.map(([right, bottom]) => {
     let best = { score: -1 };
     for (let version = 7; version <= 40; version++) {
       const pitch = SIDE * INTERIOR / (17 + 4 * version);
@@ -98,7 +131,7 @@ function smoothFinderPatches(gray) {
 // Two visible corners of a rectified square determine a search origin.
 // Only the independently located alignment patterns define the final grid.
 function twoFinderSearch(gray) {
-  const corners = findCorners(gray, 3);
+  const corners = findCorners(gray, SMOOTHED_DEVIATION);
   const measured = corners.filter(p => p.score >= .8);
   if (measured.length < 2) return null;
   if (measured.length === 2) {
@@ -114,11 +147,21 @@ function twoFinderSearch(gray) {
   return corners;
 }
 
-function locateGrid(gray, shouldContinue) {
+function locateGrid({ gray, complete }, shouldContinue) {
+  if (FINDERS.filter(([right, bottom]) => hasFinderContrast(gray, right, bottom)).length < 2) return null;
   const initial = findCorners(gray);
+  const direct = initial.some(p => p.score >= .8) && initial.every(p => p.score >= .70);
+  let smoothedCorners;
+  if (!direct) {
+    if (!shouldContinue()) return null;
+    smoothedCorners = twoFinderSearch(smoothFinderPatches(gray));
+    if (!smoothedCorners) return null;
+  }
+  if (!shouldContinue()) return null;
+  complete();
   const consistent = (corners, version) => corners.every(p =>
     Math.abs(p.pitch * (17 + 4 * version) / (SIDE * INTERIOR) - 1) <= .15);
-  if (initial.some(p => p.score >= .8) && initial.every(p => p.score >= .70)) {
+  if (direct) {
     const version = readRectifiedQrVersion(gray, SIDE, initial);
     if (!version) return null;
     if (initial.every(p => p.score >= .8) || consistent(initial, version))
@@ -126,7 +169,7 @@ function locateGrid(gray, shouldContinue) {
   }
   if (!shouldContinue()) return null;
   const smooth = smoothFinderPatches(gray);
-  const corners = twoFinderSearch(smooth);
+  const corners = smoothedCorners ?? twoFinderSearch(smooth);
   const version = corners && readRectifiedQrVersion(smooth, SIDE, corners);
   return version && consistent(corners, version) ? { corners, version, smoothed: true } : null;
 }
@@ -188,8 +231,8 @@ export function createRectifiedSealScanner(source, { pageMapping = null, onMappi
   function prepare(region, shouldContinue) {
     if (prepared.has(region)) return prepared.get(region);
     const working = rectifiedImage(image, mapping, region);
-    const gray = normalizeWatermarkLuminance(working.data, SIDE, SIDE);
-    const located = locateGrid(gray, shouldContinue);
+    const { gray } = working;
+    const located = locateGrid(working, shouldContinue);
     if (!located) {
       if (shouldContinue()) prepared.set(region, null);
       return null;

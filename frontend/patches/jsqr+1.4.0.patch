@@ -1,7 +1,7 @@
 diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
 --- a/node_modules/jsqr/dist/jsQR.js
 +++ b/node_modules/jsqr/dist/jsQR.js
-@@ -328,14 +328,31 @@
+@@ -328,14 +328,33 @@
  var decoder_1 = __webpack_require__(5);
  var extractor_1 = __webpack_require__(11);
  var locator_1 = __webpack_require__(12);
@@ -21,7 +21,9 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
 +            }
 +        });
 +    });
-+    locations = locations.concat(nearbyLocations);
++    locations = locations.filter(function (location) {
++        return location.dimension >= 21 && location.dimension <= 177;
++    }).concat(nearbyLocations);
      for (var _i = 0, locations_1 = locations; _i < locations_1.length; _i++) {
 +        if (checkpoint) checkpoint();
          var location_1 = locations_1[_i];
@@ -35,7 +37,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          var decoded = decoder_1.decode(extracted.matrix);
          if (decoded) {
              return {
-@@ -369,12 +386,25 @@
+@@ -369,12 +388,25 @@
      });
      var shouldInvert = options.inversionAttempts === "attemptBoth" || options.inversionAttempts === "invertFirst";
      var tryInvertedFirst = options.inversionAttempts === "onlyInvert" || options.inversionAttempts === "invertFirst";
@@ -57,16 +59,16 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
 +            result = scan(tryInvertedFirst ? binarized : inverted, providedOptions.moduleSampler, checkpoint);
 +        }
 +        return result;
-     }
--    return result;
++    }
 +    catch (error) {
 +        if (error === cancelled) return null;
 +        throw error;
-+    }
+     }
+-    return result;
  }
  jsQR.default = jsQR;
  exports.default = jsQR;
-@@ -407,13 +437,14 @@
+@@ -407,13 +439,14 @@
      };
      return Matrix;
  }());
@@ -82,7 +84,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          for (var y = 0; y < height; y++) {
              var r = data[((y * width + x) * 4) + 0];
              var g = data[((y * width + x) * 4) + 1];
-@@ -425,6 +456,7 @@
+@@ -425,6 +458,7 @@
      var verticalRegionCount = Math.ceil(height / REGION_SIZE);
      var blackPoints = new Matrix(horizontalRegionCount, verticalRegionCount);
      for (var verticalRegion = 0; verticalRegion < verticalRegionCount; verticalRegion++) {
@@ -90,7 +92,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          for (var hortizontalRegion = 0; hortizontalRegion < horizontalRegionCount; hortizontalRegion++) {
              var sum = 0;
              var min = Infinity;
-@@ -469,6 +501,7 @@
+@@ -469,6 +503,7 @@
          inverted = BitMatrix_1.BitMatrix.createEmpty(width, height);
      }
      for (var verticalRegion = 0; verticalRegion < verticalRegionCount; verticalRegion++) {
@@ -98,7 +100,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          for (var hortizontalRegion = 0; hortizontalRegion < horizontalRegionCount; hortizontalRegion++) {
              var left = numBetween(hortizontalRegion, 2, horizontalRegionCount - 3);
              var top_1 = numBetween(verticalRegion, 2, verticalRegionCount - 3);
-@@ -8961,7 +8994,7 @@
+@@ -8961,7 +8996,7 @@
      {
          infoBits: 0x177EC,
          versionNumber: 23,
@@ -107,11 +109,51 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          errorCorrectionLevels: [
              {
                  ecCodewordsPerBlock: 30,
-@@ -9894,16 +9927,23 @@
+@@ -9698,7 +9733,5 @@
+ Object.defineProperty(exports, "__esModule", { value: true });
+ var MAX_FINDERPATTERNS_TO_SEARCH = 4;
+-var MIN_QUAD_RATIO = 0.5;
+-var MAX_QUAD_RATIO = 1.5;
+ var distance = function (a, b) { return Math.sqrt(Math.pow((b.x - a.x), 2) + Math.pow((b.y - a.y), 2)); };
+ function sum(values) {
+     return values.reduce(function (a, b) { return a + b; });
+@@ -9894,16 +9927,57 @@
      var y = (topY + bottomY) / 2;
      return { x: x, y: y };
  }
 -function locate(matrix) {
++// The runs of one type in a row are disjoint and arrive left to right.
++// Only a previous-row bottom that overlaps this run can extend a quad.
++function rowMatcher(active, checkpoint) {
++    var buckets = [];
++    var bucketWidth = 32;
++    for (var i = 0; i < active.length; i++) {
++        if (checkpoint && (i & 127) === 0) checkpoint();
++        var bottom = active[i].bottom;
++        for (var k = Math.floor(bottom.startX / bucketWidth); k <= Math.floor(bottom.endX / bucketWidth); k++) {
++            if (checkpoint && (k & 127) === 0) checkpoint();
++            if (!buckets[k]) buckets[k] = [];
++            buckets[k].push(i);
++        }
++    }
++    return function (line) {
++        // Keep the original first match when a run crosses bucket boundaries.
++        var match = active.length;
++        for (var k = Math.floor(line.startX / bucketWidth); k <= Math.floor(line.endX / bucketWidth); k++) {
++            if (checkpoint && (k & 127) === 0) checkpoint();
++            var indexes = buckets[k];
++            if (!indexes) continue;
++            for (var j = 0; j < indexes.length && indexes[j] < match; j++) {
++                var bottom = active[indexes[j]].bottom;
++                if (line.startX > bottom.endX || line.endX < bottom.startX) continue;
++                match = indexes[j];
++                break;
++            }
++        }
++        if (match === active.length) active.push({ top: line, bottom: line });
++        else active[match].bottom = line;
++    };
++}
 +function locate(matrix, checkpoint) {
 +    var comparisons = 0;
 +    var compareByScore = function (a, b) {
@@ -124,6 +166,8 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
      var activeAlignmentPatternQuads = [];
      var _loop_1 = function (y) {
 +        if (checkpoint) checkpoint();
++        var extendFinder = rowMatcher(activeFinderPatternQuads, checkpoint);
++        var extendAlignment = rowMatcher(activeAlignmentPatternQuads, checkpoint);
          var length_1 = 0;
          var lastBit = false;
          var scans = [0, 0, 0, 0, 0];
@@ -132,27 +176,68 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
              var v = matrix.get(x, y);
              if (v === lastBit) {
                  length_1++;
-@@ -9933,7 +9973,8 @@
+@@ -9913,7 +9987,7 @@
+                 length_1 = 1;
+                 lastBit = v;
+                 // Do the last 5 color changes ~ match the expected ratio for a finder pattern? 1:1:3:1:1 of b:w:b:w:b
+-                var averageFinderPatternBlocksize = sum(scans) / 7;
++                var averageFinderPatternBlocksize = (scans[0] + scans[1] + scans[2] + scans[3] + scans[4]) / 7;
+                 var validFinderPattern = Math.abs(scans[0] - averageFinderPatternBlocksize) < averageFinderPatternBlocksize &&
+                     Math.abs(scans[1] - averageFinderPatternBlocksize) < averageFinderPatternBlocksize &&
+                     Math.abs(scans[2] - 3 * averageFinderPatternBlocksize) < 3 * averageFinderPatternBlocksize &&
+@@ -9921,7 +9995,7 @@
+                     Math.abs(scans[4] - averageFinderPatternBlocksize) < averageFinderPatternBlocksize &&
+                     !v; // And make sure the current pixel is white since finder patterns are bordered in white
+                 // Do the last 3 color changes ~ match the expected ratio for an alignment pattern? 1:1:1 of w:b:w
+-                var averageAlignmentPatternBlocksize = sum(scans.slice(-3)) / 3;
++                var averageAlignmentPatternBlocksize = (scans[2] + scans[3] + scans[4]) / 3;
+                 var validAlignmentPattern = Math.abs(scans[2] - averageAlignmentPatternBlocksize) < averageAlignmentPatternBlocksize &&
+                     Math.abs(scans[3] - averageAlignmentPatternBlocksize) < averageAlignmentPatternBlocksize &&
+                     Math.abs(scans[4] - averageAlignmentPatternBlocksize) < averageAlignmentPatternBlocksize &&
+@@ -9931,40 +10005,14 @@
+                     var endX_1 = x - scans[3] - scans[4];
+                     var startX_1 = endX_1 - scans[2];
                      var line = { startX: startX_1, endX: endX_1, y: y };
-                     // Is there a quad directly above the current spot? If so, extend it with the new line. Otherwise, create a new quad with
-                     // that line as the starting point.
+-                    // Is there a quad directly above the current spot? If so, extend it with the new line. Otherwise, create a new quad with
+-                    // that line as the starting point.
 -                    var matchingQuads = activeFinderPatternQuads.filter(function (q) {
-+                    var matchingQuads = activeFinderPatternQuads.filter(function (q, index) {
-+                        if (checkpoint && (index & 127) === 0) checkpoint();
-                         return (startX_1 >= q.bottom.startX && startX_1 <= q.bottom.endX) ||
-                             (endX_1 >= q.bottom.startX && startX_1 <= q.bottom.endX) ||
-                             (startX_1 <= q.bottom.startX && endX_1 >= q.bottom.endX && ((scans[2] / (q.bottom.endX - q.bottom.startX)) < MAX_QUAD_RATIO &&
-@@ -9953,7 +9994,8 @@
+-                        return (startX_1 >= q.bottom.startX && startX_1 <= q.bottom.endX) ||
+-                            (endX_1 >= q.bottom.startX && startX_1 <= q.bottom.endX) ||
+-                            (startX_1 <= q.bottom.startX && endX_1 >= q.bottom.endX && ((scans[2] / (q.bottom.endX - q.bottom.startX)) < MAX_QUAD_RATIO &&
+-                                (scans[2] / (q.bottom.endX - q.bottom.startX)) > MIN_QUAD_RATIO));
+-                    });
+-                    if (matchingQuads.length > 0) {
+-                        matchingQuads[0].bottom = line;
+-                    }
+-                    else {
+-                        activeFinderPatternQuads.push({ top: line, bottom: line });
+-                    }
++                    extendFinder(line);
+                 }
+                 if (validAlignmentPattern) {
+                     // Compute the start and end x values of the center black square
+                     var endX_2 = x - scans[4];
+                     var startX_2 = endX_2 - scans[3];
                      var line = { startX: startX_2, y: y, endX: endX_2 };
-                     // Is there a quad directly above the current spot? If so, extend it with the new line. Otherwise, create a new quad with
-                     // that line as the starting point.
+-                    // Is there a quad directly above the current spot? If so, extend it with the new line. Otherwise, create a new quad with
+-                    // that line as the starting point.
 -                    var matchingQuads = activeAlignmentPatternQuads.filter(function (q) {
-+                    var matchingQuads = activeAlignmentPatternQuads.filter(function (q, index) {
-+                        if (checkpoint && (index & 127) === 0) checkpoint();
-                         return (startX_2 >= q.bottom.startX && startX_2 <= q.bottom.endX) ||
-                             (endX_2 >= q.bottom.startX && startX_2 <= q.bottom.endX) ||
-                             (startX_2 <= q.bottom.startX && endX_2 >= q.bottom.endX && ((scans[2] / (q.bottom.endX - q.bottom.startX)) < MAX_QUAD_RATIO &&
-@@ -9984,6 +10026,7 @@
+-                        return (startX_2 >= q.bottom.startX && startX_2 <= q.bottom.endX) ||
+-                            (endX_2 >= q.bottom.startX && startX_2 <= q.bottom.endX) ||
+-                            (startX_2 <= q.bottom.startX && endX_2 >= q.bottom.endX && ((scans[2] / (q.bottom.endX - q.bottom.startX)) < MAX_QUAD_RATIO &&
+-                                (scans[2] / (q.bottom.endX - q.bottom.startX)) > MIN_QUAD_RATIO));
+-                    });
+-                    if (matchingQuads.length > 0) {
+-                        matchingQuads[0].bottom = line;
+-                    }
+-                    else {
+-                        activeAlignmentPatternQuads.push({ top: line, bottom: line });
+-                    }
++                    extendAlignment(line);
+                 }
+             }
+         };
+@@ -9984,6 +10032,7 @@
      var finderPatternGroups = finderPatternQuads
          .filter(function (q) { return q.bottom.y - q.top.y >= 2; }) // All quads must be at least 2px tall since the center square is larger than a block
          .map(function (q) {
@@ -160,7 +245,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          var x = (q.top.startX + q.top.endX + q.bottom.startX + q.bottom.endX) / 4;
          var y = (q.top.y + q.bottom.y + 1) / 2;
          if (!matrix.get(Math.round(x), Math.round(y))) {
-@@ -9995,16 +10038,17 @@
+@@ -9995,16 +10044,17 @@
          return { score: score, x: x, y: y, size: size };
      })
          .filter(function (q) { return !!q; }) // Filter out any rejected quads from above
@@ -181,7 +266,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          if (otherPoints.length < 2) {
              return null;
          }
-@@ -10012,12 +10056,12 @@
+@@ -10012,12 +10062,12 @@
          return { points: [point].concat(otherPoints.slice(0, 2)), score: score };
      })
          .filter(function (q) { return !!q; }) // Filter out any rejected finder patterns from above
@@ -196,7 +281,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
      var result = [];
      if (alignment) {
          result.push({
-@@ -10036,7 +10080,7 @@
+@@ -10036,7 +10086,7 @@
      var midTopRight = recenterLocation(matrix, topRight);
      var midTopLeft = recenterLocation(matrix, topLeft);
      var midBottomLeft = recenterLocation(matrix, bottomLeft);
@@ -205,7 +290,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
      if (centeredAlignment) {
          result.push({
              alignmentPattern: { x: centeredAlignment.alignmentPattern.x, y: centeredAlignment.alignmentPattern.y },
-@@ -10052,7 +10096,8 @@
+@@ -10052,7 +10102,8 @@
      return result;
  }
  exports.locate = locate;
@@ -215,7 +300,16 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
      var _a;
      // Now that we've found the three finder patterns we can determine the blockSize and the size of the QR code.
      // We'll use these to help find the alignment pattern but also later when we do the extraction.
-@@ -10075,8 +10120,10 @@
+@@ -10064,6 +10115,8 @@
+     catch (e) {
+         return null;
+     }
++    // The estimated size and its two adjacent versions share this alignment.
++    if (dimension < 21 - 4 || dimension > 177 + 4) return null;
+     // Now find the alignment pattern
+     var bottomRightFinderPattern = {
+         x: topRight.x - topLeft.x + bottomLeft.x,
+@@ -10075,8 +10128,10 @@
          x: topLeft.x + correctionToTopLeft * (bottomRightFinderPattern.x - topLeft.x),
          y: topLeft.y + correctionToTopLeft * (bottomRightFinderPattern.y - topLeft.y),
      };
@@ -226,7 +320,7 @@ diff --git a/node_modules/jsqr/dist/jsQR.js b/node_modules/jsqr/dist/jsQR.js
          var x = (q.top.startX + q.top.endX + q.bottom.startX + q.bottom.endX) / 4;
          var y = (q.top.y + q.bottom.y + 1) / 2;
          if (!matrix.get(Math.floor(x), Math.floor(y))) {
-@@ -10089,7 +10136,10 @@
+@@ -10089,7 +10144,10 @@
          return { x: x, y: y, score: score };
      })
          .filter(function (v) { return !!v; })

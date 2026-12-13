@@ -33,6 +33,26 @@ capturing unchanged paper. The user can choose **Capture now** or reopen the
 scanner. An explicit reset starts a fresh gate. Native-still handoff does not
 start a timeout in the live worker; its separate photo request owns that budget.
 
+## When a reader can stop early
+
+The photo reader returns the usual retake guidance if every source pixel has
+the same RGB values. Any color variation keeps the search open, including a
+small code at the edge of a mostly blank frame.
+
+Each reader can also rule out its own candidate while other methods continue
+under the same deadline.
+
+- The conventional reader skips alignment when neither the estimated grid nor
+  either adjacent version can fit the supported 21–177 module range. It still
+  tries 21 modules for a 17-module estimate and 177 for a 181-module estimate.
+- For each rectangular watermark region, the reader projects the three finder
+  corners first. It fills in the rest of the square only if the original or
+  smoothed finder search supports a grid. Each quadrant gets its own check.
+- A uniform alignment patch cannot locate a marker. Fitting ends once even
+  finding every remaining marker would fall short of the required count.
+  The page-aligned reader requires 66% of markers to fit. The rectified
+  reader keeps its separate criteria for bent paper.
+
 ## Validation
 
 - Fake-clock worker tests cover exact deadline expiry, partial checkpoints,

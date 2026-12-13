@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import QRCode from "qrcode";
 import { PNG } from "pngjs";
 import { expect, it } from "vitest";
 import { decodePhoto } from "./decodePhoto.js";
@@ -48,3 +49,28 @@ it("recovers the cropped invoice in preflight and verifies its signature", async
     status: "VALID", content: expect.stringContaining("Approved total: $123.45"),
   });
 }, 40_000);
+
+// A uniform frame offers no QR or PDF417 contrast. Even a very small code
+// near the far edge of an otherwise blank frame must still reach the reader.
+it("returns normal feedback before running readers on a solid photo", () => {
+  const width = 1200, height = 900, data = new Uint8ClampedArray(width * height * 4).fill(245);
+  for (const sealOnly of [false, true]) {
+    const stages = [];
+    const result = decodePhoto({ width, height, data }, { returnPayload: true, sealOnly,
+      onStage: event => stages.push(event.stage) });
+    expect(result).toMatchObject({ status: "feedback", message: expect.stringContaining(sealOnly ? "Move closer" : "No readable seal") });
+    expect(stages).toEqual([]);
+  }
+});
+
+it("finds a small code in the last corner of a mostly uniform photo", async () => {
+  const text = "Fictional storage shelf";
+  const code = PNG.sync.read(await QRCode.toBuffer(text, { scale: 4 }));
+  const width = 1200, height = 900, data = new Uint8ClampedArray(width * height * 4).fill(255);
+  for (let y = 0; y < code.height; y++) {
+    const row = code.width * 4;
+    data.set(code.data.subarray(y * row, (y + 1) * row), ((height - code.height + y + 1) * width - code.width) * 4);
+  }
+  expect(decodePhoto({ width, height, data }, { returnPayload: true, sealOnly: true }))
+    .toEqual({ status: "found", text });
+});

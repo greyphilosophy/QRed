@@ -39,6 +39,7 @@ it("lets later recovery run after real jsQR cancels inside a 12 MP photo's ordin
   vi.spyOn(performance, "now").mockImplementation(() => now++);
   const image = { width: 3000, height: 4000,
     data: new Uint8ClampedArray(3000 * 4000 * 4).fill(255) };
+  image.data[0] = 254; // Reach the real preflight on a nonuniform frame.
   const stages = [];
   // Use a two-second ordinary preflight to exercise cancellation inside jsQR.
   const result = decodePhoto(image, { returnPayload: true, maxDurationMs: 8000,

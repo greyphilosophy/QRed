@@ -6,6 +6,12 @@
 - Accept a module sampler for low-contrast watermarks obscured by printed text.
 - Correct the version-23 alignment-pattern center from 74 to 78.
 
+The locator groups the preceding row's runs into 32-pixel horizontal buckets.
+It checks overlaps in those buckets and keeps the earliest matching run in
+the original order. It skips alignment for estimates outside the range of
+all supported grids and their adjacent retries. See the
+[photo scan budget](../../docs/PHOTO_SCAN_BUDGET.md#when-a-reader-can-stop-early).
+
 The standard `binaryData` result contains the complete error-corrected message.
 QRed uses an ordinary byte segment and does not expose or inspect QR padding.
 There is no `correctedData` extension or post-terminator payload recovery.
@@ -21,8 +27,8 @@ hook checks grayscale columns, binarization region rows, locator rows and
 candidate work, and the boundaries around QR extraction/module sampling.
 Expiry returns `null` through a private per-invocation sentinel. Errors from
 the callback or decoder still propagate. A completed QR result is unchanged;
-no partial matrix or payload is returned. Callers without the hook keep the
-same decoding math, candidates and public result. The finite QR matrix decode
+no partial matrix or payload is returned. The same optical rules apply with or
+without the hook. The finite QR matrix decode
 itself is not interrupted, so this is cooperative rather than a hard real-time
 limit; the photo worker watchdog remains necessary. Run
 `src/qr/jsQrDeadline.test.js` when changing the hook, along with the optical

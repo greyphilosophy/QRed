@@ -12,6 +12,18 @@ vi.mock("jsqr", { spy: true });
 
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
 
+// Version 27 has 22 markers. After eight misses even a perfect fit of
+// every remaining marker falls below the page reader's 66% requirement.
+it("ends both page alignment searches as soon as the required quality is unreachable", () => {
+  const width = 1000, height = 1000;
+  const image = { width, height, data: new Uint8ClampedArray(width * height * 4).fill(245) };
+  const mapping = vi.fn((u, v) => ({ x: u * width, y: v * height }));
+  const region = { x: 0, y: 0, width: 1, height: 1 };
+  expect(recoverRefinedQrRegion(image, mapping, region, 27)).toBeNull();
+  // Each pass maps the center and two neighbors, then three points per marker.
+  expect(mapping).toHaveBeenCalledTimes(2 * (3 + 8 * 3));
+});
+
 // Either version field can establish the grid with up to three bad bits.
 // Reject a mismatch in both before spending time on ordinary decoding or
 // erasure recovery. Parity can still recover a payload on a rejected grid.

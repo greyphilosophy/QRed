@@ -27,6 +27,7 @@ afterEach(() => vi.restoreAllMocks());
 
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q";
 const image = { width: 320, height: 240, data: new Uint8ClampedArray(320 * 240 * 4) };
+image.data[0] = 1; // Exercise stage scheduling on a nonuniform frame.
 let single, multiple;
 const scanCurvedPageSeal = vi.fn();
 const inspectPageAligned = vi.fn(), inspectPaper = vi.fn(), inspectCurve = vi.fn();
