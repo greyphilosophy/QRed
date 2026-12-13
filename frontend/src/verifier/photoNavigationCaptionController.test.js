@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 const token = (text, x0, x1, y0, confidence = 96) => ({ text, confidence, bbox: { x0, x1, y0, y1: y0 + 20 } });
 const pack = words => ({ data: { blocks: [{ paragraphs: [{ lines: [{ words }] }] }] } });
 
-async function readCaption({ editOriginal, editIndependent, extraBefore = [], extraAfter = [] } = {}) {
+async function readCaption({ editOriginal, editIndependent, editRetry, extraBefore = [], extraAfter = [] } = {}) {
   const canvas = createCanvas(600, 600), context = canvas.getContext("2d");
   context.fillStyle = "white"; context.fillRect(0, 0, 600, 600);
   const original = [token("Verify", 196, 257, 244), token("at", 265, 281, 246), token("gqred.org", 288, 378, 248, 44)];
@@ -20,9 +20,16 @@ async function readCaption({ editOriginal, editIndependent, extraBefore = [], ex
   const independent = original.map((word, i) => ({ text: i === 2 ? "qred.org" : word.text, confidence: i === 2 ? 85 : 96,
     bbox: { x0: (word.bbox.x0 - 188) * 2, x1: (word.bbox.x1 - 188) * 2,
       y0: (word.bbox.y0 - 236) * 2, y1: (word.bbox.y1 - 236) * 2 + (i === 2 ? 1 : 0) } }));
+  const recognize = vi.fn().mockResolvedValueOnce(pack(words));
+  if (editRetry) {
+    const retry = independent.map(word => ({ ...word, bbox: Object.fromEntries(
+      Object.entries(word.bbox).map(([key, value]) => [key, Math.round(value * 1.5)])) }));
+    independent[2].confidence = 82;
+    editRetry(retry);
+    recognize.mockResolvedValueOnce(pack(independent)).mockResolvedValue(pack(retry));
+  } else recognize.mockResolvedValue(pack(independent));
   editIndependent?.(independent);
-  const engine = { setParameters: vi.fn().mockResolvedValue(), terminate: vi.fn(),
-    recognize: vi.fn().mockResolvedValueOnce(pack(words)).mockResolvedValue(pack(independent)) };
+  const engine = { setParameters: vi.fn().mockResolvedValue(), terminate: vi.fn(), recognize };
   const navigation = { kind: "navigation", x0: 245, y0: 140, x1: 329, y1: 224,
     symbol: { data: "HTTPS://QRED.ORG", version: 1, location: {
       topLeftCorner: { x: 245, y: 140 }, topRightCorner: { x: 329, y: 140 },
@@ -35,7 +42,7 @@ async function readCaption({ editOriginal, editIndependent, extraBefore = [], ex
     const reading = await reader.read(canvas, () => {}, { pageNumber: 1 });
     const reviews = createReviewItems(comparePageReading("Friday", reading, canvas, undefined, { pageNumber: 1 }));
     expect(prepareImage).toHaveBeenCalledOnce();
-    expect(engine.recognize).toHaveBeenCalledTimes(2);
+    expect(engine.recognize).toHaveBeenCalledTimes(editRetry ? 3 : 2);
     for (const call of engine.recognize.mock.calls) expect(call.slice(1)).toEqual([{}, { text: true, blocks: true }]);
     expect(engine.setParameters.mock.calls.some(([parameters]) =>
       Object.keys(parameters).some(key => /whitelist|blacklist|user_words|user_patterns/.test(key)))).toBe(false);
@@ -100,4 +107,36 @@ it("does not confirm a four-word independent caption reading", async () => {
   expect(reading.words.some(word => word.confirmedNavigationCaption)).toBe(false);
   expect(reading.words.some(word => word.text === "gqred.org")).toBe(true);
   expect(reviews.length).toBeGreaterThan(0);
+});
+
+// In CI #1451 both camera routes read the whole caption correctly at 2×.
+// The confident 3× URL box started one enlarged pixel lower and ended one
+// enlarged pixel earlier. Both boxes included all original pixel centers.
+function quantizedRetry(words) {
+  words[2].bbox.y0++;
+  words[2].bbox.x1--;
+}
+
+it("retains the entire source footprint when two exact reads differ by a third of a pixel", async () => {
+  const { reading, reviews, original } = await readCaption({ editRetry: quantizedRetry });
+  const caption = reading.words.filter(word => word.confirmedNavigationCaption);
+  expect(caption.map(word => word.text)).toEqual(["Verify", "at", "qred.org"]);
+  expect(caption.map(word => word.bbox)).toEqual(original.map(word => word.bbox));
+  expect(reviews).toEqual([]);
+});
+
+it.each([
+  ["a changed 2× URL", words => { words[2].text = "gred.org"; }],
+  ["missing 2× coordinates", words => { delete words[2].bbox; }],
+  ["a shortened 2× box", words => { words[2].bbox.x1--; }],
+  ["a missing source column", undefined, words => { words[2].bbox.x1--; }],
+  ["a missing source row", undefined, words => { words[2].bbox.y0++; }],
+  ["a changed 3× URL", undefined, words => { words[2].text = "gred.org"; }],
+  ["a weak 3× URL", undefined, words => { words[2].confidence = 84; }],
+])("preserves the original finding with %s", async (_label, editIndependent, editLast) => {
+  const { reading, reviews } = await readCaption({
+    editIndependent, editRetry(words) { quantizedRetry(words); editLast?.(words); },
+  });
+  expect(reading.words.some(word => word.confirmedNavigationCaption)).toBe(false);
+  expect(reviews.some(item => item.difference.observed?.includes("gqred.org"))).toBe(true);
 });

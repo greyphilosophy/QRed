@@ -268,6 +268,7 @@
       "tests/regression-lab/catalog.test.mjs",
       "tools/ci/build-asset-inventory.test.mjs",
       "tools/ci/check_live_site.test.mjs",
+      "tools/ci/ci-timing.test.mjs",
       "tools/ci/fixture_catalog.test.mjs",
       "tools/ci/npm-evidence.test.mjs",
       "tools/ci/optical_benchmarks.test.mjs",
@@ -343,6 +344,11 @@
       "path": "tools/ci/check_live_site.mjs",
       "mode": "scheduled",
       "purpose": "Probe deployed HTTPS routes, headers and build identity; also runnable on demand."
+    },
+    {
+      "path": "tools/ci/ci-timing.mjs",
+      "mode": "ci",
+      "purpose": "Record recent successful CI job timings and flag browser shard imbalance."
     },
     {
       "path": "tools/ci/verify_e2e_partitions.py",
@@ -683,8 +689,10 @@
     "tests/test_visual_page_seals.py": {"features":["offline","pdf","qr","sealing","verification","watermark"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","poppler","python"]},
     "tests/test_workshop_photos.py": {"features":["camera","qr","security","verification","watermark"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","poppler","python"]},
     "tools/ci/check_live_site.mjs": {"features":["deployment","security"],"levels":["acceptance"],"resources":["node","public-network"]},
+    "tools/ci/ci-timing.mjs": {"features":["performance","tooling"],"levels":["performance"],"resources":["node","public-network"]},
     "tools/ci/build-asset-inventory.test.mjs": {"features":["deployment","performance","tooling"],"levels":["unit"],"resources":["node"]},
     "tools/ci/check_live_site.test.mjs": {"features":["deployment","security","tooling"],"levels":["unit"],"resources":["node"]},
+    "tools/ci/ci-timing.test.mjs": {"features":["performance","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "tools/ci/fixture_catalog.test.mjs": {"features":["tooling"],"levels":["integration","unit"],"resources":["git","node"]},
     "tools/ci/npm-evidence.test.mjs": {"features":["security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "tools/ci/optical_benchmarks.test.mjs": {"features":["performance","tooling"],"levels":["integration","unit"],"resources":["git","node"]},

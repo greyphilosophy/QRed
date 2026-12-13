@@ -236,6 +236,7 @@ describe("browser PDF sealing", () => {
     expect(layout.qrOffsetX + layout.gridWidth).toBeLessThanOrEqual(612 - 18);
   });
 
+  // The cold seal and two 300 dpi page renders can exceed five seconds before the footer checks finish.
   it("preserves the original letter pixels and verifies its larger footer at 300 dpi", async () => {
     const source = readFileSync("../tests/fixtures/live-qa-invoice.pdf");
     const { blob, stampedQrValues } = await sealPdfInBrowser({
@@ -265,7 +266,7 @@ describe("browser PDF sealing", () => {
     await expect(verifyQRedSeals([seal], publicKey)).resolves.toMatchObject({
       status: "VALID", content: expect.stringContaining("Approved total: $123.45"),
     });
-  });
+  }, 10000);
 
   it("expands letter pages to legal size when asked to create a footer for QR seals", async () => {
     const file = await makeLetterPdfFile();
@@ -396,6 +397,7 @@ describe("browser PDF sealing", () => {
     expect(qredPayloadFromScanResult(scannedQrValue)).toBe(stampedQrValues[0]);
   });
 
+  // Running this case alone also pays the cold PDF and OCR setup cost before the QR round trip.
   it("shows plaintext document text when a PDF is sealed with the plaintext recipe", async () => {
     const file = await makeLetterPdfFile();
 
@@ -411,7 +413,7 @@ describe("browser PDF sealing", () => {
       status: "found",
       text: expect.stringContaining("Dear verifier,"),
     });
-  });
+  }, 10000);
 
   it("shrinks the automatic grid while allowing callers to pin stronger correction", () => {
     const autoData = createQRedQrData("small payload");

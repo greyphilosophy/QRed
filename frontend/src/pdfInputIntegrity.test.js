@@ -25,6 +25,7 @@ async function makeForm() {
   return pdf;
 }
 
+// Cold PDF loading, OCR and rendered watermark checks have exceeded Vitest’s five-second default on CI.
 it("signs both Latin and CJK text and preserves them in the stamped PDF", async () => {
   const file = asFile(readFileSync("../tests/fixtures/cjk-text.pdf"));
   const text = await extractPdfText(file);
@@ -35,7 +36,7 @@ it("signs both Latin and CJK text and preserves them in the stamped PDF", async 
   expect(verified.status).toBe("VALID");
   expect(verified.content).toContain(japanese);
   expect(await extractPdfText(blob)).toContain(japanese);
-});
+}, 10000);
 
 // PDF.js can replace a failed font with ErrorFont and return partial text
 // even with stopAtErrors. Its operator list still references that font;

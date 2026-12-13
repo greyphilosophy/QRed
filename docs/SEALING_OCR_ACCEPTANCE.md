@@ -186,6 +186,14 @@ threshold of 85, and bounded 2×/3× rereads remain unchanged. Print tests inspe
 the actual PDF text bounds and every raster pixel outside the checked panel;
 controller tests retain exact 84/85 boundary and changed-URL controls.
 
+For a weak doubled first letter in the URL beside a decoded first-page
+navigation QR, the enlarged reading must cover the original URL. When the
+2× crop reads the exact caption across the entire URL box and a confident
+3× crop independently agrees, compare the 3× edges at the original pixel
+resolution. A one-third-pixel difference can still cover every source pixel
+center. Losing a source row or column leaves the original finding available
+for review. The overlay always uses the original boxes. This adds no OCR pass.
+
 In the default Watermarks mode, a failed navigation QR uses the existing
 complete seal-sheet fallback for instructions while retaining the readable
 page watermark. This avoids adding a bare caption that the verifier cannot

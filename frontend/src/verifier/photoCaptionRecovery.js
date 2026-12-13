@@ -2,6 +2,22 @@ import { captionLineCandidates, isPrintedCaption } from "./photoReading.js";
 import { locateNavigationCaption, navigationCaptionRetryScale } from "./photoNavigationCaption.js";
 import { OCR_REVIEW_THRESHOLD } from "./photoTextComparison.js";
 
+function pageBox({ x0, x1, y0, y1 }, left, top, scale, inverse) {
+  const points = [{ x: x0, y: y0 }, { x: x0, y: y1 }, { x: x1, y: y0 }, { x: x1, y: y1 }]
+    .map(p => inverse ? inverse.transformPoint(p) : p);
+  return {
+    x0: left + Math.min(...points.map(p => p.x)) / scale, x1: left + Math.max(...points.map(p => p.x)) / scale,
+    y0: top + Math.min(...points.map(p => p.y)) / scale, y1: top + Math.max(...points.map(p => p.y)) / scale,
+  };
+}
+
+function coversUrl(read, original, roundToSourcePixels = false) {
+  if (![read.x0, read.y0, read.x1, read.y1].every(Number.isFinite)) return false;
+  const edge = roundToSourcePixels ? Math.round : value => value;
+  return edge(read.x0) <= original.x0 && edge(read.y0) <= original.y0 &&
+    edge(read.x1) >= original.x1 && edge(read.y1) >= original.y1;
+}
+
 export async function recoverPhotoCaptions(canvas, words, codes,
   { pageNumber, prepareImage, signal, recognize, setParameters, restoreParameters }) {
   const navigation = await locateNavigationCaption(canvas, words, codes,
@@ -44,6 +60,9 @@ export async function recoverPhotoCaptions(canvas, words, codes,
           }
           const retryScale = line === navigation?.line
             ? navigationCaptionRetryScale(caption, navigation.code, { width, height }) : 0;
+          const originalUrl = line.retainUrlBounds && words[line.indices[2]].bbox;
+          const fullUrlRead = retryScale === 3 && originalUrl && !inverse && caption[2].text === "qred.org" && caption[2].bbox &&
+            coversUrl(pageBox(caption[2].bbox, left, top, scale), originalUrl);
           if (retryScale) {
             scale = retryScale;
             detail.width = width * scale; detail.height = height * scale;
@@ -52,15 +71,7 @@ export async function recoverPhotoCaptions(canvas, words, codes,
             caption = await recognize(detail);
           }
           if (!isPrintedCaption(caption)) continue;
-          const mapped = caption.map(word => {
-            const { x0, x1, y0, y1 } = word.bbox;
-            const points = [{ x: x0, y: y0 }, { x: x0, y: y1 }, { x: x1, y: y0 }, { x: x1, y: y1 }]
-              .map(p => inverse ? inverse.transformPoint(p) : p);
-            return { ...word, bbox: {
-              x0: left + Math.min(...points.map(p => p.x)) / scale, x1: left + Math.max(...points.map(p => p.x)) / scale,
-              y0: top + Math.min(...points.map(p => p.y)) / scale, y1: top + Math.max(...points.map(p => p.y)) / scale,
-            } };
-          });
+          const mapped = caption.map(word => ({ ...word, bbox: pageBox(word.bbox, left, top, scale, inverse) }));
           const x0 = Math.min(...mapped.map(w => w.bbox.x0)), x1 = Math.max(...mapped.map(w => w.bbox.x1));
           const replaced = line.indices.filter(i => {
             const center = (words[i].bbox.x0 + words[i].bbox.x1) / 2;
@@ -73,11 +84,7 @@ export async function recoverPhotoCaptions(canvas, words, codes,
                   const b = words[line.indices[j]].bbox, center = (w.bbox.x0 + w.bbox.x1) / 2;
                   return center < b.x0 || center > b.x1 || w.bbox.y1 <= b.y0 || w.bbox.y0 >= b.y1;
                 })) continue;
-            if (line.retainUrlBounds) {
-              const before = words[line.indices[2]].bbox, after = mapped[2].bbox;
-              if (![after.x0, after.y0, after.x1, after.y1].every(Number.isFinite) ||
-                  after.x0 > before.x0 || after.y0 > before.y0 || after.x1 < before.x1 || after.y1 < before.y1) continue;
-            }
+            if (originalUrl && !coversUrl(mapped[2].bbox, originalUrl, fullUrlRead)) continue;
             mapped.forEach((word, j) => {
               word.confirmedNavigationCaption = true;
               word.bbox = words[line.indices[j]].bbox;
