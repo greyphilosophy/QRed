@@ -1,6 +1,7 @@
 import { createHash, X509Certificate } from "node:crypto";
-import { copyFileSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeRegistrySnapshot } from "./updateRegistrySnapshot.mjs";
 import { Enumerated, fromBER, Integer } from "asn1js";
 import { Certificate, CertificateRevocationList } from "pkijs";
 import { parseJson } from "../src/parseJson.js";
@@ -172,19 +173,6 @@ export async function update(current, fetcher = fetch, now = new Date(), warn = 
   return release.sha256 === current.release.sha256 ? null : { bytes, release };
 }
 
-function save({ bytes, release }) {
-  const stage = mkdtempSync(join(directory, ".update-"));
-  const lists = join(directory, "lists.json");
-  try {
-    copyFileSync(lists, join(stage, "previous"));
-    writeFileSync(join(stage, "lists"), bytes);
-    writeFileSync(join(stage, "release"), encode(release));
-    renameSync(join(stage, "lists"), lists);
-    try { renameSync(join(stage, "release"), join(directory, "release.json")); }
-    catch (error) { renameSync(join(stage, "previous"), lists); throw error; }
-  } finally { rmSync(stage, { recursive: true, force: true }); }
-}
-
 if (import.meta.main) {
   const mode = process.argv[2] ?? "--check";
   check(process.argv.length <= 3 && ["--check", "--update"].includes(mode), "expected --check or --update");
@@ -192,7 +180,7 @@ if (import.meta.main) {
     const next = await update(readSnapshot());
     if (next) {
       await checkSnapshot(next);
-      save(next);
+      writeRegistrySnapshot(directory, { "lists.json": next.bytes }, next.release);
     }
   }
   const lists = await checkSnapshot(readSnapshot());

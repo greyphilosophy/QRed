@@ -57,6 +57,7 @@
         "frontend/src/pdf/pageLayouts.test.js",
         "frontend/src/verifier/w3cScanning.test.js",
         "frontend/src/mdoc/MdocResult.test.jsx",
+        "frontend/scripts/writeRegistrySnapshot.test.js",
         "frontend/scripts/updateDotGov.test.js",
         "frontend/scripts/updateStateMdl.test.js",
         "frontend/scripts/updateVci.test.js",
