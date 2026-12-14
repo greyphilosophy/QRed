@@ -201,7 +201,12 @@ it.each(["google", "amazon"])("keeps the %s receipt after a concurrent failed co
     flow.at(epoch + 25_000);
     release(Response.json({ error: "invalid_grant", error_description: "PRIVATE CODE" }, { status: 400 }));
     const losingResponse = await losingRequest;
-    expect(await losingResponse.clone().text()).toContain("Sign-in could not be completed.");
+    const html = await losingResponse.clone().text();
+    expect(html).toContain("Sign-in could not be completed.");
+    expect(html).toContain("Do not reload this page.");
+    expect(html).toContain("Check sign-in status");
+    expect(html).toContain("Prepare sign-in again");
+    expect(html).not.toContain("PRIVATE CODE");
     const failureCookies = losingResponse.headers.getSetCookie();
     expect(failureCookies).toHaveLength(1);
     expect(failureCookies[0].split("=")[0]).toBe(pendingCookie.split("=")[0]);

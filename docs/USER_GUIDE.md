@@ -115,6 +115,12 @@ See [what each provider confirms](ACCOUNT_ATTESTATION.md#what-a-seal-attests).
    **Prepare sign-in again**.
 4. Wait for the sealed PDF to download.
 
+**If Android opens a second QRed window or shows `invalid_grant`**, leave
+that page without reloading it. Go back to the tab or app holding the PDF.
+Check sign-in status there before trying a fresh link. Older installs can
+still open browser links. In Android’s app settings for QRed, turn off
+**Open supported links** if available and retry with **Prepare sign-in again**.
+
 ### Layouts
 
 The **Watermarks** layout keeps the original page size. If more space is needed, QRed

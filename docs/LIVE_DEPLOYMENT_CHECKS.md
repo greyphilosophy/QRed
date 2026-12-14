@@ -23,7 +23,9 @@ comparison with the requested commit. The file checks still use your checkout.
 It rejects an HTTP downgrade **at any redirect hop**, redirect loops or
 cross-origin redirects, missing route/metadata/headers, a 200 homepage for an
 unknown path, outdated public diagnostic metadata, and missing or unexpected
-deployed build SHA. The shared frontend build emits `build-info.json` into
+deployed build SHA. It checks that `/app/` serves the homepage directly
+and that the manifest preserves the app ID and limits launch and link
+handling to `/app/`. The shared frontend build emits `build-info.json` into
 the deployed assets for both Workers and Pages. It uses the public Workers,
 Pages, or GitHub Actions commit SHA (or the local Git revision). The endpoint
 is served with `Cache-Control: no-store`; no document contents are involved.

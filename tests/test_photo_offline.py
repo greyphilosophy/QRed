@@ -91,21 +91,29 @@ def test_missing_ocr_resource_stops_before_camera_and_retries(browser):
         context.close()
 
 
-@pytest.mark.parametrize("path", ["/", "/verify.htm"])
+@pytest.mark.parametrize("path", ["/", "/app/", "/verify.htm"])
 def test_first_visit_preparation_survives_offline_reload(browser, path):
     # A second online load would let the service worker cache the missing HTML and mask this failure.
     context = browser.new_context(service_workers="allow")
     try:
         page = context.new_page()
-        page.goto(os.environ.get("QRED_BASE_URL", "http://localhost:3000") + path, wait_until="networkidle")
-        if path == "/":
+        base = os.environ.get("QRED_BASE_URL", "http://localhost:3000")
+        page.goto(base + path, wait_until="networkidle")
+        if path != "/verify.htm":
             urls = page.evaluate("performance.getEntriesByType('resource').map(entry => entry.name)")
             for source in ("dotgov", "vci", "ror", "fdic"):
                 assert any(f"/assets/{source}-" in url and url.endswith(".js") for url in urls), source
         prepare_text_for_offline(page)
         context.set_offline(True)
         page.reload(wait_until="networkidle")
-        expect(page.get_by_role("button", name="File" if path == "/" else "Browse files", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Browse files" if path == "/verify.htm" else "File", exact=True)).to_be_visible()
         prepare_text_for_offline(page)
+        if path != "/verify.htm":
+            # Preparing in Chrome should also prepare the app icon, and vice versa.
+            other = "/app/" if path == "/" else "/"
+            page.goto(base + other, wait_until="networkidle")
+            assert page.url == base + other
+            expect(page.get_by_role("button", name="File", exact=True)).to_be_visible()
+            prepare_text_for_offline(page)
     finally:
         context.close()

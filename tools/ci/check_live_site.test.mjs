@@ -11,7 +11,9 @@ import { inspectSite, parseSmokeArgs, reviewedNoticeExpectations } from "./check
 const sha = "a".repeat(40);
 const htmlHeaders = { "content-type": "text/html", "x-content-type-options": "nosniff",
   "x-frame-options": "DENY", "referrer-policy": "no-referrer" };
-const titles = { "/": "QRed — Check or Seal Documents", "/verify.htm": "QRed — Scan and Check a Document",
+const app = { id: "/", start_url: "/app/", scope: "/app/", icons: [{ purpose: "maskable" }] };
+const titles = { "/": "QRed — Check or Seal Documents", "/app/": "QRed — Check or Seal Documents",
+  "/verify.htm": "QRed — Scan and Check a Document",
   "/security": "Security & Architecture", "/privacy.html": "Privacy | QRed",
   "/terms.html": "Terms | QRed", "/data-deletion.html": "Data Deletion | QRed",
   "/test.html": "QR Photo Analyzer" };
@@ -24,7 +26,7 @@ function mockSite(overrides = {}) {
       return new Response(null, { status: 307, headers: { location: "/security" } });
     }
     if (path === "/manifest.json") {
-      return new Response(JSON.stringify({ icons: [{ purpose: "maskable" }] }));
+      return Response.json(app);
     }
     if (path === "/build-info.json") return Response.json({ commit: sha }, { headers: { "cache-control": "no-store" } });
     if (path === "/qred-unknown-404-smoke-20261204") {
@@ -129,10 +131,21 @@ test("rejects a non-string build revision even when no expected revision is supp
   }
 });
 
-test("rejects orientation lock and missing maskable icon independently", async () => {
+test("rejects redirects from installed launch back to the browser homepage", async () => {
+  const report = await inspectSite({ fetcher: mockSite({
+    "/app/": new Response(null, { status: 302, headers: { location: "/" } }),
+  }) });
+  assert.deepEqual(report.failures, ["/app/: Installed app launch redirected"]);
+});
+
+test("rejects installed identity, launch, scope, orientation and icon regressions independently", async () => {
+  const unexpected = "Unexpected installed app identity, start URL or scope";
   for (const [manifest, message] of [
-    [{ orientation: "portrait", icons: [{ purpose: "maskable" }] }, "PWA is orientation locked"],
-    [{ icons: [{ purpose: "any" }] }, "No maskable icon"],
+    [{ ...app, scope: "/" }, unexpected],
+    [{ ...app, id: undefined }, unexpected],
+    [{ ...app, start_url: "/" }, unexpected],
+    [{ ...app, orientation: "portrait" }, "PWA is orientation locked"],
+    [{ ...app, icons: [{ purpose: "any" }] }, "No maskable icon"],
   ]) {
     const report = await inspectSite({ origin: "https://qred.example", fetcher: mockSite({
       "/manifest.json": Response.json(manifest),

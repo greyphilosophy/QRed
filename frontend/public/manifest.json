@@ -1,7 +1,9 @@
 {
   "name": "QRed — Check or Seal Documents",
   "short_name": "QRed",
-  "start_url": "/",
+  "id": "/",
+  "start_url": "/app/",
+  "scope": "/app/",
   "display": "standalone",
   "background_color": "#f8fafc",
   "theme_color": "#152942",

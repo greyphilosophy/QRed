@@ -93,7 +93,9 @@ export function createAccountAuth({ fetchImpl = (...args) => fetch(...args), ver
       ? '<p role="status">Sign-in completed.</p>' + returnControls
       : '<p role="alert">Sign-in could not be completed.</p>' +
         (error ? '<p>' + escapeHtml(error) + '</p>' : '') +
-        '<p>Return to your original QRed tab to retry or cancel sealing. Keep that original tab open.</p>';
+        '<p>Do not reload this page. Return to the QRed tab or app where you opened your PDF.</p>' +
+        '<p>If it is still waiting, choose <strong>Check sign-in status</strong>. ' +
+        'If sign-in failed, choose <strong>Prepare sign-in again</strong> and use the new link.</p>';
     const script = successful
       ? `<script nonce="${nonce}">${returnScript}
           returnToDocument(${JSON.stringify(id)}, ${JSON.stringify(origin)});

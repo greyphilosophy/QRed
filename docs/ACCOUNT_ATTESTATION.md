@@ -47,6 +47,12 @@ of a revoked authority key.
    Only a verified Worker session can authorize sealing. Closing a tab
    cannot authorize it.
 
+The installed app handles links under `/app/`. The browser handles
+`/api/auth/{provider}/callback` even when the PDF is open in the app.
+If the provider rejects a code, check the original session before starting
+again. A second exchange can fail after a successful one. A rejection alone
+does not tell us whether a previous exchange succeeded.
+
 Editing layouts pauses preparation. Changes can affect commitments across
 the whole document. A placement retry can reuse compatible local evidence
 but requires fresh links, authorization and signatures. Changing PDFs,

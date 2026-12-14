@@ -313,12 +313,30 @@ def test_mobile_sealing_progress_remains_visible_until_download(page, tmp_path, 
         assert frame["noOverflow"], ("The sealing view overflowed horizontally", frame)
 
 
+@pytest.mark.parametrize("path", ["/", "/app/"])
+def test_installed_app_leaves_provider_callbacks_in_browser(page, path):
+    # Android can open in-scope links in the installed app during a browser sign-in.
+    # Check Chromium's effective scope, including its fallback for an invalid scope.
+    session = page.context.new_cdp_session(page)
+    page.goto(BASE_URL + path, wait_until="networkidle")
+    assert page.url == BASE_URL + path
+    result = session.send("Page.getAppManifest")
+    assert not result["errors"]
+    manifest = result["manifest"]
+    assert manifest["id"] == BASE_URL + "/"
+    for provider in ("google", "microsoft", "amazon"):
+        callback = f"{BASE_URL}/api/auth/{provider}/callback"
+        assert not callback.startswith(manifest["scope"])
+    assert manifest["startUrl"] == manifest["scope"] == BASE_URL + "/app/"
+
+
+@pytest.mark.parametrize("path", ["/", "/app/"])
 @pytest.mark.parametrize("provider,provider_url", [
     ("Google", "https://accounts.google.com/o/oauth2/v2/auth"),
     ("Microsoft", "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"),
     ("Amazon", "https://www.amazon.com/ap/oa"),
 ])
-def test_prepared_provider_link_opens_direct_popup_without_losing_pdf(page, provider, provider_url):
+def test_prepared_provider_link_opens_direct_popup_without_losing_pdf(page, path, provider, provider_url):
     """Provider opens in a real isolated browser context, without a QRed waiting tab."""
     import json
     from pathlib import Path
@@ -363,7 +381,7 @@ def test_prepared_provider_link_opens_direct_popup_without_losing_pdf(page, prov
     page.context.route(provider_url + "**",
                        lambda route: route.fulfill(status=200, content_type="text/html",
                                                    body="<h1>Provider login page</h1>"))
-    page.goto(BASE_URL)
+    page.goto(BASE_URL + path)
     page.get_by_role("button", name="Seal PDF").click()
     page.get_by_label("Open PDF", exact=True).set_input_files(str(file_path))
     link = page.get_by_role("link", name={"Google": "Sign in with Google", "Microsoft": "Sign in with Microsoft", "Amazon": "Login with Amazon"}[provider])

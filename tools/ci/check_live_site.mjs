@@ -10,6 +10,7 @@ import { publicRegistryPaths } from "../../frontend/scripts/publicRegistries.mjs
 const redirects = new Set([301, 302, 303, 307, 308]);
 const sitePages = [
   ["/", "QRed — Check or Seal Documents"],
+  ["/app/", "QRed — Check or Seal Documents"],
   ["/verify.htm", "QRed — Scan and Check a Document"],
   ["/security", "Security & Architecture"],
   ["/security.html", "Security & Architecture"],
@@ -108,6 +109,7 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
   for (const [path, title] of sitePages) {
     await check(path, r => {
       status(r, 200);
+      if (path === "/app/" && r.chain.length !== 1) throw Error("Installed app launch redirected");
       if (path.startsWith("/security") && r.chain.at(-1).url !== "/security") {
         throw Error("Unexpected security page destination");
       }
@@ -120,7 +122,7 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
       ]) {
         if (r.headers.get(header)?.toLowerCase() !== value) throw Error("Missing " + header);
       }
-      if ((path === "/" || path === "/verify.htm") && (
+      if (["/", "/app/", "/verify.htm"].includes(path) && (
         !r.body.includes('name="description"') || !r.body.includes("<noscript>")
       )) throw Error("Missing metadata or JavaScript-disabled guidance");
       if (path === "/test.html" && (!r.body.includes("noindex") || r.body.includes("v1.0.11"))) {
@@ -131,6 +133,9 @@ export async function inspectSite({ origin = "https://qred.org", fetcher = fetch
   await check("/manifest.json", r => {
     status(r, 200);
     const manifest = JSON.parse(r.body);
+    if (manifest.id !== "/" || manifest.start_url !== "/app/" || manifest.scope !== "/app/") {
+      throw Error("Unexpected installed app identity, start URL or scope");
+    }
     if (manifest.orientation) throw Error("PWA is orientation locked");
     if (!manifest.icons?.some(icon => icon.purpose === "maskable")) throw Error("No maskable icon");
   });
