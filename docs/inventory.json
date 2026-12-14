@@ -85,7 +85,7 @@
       "path": "docs/BROWSER_CRYPTO.md",
       "category": "security",
       "status": "current",
-      "purpose": "Offline Ed25519 module evaluation and deployment evidence"
+      "purpose": "Offline Ed25519 and ML-DSA evaluations, entropy and deployment evidence"
     },
     {
       "path": "docs/BUSINESS_RULES.md",

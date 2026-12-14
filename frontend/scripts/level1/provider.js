@@ -2,7 +2,7 @@ import { Point } from "@noble/ed25519";
 import { source, worker, digest } from "qred:level1-artifact";
 import { checkResponse, serviceError, serviceQueue } from "./services.js";
 
-export const localEvaluation = true;
+export const localEvaluation = Object.freeze(["3"]);
 
 let ready;
 async function initialize() {

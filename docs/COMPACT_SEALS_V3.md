@@ -38,6 +38,22 @@ when a required operation is missing or the browser cannot advertise support.
 A failed operation or rejected signature ends that attempt. Both paths also
 apply to [issuer registry verification](TRUSTED_ISSUERS.md) offline.
 
+### Randomness and failures
+
+Native operations rely on the browser’s internal generator. The bundled
+implementation obtains a new 32-byte value from `crypto.getRandomValues`
+for each key seed and each randomized signature, including every page
+and the final receipt. QRed clears its temporary buffers and keeps no
+randomness reserve. A missing source, exception, unexpected return buffer
+or all-zero result stops that request. These checks catch specific
+failures and cannot establish how much entropy a source provides.
+
+An imported seed supports public-key derivation without new randomness.
+A normal signing operation still requires a working source. Signing never
+falls back to deterministic mode. Verification and issuer-list authentication
+use public inputs. The [isolated experiment](BROWSER_CRYPTO.md#ml-dsa-entropy-experiment)
+checks those operations separately.
+
 ### Require a validated ML-DSA provider
 
 From `frontend/`, build with

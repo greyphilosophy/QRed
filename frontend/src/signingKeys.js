@@ -151,7 +151,7 @@ export async function signLocal(message, privateBytes, version) {
 }
 
 export async function verifySignature(signature, message, publicKey, version, options) {
-  if (localEvaluation && version !== "3") throw new LocalCryptoUnavailable("This evaluation checks local Ed25519 seals only.");
+  if (localEvaluation && !localEvaluation.includes(version)) throw new LocalCryptoUnavailable("This signature type is unavailable in this evaluation.");
   const algorithm = signatureAlgorithm(version);
   if (signingKeyAlgorithm(publicKey) !== algorithm || signature.length !== signatureBytes(version)) return false;
   const bytes = decodeSigningKey(publicKey, "public");

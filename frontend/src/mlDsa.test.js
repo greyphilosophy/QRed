@@ -136,3 +136,49 @@ it.each(["validated-only", "misspelled"])("blocks ML-DSA before either provider 
   const classical = await strictKeys.generateSigningKeyPair("Ed25519");
   expect((await verify((await seal({ ...classical, content })).seals, classical.publicKey)).status).toBe("VALID");
 });
+
+// No second signature may reuse the first request's randomness. A failed
+// receipt signature must also stop, even after successfully signing a page.
+it.each(algorithms)("requests and clears fresh browser bytes for each bundled %s operation", async name => {
+  vi.stubGlobal("SubtleCrypto", undefined);
+  const random = vi.spyOn(crypto, "getRandomValues");
+  const keys = await generateSigningKeyPair(name);
+  const message = new TextEncoder().encode(content);
+  await withLocalSigner(keys, async signer => {
+    expect(random).toHaveBeenCalledOnce();
+    const signature = await signer.sign(message);
+    expect(random).toHaveBeenCalledTimes(2);
+    expect(await signer.sign(message)).not.toEqual(signature);
+    expect(random).toHaveBeenCalledTimes(3);
+    random.mockImplementationOnce(bytes => {
+      bytes.fill(13);
+      throw Error("private provider diagnostic");
+    });
+    await expect(signer.sign(message)).rejects.toThrow(/Secure randomness is unavailable/);
+    expect(random).toHaveBeenCalledTimes(4);
+  });
+  const buffers = random.mock.calls.map(([bytes]) => bytes);
+  expect(new Set(buffers).size).toBe(4);
+  for (const bytes of buffers) expect(bytes).toEqual(new Uint8Array(32));
+});
+
+it.each(["missing", "unavailable", "a different buffer", "unchanged"])(
+  "rejects bundled generation and signing when the source is %s, but verifies without it", async fault => {
+    vi.stubGlobal("SubtleCrypto", undefined);
+    const name = "ML-DSA-65";
+    const keys = await generateSigningKeyPair(name);
+    const { seals } = await createQRedSeals({ ...keys, content });
+    const random = vi.fn(bytes => {
+      if (fault === "unavailable") throw new Error("private provider diagnostic");
+      if (fault === "a different buffer") return new Uint8Array(bytes.length).fill(5);
+      return bytes;
+    });
+    vi.stubGlobal("crypto", { subtle: crypto.subtle, getRandomValues: fault === "missing" ? undefined : random });
+    await expect(generateSigningKeyPair(name)).rejects.toThrow(/Secure (key generation|randomness) is unavailable/);
+    await expect(createQRedSeals({ ...keys, content })).rejects.toThrow(/Secure randomness is unavailable/);
+    random.mockClear();
+    expect(await deriveSigningPublicKey(keys.privateKey)).toBe(keys.publicKey);
+    expect(await verifyQRedSeals(seals, keys.publicKey)).toMatchObject({ status: "VALID", content });
+    await expect(authenticateRegistry(registry, registryConfig)).resolves.toMatchObject({ authority: "qred" });
+    expect(random).not.toHaveBeenCalled();
+  });

@@ -1,11 +1,116 @@
 # Browser cryptography evaluation
 
-**QRed has no FIPS 140-3 validation.** This local build evaluates one way to
-use a Level 1 module for browser-only Ed25519 PDF signing and verification.
-Use fictional documents and disposable keys. Keep this build off public
-sites and separate from production origins, browser profiles and caches.
+**QRed has no FIPS 140-3 validation.** These two local evaluations keep
+cryptography in the browser. Use fictional documents and disposable keys.
+Keep both builds separate from production sites, browser profiles and caches.
+The [regular ML-DSA policy](COMPACT_SEALS_V3.md#browser-ml-dsa-providers)
+has no switch to enable either experiment.
 
-## What the certificate covers
+## ML-DSA entropy experiment
+
+**Decision.** Keep ML-DSA blocked in validated-only builds. The verifier
+can check public inputs without requesting signing randomness. That result
+does not establish compliance with the provider's operating conditions.
+
+[Certificate 5586](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5586)
+lists OpenSSL FIPS Provider 3.5.9. Its [security policy](https://csrc.nist.gov/CSRC/media/projects/cryptographic-module-validation-program/documents/security-policies/140sp5586.pdf)
+assigns the application responsibility for an SP 800-90B compliant source
+in sections 2.4 and 2.8. Table 3 omits this emulated AArch64 Linux guest.
+An approval indicator covers a completed service. It cannot establish
+the source of an imported key, entropy quality or platform eligibility.
+
+### What the browser checks
+
+The [exercise](../frontend/scripts/entropy/exercise.js) uses real QRed page
+records, a synthetic PDF and the signed issuer list. Each verification
+session runs in a new process in the browser. An [external caller](../frontend/scripts/entropy/provider.c)
+checks module identity, configuration, integrity, self-tests, imported
+key-pair consistency, service indicators and immediate verification of
+each new signature. Its [test wrappers](../frontend/scripts/entropy/source.c)
+observe entropy and nonce callbacks in the statically linked OpenSSL core.
+The separately loaded provider binary is unchanged.
+
+| Mode | Randomness policy | Expected evidence |
+| --- | --- | --- |
+| Public verification | Deny callbacks. Block import of private keys, signing and key generation. | SHA-256 and ML-DSA verify the page and exact-file receipt. Reject a changed year with recomputed framing, an altered PDF and an invalid issuer-list signature. |
+| Imported test seed | Deny callbacks. Select deterministic signing explicitly before use. | Reproduce the signature for fixed inputs. Cross-check the page with Web Crypto. Sign the PDF receipt. |
+| Generation and randomized signing controls | Start a fresh process for each operation with the source denied, then separately with guest randomness available. | Denied requests return no new key or signature. Positive controls observe a 384-bit seed request and a 48-byte guest response. These sizes do not measure entropy. |
+| Runtime boot | Block the browser random API in a separate context. | The guest fails to start. With the API available, observe one 32-byte request in the page realm during the run. |
+
+Browser fixture generation and cross-checks remain outside the candidate
+provider. The test uses Chromium's native ML-DSA support for both. The
+verifier imports no signing seed. The check covers the record and receipt
+APIs, not camera capture, printed pixels, registry synchronization or all
+other application features. The test disconnects after loading its assets.
+
+### Entropy provenance
+
+1. In Chromium 159.0.8154.6, [Blink](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/modules/crypto/crypto.cc#L76)
+   delegates to [crypto::RandBytes](https://github.com/chromium/chromium/blob/159.0.8154.6/crypto/random.cc#L19).
+   The [POSIX implementation](https://github.com/chromium/chromium/blob/159.0.8154.6/base/rand_util_posix.cc#L95-L141)
+   uses BoringSSL for this call. Its [generator](https://github.com/google/boringssl/blob/7968531b8f882e3ab4c38fac8d8674231f40442e/crypto/fipsmodule/rand/rand.cc.inc)
+   can draw on [Linux system randomness](https://github.com/google/boringssl/blob/7968531b8f882e3ab4c38fac8d8674231f40442e/crypto/rand/urandom.cc).
+   The exact build options and hardware source remain unverified.
+2. The [WASI adapter](https://github.com/pithings/unkernel/blob/8c60aa6/js/core/wasi.ts#L393)
+   passes browser bytes to the [guest kernel](https://github.com/pithings/unkernel/blob/8c60aa6/kernel/patches/linux/wasm-add-the-Wasm-WebAssembly-architecture.patch#L8514-L8523).
+   The kernel mixes a boot seed into its own generator. OpenSSL's positive
+   controls read guest system randomness through `getentropy`. The test
+   counts calls and sizes without recording bytes. It cannot observe all
+   workers, OS internals or browser-native key generation.
+3. [Web Crypto](https://www.w3.org/TR/webcrypto/#Crypto-method-getRandomValues)
+   supplies no minimum entropy guarantee. Establish the actual device
+   source, conditioning, health tests, generator chain and failure behavior
+   against [SP 800-90B](https://csrc.nist.gov/pubs/sp/800/90/b/final).
+   A phone model, an output sample and successful self-tests cannot fill
+   that gap. No entropy or private key is sent to a server.
+
+[FIPS 204](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf)
+allows deterministic signing and warns about side channels and faults.
+Repeating a message can repeat secret-dependent computations. An
+immediate signature check can catch incorrect output but cannot exclude
+timing leakage, browser co-tenants or faults that leave a valid signature.
+Keep that mode confined to test inputs. Before any signing deployment,
+document key generation and import, isolation, destruction and resistance
+to timing and fault attacks on the exact target.
+
+### Reproduce the ML-DSA checks
+
+Use the [development prerequisites](DEVELOPMENT.md), Chromium with native
+ML-DSA, GNU tar and a separate OpenSSL 3.5.9 source tree. The tested
+AArch64 cross-build used Debian GCC 14.2.0-19cross1 and glibc 2.41-11cross1.
+Set `QRED_TEST_CHROMIUM` to the reviewed Chromium executable to record its
+digest. Otherwise the runner uses Playwright’s default browser. Verify the source archive independently. The observed SHA-256
+was `603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a`.
+
+1. In that source tree run `./Configure linux-aarch64 enable-fips --cross-compile-prefix=aarch64-linux-gnu-`
+   and `make -j8 build_sw providers/fips.so`. Set `OPENSSL_BUILD` to its
+   absolute path. This experimental cross-build differs from the documented
+   installation procedure in section 11.1.
+2. Set `AARCH64_LIB` to the directory with the AArch64 loader, libc and libgcc.
+   Set `UNKERNEL_DIST` to the reviewed `dist` directory of
+   `unkernel@0.3.0-261211-8c60aa6`. Keep these inputs outside the checkout.
+3. From the repository root run the commands below. The [builder](../frontend/scripts/entropy/build.mjs)
+   pins the tested provider and runtime digests. On a mismatch investigate
+   the input or toolchain before relying on results.
+
+```sh
+bash frontend/scripts/entropy/build.sh
+timeout 180 python frontend/scripts/entropy/check.py
+```
+
+Keep `test-artifacts/browser-entropy/build.json` and `evidence.json`
+together. Require a clean revision for review. The [check](../frontend/scripts/entropy/check.py)
+serves only loopback and fails on unexpected network use. The reports
+are unsigned. Normal builds and CI do not download the guest or toolchain.
+
+The [CMVP Management Manual](https://csrc.nist.gov/projects/cryptographic-module-validation-program/cmvp-fips-140-3-management-manual)
+section 7.9 distinguishes user porting from vendor distribution. Establish
+which rules apply to the exact distribution, build, installation and
+environment. A passing browser test supplies no extension of certificate scope.
+
+## Ed25519 evaluation
+
+### What the Go certificate covers
 
 NIST lists the Go Cryptographic Module under
 [CMVP certificate 5247](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5247).
@@ -28,7 +133,7 @@ does not list WebAssembly. Bringing a key still requires a working module
 for signing and verification. The [regular ML-DSA settings](COMPACT_SEALS_V3.md#browser-ml-dsa-providers)
 are independent of this evaluation.
 
-## Build and run the checks
+### Build and run the Ed25519 checks
 
 Use the [development prerequisites](DEVELOPMENT.md) and a reviewed copy of
 the [Geomys Wasm toolchain](https://geomys.org/fips140-wasm). The
@@ -70,7 +175,7 @@ review. The local reports are unsigned. Neither report authorizes deployment.
 The build places generated files outside `frontend/build` and normal CI
 does not download the vendor toolchain.
 
-## Boundary and failure behavior
+### Go boundary and failure behavior
 
 The cryptographic boundary is the module described by the vendor. QRed,
 the browser, the worker bridge and the toolchain are outside it. The
@@ -99,11 +204,9 @@ test downloads when done.
 
 Leave deployment blocked until the operator can document the following.
 
-1. Ask Geomys to confirm whether certificate 5247 applies to the exact
-   toolchain revision, unmodified archive, separate indicator caller,
-   single-use worker startup and proposed browser, OS and hardware. Request
-   the supported indicator interface and any porting or update restrictions.
-   Resolve uncertainties with a CMVP-accredited lab or the accepting agency.
+1. Document the certificate, toolchain, unmodified module, caller,
+   indicator interface, startup and supported browser, OS and hardware.
+   Evaluate porting and update restrictions for the actual deployment.
 2. Establish a managed environment that enforces that configuration. Record
    source and artifact provenance, protect delivery and cached updates,
    reject unsupported environments and repeat the checks after changes.

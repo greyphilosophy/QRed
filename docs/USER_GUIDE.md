@@ -54,13 +54,19 @@ Choose **Use a private key · offline** before opening the PDF.
 
 Existing ML-DSA keys work across supported browsers. QRed uses the browser’s
 built-in cryptography when available and includes an offline fallback.
+If you see **Secure randomness is unavailable**, key creation or signing
+stopped. Keep your existing key and retry in a supported browser. A failed
+receipt signature prevents the PDF download. You can still verify with a
+public key if the verifier is available.
+
 If you see **ML-DSA is unavailable**, this installation requires a
 [validated provider](COMPACT_SEALS_V3.md#require-a-validated-ml-dsa-provider).
 It cannot sign or check ML-DSA records or authenticate QRed’s issuer list.
 
-If the page says **Evaluation only**, use fictional files and disposable
-Ed25519 keys. See the [evaluation limits](BROWSER_CRYPTO.md).
 Keep your key. Generating a new one cannot resolve that restriction.
+
+Use only fictional data and disposable keys in a build marked
+**Evaluation only**. See the [evaluation limits](BROWSER_CRYPTO.md).
 
 To reuse a new key, choose **Save private key** before leaving the page.
 QRed cannot recover it. **Keep the unencrypted file secret.** Anyone with

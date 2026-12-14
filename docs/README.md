@@ -59,7 +59,7 @@ separately. Historical reports describe earlier work.
 ### Security
 
 - [docs/ACCOUNT_ATTESTATION.md](ACCOUNT_ATTESTATION.md) — Account setup, trust, session protocol and troubleshooting
-- [docs/BROWSER_CRYPTO.md](BROWSER_CRYPTO.md) — Offline Ed25519 module evaluation and deployment evidence
+- [docs/BROWSER_CRYPTO.md](BROWSER_CRYPTO.md) — Offline Ed25519 and ML-DSA evaluations, entropy and deployment evidence
 - [docs/EXTERNAL_KEYS.md](EXTERNAL_KEYS.md) — Optional public key lookup, trust limits and provider integration
 - [docs/GOOGLE_ATTESTATION.md](GOOGLE_ATTESTATION.md) — Google sign-in configuration and compatibility
 - [docs/LICENSING_AND_COMPATIBILITY.md](LICENSING_AND_COMPATIBILITY.md) — licensing and compatibility

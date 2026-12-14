@@ -230,7 +230,7 @@
         "BR-04"
       ],
       "path": "docs/BROWSER_CRYPTO.md",
-      "limitation": "The offline browser evaluation checks the integration. It cannot establish certificate applicability or key provenance."
+      "limitation": "Offline browser tests check service use, entropy failures and verification. Device entropy quality, key provenance and validation coverage remain unestablished."
     },
     {
       "requirements": [

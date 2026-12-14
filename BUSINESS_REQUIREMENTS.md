@@ -56,6 +56,11 @@ algorithm offline on older browsers. A deployment that requires a validated
 ML-DSA provider must block these operations without documented coverage,
 including authentication of cached issuer lists.
 
+Request fresh randomness for bundled ML-DSA key generation and each signature.
+Stop the operation on failure. Never cache random bytes for a later request,
+retry with a different provider or switch to deterministic signing on failure.
+Verification with a public key must remain independent of signing randomness.
+
 Keep the [browser module evaluation](docs/BROWSER_CRYPTO.md) separate from
 deployment. Stop local signing and verification on missing service evidence.
 A provider failure cannot establish document tampering or authenticity.

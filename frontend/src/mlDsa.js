@@ -29,6 +29,18 @@ async function nativeOperation(operation) {
   }
 }
 
+function freshRandomBytes(length) {
+  const bytes = new Uint8Array(length);
+  try {
+    if (globalThis.crypto.getRandomValues(bytes) !== bytes || bytes.length !== length ||
+        bytes.reduce((bits, byte) => bits | byte, 0) === 0) throw new Error();
+    return bytes;
+  } catch {
+    if (bytes.byteLength) bytes.fill(0);
+    throw new LocalCryptoUnavailable("Secure randomness is unavailable. Try again in a supported browser.");
+  }
+}
+
 export async function generateMlDsaKeys(name) {
   const subtle = webCrypto(name, "generateKey", "exportKey");
   if (subtle) return nativeOperation(async () => {
@@ -38,7 +50,7 @@ export async function generateMlDsaKeys(name) {
     return { publicKey, seed };
   });
   const scheme = schemes.get(name);
-  const seed = crypto.getRandomValues(new Uint8Array(scheme.lengths.seed));
+  const seed = freshRandomBytes(scheme.lengths.seed);
   try {
     const { publicKey, secretKey } = scheme.keygen(seed);
     secretKey.fill(0);
@@ -61,7 +73,15 @@ export async function importMlDsaSigner(name, seed) {
   });
   const scheme = schemes.get(name);
   const { publicKey, secretKey } = scheme.keygen(seed);
-  return { publicKey, sign: message => scheme.sign(message, secretKey), dispose: () => secretKey.fill(0) };
+  return {
+    publicKey,
+    sign(message) {
+      const extraEntropy = freshRandomBytes(scheme.lengths.signRand);
+      try { return scheme.sign(message, secretKey, { extraEntropy }); }
+      finally { extraEntropy.fill(0); }
+    },
+    dispose: () => secretKey.fill(0),
+  };
 }
 
 export async function verifyMlDsa(name, signature, message, publicKey) {

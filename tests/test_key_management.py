@@ -219,6 +219,60 @@ class TestKeyGenerationImportAndSignatureVerification:
         expect(page.get_by_role("heading", name="INVALID", exact=True)).to_be_visible()
         guard.assert_quiet()
 
+    def test_ml_dsa_randomness_failure_stops_pdf_download(self, context, simple_pdf_path, tmp_path):
+        """A signed page is insufficient when randomness fails for the final receipt."""
+        guard = OfflineNetworkGuard(context)
+        page = context.new_page()
+        page.goto(BASE_URL, wait_until="networkidle")
+        prepare_text_for_offline(page)
+        wait_for_offline_resources(page, pdf=True)
+        show_sealer(page)
+        guard.block()
+        page.get_by_role("button", name="Private key (offline)", exact=True).click()
+        page.get_by_label("New key algorithm", exact=True).select_option("ML-DSA-44")
+        generate = page.get_by_role("button", name="Generate key pair", exact=True)
+        generate.click()
+        status = page.locator("#signing-key-status")
+        expect(status).to_contain_text("Key pair generated.")
+        key = tmp_path / "qred-ml-dsa-44-private-key.txt"
+        with page.expect_download() as saved:
+            page.get_by_role("button", name="Save private key", exact=True).click()
+        saved.value.save_as(key)
+        page.get_by_role("button", name="Finish & clear", exact=True).click()
+        show_sealer(page)
+        page.get_by_role("button", name="Private key (offline)", exact=True).click()
+        page.get_by_label("New key algorithm", exact=True).select_option("ML-DSA-44")
+        downloads = []
+        page.on("download", lambda _: downloads.append(True))
+        page.evaluate("""() => {
+            const supports = SubtleCrypto.supports?.bind(SubtleCrypto);
+            SubtleCrypto.supports = (op, name) => name === "ML-DSA-44" ? false : supports?.(op, name);
+            const source = crypto.getRandomValues.bind(crypto);
+            window.allowedRequests = 0;
+            window.requests = 0;
+            crypto.getRandomValues = bytes => {
+                if (bytes.length === 32 && ++window.requests > window.allowedRequests) {
+                    throw Error("private source diagnostic");
+                }
+                return source(bytes);
+            };
+        }""")
+        generate.click()
+        expect(status).to_contain_text("Secure randomness is unavailable")
+        expect(page.get_by_label("Private Key", exact=True)).to_have_value("")
+        page.get_by_label("Open private key file", exact=True).set_input_files(key)
+        expect(status).to_contain_text("Private key opened.")
+        assert page.evaluate("window.requests") == 1
+        page.get_by_label("Open PDF", exact=True).set_input_files(simple_pdf_path)
+        page.evaluate("window.requests = 0; window.allowedRequests = 1")
+        page.get_by_role("button", name="Seal and save PDF", exact=True).click()
+        result = page.locator("#stamp-result")
+        expect(result).to_contain_text("Secure randomness is unavailable", timeout=60000)
+        expect(result).not_to_contain_text("private source diagnostic")
+        assert page.evaluate("window.requests") == 2
+        assert not downloads
+        guard.assert_quiet()
+
     def test_seal_with_custom_private_key(self, page: Page, simple_pdf_path: str):
         """Seal using a user-provided private key (not from server)."""
         sealed, seal_result = _upload_and_seal(
