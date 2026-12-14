@@ -80,3 +80,15 @@
 @media (prefers-reduced-motion: reduce) {
   .seal-progress-panel h3::before { animation: none; }
 }
+
+.seal-key-start-actions .seal-movement-toggle {
+  display: flex; align-items: center; gap: .55rem; min-height: 44px; cursor: pointer;
+  color: var(--seal-muted); font-size: .875rem; font-weight: 500;
+}
+.seal-movement-toggle input { margin: 0; width: 1.125rem; height: 1.125rem; accent-color: var(--seal-action); }
+.pdf-seal-form .seal-movement-pad {
+  min-height: 7rem; padding: .75rem; border: 1px dashed var(--seal-action); border-radius: 12px;
+  background: var(--seal-soft); color: var(--seal-action); font: inherit; font-size: .9rem; font-weight: 650;
+  cursor: crosshair; touch-action: none; user-select: none;
+}
+.pdf-seal-form .seal-movement-pad:active { border-style: solid; }

@@ -2,7 +2,7 @@ import { sha256 as sha256Sync } from "@noble/hashes/sha2.js";
 import { ED25519, isLocalSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
 import { isSealIdentifier, MAX_ISSUER_DID_BYTES } from "./registry/identifiers.js";
 import { decodeIdentity, encodeIdentity } from "./identityCodec.js";
-import { bytesToHex, concatenate, decodeBase64Url, encodeBase64Url, hexToBytes, strictUtf8, utf8 } from "./byteCodec.js";
+import { bytesToHex, concatenate, decodeBase64Url, encodeBase64Url, hexToBytes, signedContentBytes, strictUtf8, utf8 } from "./byteCodec.js";
 
 export { bytesEqual, bytesToHex, concatenate, decodeBase64Url, encodeBase64Url, hexToBytes,
   sha256, signedContentBytes, strictUtf8, utf8 } from "./byteCodec.js";
@@ -44,6 +44,14 @@ function pageVersion(bytes, type, firstByte = 81) {
 }
 
 const DOCUMENT_CHUNK_MAGIC = new Uint8Array([81, 82, 68, 53]); // QRD5: compressed document, signed pages inside
+
+// The signature domain binds the local version and its algorithm. Compression
+// and chunk boundaries are transport details outside the signed page body.
+export function sealSignatureMessage(metadata, content) {
+  const version = metadata.version ?? "3";
+  if (!isLocalSealVersion(version)) throw new Error("Unsupported local signature version");
+  return concatenate([utf8.encode(`QRed signed document v${version}\0`), encodeMetadata(metadata), signedContentBytes(content)]);
+}
 
 export function encodeMetadata(metadata) {
   const { timestamp, key_id: keyId, pdf = false, page_number: pageNumber, page_count: pageCount } = metadata;

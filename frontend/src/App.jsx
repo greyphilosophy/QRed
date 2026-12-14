@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { mlDsaRestriction } from "./mlDsa.js";
 import { QrScanner } from "./QrScanner.jsx";
 import { PdfSealForm } from "./PdfSealForm.jsx";
 import { SealVerification, useSealVerification } from "./SealVerification.jsx";
@@ -117,6 +118,7 @@ function App() {
       </div>
     </header>
     <div className="qred-shell">
+      {mlDsaRestriction && <p role="status">{mlDsaRestriction}</p>}
       {route !== "home" && <button type="button" className="qred-back" onClick={back}><AppIcon name="back" />Back</button>}
 
       <section data-qred-view="home" hidden={route !== "home"} className="qred-home">

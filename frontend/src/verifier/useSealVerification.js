@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { localEvaluation } from "../localCrypto.js";
 import { rememberedKeyFor } from "../personal/rememberedKeys.js";
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
 import { isPaperFile } from "./fileTypes.js";
@@ -111,6 +112,7 @@ export function useSealVerification() {
   }, [clear]);
 
   useEffect(() => {
+    if (localEvaluation) return;
     let cancelled = false;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);

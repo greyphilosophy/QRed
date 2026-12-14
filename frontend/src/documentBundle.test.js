@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { LocalCryptoUnavailable } from "./localCryptoError.js";
+import * as signing from "./signingKeys.js";
 import { signAsync } from "@noble/ed25519";
 import { createDocumentBundle, decodeDocumentBundle } from "./documentBundle.js";
 import { createQRedSeals } from "./qredSealer.js";
@@ -67,6 +69,12 @@ it("supports one document code and still requires the correct trusted key", asyn
   expect(await verifyQRedSeals(bundle.seals)).toMatchObject({ status: "UNVERIFIED", pages: [{ signature_valid: false }] });
   expect(await verifyQRedSeals(bundle.seals, "invalid key")).toMatchObject({ status: "INVALID", pages: [{ status: "INVALID" }] });
 });
+it("applies a verifier's page budget before decoding even the first bundled record", async () => {
+  // The header advertises 65 pages but has no valid record. A late limit would enter the record decoder.
+  const packet = Uint8Array.of(0, 0, 65, 0);
+  await expect(decodeDocumentBundle(packet, 64)).rejects.toThrow("Too many bundled pages");
+  await expect(decodeDocumentBundle(packet)).rejects.toThrow("Truncated document bundle");
+});
 it("rejects altered, conflicting and mixed document pieces", async () => {
   const bundle = await createDocumentBundle(await makePages());
   const changed = qrPayloadBytes(bundle.seals[0]); changed[changed.length - 1] ^= 1;
@@ -134,5 +142,17 @@ it("reads individual old and bundled seals from a close-up with no page corners"
     expect(decodePhoto({ data, width, height: width }, { returnPayload: true, sealOnly: true, onStage: stage => stages.push(stage.stage) }))
       .toEqual({ status: "found", text: seal });
     expect(stages).toEqual(["ordinary-qr"]);
+  }
+});
+
+it("reports a provider failure separately from a rejected signature in a document bundle", async () => {
+  const bundle = await createDocumentBundle(await makePages(2, "Fictional page."));
+  const verify = vi.spyOn(signing, "verifySignature").mockRejectedValueOnce(new LocalCryptoUnavailable("Service unavailable"));
+  try {
+    expect(await verifyQRedSeals(bundle.seals, keys.publicKey)).toMatchObject({
+      status: "ERROR", error_message: "Service unavailable", pages: [{ status: "ERROR", signature_valid: false }, { status: "VALID" }],
+    });
+  } finally {
+    verify.mockRestore();
   }
 });

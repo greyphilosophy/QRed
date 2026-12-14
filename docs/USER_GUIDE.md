@@ -45,12 +45,38 @@ Choose **Use a private key · offline** before opening the PDF.
   QRed detects the algorithm and derives the public key.
 - **New key.** Select **New key algorithm**, then **Generate key pair**.
   Changing the selector alone keeps your current key.
+- **Optional input.** Before generating, check **Add movement (optional)**.
+  Drag, tap or focus the pad and press Space. Uncheck to discard. QRed uses
+  the input locally for one attempt. The pad cannot replace secure browser
+  randomness or measure key strength.
+
+If you distrust the device, avoid creating or opening private keys on it.
+QRed cannot check how an imported key was generated.
 
 | Algorithm | When to use it |
 | --- | --- |
 | Ed25519 (default) | Smallest seals. Supports GitHub and GitLab publication. |
 | ML-DSA-44 | Compact post-quantum option. A short page may fit one code. |
 | ML-DSA-65 | Higher post-quantum security category. Always needs multiple codes. Use automatic placement or **Separate seal pages**. |
+
+Existing ML-DSA keys work across supported browsers. QRed uses the browser’s
+built-in cryptography when available and includes an offline fallback.
+If you see **Secure randomness is unavailable**, key creation or signing
+stopped. Keep your existing key and retry in a supported browser. A failed
+receipt signature prevents the PDF download. You can still verify with a
+public key if the verifier is available.
+
+If you see **ML-DSA is unavailable**, this installation requires a
+[validated provider](COMPACT_SEALS_V3.md#require-a-validated-ml-dsa-provider).
+It cannot sign or check ML-DSA records or authenticate QRed’s issuer list.
+
+Keep your key. Generating a new one cannot resolve that restriction.
+
+Use only fictional data and disposable keys in a build marked
+**Evaluation only**. See the [evaluation limits](BROWSER_CRYPTO.md).
+The [single-file offline verifier](BROWSER_CRYPTO.md#single-file-offline-verifier)
+checks Ed25519 signatures and SHA-256 digests with public inputs. Its PDF
+receipt check leaves individual page seals and visible text unchecked.
 
 To reuse a new key, choose **Save private key** before leaving the page.
 QRed cannot recover it. **Keep the unencrypted file secret.** Anyone with

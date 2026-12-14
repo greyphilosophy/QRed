@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>QRed · Level 1 technical evidence</title>
+<style>
+*{box-sizing:border-box}body{color:#172d40;background:#edf2f5;font:1rem/1.52 system-ui,sans-serif;margin:0}
+main{max-width:62rem;margin:1rem auto;background:white;padding:clamp(1rem,4vw,3rem);border-top:.4rem solid #0b675f}
+header{display:flex;justify-content:space-between;gap:1rem;font-size:.91rem;flex-wrap:wrap;font-weight:700;color:#08655b}
+h1{font-size:clamp(1.8rem,4vw,2.4rem);letter-spacing:-.04em;line-height:1.13;margin-bottom:.7rem}
+h2{border-top:1px solid #c5d0da;padding-top:1rem;margin-top:1.65rem;line-height:1.23;letter-spacing:-.02em}
+h3{margin-bottom:.25rem;font-size:1.1rem}a{color:#005e65;text-underline-offset:.14rem}a.go{display:inline-block;background:#08655b;color:white;padding:.6rem 1rem;border-radius:.5rem;text-decoration:none;font-weight:650}
+p,ol,ul{margin:.4rem 0 1rem}li{margin-bottom:.55rem}.notice{background:#fff4dc;border-left:4px solid #a6690d;padding:.8rem 1rem}
+table{width:100%;text-align:left;border-collapse:collapse;font-size:.93rem;margin-bottom:.9rem}td,th{padding:.52rem;border-bottom:1px solid #d9e2ea;vertical-align:top;overflow-wrap:anywhere}th{background:#e7eff3}td:first-child{font-weight:600;width:26%}
+code{overflow-wrap:anywhere;font: .9em/1.35 ui-monospace,monospace}small{font-size:.88rem;color:#42576b}
+dl{display:grid;grid-template-columns:minmax(6rem,20%) minmax(0,1fr);gap:.4rem .8rem}dt{font-weight:650}dd{margin:0}
+label{display:block;font-weight:600}textarea{width:100%;font:inherit;margin:.2rem 0 .65rem;border:1px solid #8ca0af;border-radius:4px;resize:vertical}
+@media(max-width:36rem){th,td{font-size:.84rem;padding:.36rem}dl{display:block}dd{margin-bottom:.65rem}}
+@media print{body{background:white;font-size:10pt}main{padding:0;margin:0;max-width:none}table{font-size:9pt}h2,h3,label{break-after:avoid}tr,textarea{break-inside:avoid}.page{break-before:page;border:0;padding-top:0}a.go{color:#08655b;background:white;padding:0}}
+</style>
+</head>
+<body>
+<main>
+<header><span>QRed / Security engineering</span><span>FIPS 140-3 · Level 1 · @@DATE@@</span></header>
+<h1>Offline verification evidence</h1>
+<p class="notice"><strong>Technical review only. Deployment remains on hold.</strong> QRed has no FIPS 140-3 certificate. This file records integration tests for two public services. It grants no authority to use this build in a regulated workflow.</p>
+<p>All @@COUNT@@ recorded browser runs passed @@CASES@@ input cases and @@FAULTS@@ failure controls each. The tests used fictional data, software browsers and no physical documents. No external requests were observed during verification.</p>
+<p><a class="go" href="QRed-Offline-Verifier.html">Open the offline verifier</a> &nbsp; <a href="SHA256SUMS.txt">File digests</a> &nbsp; <a href="build.json">Build record</a> &nbsp; <a href="#review">Review worksheet</a></p>
+<dl><dt>Revision</dt><dd><code>@@COMMIT@@</code> · clean build</dd>
+<dt>HTML SHA-256</dt><dd><code>@@HTML@@</code></dd>
+<dt>Wasm SHA-256</dt><dd><code>@@WASM@@</code></dd></dl>
+<h2>Replay the checks without a connection</h2>
+<ol>
+<li>Authenticate the package against an independently trusted copy or digest before opening executable content. Extract the ZIP, disconnect and use a fresh browser profile without extensions. Open the verifier in a full browser. If local workers or startup checks fail, stop.</li>
+<li>Wait for <strong>Ready offline</strong>. Open <strong>Module and startup evidence</strong> and choose <strong>Save startup report</strong>. Compare its Wasm digest with the value above. The report excludes your documents, filenames, keys and results.</li>
+<li>Use the files in <strong>examples</strong> for the checks below. These keys have no real issuer. For any future authorized use, obtain the full public key independently, confirm its fingerprint and verify current authority. An eight-byte key reference alone is insufficient. Never select a private key.</li>
+</ol>
+<table>
+<thead><tr><th>Check</th><th>Files to choose</th><th>Expected result</th></tr></thead>
+<tbody>
+<tr><td>QRed PDF receipt</td><td>public-key.txt and example.pdf</td><td>The Ed25519 receipt covers the reconstructed PDF bytes. This check omits page scanning and page count.</td></tr>
+<tr><td>QRed seal or bundle</td><td>public-key.txt and page-seal.txt</td><td>The printed page’s signed record verifies separately.</td></tr>
+<tr><td>Changed year</td><td>test-public.txt with year.txt, then changed-year.txt</td><td>The original verifies. Changing 2027 to 2022 fails.</td></tr>
+<tr><td>Page coverage</td><td>test-public.txt with bundle.txt, page-two.txt and wrong-root.txt in turn</td><td>Three ordered records pass. One page gives a partial result. An inconsistent signed root fails.</td></tr>
+<tr><td>Fragment integrity</td><td>test-public.txt with multipart.txt and changed-part.txt</td><td>Reversed fragments pass. An altered fragment fails.</td></tr>
+<tr><td>Detached Ed25519</td><td>test-public.txt and abc.txt. Paste the contents of signature.txt.</td><td>The exact three input bytes verify.</td></tr>
+<tr><td>SHA-256 file digest</td><td>abc.txt with the digest below, then change its last digit.</td><td>Match, then mismatch. A digest alone gives no signer identity.</td></tr>
+</tbody></table>
+<small>SHA-256 of abc.txt · <code>ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad</code></small>
+<h2 class="page">What actually ran</h2>
+<table><thead><tr><th>Engine and report</th><th>Test host</th><th>Network controls</th><th>Result</th></tr></thead><tbody>@@RUNS@@</tbody></table>
+<p>Each report records the test driver version, UTC time, requested operations with accepted service indicators, expected rejections and injected faults. <code>failed</code> in a negative input case means the verifier rejected it as required. The test harness blocks browser signature verification and permits Web Crypto hashing only for the initial binary check.</p>
+<p>Playwright’s WebKit offline switch blocks local file navigation on the test host. WebKit used request interception and the same restrictive content policy. All runs opened a local file with embedded worker code. Browser interception does not measure unrelated system traffic.</p>
+<h3>Module and boundary</h3>
+<p>Geomys Go Cryptographic Module v1.0.1 · CMVP 5247. The reviewed boundary is the vendor’s cryptographic module inside Wasm. The Go caller, worker bridge, HTML, browser, operating system, public-point screening and QRed parsers are outside. One worker handles one request in strict mode. Each operation resets and reads the approved-service indicator on the same goroutine.</p>
+<table><thead><tr><th>In scope</th><th>Service and input</th><th>Evidence and interpretation</th></tr></thead><tbody>
+<tr><td>Ed25519</td><td>Pure EdDSA SigVer via Go ed25519.Verify. Public key, message and signature.</td><td>RFC 8032 §7.1 test 1 and a changed message at startup. A valid service can return false. Only an affirmative verification establishes a signature match.</td></tr>
+<tr><td>SHA-256</td><td>SHA2-256 via Go sha256.Sum256. Full file, public key, packet, ordered tree or reconstructed PDF.</td><td>Known answer for abc and comparison failures. Ed25519 handles its own internal hashing. QRed does not prehash detached messages.</td></tr>
+</tbody></table>
+<p>The module policy lists EdDSA SigVer and SHA2-256 in §2.5 and service indicators in §4.3. The loader passes the instance, module and original bytes to Go as specified in §11.1. JavaScript screens invalid public points. Web Crypto checks the embedded binary against its bundled digest before startup. Neither check authenticates the distributor.</p>
+<h3>Failure handling and exclusions</h3>
+<p>A missing approval, changed mode, wrong version, corrupted integrity record, failed startup vector or failed binary pin stops the session without a positive result. Reopen an independently verified copy. An ordinary mismatch only invalidates the current check. Changing an input clears the previous verdict.</p>
+<p>The verifier excludes key generation, private-key derivation, signing, ML-DSA, account receipts, registry and network trust, camera scanning, OCR and visible document comparison. No user movement or entropy estimate is credited. The browser and Go runtime can still require system randomness for startup. No claim covers key strength or origin.</p>
+<h2 class="page">Level 1 review matrix</h2>
+<p>These are review questions aligned to the FIPS 140-3 security areas and ISO/IEC 19790 clause 7. They do not constitute a module validation or a laboratory test report.</p>
+<table><thead><tr><th>Security area</th><th>Evidence in this package</th><th>Before reliance</th></tr></thead><tbody>
+<tr><td>7.2 Module specification</td><td>Scope, boundary, module ZIP digest, Wasm hash and build settings.</td><td>Reconfirm certificate status, scope and caveats for the selected deployment.</td></tr>
+<tr><td>7.3 Interfaces</td><td>Only digest and verify requests. Output types, modes and indicators are checked. Private operation probes return no service response.</td><td>Review browser isolation, caller overlay, library access and the complete data flow.</td></tr>
+<tr><td>7.4 Roles and services</td><td>Implicit Crypto Officer role per vendor policy. Public checks only. No operator credentials.</td><td>Assign an accountable operator and document the relying organization’s access rules.</td></tr>
+<tr><td>7.5 Software security</td><td>Frozen module comparison, strict startup, worker isolation, changed digest and valid-Wasm integrity controls.</td><td>Authenticate the delivered HTML and updates independently. Check the complete build chain.</td></tr>
+<tr><td>7.6 Operating environment</td><td>Recorded engine, version, OS and architecture. No tested configuration is asserted to match Table 3.</td><td>Match the whole environment or document an applicable permitted port and its limits.</td></tr>
+<tr><td>7.7 Physical security</td><td>Software boundary. No physical tamper tests.</td><td>Review applicability under the policy. Protect the host separately.</td></tr>
+<tr><td>7.8 Non-invasive security</td><td>No independent leakage testing or resistance claim.</td><td>Review policy applicability and browser isolation risks.</td></tr>
+<tr><td>7.9 Sensitive parameters</td><td>Public inputs only in the verifier. Workers terminate. No application key store or entropy cache.</td><td>Confirm key provenance, replacement and revocation. Handle document privacy and browser-managed copies.</td></tr>
+<tr><td>7.10 Self-tests</td><td>Module startup and integrity control plus independent positive and negative application vectors.</td><td>Repeat on target. Preserve failure records. Application checks cannot replace module self-tests.</td></tr>
+<tr><td>7.11 Life-cycle assurance</td><td>Clean revision, lockfile hash, repeated local build, allowlisted sources and file manifest.</td><td>Control distribution, dependency review, rollback, patch approval and retesting.</td></tr>
+<tr><td>7.12 Other attacks</td><td>Weak key, malformed input, wrong root, altered bytes, duplicate pieces and stale result controls.</td><td>Review endpoint compromise, malicious extensions, resource exhaustion and threats outside this test set.</td></tr>
+</tbody></table>
+<h3>How to read the provenance</h3>
+<p>Go 1.26.7 with GOFIPS140=v1.0.1, js/wasm and the verifyonly caller. All @@MODULEFILES@@ files in the selected module tree matched the frozen ZIP. Its SHA-256 is <code>@@ARCHIVE@@</code>. The build compared @@TOOLFILES@@ archived toolchain files. This comparison does not attest to the bootstrap compiler, extra generated files or the toolchain supplier’s support for this use.</p>
+<p><a href="build.json">Build metadata</a> includes source and binary digests. <a href="fixtures.json">Example digests</a> bind the public examples to the reports. The separate <a href="fixture-origin.json">fixture run</a> exercised a signing-capable browser build to create the fictional PDF. Its capabilities are excluded from this verifier.</p>
+<h2 class="page" id="review">Target environment worksheet</h2>
+<p>Complete locally with non-sensitive details, then use the browser’s Print command to retain a copy. The fields do not submit or save data. Attach the startup report and evidence from the target. Avoid identifiers, document content and key material.</p>
+<p>Security policy Table 3 lists Safari 26 on a 2022 M2 MacBook Air with macOS 26, and Chrome 150, Edge 148 or Firefox 152 on Windows 11 with a Lenovo ThinkPad L13 Gen 2 and Intel Core i3-1115G4. A browser family or user-agent string cannot establish that match. Keep devices patched.</p>
+<p>For a different configuration, document compatibility and the permitted recompilation method under CMVP Management Manual §7.9.2 and footnote 5. A user assessment covers its own use. CMVP provides no assurance of correct operation on an unlisted platform. This evidence makes no port affirmation.</p>
+<label>Device model, processor, OS build, browser and version<textarea autocomplete="off" rows="2"></textarea></label>
+<label>Table 3 match or applicable port rationale and evidence<textarea autocomplete="off" rows="3"></textarea></label>
+<label>Trusted release source, hash comparison and update controls<textarea autocomplete="off" rows="2"></textarea></label>
+<label>Offline replay results, service evidence and key trust procedure<textarea autocomplete="off" rows="3"></textarea></label>
+<label>Outstanding risks, reviewer role, date and decision<textarea autocomplete="off" rows="2"></textarea></label>
+<h3>Reference material</h3>
+<p>All checks above work locally. The following references require a connection. Recheck the live certificate before reliance.</p>
+<ul>
+<li><a href="https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5247">CMVP certificate 5247</a> and <a href="https://csrc.nist.gov/CSRC/media/projects/cryptographic-module-validation-program/documents/security-policies/140sp5247.pdf">security policy</a>, Table 3 and §§2.5, 4.3 and 11.1</li>
+<li><a href="https://csrc.nist.gov/projects/cryptographic-module-validation-program/cmvp-fips-140-3-management-manual">Management Manual</a> v2.8, §7.9 and <a href="https://csrc.nist.gov/projects/cryptographic-module-validation-program/faqs">CMVP FAQ P-17</a></li>
+<li><a href="https://csrc.nist.gov/pubs/fips/140-3/final">FIPS 140-3</a>, <a href="https://csrc.nist.gov/pubs/fips/186-5/final">FIPS 186-5</a>, <a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a> and <a href="https://www.rfc-editor.org/rfc/rfc8032#section-7.1">RFC 8032</a></li>
+<li><a href="https://github.com/greyphilosophy/QRed/blob/@@COMMIT@@/docs/BROWSER_CRYPTO.md#single-file-offline-verifier">Rebuild instructions and source</a> · <a href="https://github.com/geomys/go/blob/6e72b6add272ab1062a39d73026dd81ab87e2c94/.github/README.md">Toolchain scope</a></li>
+</ul>
+</main>
+</body>
+</html>

@@ -8,6 +8,9 @@ import { createSealingAttempt } from "./pdf/sealingAttempt.js";
 import { PdfToolsLoadError } from "./pdf/loadPdfTools.js";
 import { usePreparedAccountSeal } from "./pdf/usePreparedAccountSeal.js";
 import { normalizeSigningKey } from "./signingKeys.js";
+import { localSigningOnly } from "./signingPolicy.js";
+import { GenerateKey } from "./GenerateKey.jsx";
+import { mlDsaRestriction } from "./mlDsa.js";
 import { ED25519, localSealVersion, ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
 import { planNativeLookup, supportedDidMethods } from "./external/providers.js";
 import { useSigningKeys } from "./useSigningKeys.js";
@@ -72,7 +75,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
   const authenticating = phase === "authenticating";
   const cancelling = phase === "cancelling";
   const [progress, setProgress] = useState(null);
-  const [method, setMethod] = useState(null);
+  const [method, setMethod] = useState(localSigningOnly ? "private-key" : null);
   const version = method === "private-key" ? localSealVersion(keys.algorithm ?? ED25519) : "4";
   const { reason: manualLimit, conflicts } = manualPlacement(version, pageLayouts);
   const [checkingAccount, setCheckingAccount] = useState(false);
@@ -328,11 +331,11 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
         {loading
           ? <p className="sealing-method-selected">Sealing method: {method === "private-key" ? "Private key (offline)" : provider.label + " login"}</p>
           : <fieldset className="sealing-methods">
-            <legend>Sign in to seal</legend>
-            <p className="seal-auth-copy">Account sealing sends page and finished-file fingerprints to QRed. Your account name and email are readable in the seals.</p>
-            {!file && <p className="seal-auth-copy">Choose a PDF to enable sign-in, or use a private key offline.</p>}
+            <legend>{localSigningOnly ? "Offline signing" : "Sign in to seal"}</legend>
+            {!localSigningOnly && <p className="seal-auth-copy">Account sealing sends page and finished-file fingerprints to QRed. Your account name and email are readable in the seals.</p>}
+            {!localSigningOnly && !file && <p className="seal-auth-copy">Choose a PDF to enable sign-in, or use a private key offline.</p>}
             <div className="sealing-method-grid">
-              {Object.entries(AUTH_PROVIDERS).map(([id, account]) => {
+              {!localSigningOnly && Object.entries(AUTH_PROVIDERS).map(([id, account]) => {
                 const session = accountPreparation.prepared?.sessions?.[id];
                 const usable = active && method !== "private-key" && file && !loading && !keys.busy && session &&
                   Date.now() < session.startedAt + ACCOUNT_SESSION_SECONDS * 1000 - 10000;
@@ -398,7 +401,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           <select id="signing-algorithm" disabled={keys.busy || loading} value={keys.newAlgorithm}
             onChange={event => keys.setNewAlgorithm(event.target.value)} aria-describedby="signing-algorithm-help">
             <option value={ED25519}>Ed25519 · Compact</option>
-            <optgroup label="Post-quantum">
+            <optgroup label="Post-quantum" disabled={!!mlDsaRestriction}>
               <option value={ML_DSA_44}>ML-DSA-44 · Smaller signatures</option>
               <option value={ML_DSA_65}>ML-DSA-65 · Higher security</option>
             </optgroup>
@@ -411,9 +414,8 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
             {keys.algorithm && keys.newAlgorithm !== keys.algorithm &&
               `Your current key still uses ${keys.algorithm}. Generate a new pair to switch algorithms.`}
           </small>
-          <button type="button" className="seal-secondary-action" onClick={keys.generate} disabled={keys.busy || loading}>
-            {keys.busy ? "Preparing keys..." : "Generate key pair"}
-          </button>
+          {active && <GenerateKey key={keys.newAlgorithm} algorithm={keys.newAlgorithm}
+            generate={keys.generate} busy={keys.busy} disabled={keys.busy || loading} />}
         </div>
         <label className="seal-key-label" htmlFor="signing-private-key">Private Key</label>
         <input
@@ -429,7 +431,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           spellCheck={false}
           disabled={keys.busy || loading}
         />
-        <small id="private-key-help" className="seal-key-help">Keep secret. Raw 32-byte Ed25519 seed in Base64 or Base64URL, or a QRed ML-DSA-44 or ML-DSA-65 private key including its prefix.</small>
+        <small id="private-key-help" className="seal-key-help">Keep secret. Raw 32-byte Ed25519 seed in Base64 or Base64URL{mlDsaRestriction ? "." : ", or a QRed ML-DSA-44 or ML-DSA-65 private key including its prefix."}</small>
         <div className="seal-key-actions">
           <button type="button" className="seal-secondary-action" onClick={keys.toggleVisibility}>
             {keys.visible ? "Hide private key" : "Show private key"}

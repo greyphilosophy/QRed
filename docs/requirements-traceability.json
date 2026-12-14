@@ -16,6 +16,7 @@
         "tests/test_vc_birth_credential.py",
         "frontend/src/registry/sync.test.js",
         "tests/test_network_privacy.py",
+        "tests/test_key_management.py",
         "frontend/src/verifier/prepareOfflineChecking.test.js",
         "tests/test_photo_offline.py",
         "frontend/src/serviceWorkerOffline.test.js"
@@ -92,6 +93,9 @@
         "frontend/src/vc/verify.test.js",
         "frontend/src/vc/BirthCredential.test.jsx",
         "frontend/src/external/sshKeys.test.js",
+        "frontend/src/mlDsa.test.js",
+        "frontend/scripts/level1/services.test.js",
+        "frontend/src/documentBundle.test.js",
         "frontend/src/signingKeys.test.js",
         "frontend/src/sealFormat.test.js",
         "frontend/src/qredVerifier.test.js",
@@ -222,6 +226,14 @@
     }
   ],
   "manual": [
+    {
+      "requirements": [
+        "BR-01",
+        "BR-04"
+      ],
+      "path": "docs/BROWSER_CRYPTO.md",
+      "limitation": "Offline browser tests check service use, entropy failures and verification. Device entropy quality, key provenance and validation coverage remain unestablished."
+    },
     {
       "requirements": [
         "BR-02",

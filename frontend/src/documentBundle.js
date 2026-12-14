@@ -80,7 +80,7 @@ export async function createDocumentBundle(records) {
 }
 
 // Called only after the complete outer packet's SHA-256 digest is checked.
-export async function decodeDocumentBundle(packet) {
+export async function decodeDocumentBundle(packet, maxPages = 65535) {
   const encoding = encodings[packet[0]];
   if (!encoding || packet.length < 4) throw new Error("Invalid document bundle encoding");
   const bytes = encoding === "plaintext" ? packet.subarray(1) : await decompressBytes([packet.subarray(1)], encoding);
@@ -88,6 +88,7 @@ export async function decodeDocumentBundle(packet) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const count = view.getUint16(0), pages = [];
   if (!count) throw new Error("Empty document bundle");
+  if (count > maxPages) throw new Error("Too many bundled pages");
   let offset = 2;
   for (let index = 0; index < count; index++) {
     if (offset + 4 > bytes.length) throw new Error("Truncated document bundle");

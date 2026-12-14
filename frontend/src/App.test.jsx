@@ -389,7 +389,7 @@ describe("App PDF signing keys", () => {
     chooseOfflineSealing();
     fireEvent.change(screen.getByLabelText("Open private key file"), { target: { files: [saved] } });
     await screen.findByText(`Signing with ${algorithm}.`);
-    expect(screen.getByLabelText("New key algorithm").value).toBe(algorithm);
+    await waitFor(() => expect(screen.getByLabelText("New key algorithm").value).toBe(algorithm));
     expect(screen.getByLabelText("Private Key").value).toBe(keys.privateKey);
     fireEvent.click(screen.getByRole("button", { name: "Use public key to verify" }));
     expect(selectPublicKey).toHaveBeenCalledWith(keys.publicKey);

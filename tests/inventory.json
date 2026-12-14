@@ -3,6 +3,7 @@
   "suites": {
     "vitest": [
       "frontend/scripts/createAttestationKey.test.js",
+      "frontend/scripts/level1/services.test.js",
       "frontend/scripts/updateCrl.test.js",
       "frontend/scripts/updateDotGov.test.js",
       "frontend/scripts/updateFdic.test.js",
@@ -39,6 +40,7 @@
       "frontend/src/mdoc/universalVerify.test.js",
       "frontend/src/mdoc/verify.test.js",
       "frontend/src/mdoc/wallet.test.js",
+      "frontend/src/mlDsa.test.js",
       "frontend/src/ocrBaseline.test.js",
       "frontend/src/ocrBaselineCompact.test.js",
       "frontend/src/pageEvidence.test.js",
@@ -308,6 +310,26 @@
       "purpose": "Content-aware watermark probe and signed optical recovery experiment."
     },
     {
+      "path": "frontend/scripts/entropy/check.py",
+      "mode": "manual",
+      "purpose": "Offline browser ML-DSA entropy controls, imported-key seals, SHA-256, verification, PDF receipts and issuer signatures using cross-built arm64 and staged x86-64 providers in an isolated Linux guest."
+    },
+    {
+      "path": "frontend/scripts/entropy/movement.html",
+      "mode": "manual",
+      "purpose": "Compare two practice drags and reproduce the paired SapiMouse direction study in an isolated offline browser."
+    },
+    {
+      "path": "frontend/scripts/level1/check.py",
+      "mode": "manual",
+      "purpose": "Offline signing, verification and fault injection with the separate Geomys WebAssembly evaluation build and disposable keys."
+    },
+    {
+      "path": "frontend/scripts/level1/offline/check.py",
+      "mode": "manual",
+      "purpose": "Exercise the single-file public verifier with local examples, network denial, service evidence and fault controls."
+    },
+    {
       "path": "frontend/scripts/ocrCropRegression/run.mjs",
       "mode": "manual",
       "purpose": "Independent original-pixel OCR regression benchmark; requires the documented external corpus and baseline."
@@ -428,6 +450,11 @@
     "frontend/scripts/updateDotGov.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/updateFdic.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/updateMobileTrust.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
+    "frontend/scripts/entropy/check.py": {"features":["authentication","exact-pdf","offline","privacy","sealing","security","tooling","verification"],"levels":["integration"],"resources":["built-app","chromium","git","node","python"]},
+    "frontend/scripts/entropy/movement.html": {"features":["offline","privacy","security","tooling"],"levels":["integration"],"resources":["chromium","external-corpus"]},
+    "frontend/scripts/level1/check.py": {"features":["authentication","exact-pdf","offline","privacy","sealing","security","verification"],"levels":["e2e"],"resources":["built-app","chromium","node","ocr-model","python"]},
+    "frontend/scripts/level1/offline/check.py": {"features":["exact-pdf","offline","privacy","security","verification"],"levels":["e2e"],"resources":["built-app","chromium","node","python"]},
+    "frontend/scripts/level1/services.test.js": {"features":["authentication","security","tooling"],"levels":["unit"],"resources":["node"]},
     "frontend/scripts/ocrCropRegression/run.mjs": {"features":["ocr","performance","review","verification"],"levels":["integration","performance"],"resources":["external-corpus","native-canvas","node","ocr-model"]},
     "frontend/scripts/prepareWatermarkPrintPack.mjs": {"features":["pdf","qr","sealing","verification","watermark"],"levels":["acceptance","integration"],"resources":["node","pdf-raster"]},
     "frontend/scripts/verificationImprovements/auditSavedEvidence.py": {"features":["diagnostics","ocr","review","verification"],"levels":["integration"],"resources":["external-corpus","python"]},
@@ -467,6 +494,7 @@
     "frontend/src/mdoc/universalVerify.test.js": {"features":["offline","privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/mdoc/verify.test.js": {"features":["offline","privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/mdoc/wallet.test.js": {"features":["privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
+    "frontend/src/mlDsa.test.js": {"features":["authentication","offline","privacy","seal-format","sealing","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/ocrBaseline.test.js": {"features":["ocr","seal-format","sealing","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/ocrBaselineCompact.test.js": {"features":["ocr","seal-format"],"levels":["unit"],"resources":["node"]},
     "frontend/src/pageEvidence.test.js": {"features":["qr","seal-format","sealing","verification"],"levels":["unit"],"resources":["node"]},

@@ -6,6 +6,7 @@
  */
 import { decodePageEvidence } from "./pageEvidence.js";
 import { ED25519 } from "./signatureProfile.js";
+import { LocalCryptoUnavailable } from "./localCryptoError.js";
 import { verifySignature } from "./signingKeys.js";
 import { decompressBytes, MAX_SEAL_TEXT_BYTES } from "./sealCompression.js";
 import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
@@ -109,8 +110,10 @@ export async function verifyQRedSeals(seals, publicKey, authorities = trustedAut
         for (const metadata of metadataPages) {
           pages.push({ ...await verifyPageEnvelope(metadata, pageDocumentId(metadata), true, publicKey, authorities, options), bundle_id: first.document_id });
         }
+        const failure = pages.find(page => page.status === "ERROR");
+        if (failure) return { document_bundle: true, document_id: first.document_id, status: "ERROR", error_message: failure.error_message, pages };
         const status = pages.every(page => page.status === "VALID") ? "VALID"
-          : pages.some(page => page.status === "INVALID" || page.status === "ERROR") ? "INVALID" : "UNVERIFIED";
+          : pages.some(page => page.status === "INVALID") ? "INVALID" : "UNVERIFIED";
         return { document_bundle: true, document_id: first.document_id, status, pages };
       }
       metadata = decodeEnvelope(record);
@@ -121,14 +124,17 @@ export async function verifyQRedSeals(seals, publicKey, authorities = trustedAut
 }
 
 async function verifyPageEnvelope(metadata, documentId, sealSheet, publicKey, authorities, { demoKeyOnly, defaultKey = demoKeyOnly, externalKey, rememberedKeyFor }) {
-  let content, body, evidence;
+  let content, body, evidence, pageHash;
   try {
     body = metadata.encoding === "plaintext" ? metadata.data : await decompressBytes([metadata.data], metadata.encoding);
     evidence = metadata.page_evidence ? decodePageEvidence(body) : null;
     content = evidence ? evidence.text : strictUtf8.decode(body);
     if (body.length > MAX_SEAL_TEXT_BYTES) throw new Error("Seal text exceeds the 8 MiB limit");
-  } catch (error) { return { status: "ERROR", document_id: documentId, error_message: `Seal decoding failed: ${error.message}` }; }
-  const pageHash = metadata.pdf ? bytesToHex(await sha256(body)) : null;
+    pageHash = metadata.pdf ? bytesToHex(await sha256(body)) : null;
+  } catch (error) {
+    return { status: "ERROR", document_id: documentId, error_message: error instanceof LocalCryptoUnavailable
+      ? error.message : `Seal decoding failed: ${error.message}` };
+  }
   const result = {
     ...(sealSheet && metadata.pdf ? { seal_sheet: true } : {}),
     ...(evidence ? { evidence } : {}),
@@ -163,7 +169,9 @@ async function verifyPageEnvelope(metadata, documentId, sealSheet, publicKey, au
       : sealSignatureMessage(metadata, body);
     isValid = keyMatches &&
       await verifySignature(metadata.signature, message, publicKey, metadata.version, external || remembered ? { zip215: false } : undefined);
-  } catch { /* malformed keys or signatures are invalid */ }
+  } catch (error) {
+    if (error instanceof LocalCryptoUnavailable) return { ...result, status: "ERROR", error_message: error.message };
+  }
   if (!isValid) return { ...result, status: "INVALID", error_message: "Digital signature verification failed" };
   return { ...result, status: "VALID", signature_valid: true, metadata_authenticated: true,
     ...(external ? { externalSource: externalKey.source } : {}),

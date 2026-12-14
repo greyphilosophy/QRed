@@ -1,5 +1,6 @@
 import { decodeJwt } from "jose";
 import { bytesToHex, sha256, utf8 } from "../byteCodec.js";
+import { localEvaluation } from "../localCrypto.js";
 import { registryConfig } from "./config.js";
 import { confirmPublication, HOUR, registryClock } from "./clock.js";
 import { authenticateRegistry, freshness, MAX_BYTES } from "./protocol.js";
@@ -107,7 +108,7 @@ function sameSignedBytes(left, right) {
 }
 
 export function startRegistrySync() {
-  if (!registryConfig) return () => {};
+  if (localEvaluation || !registryConfig) return () => {};
   let stopped = false, controller;
 
   async function restore() {

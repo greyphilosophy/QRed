@@ -22,6 +22,78 @@ the signing device's clock and has no independent certification. [Account attest
 use their own v4 authority keys. The [issuer registry](TRUSTED_ISSUERS.md)
 uses separate keys and does not authorize local document signers.
 
+## Browser ML-DSA providers
+
+The [provider selection code](../frontend/src/mlDsa.js) checks Web Crypto
+capabilities separately for generation, signing and verification. Key files,
+signed bytes, page signatures and final PDF receipts work across providers.
+QRed saves a new private key as a 32-byte seed. Web Crypto imports that
+seed as a non-extractable signing key and derives the public key locally.
+QRed releases the signing handle after the job and clears temporary seed
+buffers. This cannot erase the original file, its text or copies managed by
+the browser.
+
+The default policy (`auto`) uses the bundled `@noble/post-quantum` implementation
+when a required operation is missing or the browser cannot advertise support.
+A failed operation or rejected signature ends that attempt. Both paths also
+apply to [issuer registry verification](TRUSTED_ISSUERS.md) offline.
+
+### Randomness and failures
+
+By default native ML-DSA key generation uses the browser’s internal generator.
+For Ed25519 in the ordinary app and for either ML-DSA profile with optional
+movement, QRed requests a fresh 32-byte seed via `crypto.getRandomValues`.
+The bundled ML-DSA implementation requests a new 32-byte value from that API
+for each key seed and each randomized signature, including every page
+and the final receipt. QRed clears its temporary buffers and keeps no
+randomness reserve. A missing source, exception, unexpected return buffer
+or all-zero result stops that request. These checks catch specific
+failures and cannot establish how much entropy a source provides.
+
+With **Add movement (optional)**, the pad hashes only deliberate input
+inside the control. SHA-256 starts with a version label and algorithm,
+then receives each event time and relative position. Keyboard activation
+contributes timing with zero coordinates. QRed finalizes the digest before
+drawing the seed, XORs the two 32-byte values, rejects an all-zero result
+and derives the public key through the import path. It stores no gesture
+history and sends no samples or digest. It clears working buffers after
+use and discards the pad state on cancellation or changing algorithms.
+The isolated evaluation omits this option.
+
+[SP 800-90B](https://doi.org/10.6028/NIST.SP.800-90B) section 2.2.1 describes
+mouse movement as a possible non-physical noise source. Timing and positions
+may be predictable or observable. We assign **zero bits** of required
+entropy to the pad. The [paired gesture study](BROWSER_CRYPTO.md#paired-gesture-study)
+estimates repeatability under specific assumptions. It cannot establish
+a minimum for QRed users or compensate for a compromised device.
+
+An imported seed supports public-key derivation without new randomness.
+A normal ML-DSA signing operation still requires a working source. Signing never
+falls back to deterministic mode. Verification and issuer-list authentication
+use public inputs. The [isolated experiment](BROWSER_CRYPTO.md#ml-dsa-entropy-experiment)
+checks those operations separately.
+
+### Require a validated ML-DSA provider
+
+From `frontend/`, build with
+`VITE_QRED_ML_DSA_POLICY=validated-only npm run build`. Deploy the resulting
+app and standalone verifier together. Replace older offline copies and check
+for the ML-DSA restriction notice on both pages. Any explicit value other
+than `auto` blocks ML-DSA in this release. A key file, seal or URL cannot
+change the policy.
+
+**This release has no approved browser provider.** The strict build blocks ML-DSA key
+generation, derivation, signing, verification and registry authentication,
+including cached snapshots. This restriction also applies when the signer adds
+movement. Ed25519 generation, import, signing, verification and account
+sealing remain available under their ordinary security assumptions.
+It does not establish FIPS 140-3 validation for QRed. Before enabling a
+provider, document the module certificate and security policy, the covered
+browser build and operating environment, and how the deployment enforces
+approved mode for each service, including imported keys. Web Crypto
+availability alone provides no such evidence. See the
+[NIST CMVP guidance](https://csrc.nist.gov/projects/cryptographic-module-validation-program/faqs).
+
 ## Local key files
 
 QRed key files contain one key each. The reader limits files to 4 KiB
@@ -267,6 +339,10 @@ are intentionally unsupported and must be re-sealed; no legacy verification
 path remains. Unknown QR content can still be displayed without being verified.
 
 ## Verification coverage
+
+The [offline evaluation](BROWSER_CRYPTO.md#single-file-offline-verifier)
+limits its checks to public Ed25519 and SHA-256 services. It accepts existing
+v3 records and v5 bundles containing v3 records without changing their format.
 
 Node independently verifies Ed25519, ML-DSA-44 and ML-DSA-65 signatures.
 The suites cover timestamp/key/context/text tampering, replacement zlib/gzip

@@ -3,6 +3,7 @@
 import os
 import json
 import subprocess
+from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 from browser_helpers import (
@@ -40,7 +41,9 @@ class TestKeyGenerationImportAndSignatureVerification:
         expect(private_input).to_have_value("")
         expect(public_input).to_have_count(0)
 
-        # No request should be needed for generation or key downloads.
+        # The evaluation starts one in-memory Wasm worker. Require zero network
+        # requests in either build and no worker fetch in the ordinary build.
+        evaluation = page.get_by_text("Evaluation only.", exact=False).count() > 0
         requests = []
         page.on("request", lambda request: requests.append(request))
         page.get_by_role("button", name="Generate key pair", exact=True).click()
@@ -61,7 +64,12 @@ class TestKeyGenerationImportAndSignatureVerification:
             download.save_as(path)
             assert path.read_text().strip() == expected
         assert generated_private not in (tmp_path / "qred-ed25519-public-key.txt").read_text()
-        assert not requests, "Key generation and downloads must stay local"
+        if evaluation:
+            assert len(requests) <= 1 and all(
+                request.method == "GET" and request.url.startswith(f"blob:{base_url}/") for request in requests
+            )
+        else:
+            assert not requests, "Key generation and downloads must stay local"
         assert page.evaluate("JSON.stringify([localStorage, sessionStorage])").find(generated_private) == -1
 
         # Closing clears the keys. The private download restores the same identity.
@@ -119,6 +127,22 @@ class TestKeyGenerationImportAndSignatureVerification:
         guard = OfflineNetworkGuard(context)
         page = context.new_page()
         page.goto(BASE_URL, wait_until="networkidle")
+        # A passing round trip alone cannot tell us whether QRed used Web Crypto.
+        # Count actual operations without retaining any keys, messages or signatures.
+        native = page.evaluate("""name => {
+            const calls = window.mlDsaCalls = {generateKey: 0, getPublicKey: 0, sign: 0, verify: 0};
+            const supported = Object.keys(calls).every(op => SubtleCrypto.supports?.(op, name));
+            if (!supported) return false;
+            for (const op of Object.keys(calls)) {
+                const original = crypto.subtle[op].bind(crypto.subtle);
+                crypto.subtle[op] = (...args) => {
+                    const algo = op === "getPublicKey" ? args[0].algorithm : args[0];
+                    if ((algo.name || algo) === name) calls[op]++;
+                    return original(...args);
+                };
+            }
+            return true;
+        }""", profile)
         show_sealer(page)
         private_mode = page.get_by_role("button", name="Private key (offline)", exact=True)
         private_mode.click()
@@ -159,6 +183,11 @@ class TestKeyGenerationImportAndSignatureVerification:
         else:
             assert len(result["seals"]) >= 2
         assert receipt in sealed.read_bytes()
+        if native:
+            calls = page.evaluate("window.mlDsaCalls")
+            assert calls["generateKey"] == 1
+            assert calls["getPublicKey"] >= 1
+            assert calls["sign"] >= 2  # The page and final receipt use separate signatures.
         page.get_by_role("button", name="Finish & clear", exact=True).click()
 
         prepare_text_for_offline(page)
@@ -174,8 +203,11 @@ class TestKeyGenerationImportAndSignatureVerification:
         expect(page.get_by_role("heading", name="UNVERIFIED", exact=True)).to_be_visible()
         key_picker = page.get_by_label("Open issuer public key file", exact=True)
         expect(key_picker).to_be_visible()
+        page.evaluate("window.mlDsaCalls.verify = 0")
         key_picker.set_input_files(tmp_path / f"qred-{profile.lower()}-public-key.txt")
         expect(proof).to_have_attribute("data-status", "matched", timeout=30000)
+        if native:
+            assert page.evaluate("window.mlDsaCalls.verify") >= 2
         signer = proof.get_by_role("region", name="Signer information")
         expect(signer).to_contain_text(result["key_id"])
         expect(signer).to_contain_text(profile)
@@ -186,6 +218,171 @@ class TestKeyGenerationImportAndSignatureVerification:
         key_picker.set_input_files({"name": "other.txt", "mimeType": "text/plain", "buffer": DEMO_PUBLIC_KEY.encode()})
         expect(proof).to_have_attribute("data-status", "untrusted")
         expect(page.get_by_role("heading", name="INVALID", exact=True)).to_be_visible()
+        guard.assert_quiet()
+
+    def test_extra_key_input_stays_local_and_never_replaces_browser_randomness(self, browser):
+        """Exercise keyboard, pointer and touch input on a narrow screen with synthetic keys."""
+        context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True)
+        try:
+            guard = OfflineNetworkGuard(context)
+            page = context.new_page()
+            page.goto(BASE_URL, wait_until="networkidle")
+            show_sealer(page)
+            page.get_by_role("button", name="Private key (offline)", exact=True).click()
+            guard.block()
+            toggle = page.get_by_label("Add movement (optional)")
+            pad = page.get_by_role("button", name="Movement pad")
+            generate = page.get_by_role("button", name="Generate key pair")
+            algorithm = page.get_by_label("New key algorithm")
+            status = page.locator("#signing-key-status")
+            private = page.get_by_label("Private Key", exact=True)
+            expect(toggle).not_to_be_checked()
+            expect(pad).to_have_count(0)
+            toggle.check()
+            expect(generate).to_be_disabled()
+            pad.dispatch_event("pointerdown", {"buttons": 1})
+            expect(generate).to_be_disabled()
+            pad.press("Space")
+            expect(generate).to_be_enabled()
+            toggle.uncheck()
+            toggle.check()
+            expect(generate).to_be_disabled()
+            pad.tap()
+            expect(generate).to_be_enabled()
+            algorithm.select_option("ML-DSA-44")
+            expect(toggle).not_to_be_checked()
+            toggle.check()
+            expect(generate).to_be_disabled()
+            pad.hover()
+            page.mouse.down()
+            box = pad.bounding_box()
+            page.mouse.move(box["x"] + 10, box["y"] + 10, steps=6)
+            page.mouse.up()
+            expect(generate).to_be_enabled()
+            page.evaluate("""() => {
+                const original = crypto.getRandomValues.bind(crypto);
+                window.requests = 0;
+                crypto.getRandomValues = bytes => {
+                    if (bytes.length === 32 && ++window.requests === 1) throw Error("private diagnostic");
+                    return original(bytes);
+                };
+            }""")
+            generate.click()
+            expect(status).to_contain_text("Secure randomness is unavailable")
+            expect(status).not_to_contain_text("private diagnostic")
+            expect(private).to_have_value("")
+            expect(toggle).not_to_be_checked()
+            toggle.check()
+            expect(generate).to_be_disabled()
+            pad.tap()
+            generate.click()
+            expect(status).to_contain_text("Key pair generated.")
+            expect(toggle).not_to_be_checked()
+            expect(page.get_by_text("Signing with ML-DSA-44.", exact=True)).to_be_visible()
+            assert page.evaluate("window.requests") == 2
+            assert page.evaluate("""() => {
+              const key = document.querySelector('#signing-private-key').value;
+              return key.startsWith('QRed-ML-DSA-44-private:') &&
+                !JSON.stringify([sessionStorage, localStorage]).includes(key);
+            }""")
+            guard.assert_quiet()
+        finally:
+            context.close()
+
+    def test_paired_movement_study(self, browser):
+        """Use fictional input only. The public archive stays outside CI and the application."""
+        context = browser.new_context(offline=True)
+        try:
+            page = context.new_page()
+            requests = []
+            page.on("request", lambda request: requests.append(request.url))
+            study = Path(__file__).resolve().parents[1] / "frontend/scripts/entropy/movement.html"
+            page.goto(study.as_uri())
+            # Check both tails against independent beta quantiles. Seeding a
+            # recurrence with (1-p)**n underflows near 120 repeats and inflates
+            # the estimate. Zero repeats cannot establish unlimited entropy.
+            for hits, count, expected in [(0, 120, .043192105349), (1, 79, .090316012824),
+                                          (42, 120, .470605849788), (119, 120, .999958229691),
+                                          (120, 120, 1)]:
+                rate = page.evaluate("([x,n]) => upperRepeatRate(x,n)", [hits, count])
+                assert rate == pytest.approx(expected, abs=1e-10, rel=0)
+            assert page.evaluate("describe(1, 79)").endswith("1.73 bits per gesture.")
+            assert page.evaluate("describe(42, 120)").endswith("0.54 bits per gesture.")
+            assert page.evaluate("describe(0, 0)") == "No usable pairs."
+
+            def drag(dx, start):
+                return [f"{start},Left,Pressed,0,0"] + [
+                    f"{start+i},Left,Drag,{dx*i},0" for i in range(1, 9)
+                ] + [f"{start+9},Left,Released,0,0"]
+
+            def pattern(*strokes):
+                rows = ["time,button,state,x,y"] + [row for stroke in strokes for row in stroke]
+                return page.evaluate("csv => firstPattern(csv)", "\n".join(rows))
+
+            # Time, speed and extra trials must not manufacture differences.
+            assert pattern(drag(1, 10)) == pattern(drag(3, 1000), drag(-1, 2000))
+            assert pattern(drag(1, 10)) != pattern(drag(-1, 10))
+            assert pattern(drag(1, 10)[:-1]) is None
+            assert pattern(drag(13, 10)) is None
+            assert pattern(drag(13, 10), drag(1, 30)) == pattern(drag(1, 10))
+            page.locator("#archive").set_input_files({"name": "bad.zip", "mimeType": "application/zip", "buffer": b"invalid"})
+            expect(page.locator("#report")).to_contain_text("Unable to reproduce")
+            assert requests == [study.as_uri()]
+        finally:
+            context.close()
+
+    def test_ml_dsa_randomness_failure_stops_pdf_download(self, context, simple_pdf_path, tmp_path):
+        """A signed page is insufficient when randomness fails for the final receipt."""
+        guard = OfflineNetworkGuard(context)
+        page = context.new_page()
+        page.goto(BASE_URL, wait_until="networkidle")
+        prepare_text_for_offline(page)
+        wait_for_offline_resources(page, pdf=True)
+        show_sealer(page)
+        guard.block()
+        page.get_by_role("button", name="Private key (offline)", exact=True).click()
+        page.get_by_label("New key algorithm", exact=True).select_option("ML-DSA-44")
+        generate = page.get_by_role("button", name="Generate key pair", exact=True)
+        generate.click()
+        status = page.locator("#signing-key-status")
+        expect(status).to_contain_text("Key pair generated.")
+        key = tmp_path / "qred-ml-dsa-44-private-key.txt"
+        with page.expect_download() as saved:
+            page.get_by_role("button", name="Save private key", exact=True).click()
+        saved.value.save_as(key)
+        page.get_by_role("button", name="Finish & clear", exact=True).click()
+        show_sealer(page)
+        page.get_by_role("button", name="Private key (offline)", exact=True).click()
+        page.get_by_label("New key algorithm", exact=True).select_option("ML-DSA-44")
+        downloads = []
+        page.on("download", lambda _: downloads.append(True))
+        page.evaluate("""() => {
+            const supports = SubtleCrypto.supports?.bind(SubtleCrypto);
+            SubtleCrypto.supports = (op, name) => name === "ML-DSA-44" ? false : supports?.(op, name);
+            const source = crypto.getRandomValues.bind(crypto);
+            window.allowedRequests = 0;
+            window.requests = 0;
+            crypto.getRandomValues = bytes => {
+                if (bytes.length === 32 && ++window.requests > window.allowedRequests) {
+                    throw Error("private source diagnostic");
+                }
+                return source(bytes);
+            };
+        }""")
+        generate.click()
+        expect(status).to_contain_text("Secure randomness is unavailable")
+        expect(page.get_by_label("Private Key", exact=True)).to_have_value("")
+        page.get_by_label("Open private key file", exact=True).set_input_files(key)
+        expect(status).to_contain_text("Private key opened.")
+        assert page.evaluate("window.requests") == 1
+        page.get_by_label("Open PDF", exact=True).set_input_files(simple_pdf_path)
+        page.evaluate("window.requests = 0; window.allowedRequests = 1")
+        page.get_by_role("button", name="Seal and save PDF", exact=True).click()
+        result = page.locator("#stamp-result")
+        expect(result).to_contain_text("Secure randomness is unavailable", timeout=60000)
+        expect(result).not_to_contain_text("private source diagnostic")
+        assert page.evaluate("window.requests") == 2
+        assert not downloads
         guard.assert_quiet()
 
     def test_seal_with_custom_private_key(self, page: Page, simple_pdf_path: str):

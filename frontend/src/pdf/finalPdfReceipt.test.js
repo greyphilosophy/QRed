@@ -8,6 +8,8 @@ import { verifyQRedSeals } from "../qredVerifier.js";
 import { verifySealCollection } from "../sealCollection.js";
 import { bytesToHex, concatenate, decodeBase64Url, encodeBase64Url, sha256, utf8 } from "../sealFormat.js";
 import { computeKeyId } from "../sealSignature.js";
+import * as sealSignature from "../sealSignature.js";
+import { LocalCryptoUnavailable } from "../localCryptoError.js";
 import { signatureAlgorithm } from "../signatureProfile.js";
 import { generateSigningKeyPair } from "../signingKeys.js";
 import {
@@ -92,6 +94,20 @@ describe("final PDF byte receipts", () => {
     expect(result).toMatchObject({ status: "matched", mode: 3, keyId, originalPages: 2, finalPages: 3,
       pdfLength: base.length, addedBytes: FINAL_PDF_RECEIPT_LINE_BYTES });
     expect(await fileBytes(result.verifiedFile)).toEqual(base);
+  });
+
+  it("withholds a valid ML-DSA receipt when the deployment requires a validated provider", async ({ onTestFinished }) => {
+    const fixture = await makeRecords(6);
+    const options = { ...fixture.keys, verifiedPages: fixture.pages };
+    const bytes = await fileBytes(await attachFinalPdfReceipt(base, options));
+    vi.stubEnv("VITE_QRED_ML_DSA_POLICY", "validated-only");
+    vi.resetModules();
+    onTestFinished(() => { vi.unstubAllEnvs(); vi.resetModules(); });
+    const strict = await import("./finalPdfReceipt.js");
+    const result = await strict.verifyFinalPdfReceipt(strict.inspectFinalPdfReceipt(bytes), options);
+    expect(result).toMatchObject({ status: "unsupported", reason: expect.stringContaining("FIPS 140-3") });
+    expect(result.verifiedFile).toBeUndefined();
+    await expect(strict.attachFinalPdfReceipt(base, options)).rejects.toThrow(/FIPS 140-3/);
   });
 
   it.each([
@@ -329,4 +345,29 @@ describe("final PDF byte receipts", () => {
     expect(await rasters(account.bytes)).toEqual(expected);
     expect(await rasters(await fileBytes((await verify(local.bytes)).verifiedFile))).toEqual(expected);
   });
+});
+
+it("does not blame the key or PDF when its fingerprint service fails", async () => {
+  const bytes = await fileBytes(await attachFinalPdfReceipt(base, { privateKey, publicKey, verifiedPages: local.pages }));
+  const keyId = vi.spyOn(sealSignature, "computeKeyId").mockRejectedValueOnce(new LocalCryptoUnavailable("Service unavailable"));
+  try {
+    expect(await rejected(bytes)).toMatchObject({ status: "unsupported", reason: "Service unavailable" });
+  } finally {
+    keyId.mockRestore();
+  }
+});
+
+it("blocks direct account receipt signing in the isolated evaluation", async () => {
+  vi.doMock("../localCrypto.js", async importOriginal => ({ ...await importOriginal(), localEvaluation: ["3"] }));
+  vi.resetModules();
+  try {
+    const { attachFinalPdfReceipt: restricted } = await import("./finalPdfReceipt.js");
+    const signFinalPdf = finalizeAccount();
+    await expect(restricted(base, { publicKey, verifiedPages: account.pages, signFinalPdf }))
+      .rejects.toThrow(/Account sealing is unavailable/);
+    expect(signFinalPdf).not.toHaveBeenCalled();
+  } finally {
+    vi.doUnmock("../localCrypto.js");
+    vi.resetModules();
+  }
 });

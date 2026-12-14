@@ -29,9 +29,7 @@ export function hexToBytes(value, length) {
   return Uint8Array.from(value.match(/../g), pair => parseInt(pair, 16));
 }
 
-export async function sha256(bytes) {
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-}
+export { sha256 } from "./localCrypto.js";
 
 export function encodeBase64Url(bytes) {
   let binary = "";
