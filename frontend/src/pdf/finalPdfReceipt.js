@@ -2,6 +2,7 @@ import { PDFDocument } from "pdf-lib";
 import { decodeFixedBase64, encodeIdentity } from "../attestation.js";
 import { bytesEqual, bytesToHex, concatenate, encodeBase64Url, sha256, utf8 } from "../sealFormat.js";
 import { withLocalSigner, verifySignature } from "../signingKeys.js";
+import { mlDsaRestriction, MlDsaUnavailable } from "../mlDsa.js";
 import { computeKeyId } from "../sealSignature.js";
 import trustedAuthorities from "../trustedAuthorities.json";
 import {
@@ -150,6 +151,7 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
   if (candidate.status !== "candidate") return state.result;
   const fail = (status, reason) => Object.freeze({ status, reason, receiptPresent: true, fallbackFile: state.fallbackFile });
   const { fields, baseFile } = state;
+  if (mlDsaRestriction && (fields.mode === 6 || fields.mode === 7)) return fail("unsupported", mlDsaRestriction);
   const trustedKey = fields.mode === 4 ? authorities?.[fields.keyId] : publicKey;
   if (!trustedKey) return fail("untrusted", "No trusted key is available for this final PDF receipt");
   // Preserve the synchronous snapshot, but defer classifying failed page
@@ -183,6 +185,7 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
       recordIds: Object.freeze(pages.recordIds), addedBytes: state.fallbackFile.size - fields.pdfLength });
   } catch (error) {
     signal?.throwIfAborted();
+    if (error instanceof MlDsaUnavailable) return fail("unsupported", error.message);
     return fail("invalid", error.message);
   }
 }

@@ -1,5 +1,6 @@
 import { decode as fromBase58 } from "base58-universal";
-import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { mlDsaLengths, verifyMlDsa } from "../mlDsa.js";
+import { ML_DSA_65 } from "../signatureProfile.js";
 import { base64url, compactVerify, importJWK } from "jose";
 import { registryClock } from "./clock.js";
 import { domainName, isWebDid, isWebMethod, token } from "./identifiers.js";
@@ -102,14 +103,14 @@ function canonicalBytes(part) {
   return bytes;
 }
 
-export const PQ_ALGORITHM = "ML-DSA-65";
+export const PQ_ALGORITHM = ML_DSA_65;
 
 export function registryAlgorithm(pin) {
   return pin.jwk.kty === "AKP" ? PQ_ALGORITHM : "ES256";
 }
 
 export function signatureSize(pin) {
-  return registryAlgorithm(pin) === PQ_ALGORITHM ? ml_dsa65.lengths.signature : 64;
+  return registryAlgorithm(pin) === PQ_ALGORITHM ? mlDsaLengths(PQ_ALGORITHM).signature : 64;
 }
 
 export function validateConfig(config) {
@@ -124,7 +125,7 @@ export function validateConfig(config) {
     if (jwk?.kty === "AKP") {
       fields(jwk, ["kty", "alg", "pub"]);
       check(jwk.alg === PQ_ALGORITHM && typeof jwk.pub === "string" && jwk.pub.length === 2603 &&
-        canonicalBytes(jwk.pub).length === ml_dsa65.lengths.publicKey, "ML-DSA-65 pin");
+        canonicalBytes(jwk.pub).length === mlDsaLengths(PQ_ALGORITHM).publicKey, "ML-DSA-65 pin");
       continue;
     }
     fields(jwk, ["kty", "crv", "x", "y"]);
@@ -158,7 +159,7 @@ export async function authenticateRegistry(jws, config, now = Date.now()) {
   const payload = canonicalBytes(body);
   if (params.alg === PQ_ALGORITHM) {
     const input = new TextEncoder().encode(header + "." + body);
-    check(ml_dsa65.verify(signatureBytes, input, base64url.decode(pin.jwk.pub)), "ML-DSA-65 signature");
+    check(await verifyMlDsa(PQ_ALGORITHM, signatureBytes, input, base64url.decode(pin.jwk.pub)), "ML-DSA-65 signature");
   } else {
     const publicKey = await importJWK(pin.jwk, "ES256");
     await compactVerify(jws, publicKey, { algorithms: ["ES256"] });

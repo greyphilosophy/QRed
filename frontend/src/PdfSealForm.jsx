@@ -8,6 +8,7 @@ import { createSealingAttempt } from "./pdf/sealingAttempt.js";
 import { PdfToolsLoadError } from "./pdf/loadPdfTools.js";
 import { usePreparedAccountSeal } from "./pdf/usePreparedAccountSeal.js";
 import { normalizeSigningKey } from "./signingKeys.js";
+import { mlDsaRestriction } from "./mlDsa.js";
 import { ED25519, localSealVersion, ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
 import { planNativeLookup, supportedDidMethods } from "./external/providers.js";
 import { useSigningKeys } from "./useSigningKeys.js";
@@ -398,7 +399,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           <select id="signing-algorithm" disabled={keys.busy || loading} value={keys.newAlgorithm}
             onChange={event => keys.setNewAlgorithm(event.target.value)} aria-describedby="signing-algorithm-help">
             <option value={ED25519}>Ed25519 · Compact</option>
-            <optgroup label="Post-quantum">
+            <optgroup label="Post-quantum" disabled={!!mlDsaRestriction}>
               <option value={ML_DSA_44}>ML-DSA-44 · Smaller signatures</option>
               <option value={ML_DSA_65}>ML-DSA-65 · Higher security</option>
             </optgroup>

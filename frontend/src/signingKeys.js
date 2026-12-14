@@ -1,14 +1,12 @@
 import { getPublicKeyAsync, keygenAsync, signAsync, verifyAsync } from "@noble/ed25519";
-import { ml_dsa44, ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { generateMlDsaKeys, importMlDsaSigner, mlDsaAlgorithms, mlDsaLengths, verifyMlDsa } from "./mlDsa.js";
 import { bytesEqual, decodeBase64Url, encodeBase64Url } from "./byteCodec.js";
-import { ED25519, isLocalSealVersion, localSealVersion, ML_DSA_44, ML_DSA_65, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
-
-const mlDsa = new Map([[ML_DSA_44, ml_dsa44], [ML_DSA_65, ml_dsa65]]);
+import { ED25519, isLocalSealVersion, localSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
 
 export function signingKeyAlgorithm(value) {
   const text = typeof value === "string" ? value.trim() : "";
   if (text.includes(":")) {
-    for (const algorithm of mlDsa.keys()) {
+    for (const algorithm of mlDsaAlgorithms) {
       if (text.startsWith(`QRed-${algorithm}-`)) return algorithm;
     }
   }
@@ -24,10 +22,10 @@ export function decodeSigningKey(value, kind) {
   const trimmed = typeof value === "string" ? value.trim() : "";
   const label = kind === "private" ? "Private key" : "Public key";
   const algorithm = signingKeyAlgorithm(trimmed);
-  const scheme = mlDsa.get(algorithm);
-  if (scheme) {
+  const lengths = mlDsaLengths(algorithm);
+  if (lengths) {
     const prefix = `QRed-${algorithm}-${kind}:`;
-    const length = kind === "private" ? scheme.lengths.seed : scheme.lengths.publicKey;
+    const length = kind === "private" ? lengths.seed : lengths.publicKey;
     const encoded = trimmed.slice(prefix.length);
     if (trimmed.startsWith(prefix) && encoded.length === Math.ceil(length * 4 / 3) && /^[A-Za-z0-9_-]+$/.test(encoded)) {
       const bytes = decodeBase64Url(encoded);
@@ -90,12 +88,11 @@ export async function generateSigningKeyPair(algorithm = ED25519) {
   if (!globalThis.crypto?.getRandomValues || !globalThis.crypto?.subtle) {
     throw new Error("Secure key generation is unavailable. Open QRed over HTTPS (or localhost) in a browser with Web Crypto support.");
   }
-  const scheme = mlDsa.get(algorithm);
-  if (scheme) {
-    const seed = crypto.getRandomValues(new Uint8Array(scheme.lengths.seed));
+  if (mlDsaLengths(algorithm)) {
+    const { seed, publicKey } = await generateMlDsaKeys(algorithm);
     try {
-      const privateKey = encodeSigningKey(seed, "private", algorithm);
-      return { privateKey, publicKey: await deriveSigningPublicKey(privateKey) };
+      return { privateKey: encodeSigningKey(seed, "private", algorithm),
+        publicKey: encodeSigningKey(publicKey, "public", algorithm) };
     } finally { seed.fill(0); }
   }
   if (algorithm !== ED25519) throw new Error("Unsupported local signature algorithm");
@@ -106,14 +103,16 @@ export async function generateSigningKeyPair(algorithm = ED25519) {
 
 export async function withLocalSigner({ privateKey, publicKey }, use) {
   const algorithm = signingKeyAlgorithm(privateKey);
-  const scheme = mlDsa.get(algorithm);
   const seed = decodeSigningKey(privateKey, "private");
-  let secret;
+  let signer;
   try {
-    const expanded = scheme?.keygen(seed);
-    secret = expanded?.secretKey ?? seed;
-    if (scheme) seed.fill(0);
-    const derived = expanded?.publicKey ?? await getPublicKeyAsync(seed);
+    if (algorithm === ED25519) {
+      signer = { publicKey: await getPublicKeyAsync(seed), sign: message => signAsync(message, seed) };
+    } else {
+      signer = await importMlDsaSigner(algorithm, seed);
+      seed.fill(0);
+    }
+    const derived = signer.publicKey;
     if (publicKey !== undefined && (signingKeyAlgorithm(publicKey) !== algorithm ||
         !bytesEqual(decodeSigningKey(publicKey, "public"), derived))) {
       throw new Error("The public key does not match the private key. Derive the public key from your private key, or generate a new pair.");
@@ -122,14 +121,14 @@ export async function withLocalSigner({ privateKey, publicKey }, use) {
       publicKey: encodeSigningKey(derived, "public", algorithm),
       version: localSealVersion(algorithm),
       async sign(message) {
-        if (!secret) throw new Error("Signing has finished.");
-        return scheme ? scheme.sign(message, secret) : signAsync(message, secret);
+        if (!signer) throw new Error("Signing has finished.");
+        return signer.sign(message);
       },
     }));
   } finally {
     seed.fill(0);
-    secret?.fill(0);
-    secret = null;
+    signer?.dispose?.();
+    signer = null;
   }
 }
 
@@ -155,5 +154,5 @@ export async function verifySignature(signature, message, publicKey, version, op
   if (signingKeyAlgorithm(publicKey) !== algorithm || signature.length !== signatureBytes(version)) return false;
   const bytes = decodeSigningKey(publicKey, "public");
   if (algorithm === ED25519) return verifyAsync(signature, message, bytes, options);
-  return mlDsa.get(algorithm).verify(signature, message, bytes);
+  return verifyMlDsa(algorithm, signature, message, bytes);
 }

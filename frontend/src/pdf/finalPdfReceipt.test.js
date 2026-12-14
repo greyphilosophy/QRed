@@ -94,6 +94,20 @@ describe("final PDF byte receipts", () => {
     expect(await fileBytes(result.verifiedFile)).toEqual(base);
   });
 
+  it("withholds a valid ML-DSA receipt when the deployment requires a validated provider", async ({ onTestFinished }) => {
+    const fixture = await makeRecords(6);
+    const options = { ...fixture.keys, verifiedPages: fixture.pages };
+    const bytes = await fileBytes(await attachFinalPdfReceipt(base, options));
+    vi.stubEnv("VITE_QRED_ML_DSA_POLICY", "validated-only");
+    vi.resetModules();
+    onTestFinished(() => { vi.unstubAllEnvs(); vi.resetModules(); });
+    const strict = await import("./finalPdfReceipt.js");
+    const result = await strict.verifyFinalPdfReceipt(strict.inspectFinalPdfReceipt(bytes), options);
+    expect(result).toMatchObject({ status: "unsupported", reason: expect.stringContaining("FIPS 140-3") });
+    expect(result.verifiedFile).toBeUndefined();
+    await expect(strict.attachFinalPdfReceipt(base, options)).rejects.toThrow(/FIPS 140-3/);
+  });
+
   it.each([
     { mode: 6, algorithm: "ML-DSA-65", revision: 2, addedBytes: 4906, receiptBytes: 3366,
       layout: /^(?:%QRED-FINAL-PDF-2 [A-Za-z0-9_-]{204}\n){22}$/u },

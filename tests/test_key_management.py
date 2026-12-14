@@ -119,6 +119,22 @@ class TestKeyGenerationImportAndSignatureVerification:
         guard = OfflineNetworkGuard(context)
         page = context.new_page()
         page.goto(BASE_URL, wait_until="networkidle")
+        # A passing round trip alone cannot tell us whether QRed used Web Crypto.
+        # Count actual operations without retaining any keys, messages or signatures.
+        native = page.evaluate("""name => {
+            const calls = window.mlDsaCalls = {generateKey: 0, getPublicKey: 0, sign: 0, verify: 0};
+            const supported = Object.keys(calls).every(op => SubtleCrypto.supports?.(op, name));
+            if (!supported) return false;
+            for (const op of Object.keys(calls)) {
+                const original = crypto.subtle[op].bind(crypto.subtle);
+                crypto.subtle[op] = (...args) => {
+                    const algo = op === "getPublicKey" ? args[0].algorithm : args[0];
+                    if ((algo.name || algo) === name) calls[op]++;
+                    return original(...args);
+                };
+            }
+            return true;
+        }""", profile)
         show_sealer(page)
         private_mode = page.get_by_role("button", name="Private key (offline)", exact=True)
         private_mode.click()
@@ -159,6 +175,11 @@ class TestKeyGenerationImportAndSignatureVerification:
         else:
             assert len(result["seals"]) >= 2
         assert receipt in sealed.read_bytes()
+        if native:
+            calls = page.evaluate("window.mlDsaCalls")
+            assert calls["generateKey"] == 1
+            assert calls["getPublicKey"] >= 1
+            assert calls["sign"] >= 2  # The page and final receipt use separate signatures.
         page.get_by_role("button", name="Finish & clear", exact=True).click()
 
         prepare_text_for_offline(page)
@@ -174,8 +195,11 @@ class TestKeyGenerationImportAndSignatureVerification:
         expect(page.get_by_role("heading", name="UNVERIFIED", exact=True)).to_be_visible()
         key_picker = page.get_by_label("Open issuer public key file", exact=True)
         expect(key_picker).to_be_visible()
+        page.evaluate("window.mlDsaCalls.verify = 0")
         key_picker.set_input_files(tmp_path / f"qred-{profile.lower()}-public-key.txt")
         expect(proof).to_have_attribute("data-status", "matched", timeout=30000)
+        if native:
+            assert page.evaluate("window.mlDsaCalls.verify") >= 2
         signer = proof.get_by_role("region", name="Signer information")
         expect(signer).to_contain_text(result["key_id"])
         expect(signer).to_contain_text(profile)

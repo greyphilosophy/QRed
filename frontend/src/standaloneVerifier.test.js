@@ -22,6 +22,7 @@ import * as verifier from "./qredVerifier.js";
 import { createQRedSeals } from "./qredSealer.js";
 import { createQRedQrData, createQRedQrSymbol } from "./qredQr.js";
 import { deriveSigningPublicKey, generateSigningKeyPair, readVerificationKeyFile } from "./signingKeys.js";
+import { mlDsaRestriction } from "./mlDsa.js";
 import { isLocalSealVersion } from "./signatureProfile.js";
 import { createDocumentBundle } from "./documentBundle.js";
 import { createVerificationSession, collectionProgressMessage } from "./verifier/verificationSession.js";
@@ -71,7 +72,7 @@ function loadStandalone(overrides = {}) {
     terminate() { this.stopped = true; }
   });
   const bindings = {
-    isLocalSealVersion, rememberedKeyFor, isHealthCardScan, isCredentialText, isMdocEngagement, isPaperPdf, isMdocFile, isHealthCardFile,
+    mlDsaRestriction, isLocalSealVersion, rememberedKeyFor, isHealthCardScan, isCredentialText, isMdocEngagement, isPaperPdf, isMdocFile, isHealthCardFile,
     authProvider, startCameraSession, observePageScanGuide, createLiveScanWorker, readVerificationKeyFile, createVerificationSession, collectionProgressMessage, createPdfFileCheck, ...verifier, decodeQRedSeal: verifier.decodeSeal,
     preparePhotoScanner: vi.fn(), scanPhotoInWorker, readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, pauseAfterCapture, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto,
     createScanPhotoCollection: callback => createScanPhotoCollection(callback, async () => new Blob(["frame"], { type: "image/png" })),

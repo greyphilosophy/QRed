@@ -52,6 +52,13 @@ Choose **Use a private key · offline** before opening the PDF.
 | ML-DSA-44 | Compact post-quantum option. A short page may fit one code. |
 | ML-DSA-65 | Higher post-quantum security category. Always needs multiple codes. Use automatic placement or **Separate seal pages**. |
 
+Existing ML-DSA keys work across supported browsers. QRed uses the browser’s
+built-in cryptography when available and includes an offline fallback.
+If you see **ML-DSA is unavailable**, this installation requires a
+[validated provider](COMPACT_SEALS_V3.md#require-a-validated-ml-dsa-provider).
+It cannot sign or check ML-DSA records or authenticate QRed’s issuer list.
+Keep your key. Generating a new one cannot resolve that restriction.
+
 To reuse a new key, choose **Save private key** before leaving the page.
 QRed cannot recover it. **Keep the unencrypted file secret.** Anyone with
 it can sign as you.

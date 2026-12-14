@@ -1,0 +1,72 @@
+import { ml_dsa44, ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
+
+const schemes = new Map([[ML_DSA_44, ml_dsa44], [ML_DSA_65, ml_dsa65]]);
+export const mlDsaAlgorithms = Object.freeze([...schemes.keys()]);
+export const mlDsaLengths = name => schemes.get(name)?.lengths;
+
+const policy = import.meta.env?.VITE_QRED_ML_DSA_POLICY ?? "auto";
+export const mlDsaRestriction = policy === "auto" ? "" :
+  "ML-DSA is unavailable. This build requires a FIPS 140-3 validated provider and none is approved for this deployment.";
+
+export class MlDsaUnavailable extends Error {}
+
+function webCrypto(name, ...operations) {
+  if (mlDsaRestriction) throw new MlDsaUnavailable(mlDsaRestriction);
+  const subtle = globalThis.crypto?.subtle;
+  if (!operations.every(op => typeof subtle?.[op] === "function" &&
+      globalThis.SubtleCrypto?.supports?.(op, name) === true)) return null;
+  return subtle;
+}
+
+async function nativeOperation(operation) {
+  try {
+    return await operation();
+  } catch {
+    throw new MlDsaUnavailable("The browser could not complete the ML-DSA operation.");
+  }
+}
+
+export async function generateMlDsaKeys(name) {
+  const subtle = webCrypto(name, "generateKey", "exportKey");
+  if (subtle) return nativeOperation(async () => {
+    const pair = await subtle.generateKey(name, true, ["sign", "verify"]);
+    const publicKey = new Uint8Array(await subtle.exportKey("raw-public", pair.publicKey));
+    const seed = new Uint8Array(await subtle.exportKey("raw-seed", pair.privateKey));
+    return { publicKey, seed };
+  });
+  const scheme = schemes.get(name);
+  const seed = crypto.getRandomValues(new Uint8Array(scheme.lengths.seed));
+  try {
+    const { publicKey, secretKey } = scheme.keygen(seed);
+    secretKey.fill(0);
+    return { publicKey, seed };
+  } catch (error) {
+    seed.fill(0);
+    throw error;
+  }
+}
+
+export async function importMlDsaSigner(name, seed) {
+  const subtle = webCrypto(name, "importKey", "getPublicKey", "exportKey", "sign");
+  if (subtle) return nativeOperation(async () => {
+    const key = await subtle.importKey("raw-seed", seed, name, false, ["sign"]);
+    const derived = await subtle.getPublicKey(key, ["verify"]);
+    return {
+      publicKey: new Uint8Array(await subtle.exportKey("raw-public", derived)),
+      sign: message => nativeOperation(async () => new Uint8Array(await subtle.sign(name, key, message))),
+    };
+  });
+  const scheme = schemes.get(name);
+  const { publicKey, secretKey } = scheme.keygen(seed);
+  return { publicKey, sign: message => scheme.sign(message, secretKey), dispose: () => secretKey.fill(0) };
+}
+
+export async function verifyMlDsa(name, signature, message, publicKey) {
+  const subtle = webCrypto(name, "importKey", "verify");
+  if (subtle) return nativeOperation(async () => {
+    const key = await subtle.importKey("raw-public", publicKey, name, false, ["verify"]);
+    return subtle.verify(name, key, signature, message);
+  });
+  return schemes.get(name).verify(signature, message, publicKey);
+}

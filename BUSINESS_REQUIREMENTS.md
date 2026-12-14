@@ -51,6 +51,11 @@ recovery. Sign the finished PDF with the same key and algorithm. Both
 verifiers must use the [record version’s algorithm](docs/COMPACT_SEALS_V3.md)
 and matching independent public key.
 
+Prefer browser Web Crypto for supported ML-DSA operations. Keep the same
+algorithm offline on older browsers. A deployment that requires a validated
+ML-DSA provider must block these operations without documented coverage,
+including authentication of cached issuer lists.
+
 - Allow a signed public key identifier. Keep it for equivalent encodings of the same private key. Clear it on key replacement. Accept a recipient’s identifier only when the seal omits one.
 - Try local keys first. For unknown keys, allow lookup by independently confirmed `did:web` or cheqd identifier. For local Ed25519 seals, support GitHub and GitLab signing keys and SSH public key export.
 - For local seals and supported W3C credentials, require one matching signing key at the approved source. Verify the original signature locally. Name the source and any GitHub or GitLab account listing the key. Leave signer identity unconfirmed.

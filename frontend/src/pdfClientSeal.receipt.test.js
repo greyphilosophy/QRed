@@ -34,7 +34,9 @@ async function sourceFile() {
 // sheets. Authenticating before placement finishes would leave the final
 // bytes unmatched; require an authenticated receipt for the delivered file.
 describe("sealing final PDF receipt", () => {
-  it("expands a local key once per PDF and clears the working key on success, cancellation and failure", async () => {
+  it("expands a fallback key once per PDF and clears it on success, cancellation and failure", async ({ onTestFinished }) => {
+    const supports = vi.spyOn(SubtleCrypto, "supports").mockReturnValue(false);
+    onTestFinished(() => supports.mockRestore());
     const key = "QRed-ML-DSA-44-private:" + privateKey;
     const expected = await deriveSigningPublicKey(key);
     const pdf = await PDFDocument.create();

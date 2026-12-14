@@ -22,6 +22,41 @@ the signing device's clock and has no independent certification. [Account attest
 use their own v4 authority keys. The [issuer registry](TRUSTED_ISSUERS.md)
 uses separate keys and does not authorize local document signers.
 
+## Browser ML-DSA providers
+
+The [provider selection code](../frontend/src/mlDsa.js) checks Web Crypto
+capabilities separately for generation, signing and verification. Key files,
+signed bytes, page signatures and final PDF receipts work across providers.
+QRed saves a new private key as a 32-byte seed. Web Crypto imports that
+seed as a non-extractable signing key and derives the public key locally.
+QRed releases the signing handle after the job and clears temporary seed
+buffers. This cannot erase the original file, its text or copies managed by
+the browser.
+
+The default policy (`auto`) uses the bundled `@noble/post-quantum` implementation
+when a required operation is missing or the browser cannot advertise support.
+A failed operation or rejected signature ends that attempt. Both paths also
+apply to [issuer registry verification](TRUSTED_ISSUERS.md) offline.
+
+### Require a validated ML-DSA provider
+
+From `frontend/`, build with
+`VITE_QRED_ML_DSA_POLICY=validated-only npm run build`. Deploy the resulting
+app and standalone verifier together. Replace older offline copies and check
+for the ML-DSA restriction notice on both pages. Any explicit value other
+than `auto` blocks ML-DSA in this release. A key file, seal or URL cannot
+change the policy.
+
+**This release has no approved browser provider.** The strict build blocks ML-DSA key
+generation, derivation, signing, verification and registry authentication,
+including cached snapshots. It leaves Ed25519 and other algorithms unchanged.
+It does not establish FIPS 140-3 validation for QRed. Before enabling a
+provider, document the module certificate and security policy, the covered
+browser build and operating environment, and how the deployment enforces
+approved mode for each service, including imported keys. Web Crypto
+availability alone provides no such evidence. See the
+[NIST CMVP guidance](https://csrc.nist.gov/projects/cryptographic-module-validation-program/faqs).
+
 ## Local key files
 
 QRed key files contain one key each. The reader limits files to 4 KiB

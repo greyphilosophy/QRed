@@ -445,6 +445,7 @@
     import { mountPhotoTextVerification } from "./src/verifier/mountPhotoTextVerification.jsx";
     import { createScanPhotoCollection } from "./src/verifier/scanPhotos.js";
     import { mountPdfSealInput } from "./src/verifier/mountPdfSealInput.jsx";
+    import { mlDsaRestriction } from "./src/mlDsa.js";
     import { readVerificationKeyFile } from "./src/signingKeys.js";
     import { rememberedKeyFor } from "./src/personal/rememberedKeys.js";
     import { isHealthCardScan, isCredentialText, isMdocEngagement } from "./src/qr/qrPayload.js";
@@ -453,6 +454,12 @@
     import { authProvider } from "./src/authProviders.js";
     import { createVerificationSession, collectionProgressMessage } from "./src/verifier/verificationSession.js";
     import { createPdfFileCheck } from "./src/verifier/pdfFileCheck.js";
+
+    if (mlDsaRestriction) {
+      const notice = document.createElement("p");
+      notice.textContent = mlDsaRestriction;
+      document.querySelector("header").append(notice);
+    }
 
     // QRed Protocol - decode QRed seal strings for scanner UI state.
     function decodeSeal(str) {

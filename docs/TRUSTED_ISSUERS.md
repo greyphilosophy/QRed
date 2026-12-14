@@ -329,8 +329,8 @@ no live certificate directory, CRL or OCSP service.
    [RFC 9964 §5](https://www.rfc-editor.org/rfc/rfc9964.html#section-5).
    The raw signature is 3,309 bytes (4,412 unpadded base64url characters).
    Node signs locally via `jose`. The browser verifies the exact encoded
-   signing input with the bundled `@noble/post-quantum` library, including
-   offline. A legacy ES256 installation verifies its 64-byte R || S
+   signing input under the [browser ML-DSA policy](COMPACT_SEALS_V3.md#browser-ml-dsa-providers),
+   including on cache restore. A legacy ES256 installation verifies its 64-byte R || S
    signatures with `jose` and Web Crypto. The protected header must match
    the installed pin. Both profiles use the same payload schema and
    monotonically increasing snapshot versions.

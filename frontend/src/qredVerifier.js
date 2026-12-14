@@ -6,6 +6,7 @@
  */
 import { decodePageEvidence } from "./pageEvidence.js";
 import { ED25519 } from "./signatureProfile.js";
+import { MlDsaUnavailable } from "./mlDsa.js";
 import { verifySignature } from "./signingKeys.js";
 import { decompressBytes, MAX_SEAL_TEXT_BYTES } from "./sealCompression.js";
 import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
@@ -163,7 +164,9 @@ async function verifyPageEnvelope(metadata, documentId, sealSheet, publicKey, au
       : sealSignatureMessage(metadata, body);
     isValid = keyMatches &&
       await verifySignature(metadata.signature, message, publicKey, metadata.version, external || remembered ? { zip215: false } : undefined);
-  } catch { /* malformed keys or signatures are invalid */ }
+  } catch (error) {
+    if (error instanceof MlDsaUnavailable) return { ...result, status: "ERROR", error_message: error.message };
+  }
   if (!isValid) return { ...result, status: "INVALID", error_message: "Digital signature verification failed" };
   return { ...result, status: "VALID", signature_valid: true, metadata_authenticated: true,
     ...(external ? { externalSource: externalKey.source } : {}),
