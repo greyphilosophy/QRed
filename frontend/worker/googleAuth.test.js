@@ -161,7 +161,11 @@ describe("stateless document-bound Google attestation API", () => {
   it("requires both the original browser cookie and the separate in-memory secret", async () => {
     const session = await start();
     const stranger = new CookieJar();
-    expect((await callback(session, "unused", stranger)).status).toBe(403);
+    const missing = await callback(session, "unused", stranger);
+    expect(missing.status).toBe(403);
+    const { error } = await missing.json();
+    expect(error).toContain("QRed app or tab");
+    expect(error).toContain("same browser profile");
     expect(exchange).not.toHaveBeenCalled();
     await login(session);
     expect((await post("/api/auth/google/status", credentials(session), { jar: stranger })).status).toBe(403);

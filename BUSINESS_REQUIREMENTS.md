@@ -199,8 +199,8 @@ metadata can identify a document or person.
 
 Keep provider callbacks outside the installed app’s link scope.
 After a verified sign-in, try to close the sign-in tab. If it stays open,
-explain how to return to the original tab. Closing a tab alone must never
-authorize sealing.
+explain how to return to the installed app or browser tab holding the PDF.
+Closing a tab alone must never authorize sealing.
 
 ### BR-10 — Bounded workflows
 

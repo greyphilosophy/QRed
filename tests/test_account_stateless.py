@@ -106,6 +106,8 @@ def test_stateless_account_cookie_handoff_and_offline_verification(
             """)
             popup.get_by_role("button", name="Continue").click()
             expect(popup.locator("#close-qred-help")).to_be_visible(timeout=7000)
+            # An installed QRed window may have no matching tab in the browser.
+            expect(popup.locator("#close-qred-help")).to_contain_text("app switcher")
             expect(popup.locator("#close-qred-help")).to_contain_text("tab switcher")
             attempts = popup.evaluate("window.__closeAttempts")
             assert len(attempts) == 1 and attempts[0]["frame"]

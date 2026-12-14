@@ -105,15 +105,20 @@ its length and page counts. Your PDF and text stay on your device.
 See [what each provider confirms](ACCOUNT_ATTESTATION.md#what-a-seal-attests).
 
 1. Wait for the sign-in links. Text recognition can take time on the last page.
-2. Open the Google, Microsoft or Amazon link. Keep the QRed tab open.
-   QRed can finish signing automatically after you sign in.
-3. After you choose your account, return to QRed. If the account picker or
-   sign-in tab stays on screen, use the tab switcher to open the original
-   QRed tab. Keep it open without reloading. Choose **Check sign-in status**
-   if needed. If sign-in is still pending, finish it in the provider tab.
-   Sessions last five minutes from preparation. If yours expires, choose
-   **Prepare sign-in again**.
-4. Wait for the sealed PDF to download.
+2. Open the Google, Microsoft or Amazon link. Keep the QRed app or tab
+   with your PDF open.
+3. After sign-in, QRed tries to close the sign-in window. If your PDF
+   does not reappear, return to the window where you opened it.
+
+   - **Installed app** — Choose QRed in your app switcher (Recent apps on Android).
+   - **Browser** — Select the original QRed tab in your tab switcher.
+
+4. Wait for the sealed PDF to download. Keep the original window open
+   without reloading. Choose **Check sign-in status** if needed. If sign-in
+   is still pending, finish it in the provider tab.
+
+Sessions last five minutes from preparation. If yours expires, choose
+**Prepare sign-in again**.
 
 **If Android opens a second QRed window or shows `invalid_grant`**, leave
 that page without reloading it. Go back to the tab or app holding the PDF.

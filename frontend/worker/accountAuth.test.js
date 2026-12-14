@@ -420,6 +420,8 @@ it.each(["google", "amazon"])("closes an authenticated %s native-link tab even w
   expect(html).not.toContain('role="alert"');
   expect(html).toContain('id="close-qred-sign-in"');
   expect(html).toContain('id="close-qred-help"');
+  expect(html).toContain("QRed app or tab");
+  expect(html).toContain("app switcher");
   expect(html).toContain("tab switcher");
   expect(html).toContain("Do not reload that tab");
   expect(html).toContain("Try to close sign-in tab");

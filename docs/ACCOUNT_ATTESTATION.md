@@ -43,7 +43,8 @@ of a revoked authority key.
 3. **Return to QRed.** After verification, the sign-in tab displays success
    and tries to close. If it stays open, follow the
    [return steps](USER_GUIDE.md#account-signing). A failed callback leaves
-   the error visible. The original tab keeps the PDF and evidence in memory.
+   the error visible. The original app or tab keeps the PDF and evidence
+   in memory.
    Only a verified Worker session can authorize sealing. Closing a tab
    cannot authorize it.
 
