@@ -123,7 +123,8 @@ async function prepareApp(signal) {
   const manifest = document.querySelector('meta[name="qred-offline"]')?.content;
   if (!manifest && import.meta.env.DEV) return;
   const path = location.pathname, files = manifest?.split(" ");
-  if (!["/", "/index.html", "/verify.htm", "/verifier.html", "/verifier"].includes(path) ||
+  const main = ["/", "/app/", "/index.html"].includes(path);
+  if ((!main && !["/verify.htm", "/verifier.html", "/verifier"].includes(path)) ||
       !files?.length || files.length > MAX_ASSETS || files.some(file => !/^\/assets\/[\w.-]+\.(?:js|css)$/.test(file))) {
     throw new Error("Invalid offline application resource list.");
   }
@@ -133,19 +134,27 @@ async function prepareApp(signal) {
     const html = new TextDecoder().decode(await boundedBody(response, 256 * 1024));
     return html.includes('name="qred-offline" content="' + manifest + '"');
   };
+  const entries = main ? new Set([path, "/", "/app/"]) : [path];
+  const failure = "Could not save this version of QRed. Reload while online and try again.";
   for (const name of await caches.keys()) {
     if (!/^qred-v\d+$/.test(name)) continue;
     const cache = await caches.open(name);
     if (!await cache.match(files[0])) continue;
-    if (await matches(await cache.match(path))) return;
-    const page = await fetch(path, { signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
-    if (!await matches(page.clone())) break;
-    signal.throwIfAborted();
-    await cache.put(path, page);
-    if (await matches(await cache.match(path))) return;
-    break;
+    let page = await cache.match(path);
+    const current = await matches(page?.clone());
+    if (!current) {
+      page = await fetch(path, { signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!await matches(page.clone())) throw new Error(failure);
+    }
+    for (const entry of entries) {
+      if (entry === path ? current : await matches(await cache.match(entry))) continue;
+      signal.throwIfAborted();
+      await cache.put(entry, page.clone());
+      if (!await matches(await cache.match(entry))) throw new Error(failure);
+    }
+    return;
   }
-  throw new Error("Could not save this version of QRed. Reload while online and try again.");
+  throw new Error(failure);
 }
 
 // Only public application resources are cached. No file, page raster, signed

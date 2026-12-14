@@ -8,6 +8,9 @@
 /test.html
   X-Robots-Tag: noindex, nofollow
 
+/manifest.json
+  Cache-Control: no-cache
+
 /build-info.json
   Cache-Control: no-store
 

@@ -183,3 +183,22 @@ it.each(["different revision", "missing script", "invalid path"])("rejects incom
   expect(fetch.mock.calls.some(([url]) => url.includes("?private"))).toBe(false);
   expect(put).not.toHaveBeenCalled();
 });
+
+it.each(["/", "/app/"])("prepares both main routes from one public page at %s", async path => {
+  const asset = "/assets/main-1234.js", html = `<meta name="qred-offline" content="${asset}">`;
+  vi.stubGlobal("document", { querySelector: () => ({ content: asset }) });
+  vi.stubGlobal("location", { pathname: path, search: "?private" });
+  const put = vi.fn(async (url, page) => cached.set(url, page));
+  caches.open.mockResolvedValue({ match: async url => cached.get(url)?.clone(), put, delete: vi.fn() });
+  fetch.mockImplementation(async url => {
+    if (url === path) return new Response(html, { headers: { "content-type": "text/html" } });
+    if (url === asset || url === pdfWorkerUrl || url === photoWorkerUrl || url.startsWith(base)) {
+      return url.endsWith("offline.json") ? manifest() : response();
+    }
+    throw new Error("Unexpected request for a second page");
+  });
+  await prepareOfflineChecking();
+  expect(fetch).toHaveBeenCalledWith(path, expect.objectContaining({ cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" }));
+  for (const entry of ["/", "/app/"]) expect(await cached.get(entry).clone().text()).toBe(html);
+  expect(put.mock.calls.map(([url]) => url).sort()).toEqual(["/", "/app/"]);
+});

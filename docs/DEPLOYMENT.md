@@ -71,6 +71,19 @@ Optional Worker variables for a custom public key are:
 
 Local signers generate a pair in the browser or open their private key file. Account signers authenticate with a configured provider instead; the Worker signs using its dedicated authority secret.
 
+## Installed app links
+
+Serve the same built homepage at `/` and `/app/` without a redirect. The
+manifest keeps the original app ID (`/`) and uses `/app/` for both launch
+and scope. Ordinary homepage links and provider callbacks stay in the
+browser. Provider redirect URIs stay the same. The service worker still
+covers both entry pages and bypasses `/api`. Offline preparation saves one
+verified copy of the homepage under both addresses.
+
+Existing Android installs can retain the old link handling until Chrome
+updates the installed app. Open QRed online and prepare offline checking
+again before relying on the new launch path offline.
+
 ## Cloudflare custom domains
 
 For a Workers deployment, use the Worker's custom domain settings. The following Pages-specific steps apply only if you intentionally use a Pages project.
