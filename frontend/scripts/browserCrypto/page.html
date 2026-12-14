@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'">
+<title>QRed browser cryptography checks</title>
+<h1>QRed browser cryptography checks</h1>
+<p>Local engineering evidence only. This check does not establish FIPS validation.</p>
+<button disabled>Run offline checks</button>
+<pre id="result"></pre>
+<script type="application/json" id="inputs"></script>
+<script>
+  const { workerSource, inputs, provenance } = JSON.parse(document.querySelector("#inputs").textContent);
+  const output = document.querySelector("#result");
+  output.textContent = JSON.stringify(provenance, null, 2);
+
+  const button = document.querySelector("button");
+  const url = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
+  const worker = new Worker(url);
+  let timeout = setTimeout(() => finish({ passed: false, stage: "worker startup" }), 15000);
+  function finish(report) {
+    clearTimeout(timeout);
+    worker.terminate();
+    URL.revokeObjectURL(url);
+    output.textContent = JSON.stringify({ ...provenance, ...report }, null, 2);
+    document.body.dataset.result = report.passed ? "pass" : "fail";
+  }
+  worker.onerror = () => finish({ passed: false, stage: "worker failure" });
+  worker.onmessage = ({ data }) => {
+    if (data !== "ready") return finish(data);
+    clearTimeout(timeout);
+    button.disabled = false;
+  };
+  button.onclick = () => {
+    button.disabled = true;
+    output.textContent = "Running…";
+    timeout = setTimeout(() => finish({ passed: false, stage: "timeout" }), 90000);
+    worker.postMessage(inputs);
+  };
+</script>

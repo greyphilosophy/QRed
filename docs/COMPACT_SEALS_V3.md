@@ -268,6 +268,9 @@ path remains. Unknown QR content can still be displayed without being verified.
 
 ## Verification coverage
 
+[Browser conformance checks](FIPS_204.md) exercise ML-DSA-44 and ML-DSA-65
+against NIST samples and an independent WebAssembly implementation.
+
 Node independently verifies Ed25519, ML-DSA-44 and ML-DSA-65 signatures.
 The suites cover timestamp/key/context/text tampering, replacement zlib/gzip
 streams, malformed headers, Unicode/BOM recovery,

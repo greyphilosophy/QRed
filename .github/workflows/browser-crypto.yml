@@ -1,0 +1,58 @@
+name: Browser cryptography
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/browser-crypto.yml'
+      - '.node-version'
+      - 'frontend/scripts/browserCrypto/**'
+      - 'frontend/package*.json'
+      - 'frontend/patches/**'
+      - 'frontend/src/sign*.js'
+      - 'frontend/src/byteCodec.js'
+      - 'frontend/src/qredSealer.js'
+      - 'frontend/src/qredVerifier.js'
+      - 'frontend/src/seal*.js'
+      - 'frontend/src/registry/protocol.js'
+      - 'frontend/src/registry/config.js'
+      - 'frontend/src/registry/registry-public-pin.json'
+      - 'frontend/public/registry/issuers.jws'
+
+permissions:
+  contents: read
+
+jobs:
+  ml-dsa:
+    name: FIPS 204 vectors and offline interoperability
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Prepare dependencies and browser engines
+        run: |
+          npm ci --prefix frontend
+          npm install --prefix "$RUNNER_TEMP/crypto" --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          node "$RUNNER_TEMP/crypto/node_modules/playwright/cli.js" install --with-deps --only-shell chromium firefox webkit
+      - name: Check ML-DSA in offline browser workers
+        env:
+          QRED_PLAYWRIGHT: ${{ runner.temp }}/crypto/node_modules/playwright
+        run: node frontend/scripts/browserCrypto/check.mjs
+      - name: Save aggregate evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-ml-dsa
+          path: test-artifacts/browser-crypto/mldsa/evidence.json
+          if-no-files-found: error
+          retention-days: 14
