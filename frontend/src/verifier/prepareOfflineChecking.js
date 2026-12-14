@@ -140,12 +140,16 @@ async function prepareApp(signal) {
     if (!/^qred-v\d+$/.test(name)) continue;
     const cache = await caches.open(name);
     if (!await cache.match(files[0])) continue;
-    for (const entry of entries) {
-      if (await matches(await cache.match(entry))) continue;
-      const page = await fetch(entry, { signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+    let page = await cache.match(path);
+    const current = await matches(page?.clone());
+    if (!current) {
+      page = await fetch(path, { signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
       if (!await matches(page.clone())) throw new Error(failure);
+    }
+    for (const entry of entries) {
+      if (entry === path ? current : await matches(await cache.match(entry))) continue;
       signal.throwIfAborted();
-      await cache.put(entry, page);
+      await cache.put(entry, page.clone());
       if (!await matches(await cache.match(entry))) throw new Error(failure);
     }
     return;

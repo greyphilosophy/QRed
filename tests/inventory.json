@@ -641,7 +641,7 @@
     "frontend/src/verifier/photoReadingTransfer.test.js": {"features":["ocr","privacy","qr","verification"],"levels":["integration"],"resources":["native-canvas","node"]},
     "frontend/src/verifier/photoTextComparison.test.js": {"features":["ocr","review","verification"],"levels":["unit"],"resources":["node"]},
     "frontend/src/verifier/photoTextLayout.test.js": {"features":["ocr","review","verification"],"levels":["unit"],"resources":["node"]},
-    "frontend/src/verifier/prepareOfflineChecking.test.js": {"features":["deployment","ocr","offline","verification"],"levels":["integration"],"resources":["node"]},
+    "frontend/src/verifier/prepareOfflineChecking.test.js": {"features":["deployment","ocr","offline","privacy","verification"],"levels":["integration"],"resources":["node"]},
     "frontend/src/verifier/reviewFindings.test.js": {"features":["ocr","review","verification"],"levels":["unit"],"resources":["node"]},
     "frontend/src/verifier/scanPdf.test.js": {"features":["document-bundles","pdf","qr","verification"],"levels":["integration"],"resources":["node","pdf-raster"]},
     "frontend/src/verifier/scanPhotos.test.js": {"features":["camera","qr","verification"],"levels":["integration"],"resources":["dom-emulation","node"]},

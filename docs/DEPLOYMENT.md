@@ -77,7 +77,8 @@ Serve the same built homepage at `/` and `/app/` without a redirect. The
 manifest keeps the original app ID (`/`) and uses `/app/` for both launch
 and scope. Ordinary homepage links and provider callbacks stay in the
 browser. Provider redirect URIs stay the same. The service worker still
-covers both entry pages and bypasses `/api`.
+covers both entry pages and bypasses `/api`. Offline preparation saves one
+verified copy of the homepage under both addresses.
 
 Existing Android installs can retain the old link handling until Chrome
 updates the installed app. Open QRed online and prepare offline checking
