@@ -31,6 +31,13 @@ it("accepts only the requested result shape and distinguishes an invalid signatu
   expect(() => checkResponse("digest", null)).toThrow(LocalCryptoUnavailable);
 });
 
+it.each(["verify", "digest"])("requires the matching indicator for an offline %s result", op => {
+  const response = { ...flags, op, valid: true, bytes: new Uint8Array(32) };
+  for (const approved of [[], [op === "verify" ? "digest" : "verify"], [op, op], undefined]) {
+    expect(() => checkResponse(op, { ...response, approved })).toThrow(LocalCryptoUnavailable);
+  }
+});
+
 it("snapshots only the submitted bytes and clears the private copy after use", async () => {
   const key = Uint8Array.of(1, 2, 3);
   const message = Uint8Array.of(4);

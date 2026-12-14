@@ -1,10 +1,10 @@
 # Browser cryptography evaluation
 
-**QRed has no FIPS 140-3 validation.** These two local evaluations keep
+**QRed has no FIPS 140-3 validation.** These local evaluations keep
 cryptography in the browser. Use fictional documents and disposable keys.
-Keep both builds separate from production sites, browser profiles and caches.
+Keep evaluation builds separate from production sites, browser profiles and caches.
 The [regular ML-DSA policy](COMPACT_SEALS_V3.md#browser-ml-dsa-providers)
-has no switch to enable either experiment.
+has no switch to enable these experiments.
 
 ## Paired gesture study
 
@@ -290,6 +290,89 @@ and service counts. A clean build and passing checks are prerequisites for
 review. The local reports are unsigned. Neither report authorizes deployment.
 The build places generated files outside `frontend/build` and normal CI
 does not download the vendor toolchain.
+
+### Single-file offline verifier
+
+Use this separate review build to check public data without a server, a
+service worker or a prior site visit. It contains no signing interface.
+It does not change the application at qred.org or the validated-only ML-DSA
+policy. The browser still needs Web Crypto, WebAssembly and local blob workers.
+
+1. Confirm the release digest through a trusted channel. Extract the evidence
+   archive. Open `Start-here.html` for the input pairs and expected results.
+2. Disconnect, open `QRed-Offline-Verifier.html` in a fresh browser profile and
+   wait for **Ready offline**. Use only the fictional examples for evaluation.
+   Never select a private key. Raw public keys and private seeds look alike.
+3. Choose a check. For signatures, select the matching Ed25519 public key
+   text file. The **SHA-256 file digest** option accepts an optional 64-digit
+   hexadecimal reference. A digest does not identify a signer.
+4. Open **Module and startup evidence** and choose **Save startup report**.
+   Retain it with the device worksheet. A stopped verifier requires a fresh,
+   independently checked copy and environment review. An invalid signature
+   or input applies only to the current check.
+
+| Check | What the verifier checks | Limits |
+| --- | --- | --- |
+| QRed PDF receipt | Canonical final receipt placement, key reference and Ed25519 signature over the header and SHA-256 of the reconstructed PDF bytes | Local v3, up to 32 MiB. No QR discovery, page authentication or page-count check. Use the main verifier for its full exact-file decision. |
+| QRed seal or bundle | One complete v3 record, or every v3 signature in one v5 bundle plus its ordered document root for multiple pages. A lone page of a longer document has a partial result. | UTF-8 file up to 18 MiB, one decoded URL or fragment per line. Up to 4,096 fragments and 64 bundled pages. Existing QR, decompression and envelope limits still apply. |
+| Detached Ed25519 signature | Pure Ed25519 over the complete input bytes with a separate 64-byte signature in Base64 or Base64URL | Up to 8 MiB. No Ed25519ph, context or algorithm negotiation. |
+| SHA-256 file digest | Every byte in the file, including any receipt | Up to 32 MiB. Obtain any reference digest independently. |
+
+Compare the displayed public key fingerprint against an independent
+source. This verifier performs no issuer lookup,
+authorization, revocation, OCR or visual comparison. No private operation,
+ML-DSA, registry, account or fallback provider is available. The caller in
+[verifyonly.go](../frontend/scripts/level1/verifyonly.go) rejects private
+requests even at the worker boundary. This is an application restriction.
+The vendor module stays intact.
+
+#### Reproduce the evidence package
+
+Use the toolchain, dependencies and clean checkout from
+[the Ed25519 build procedure](#build-and-run-the-ed25519-checks).
+Run that procedure first. It produces the fictional signed PDF, public
+key and actual page seal transport. The private key stays in the disposable
+test profile and temporary directory. The standalone browser tests create
+other fictional records with a separate non-exportable browser key.
+
+Set `QRED_GEOMYS_SOURCE` to the reviewed
+[toolchain source archive](https://codeload.github.com/geomys/go/tar.gz/6e72b6add272ab1062a39d73026dd81ab87e2c94).
+The [source check](../frontend/scripts/level1/offline/source.py) pins that
+archive and compares its regular files with the installed tree. It also
+compares the Go-selected module directory with the complete frozen ZIP
+before forcing a fresh compile. Toolchain comparison is optional for local
+development and required for packaging. Investigate differences before use.
+
+```sh
+node frontend/scripts/level1/build.mjs --offline
+python frontend/scripts/level1/offline/check.py --fixtures
+python frontend/scripts/level1/offline/check.py --engine firefox
+python frontend/scripts/level1/offline/check.py --engine webkit
+python frontend/scripts/level1/offline/package.py
+```
+
+The scripts automate development and evidence collection. The verifier
+and review guide run directly in the browser. The first test creates
+examples and invalidates earlier runs. Repeat without `--fixtures` for
+other installed Playwright engines or versions. Packaging requires at
+least one run with offline emulation. Record only engines actually tested.
+WebKit uses file-only request routing because its Playwright offline mode
+can block local file navigation.
+
+The [browser test](../frontend/scripts/level1/offline/check.py) covers
+[RFC 8032 §7.1](https://www.rfc-editor.org/rfc/rfc8032#section-7.1),
+the SHA-256 digest of `abc`, tampering, incomplete records, stale state,
+malformed keys and injected provider faults. The
+[packager](../frontend/scripts/level1/offline/package.py) checks the source
+revision, example and verifier digests and test outcomes. It rebuilds and
+requires identical verifier bytes and metadata. It includes only public
+fixtures and reports in `test-artifacts/level1-offline/QRed-Level1-Evidence.zip`.
+
+Reports, timestamps and checksums are unsigned. A substituted package could
+replace them together. Authenticate the package independently, confirm the
+certificate and toolchain scope, and assess the actual browser, OS and
+hardware under the applicable porting rules. A successful startup report
+does not establish a covered operating environment or a QRed validation.
 
 ### Go boundary and failure behavior
 

@@ -95,6 +95,7 @@
         "frontend/src/external/sshKeys.test.js",
         "frontend/src/mlDsa.test.js",
         "frontend/scripts/level1/services.test.js",
+        "frontend/src/documentBundle.test.js",
         "frontend/src/signingKeys.test.js",
         "frontend/src/sealFormat.test.js",
         "frontend/src/qredVerifier.test.js",

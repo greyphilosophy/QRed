@@ -69,41 +69,6 @@ func main() {
 		var digest [32]byte
 		checks.run("digest", func() { digest = sha256.Sum256(message) })
 		result["bytes"] = output(digest[:])
-	case "generate":
-		var public ed25519.PublicKey
-		var private ed25519.PrivateKey
-		var err error
-		checks.run("generate", func() { public, private, err = ed25519.GenerateKey(nil) })
-		if err != nil {
-			return
-		}
-		defer clear(private)
-		result["publicKey"] = output(public)
-		result["secretKey"] = output(private[:ed25519.SeedSize])
-	case "derive", "sign":
-		seed := read(req.Get("key"), ed25519.SeedSize)
-		defer clear(seed)
-		if len(seed) != ed25519.SeedSize {
-			return
-		}
-		var private ed25519.PrivateKey
-		checks.run("derive", func() { private = ed25519.NewKeyFromSeed(seed) })
-		defer clear(private)
-		pub := private.Public().(ed25519.PublicKey)
-		if op == "derive" {
-			result["bytes"] = output(pub)
-			break
-		}
-		message := read(req.Get("message"), 9<<20)
-		defer clear(message)
-		var sig []byte
-		checks.run("sign", func() { sig = ed25519.Sign(private, message) })
-		var valid bool
-		checks.run("verify", func() { valid = ed25519.Verify(pub, message, sig) })
-		if !valid {
-			return
-		}
-		result["bytes"] = output(sig)
 	case "verify":
 		public := read(req.Get("key"), ed25519.PublicKeySize)
 		sig := read(req.Get("signature"), ed25519.SignatureSize)
@@ -116,7 +81,9 @@ func main() {
 		checks.run("verify", func() { valid = ed25519.Verify(public, message, sig) })
 		result["valid"] = valid
 	default:
-		return
+		if !runPrivate(op, req, &checks, result) {
+			return
+		}
 	}
 	result["approved"] = []any(checks)
 	js.Global().Set("response", result)

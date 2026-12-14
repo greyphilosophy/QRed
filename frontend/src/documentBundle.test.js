@@ -69,6 +69,12 @@ it("supports one document code and still requires the correct trusted key", asyn
   expect(await verifyQRedSeals(bundle.seals)).toMatchObject({ status: "UNVERIFIED", pages: [{ signature_valid: false }] });
   expect(await verifyQRedSeals(bundle.seals, "invalid key")).toMatchObject({ status: "INVALID", pages: [{ status: "INVALID" }] });
 });
+it("applies a verifier's page budget before decoding even the first bundled record", async () => {
+  // The header advertises 65 pages but has no valid record. A late limit would enter the record decoder.
+  const packet = Uint8Array.of(0, 0, 65, 0);
+  await expect(decodeDocumentBundle(packet, 64)).rejects.toThrow("Too many bundled pages");
+  await expect(decodeDocumentBundle(packet)).rejects.toThrow("Truncated document bundle");
+});
 it("rejects altered, conflicting and mixed document pieces", async () => {
   const bundle = await createDocumentBundle(await makePages());
   const changed = qrPayloadBytes(bundle.seals[0]); changed[changed.length - 1] ^= 1;

@@ -4,7 +4,9 @@ import { checkResponse, serviceError, serviceQueue } from "./services.js";
 
 export const localEvaluation = Object.freeze(["3"]);
 
-let ready;
+let ready, onApproval;
+export function observeApprovals(handler) { onApproval = handler; }
+
 async function initialize() {
   const bytes = Uint8Array.from(atob(source), char => char.charCodeAt(0));
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -26,7 +28,9 @@ async function run(request) {
       thread.postMessage({ source: wasm, request });
     });
     try {
-      return checkResponse(request.op, result);
+      const output = checkResponse(request.op, result);
+      onApproval?.({ version: result.version, enabled: result.enabled, enforced: result.enforced, service: result.op });
+      return output;
     } catch (error) {
       if (result?.secretKey instanceof Uint8Array) result.secretKey.fill(0);
       throw error;

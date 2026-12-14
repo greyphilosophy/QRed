@@ -340,6 +340,10 @@ path remains. Unknown QR content can still be displayed without being verified.
 
 ## Verification coverage
 
+The [offline evaluation](BROWSER_CRYPTO.md#single-file-offline-verifier)
+limits its checks to public Ed25519 and SHA-256 services. It accepts existing
+v3 records and v5 bundles containing v3 records without changing their format.
+
 Node independently verifies Ed25519, ML-DSA-44 and ML-DSA-65 signatures.
 The suites cover timestamp/key/context/text tampering, replacement zlib/gzip
 streams, malformed headers, Unicode/BOM recovery,

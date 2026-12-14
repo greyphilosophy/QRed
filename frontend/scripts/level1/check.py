@@ -25,38 +25,7 @@ from deployment_helpers import DEMO_PUBLIC_KEY, make_simple_pdf
 
 # Observe only the operation names. Inject faults after the application has
 # checked the Wasm digest or after the worker has read the service indicator.
-OBSERVER = r"""
-window.counts = {generate: 0, derive: 0, sign: 0, verify: 0, digest: 0};
-window.faults = 0;
-window.Worker = class extends Worker {
-    constructor(...args) {
-        super(...args);
-        this.addEventListener("message", ({data}) => {
-            if (!Array.isArray(data?.approved) || !Object.hasOwn(counts, data.op)) return;
-            if (window.fault === "indicator") {
-                data.approved = [];
-                window.faults++;
-            }
-            if (data.approved.includes(data.op)) counts[data.op]++;
-        }, true);
-    }
-    postMessage(data, ...args) {
-        if (window.fault === "binary" && data?.source instanceof ArrayBuffer && data.request) {
-            data.source = data.source.slice(0);
-            // Damage only the expected integrity digest of this disposable
-            // in-memory copy. A parse error would never exercise Go startup.
-            const bytes = new Uint8Array(data.source);
-            const marker = Uint8Array.of(255, ...new TextEncoder().encode(" Go fipsinfo "), 255, 0);
-            const offset = bytes.findIndex((n, i) => n === 255 && marker.every((b, j) => bytes[i + j] === b));
-            if (offset < 0) throw new Error("Missing integrity record");
-            bytes[offset + marker.length] ^= 1;
-            if (!WebAssembly.validate(bytes)) throw new Error("Invalid Wasm control");
-            window.faults++;
-        }
-        return super.postMessage(data, ...args);
-    }
-};
-"""
+OBSERVER = Path(__file__).with_name("observer.js").read_text()
 
 
 def start(browser, url):
@@ -136,7 +105,9 @@ def offline(browser, url, tmp):
     expect(proof).to_have_attribute("data-status", "invalid", timeout=60000)
     guard.assert_quiet()
     page.context.close()
-    return checked
+    # Export just this fictional PDF, its public key and its actual printed seal transport.
+    return checked, {"example.pdf": sealed.read_bytes(), "public-key.txt": (tmp / "public.txt").read_bytes(),
+                     "page-seal.txt": ("\n".join(result["seals"]) + "\n").encode()}
 
 
 def main():
@@ -159,9 +130,13 @@ def main():
             for fault in ("indicator", "binary"):
                 reject_fault(browser, url, fault)
             with TemporaryDirectory() as tmp:
-                counts = offline(browser, url, Path(tmp))
+                counts, examples = offline(browser, url, Path(tmp))
+            (OUT / "examples").mkdir(exist_ok=True)
+            for name, contents in examples.items():
+                (OUT / "examples" / name).write_bytes(contents)
             data = dict(build=build, browser=browser.version, os=platform.system(), architecture=platform.machine(),
                         offline=True, observedNetworkAttempts=0, operationsThroughFirstMatch=counts,
+                        examples={name: hashlib.sha256(contents).hexdigest() for name, contents in examples.items()},
                         rejected=["missing indicator", "corrupt binary", "wrong key", "altered PDF"])
             report.write_text(json.dumps(data, indent=2) + "\n")
             print(f"Offline evaluation passed. Evidence in {report}")

@@ -70,6 +70,9 @@ Verification with a public key must remain independent of signing randomness.
 Keep the [browser module evaluation](docs/BROWSER_CRYPTO.md) separate from
 deployment. Stop local signing and verification on missing service evidence.
 A provider failure cannot establish document tampering or authenticity.
+The [offline evaluation](docs/BROWSER_CRYPTO.md#single-file-offline-verifier)
+must allow only public verification and hashing. Report partial coverage.
+Bind its technical evidence to the tested build and environment.
 
 - Allow a signed public key identifier. Keep it for equivalent encodings of the same private key. Clear it on key replacement. Accept a recipient’s identifier only when the seal omits one.
 - Try local keys first. For unknown keys, allow lookup by independently confirmed `did:web` or cheqd identifier. For local Ed25519 seals, support GitHub and GitLab signing keys and SSH public key export.

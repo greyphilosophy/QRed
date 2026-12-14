@@ -74,6 +74,9 @@ Keep your key. Generating a new one cannot resolve that restriction.
 
 Use only fictional data and disposable keys in a build marked
 **Evaluation only**. See the [evaluation limits](BROWSER_CRYPTO.md).
+The [single-file offline verifier](BROWSER_CRYPTO.md#single-file-offline-verifier)
+checks Ed25519 signatures and SHA-256 digests with public inputs. Its PDF
+receipt check leaves individual page seals and visible text unchecked.
 
 To reuse a new key, choose **Save private key** before leaving the page.
 QRed cannot recover it. **Keep the unencrypted file secret.** Anyone with

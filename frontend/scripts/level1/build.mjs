@@ -9,9 +9,11 @@ import { build } from "vite";
 const dir = import.meta.dirname;
 const frontend = resolve(dir, "../..");
 const root = resolve(frontend, "..");
-const out = join(root, "test-artifacts/browser-level1");
+const offline = process.argv[2] === "--offline";
+assert(process.argv.length === (offline ? 3 : 2), "Use --offline for the standalone verifier");
+const out = join(root, offline ? "test-artifacts/level1-offline" : "test-artifacts/browser-level1");
 const site = join(out, "site");
-for (const name of ["evidence.json", "build.json"]) rmSync(join(out, name), { force: true });
+for (const name of ["evidence.json", "build.json", "QRed-Offline-Verifier.html"]) rmSync(join(out, name), { force: true });
 const sha = data => createHash("sha256").update(data).digest("hex");
 const read = path => readFileSync(path, "utf8");
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -31,7 +33,13 @@ const extra = join(goroot, "src/crypto/qredindicator/read.go");
 assert(!existsSync(join(goroot, "src/crypto/qredindicator")), "Indicator caller must be a new package");
 writeFileSync(overlay, JSON.stringify({ Replace: { [extra]: join(dir, "indicator/read.go") } }));
 const binary = join(out, "services.wasm");
-go("build", "-trimpath", "-overlay", overlay, "-o", binary, ".");
+const tags = offline ? ["-tags=verifyonly", "-buildvcs=false", "-a"] : [];
+let provenance;
+if (offline) {
+  const selected = go("list", "-tags=verifyonly", "-overlay", overlay, "-f", "{{.Dir}}", "crypto/internal/fips140");
+  provenance = JSON.parse(execFileSync("python", [join(dir, "offline/source.py"), goroot, selected], { encoding: "utf8" }));
+}
+go("build", "-trimpath", ...tags, "-overlay", overlay, "-o", binary, ".");
 const info = go("version", "-m", binary);
 for (const setting of ["GOARCH=wasm", "GOOS=js", "CGO_ENABLED=0", "GOFIPS140=v1.0.1"]) {
   assert(info.split("\n").some(line => line.trim() === "build\t" + setting), setting);
@@ -46,21 +54,28 @@ const artifact = () => ({
   resolveId(id) { if (id === "qred:level1-artifact") return "\0" + id; },
   load(id) { if (id === "\0qred:level1-artifact") return source; },
 });
-const built = await build({
-  root: frontend, configFile: join(frontend, "vite.config.js"),
-  resolve: { alias: [{ find: /^\.\.?\/(?:src\/)?localCrypto\.js$/, replacement: join(dir, "provider.js") }] },
-  plugins: [artifact()], worker: { plugins: () => [artifact()] },
-  build: { outDir: site, emptyOutDir: true },
-});
-const modules = built.output.flatMap(chunk => Object.keys(chunk.modules ?? {}));
-assert(modules.includes(join(dir, "provider.js")) && !modules.includes(join(frontend, "src/localCrypto.js")),
-  "local provider must replace the default provider");
-const files = readdirSync(site, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
-  .map(file => join(file.parentPath, file.name).slice(site.length + 1).replaceAll("\\", "/")).sort();
-const manifest = files.map(file => sha(readFileSync(join(site, file))) + "  " + file + "\n").join("");
 const evidence = { validatedDeployment: false, scope: "Local Ed25519 and SHA-256 evaluation", certificateReference: 5247,
   version: "v1.0.1", toolchain: go("env", "GOVERSION"), commit: git("rev-parse", "HEAD"), dirty: !!git("status", "--porcelain"),
-  hashes: { archive, site: sha(manifest), runtime: sha(runtime), worker: sha(worker), wasm: sha(wasm),
+  hashes: { archive, runtime: sha(runtime), worker: sha(worker), wasm: sha(wasm),
     lock: sha(readFileSync(join(frontend, "package-lock.json"))) } };
+if (offline) {
+  const { standalone } = await import("./offline/build.mjs");
+  evidence.provenance = provenance;
+  await standalone({ artifact, evidence, out, goroot, info, go, tags, overlay });
+} else {
+  const built = await build({
+    root: frontend, configFile: join(frontend, "vite.config.js"),
+    resolve: { alias: [{ find: /^\.\.?\/(?:src\/)?localCrypto\.js$/, replacement: join(dir, "provider.js") }] },
+    plugins: [artifact()], worker: { plugins: () => [artifact()] },
+    build: { outDir: site, emptyOutDir: true },
+  });
+  const modules = built.output.flatMap(chunk => Object.keys(chunk.modules ?? {}));
+  assert(modules.includes(join(dir, "provider.js")) && !modules.includes(join(frontend, "src/localCrypto.js")),
+    "local provider must replace the default provider");
+  const files = readdirSync(site, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
+    .map(file => join(file.parentPath, file.name).slice(site.length + 1).replaceAll("\\", "/")).sort();
+  const manifest = files.map(file => sha(readFileSync(join(site, file))) + "  " + file + "\n").join("");
+  evidence.hashes.site = sha(manifest);
+}
 writeFileSync(join(out, "build.json"), JSON.stringify(evidence, null, 2) + "\n");
 console.log("Local evaluation only", evidence);
