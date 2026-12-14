@@ -60,6 +60,7 @@ separately. Historical reports describe earlier work.
 
 - [docs/ACCOUNT_ATTESTATION.md](ACCOUNT_ATTESTATION.md) — Account setup, trust, session protocol and troubleshooting
 - [docs/EXTERNAL_KEYS.md](EXTERNAL_KEYS.md) — Optional public key lookup, trust limits and provider integration
+- [docs/FIPS_204.md](FIPS_204.md) — Browser ML-DSA conformance evidence and module evaluation
 - [docs/GOOGLE_ATTESTATION.md](GOOGLE_ATTESTATION.md) — Google sign-in configuration and compatibility
 - [docs/LICENSING_AND_COMPATIBILITY.md](LICENSING_AND_COMPATIBILITY.md) — licensing and compatibility
 - [docs/REGISTRY_ADMIN.md](REGISTRY_ADMIN.md) — Offline registry operation, signing and recovery

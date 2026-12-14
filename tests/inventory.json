@@ -303,6 +303,11 @@
       "purpose": "Manual printer/phone acceptance protocol; digital tests do not establish its outcome."
     },
     {
+      "path": "frontend/scripts/browserCrypto/check.mjs",
+      "mode": "ci",
+      "purpose": "Run pinned NIST ML-DSA samples and two-way QRed seal checks offline in browser workers. Separate manual Go module probes."
+    },
+    {
       "path": "frontend/scripts/contentAwareWatermark/probe.mjs",
       "mode": "manual",
       "purpose": "Content-aware watermark probe and signed optical recovery experiment."
@@ -405,7 +410,9 @@
       "chromium",
       "dom-emulation",
       "external-corpus",
+      "firefox",
       "git",
+      "go",
       "large-raster",
       "local-photos",
       "native-canvas",
@@ -415,13 +422,15 @@
       "physical-equipment",
       "poppler",
       "public-network",
-      "python"
+      "python",
+      "webkit"
     ]
   },
   "classifications": {
     ".github/workflows/dependency-audit.yml": {"features":["security","tooling"],"levels":["acceptance"],"resources":["node","public-network"]},
     ".github/workflows/mobile-trust.yml": {"features":["offline","security","tooling"],"levels":["acceptance"],"resources":["node","public-network"]},
     "docs/PHYSICAL_PRINT_BENCHMARK.md": {"features":["camera","ocr","qr","verification","watermark"],"levels":["acceptance","physical"],"resources":["physical-equipment"]},
+    "frontend/scripts/browserCrypto/check.mjs": {"features":["offline","seal-format","sealing","security","verification"],"levels":["integration"],"resources":["chromium","firefox","git","go","node","public-network","webkit"]},
     "frontend/scripts/contentAwareWatermark/probe.mjs": {"features":["pdf","performance","qr","verification","watermark"],"levels":["integration","performance"],"resources":["node","pdf-raster"]},
     "frontend/scripts/createAttestationKey.test.js": {"features":["authentication","tooling"],"levels":["unit"],"resources":["node"]},
     "frontend/scripts/updateCrl.test.js": {"features":["offline","security","tooling","verification"],"levels":["integration","unit"],"resources":["node"]},

@@ -136,6 +136,12 @@
       "purpose": "final pdf receipts"
     },
     {
+      "path": "docs/FIPS_204.md",
+      "category": "security",
+      "status": "current",
+      "purpose": "Browser ML-DSA conformance evidence and module evaluation"
+    },
+    {
       "path": "docs/GOOGLE_ATTESTATION.md",
       "category": "security",
       "status": "current",

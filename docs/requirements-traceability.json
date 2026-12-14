@@ -223,6 +223,11 @@
   ],
   "manual": [
     {
+      "requirements": ["BR-01", "BR-04"],
+      "path": "docs/FIPS_204.md",
+      "limitation": "The browser module probes are manual. Algorithm and interoperability checks cannot establish validation of an operating environment."
+    },
+    {
       "requirements": [
         "BR-02",
         "BR-05",
