@@ -2,7 +2,8 @@ import { PDFDocument } from "pdf-lib";
 import { decodeFixedBase64, encodeIdentity } from "../attestation.js";
 import { bytesEqual, bytesToHex, concatenate, encodeBase64Url, sha256, utf8 } from "../sealFormat.js";
 import { withLocalSigner, verifySignature } from "../signingKeys.js";
-import { mlDsaRestriction, MlDsaUnavailable } from "../mlDsa.js";
+import { mlDsaRestriction } from "../mlDsa.js";
+import { LocalCryptoUnavailable } from "../localCryptoError.js";
 import { computeKeyId } from "../sealSignature.js";
 import trustedAuthorities from "../trustedAuthorities.json";
 import {
@@ -159,8 +160,9 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
   const suppliedPages = snapshotPages(verifiedPages);
   let keyId;
   try { keyId = await computeKeyId(trustedKey); }
-  catch {
+  catch (error) {
     signal?.throwIfAborted();
+    if (error instanceof LocalCryptoUnavailable) return fail("unsupported", error.message);
     return fail("untrusted", "The selected public key could not be read");
   }
   signal?.throwIfAborted();
@@ -185,7 +187,7 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
       recordIds: Object.freeze(pages.recordIds), addedBytes: state.fallbackFile.size - fields.pdfLength });
   } catch (error) {
     signal?.throwIfAborted();
-    if (error instanceof MlDsaUnavailable) return fail("unsupported", error.message);
+    if (error instanceof LocalCryptoUnavailable) return fail("unsupported", error.message);
     return fail("invalid", error.message);
   }
 }

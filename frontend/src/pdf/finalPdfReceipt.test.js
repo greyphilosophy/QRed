@@ -8,6 +8,8 @@ import { verifyQRedSeals } from "../qredVerifier.js";
 import { verifySealCollection } from "../sealCollection.js";
 import { bytesToHex, concatenate, decodeBase64Url, encodeBase64Url, sha256, utf8 } from "../sealFormat.js";
 import { computeKeyId } from "../sealSignature.js";
+import * as sealSignature from "../sealSignature.js";
+import { LocalCryptoUnavailable } from "../localCryptoError.js";
 import { signatureAlgorithm } from "../signatureProfile.js";
 import { generateSigningKeyPair } from "../signingKeys.js";
 import {
@@ -343,4 +345,14 @@ describe("final PDF byte receipts", () => {
     expect(await rasters(account.bytes)).toEqual(expected);
     expect(await rasters(await fileBytes((await verify(local.bytes)).verifiedFile))).toEqual(expected);
   });
+});
+
+it("does not blame the key or PDF when its fingerprint service fails", async () => {
+  const bytes = await fileBytes(await attachFinalPdfReceipt(base, { privateKey, publicKey, verifiedPages: local.pages }));
+  const keyId = vi.spyOn(sealSignature, "computeKeyId").mockRejectedValueOnce(new LocalCryptoUnavailable("Service unavailable"));
+  try {
+    expect(await rejected(bytes)).toMatchObject({ status: "unsupported", reason: "Service unavailable" });
+  } finally {
+    keyId.mockRestore();
+  }
 });

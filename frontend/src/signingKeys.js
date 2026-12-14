@@ -1,4 +1,5 @@
-import { getPublicKeyAsync, keygenAsync, signAsync, verifyAsync } from "@noble/ed25519";
+import { getPublicKeyAsync, keygenAsync, localEvaluation, signAsync, verifyAsync } from "./localCrypto.js";
+import { LocalCryptoUnavailable } from "./localCryptoError.js";
 import { generateMlDsaKeys, importMlDsaSigner, mlDsaAlgorithms, mlDsaLengths, verifyMlDsa } from "./mlDsa.js";
 import { bytesEqual, decodeBase64Url, encodeBase64Url } from "./byteCodec.js";
 import { ED25519, isLocalSealVersion, localSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
@@ -150,6 +151,7 @@ export async function signLocal(message, privateBytes, version) {
 }
 
 export async function verifySignature(signature, message, publicKey, version, options) {
+  if (localEvaluation && version !== "3") throw new LocalCryptoUnavailable("This evaluation checks local Ed25519 seals only.");
   const algorithm = signatureAlgorithm(version);
   if (signingKeyAlgorithm(publicKey) !== algorithm || signature.length !== signatureBytes(version)) return false;
   const bytes = decodeSigningKey(publicKey, "public");

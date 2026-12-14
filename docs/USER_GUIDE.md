@@ -57,6 +57,9 @@ built-in cryptography when available and includes an offline fallback.
 If you see **ML-DSA is unavailable**, this installation requires a
 [validated provider](COMPACT_SEALS_V3.md#require-a-validated-ml-dsa-provider).
 It cannot sign or check ML-DSA records or authenticate QRed’s issuer list.
+
+If the page says **Evaluation only**, use fictional files and disposable
+Ed25519 keys. See the [evaluation limits](BROWSER_CRYPTO.md).
 Keep your key. Generating a new one cannot resolve that restriction.
 
 To reuse a new key, choose **Save private key** before leaving the page.

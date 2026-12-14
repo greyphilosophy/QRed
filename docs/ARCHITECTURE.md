@@ -10,6 +10,8 @@ for what each result means.
 ### Seal a PDF
 
 [`pdfClientSeal.js`](../frontend/src/pdfClientSeal.js) coordinates both signing methods.
+[`localCrypto.js`](../frontend/src/localCrypto.js) supplies Ed25519 and SHA-256.
+Only the [isolated evaluation build](BROWSER_CRYPTO.md) replaces that provider.
 
 | Stage | Responsibility |
 | --- | --- |

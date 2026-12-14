@@ -93,6 +93,7 @@
         "frontend/src/vc/BirthCredential.test.jsx",
         "frontend/src/external/sshKeys.test.js",
         "frontend/src/mlDsa.test.js",
+        "frontend/scripts/level1/services.test.js",
         "frontend/src/signingKeys.test.js",
         "frontend/src/sealFormat.test.js",
         "frontend/src/qredVerifier.test.js",
@@ -223,6 +224,14 @@
     }
   ],
   "manual": [
+    {
+      "requirements": [
+        "BR-01",
+        "BR-04"
+      ],
+      "path": "docs/BROWSER_CRYPTO.md",
+      "limitation": "The offline browser evaluation checks the integration. It cannot establish certificate applicability or key provenance."
+    },
     {
       "requirements": [
         "BR-02",

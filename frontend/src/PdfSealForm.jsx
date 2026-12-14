@@ -8,6 +8,7 @@ import { createSealingAttempt } from "./pdf/sealingAttempt.js";
 import { PdfToolsLoadError } from "./pdf/loadPdfTools.js";
 import { usePreparedAccountSeal } from "./pdf/usePreparedAccountSeal.js";
 import { normalizeSigningKey } from "./signingKeys.js";
+import { localEvaluation } from "./localCrypto.js";
 import { mlDsaRestriction } from "./mlDsa.js";
 import { ED25519, localSealVersion, ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
 import { planNativeLookup, supportedDidMethods } from "./external/providers.js";
@@ -73,7 +74,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
   const authenticating = phase === "authenticating";
   const cancelling = phase === "cancelling";
   const [progress, setProgress] = useState(null);
-  const [method, setMethod] = useState(null);
+  const [method, setMethod] = useState(localEvaluation ? "private-key" : null);
   const version = method === "private-key" ? localSealVersion(keys.algorithm ?? ED25519) : "4";
   const { reason: manualLimit, conflicts } = manualPlacement(version, pageLayouts);
   const [checkingAccount, setCheckingAccount] = useState(false);
@@ -329,11 +330,11 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
         {loading
           ? <p className="sealing-method-selected">Sealing method: {method === "private-key" ? "Private key (offline)" : provider.label + " login"}</p>
           : <fieldset className="sealing-methods">
-            <legend>Sign in to seal</legend>
-            <p className="seal-auth-copy">Account sealing sends page and finished-file fingerprints to QRed. Your account name and email are readable in the seals.</p>
-            {!file && <p className="seal-auth-copy">Choose a PDF to enable sign-in, or use a private key offline.</p>}
+            <legend>{localEvaluation ? "Offline signing" : "Sign in to seal"}</legend>
+            {!localEvaluation && <p className="seal-auth-copy">Account sealing sends page and finished-file fingerprints to QRed. Your account name and email are readable in the seals.</p>}
+            {!localEvaluation && !file && <p className="seal-auth-copy">Choose a PDF to enable sign-in, or use a private key offline.</p>}
             <div className="sealing-method-grid">
-              {Object.entries(AUTH_PROVIDERS).map(([id, account]) => {
+              {!localEvaluation && Object.entries(AUTH_PROVIDERS).map(([id, account]) => {
                 const session = accountPreparation.prepared?.sessions?.[id];
                 const usable = active && method !== "private-key" && file && !loading && !keys.busy && session &&
                   Date.now() < session.startedAt + ACCOUNT_SESSION_SECONDS * 1000 - 10000;

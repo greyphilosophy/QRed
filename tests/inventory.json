@@ -3,6 +3,7 @@
   "suites": {
     "vitest": [
       "frontend/scripts/createAttestationKey.test.js",
+      "frontend/scripts/level1/services.test.js",
       "frontend/scripts/updateCrl.test.js",
       "frontend/scripts/updateDotGov.test.js",
       "frontend/scripts/updateFdic.test.js",
@@ -309,6 +310,11 @@
       "purpose": "Content-aware watermark probe and signed optical recovery experiment."
     },
     {
+      "path": "frontend/scripts/level1/check.py",
+      "mode": "manual",
+      "purpose": "Offline signing, verification and fault injection with the separate Geomys WebAssembly evaluation build and disposable keys."
+    },
+    {
       "path": "frontend/scripts/ocrCropRegression/run.mjs",
       "mode": "manual",
       "purpose": "Independent original-pixel OCR regression benchmark; requires the documented external corpus and baseline."
@@ -429,6 +435,8 @@
     "frontend/scripts/updateDotGov.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/updateFdic.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/updateMobileTrust.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
+    "frontend/scripts/level1/check.py": {"features":["authentication","exact-pdf","offline","privacy","sealing","security","verification"],"levels":["e2e"],"resources":["built-app","chromium","node","ocr-model","python"]},
+    "frontend/scripts/level1/services.test.js": {"features":["authentication","security","tooling"],"levels":["unit"],"resources":["node"]},
     "frontend/scripts/ocrCropRegression/run.mjs": {"features":["ocr","performance","review","verification"],"levels":["integration","performance"],"resources":["external-corpus","native-canvas","node","ocr-model"]},
     "frontend/scripts/prepareWatermarkPrintPack.mjs": {"features":["pdf","qr","sealing","verification","watermark"],"levels":["acceptance","integration"],"resources":["node","pdf-raster"]},
     "frontend/scripts/verificationImprovements/auditSavedEvidence.py": {"features":["diagnostics","ocr","review","verification"],"levels":["integration"],"resources":["external-corpus","python"]},

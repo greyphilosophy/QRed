@@ -445,6 +445,7 @@
     import { mountPhotoTextVerification } from "./src/verifier/mountPhotoTextVerification.jsx";
     import { createScanPhotoCollection } from "./src/verifier/scanPhotos.js";
     import { mountPdfSealInput } from "./src/verifier/mountPdfSealInput.jsx";
+    import { localEvaluation } from "./src/localCrypto.js";
     import { mlDsaRestriction } from "./src/mlDsa.js";
     import { readVerificationKeyFile } from "./src/signingKeys.js";
     import { rememberedKeyFor } from "./src/personal/rememberedKeys.js";
@@ -517,7 +518,7 @@
           photoComparison.clear();
           return collection.verify(currentPublicKey(), verifyLocally);
         },
-        onExternalKeys: publicKeyFileInput?.disabled ? undefined : (keys, plan, signal) => collection.useExternalKey(snapshot.results, keys, plan, signal, pdfFileCheck),
+        onExternalKeys: localEvaluation || publicKeyFileInput?.disabled ? undefined : (keys, plan, signal) => collection.useExternalKey(snapshot.results, keys, plan, signal, pdfFileCheck),
         verifying: snapshot.busy, publicKey: currentPublicKey(),
         collectionProgress: snapshot.progress,
         seals: snapshot.seals,
@@ -753,7 +754,7 @@
 
     async function verifyWithDefaultKey(seals, publicKey) {
       var result = await verifyLocally(seals, publicKey);
-      if (publicKey || result.status !== "UNVERIFIED" || seals.some(function(seal) {
+      if (localEvaluation || publicKey || result.status !== "UNVERIFIED" || seals.some(function(seal) {
         return decodeQRedSeal(seal)?.version === "4";
       })) return result;
       // A multipart wrapper has no key ID until reconstruction. Only look up

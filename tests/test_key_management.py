@@ -40,7 +40,9 @@ class TestKeyGenerationImportAndSignatureVerification:
         expect(private_input).to_have_value("")
         expect(public_input).to_have_count(0)
 
-        # No request should be needed for generation or key downloads.
+        # The evaluation starts one in-memory Wasm worker. Require zero network
+        # requests in either build and no worker fetch in the ordinary build.
+        evaluation = page.get_by_text("Evaluation only.", exact=False).count() > 0
         requests = []
         page.on("request", lambda request: requests.append(request))
         page.get_by_role("button", name="Generate key pair", exact=True).click()
@@ -61,7 +63,12 @@ class TestKeyGenerationImportAndSignatureVerification:
             download.save_as(path)
             assert path.read_text().strip() == expected
         assert generated_private not in (tmp_path / "qred-ed25519-public-key.txt").read_text()
-        assert not requests, "Key generation and downloads must stay local"
+        if evaluation:
+            assert len(requests) <= 1 and all(
+                request.method == "GET" and request.url.startswith(f"blob:{base_url}/") for request in requests
+            )
+        else:
+            assert not requests, "Key generation and downloads must stay local"
         assert page.evaluate("JSON.stringify([localStorage, sessionStorage])").find(generated_private) == -1
 
         # Closing clears the keys. The private download restores the same identity.

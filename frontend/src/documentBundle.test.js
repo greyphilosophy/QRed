@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { LocalCryptoUnavailable } from "./localCryptoError.js";
+import * as signing from "./signingKeys.js";
 import { signAsync } from "@noble/ed25519";
 import { createDocumentBundle, decodeDocumentBundle } from "./documentBundle.js";
 import { createQRedSeals } from "./qredSealer.js";
@@ -134,5 +136,17 @@ it("reads individual old and bundled seals from a close-up with no page corners"
     expect(decodePhoto({ data, width, height: width }, { returnPayload: true, sealOnly: true, onStage: stage => stages.push(stage.stage) }))
       .toEqual({ status: "found", text: seal });
     expect(stages).toEqual(["ordinary-qr"]);
+  }
+});
+
+it("reports a provider failure separately from a rejected signature in a document bundle", async () => {
+  const bundle = await createDocumentBundle(await makePages(2, "Fictional page."));
+  const verify = vi.spyOn(signing, "verifySignature").mockRejectedValueOnce(new LocalCryptoUnavailable("Service unavailable"));
+  try {
+    expect(await verifyQRedSeals(bundle.seals, keys.publicKey)).toMatchObject({
+      status: "ERROR", error_message: "Service unavailable", pages: [{ status: "ERROR", signature_valid: false }, { status: "VALID" }],
+    });
+  } finally {
+    verify.mockRestore();
   }
 });

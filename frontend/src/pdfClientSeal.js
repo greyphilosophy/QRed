@@ -1,3 +1,5 @@
+import { bytesToHex, sha256 } from "./byteCodec.js";
+import { localEvaluation } from "./localCrypto.js";
 import { createSignedRecord, DEFAULT_BOOTSTRAP_URL } from "./qredSealer.js";
 import { PageLayoutError } from "./pdf/pageLayoutError.js";
 import { resolveLayouts, snapshotLayouts } from "./pdf/pageLayouts.js";
@@ -32,8 +34,7 @@ export async function extractPdfText(file) {
 
 async function sha256Hex(value) {
   const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return bytesToHex(await sha256(bytes));
 }
 
 async function pageContentHash(body) { return sha256Hex(body); }
@@ -56,6 +57,7 @@ async function documentMerkleRoot(pageTexts) {
 
 async function preparePageSealing(options) {
   const { privateKey, publicKey, issuerDid, bootstrapUrl, encodingStrategy, attested, pageScalingStrategy, pageLayouts, signal, onProgress } = options;
+  if (localEvaluation && attested) throw new Error("Account sealing is unavailable in this evaluation.");
   const version = attested ? "4" : localSealVersion(signingKeyAlgorithm(privateKey));
   const { file, pageSizes } = options.prepared;
   const layouts = resolveLayouts(pageSizes.length, pageScalingStrategy, pageLayouts);
