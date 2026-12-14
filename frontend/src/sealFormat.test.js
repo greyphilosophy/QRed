@@ -1,4 +1,5 @@
 import { createHash, createPublicKey, verify as verifyNode } from "node:crypto";
+import { compactSignatureBytes, packSignatureHints, unpackSignatureHints } from "./signatureHintCodec.js";
 import { decodeSigningKey, generateSigningKeyPair, signLocal } from "./signingKeys.js";
 import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
 import { planLookup } from "./external/providers.js";
@@ -56,7 +57,7 @@ it.each([0, 3, 4, 20, 21, 84, 85])("rejects a record truncated to %i bytes", len
   expect(() => decodeEnvelope(record.slice(0, length))).toThrow();
 });
 
-it.each([4, 9, 11, 12, 15, 16, 128, 255])("rejects unsupported or inconsistent flags %i", flags => {
+it.each([4, 9, 11, 12, 15, 16, 64, 128, 255])("rejects unsupported or inconsistent flags %i", flags => {
   const record = encodeEnvelope(metadata, new Uint8Array(64), new Uint8Array([65]), "plaintext");
   record[4] = flags;
   expect(() => decodeEnvelope(record)).toThrow();
@@ -228,17 +229,17 @@ describe("signed multipage context", () => {
   });
 });
 
-it("fits 512 bytes in a single QRS7 and keeps the full signature when byte 513 requires two codes", async () => {
+it("fits 545 bytes in a single compact QRS7 and keeps the full signature when byte 546 requires two codes", async () => {
   const pair = await generateSigningKeyPair("ML-DSA-44");
-  const options = { ...pair, content: "x".repeat(512), encodingStrategy: "plaintext", pageContext: { pageNumber: 1, pageCount: 1 } };
+  const options = { ...pair, content: "x".repeat(545), encodingStrategy: "plaintext", pageContext: { pageNumber: 1, pageCount: 1 } };
   const single = await createQRedSeals(options);
   const [seal] = single.seals;
   const bytes = qrPayloadBytes(seal);
   expect(single).toMatchObject({ version: "7", total_seals: 1, payload_bytes: 2953 });
-  expect(single.document_id).toBe("H-" + createHash("sha256").update(bytes.subarray(21, 2441)).digest("hex"));
+  expect(single.document_id).toBe("H-" + createHash("sha256").update(decodeEnvelope(bytes).signature).digest("hex"));
   expect(await verifyQRedSeals([seal], pair.publicKey)).toMatchObject({ status: "VALID", content: options.content });
   const changed = bytes.slice();
-  changed[2441] ^= 1;
+  changed[21 + compactSignatureBytes("7")] ^= 1;
   expect(await verifyQRedSeals([seal, sealString(changed)], pair.publicKey)).toMatchObject({ status: "INVALID", error_message: "Conflicting duplicate chunk" });
 
   const content = options.content + "y";
@@ -267,8 +268,28 @@ describe.each([
     expect(strictUtf8.decode(record.slice(0, 4))).toBe(`QRS${version}`);
     const pub = pair.publicKey.split(":")[1];
     const key = createPublicKey({ key: { kty: "AKP", alg: algorithm, pub }, format: "jwk" });
-    const message = concatenate([utf8.encode(`QRed signed document v${version}\0`), record.slice(4, 21), utf8.encode(content)]);
-    expect(verifyNode(null, message, key, record.slice(21, 21 + signatureLength))).toBe(true);
+    const parsed = decodeEnvelope(record);
+    expect(record[4]).toBe(0x40);
+    expect(record.length).toBe(21 + compactSignatureBytes(version) + utf8.encode(content).length);
+    expect(parsed.signature).toHaveLength(signatureLength);
+    expect(Buffer.from(parsed.signature).toString("base64url")).toBe(JSON.parse(result.payload_json).signature);
+    const signedHeader = record.slice(4, 21);
+    signedHeader[0] &= ~0x40;
+    const message = concatenate([utf8.encode(`QRed signed document v${version}\0`), signedHeader, utf8.encode(content)]);
+    expect(verifyNode(null, message, key, parsed.signature)).toBe(true);
+    const legacy = encodeEnvelope(parsed, parsed.signature, parsed.data, parsed.encoding, { compactSignature: false });
+    expect(legacy[4]).toBe(0);
+    expect(legacy.length - record.length).toBe(signatureLength - compactSignatureBytes(version));
+    expect(decodeEnvelope(legacy).signature).toEqual(parsed.signature);
+    const oldSeals = legacy.length <= 2953 ? [sealString(legacy)] : await (async () => {
+      const digest = await sha256(legacy);
+      return [legacy.slice(0, 1700), legacy.slice(1700)].map((part, index) =>
+        sealString(encodeChunk(digest, index, 2, part, version)));
+    })();
+    expect(await verifyQRedSeals(oldSeals, pair.publicKey)).toMatchObject({ status: "VALID", content, signature_valid: true });
+    const invalid = record.slice();
+    invalid.fill(255, 21 + (version === "6" ? 3248 : 2336), 21 + compactSignatureBytes(version));
+    expect(() => decodeEnvelope(invalid)).toThrow(/hint rank/);
     for (const seal of result.seals) {
       expect(seal).toContain(`#QRED${version}:`);
       expect(qredPayloadFromScanResult({ binaryData: qrPayloadBytes(seal) })).toBe(seal);
@@ -306,7 +327,7 @@ describe.each([
       });
     }
     expect(await verifyQRedSeals(await repack(record, "3"), pair.publicKey)).toMatchObject({ status: "ERROR" });
-    expect(() => decodeEnvelope(record.slice(0, 57 + signatureLength))).toThrow(/truncated/i);
+    expect(() => decodeEnvelope(record.slice(0, 57 + compactSignatureBytes(version)))).toThrow(/truncated/i);
     expect(() => encodeEnvelope({ ...metadata, version }, new Uint8Array(64), utf8.encode(content), "plaintext")).toThrow();
     expect(() => encodeEnvelope({ ...metadata, version: "3", algorithm }, new Uint8Array(64), utf8.encode(content), "plaintext")).toThrow();
   });
@@ -328,5 +349,56 @@ describe.each([
       expect(page.record_id).toBe((await verifyQRedSeals(pages[i].seals, pair.publicKey)).record_id);
       expect(page.document_id).toMatch(/^H-[a-f0-9]{64}$/);
     }
+  });
+});
+
+describe.each([
+  ["6", 3248, 55, 6, 43],
+  ["7", 2336, 80, 4, 51],
+])("lossless compact hints v%s", (version, prefix, maxWeight, polynomials, packedBytes) => {
+  function signatureFor(positions) {
+    const signature = new Uint8Array(prefix + maxWeight + polynomials);
+    signature.fill(0xa7, 0, prefix);
+    let j = 0;
+    for (let poly = 0; poly < polynomials; poly++) {
+      while (j < positions.length && positions[j] < (poly + 1) * 256) {
+        signature[prefix + j] = positions[j] % 256;
+        j++;
+      }
+      signature[prefix + maxWeight + poly] = j;
+    }
+    return signature;
+  }
+
+  it("round-trips every hint weight, including maximum positions and empty hints", () => {
+    for (let weight = 0; weight <= maxWeight; weight++) {
+      for (const positions of [
+        Array.from({ length: weight }, (_, i) => i),
+        Array.from({ length: weight }, (_, i) => polynomials * 256 - weight + i),
+        Array.from({ length: weight }, (_, i) => i * 17 % (polynomials * 256)).sort((a, b) => a - b),
+      ]) {
+        const raw = signatureFor(positions);
+        const packed = packSignatureHints(raw, version);
+        expect(packed).toHaveLength(prefix + packedBytes);
+        expect(packed.slice(0, prefix)).toEqual(raw.slice(0, prefix));
+        expect(unpackSignatureHints(packed, version)).toEqual(raw);
+      }
+    }
+  });
+
+  it("rejects malformed counts, duplicate positions, nonzero padding and out-of-range ranks", () => {
+    const invalidCount = signatureFor([]);
+    invalidCount[prefix + maxWeight] = maxWeight + 1;
+    const duplicate = signatureFor([1, 2]);
+    duplicate[prefix + 1] = 1;
+    const padding = signatureFor([]);
+    padding[prefix] = 1;
+    for (const invalid of [invalidCount, duplicate, padding]) {
+      expect(() => packSignatureHints(invalid, version)).toThrow(/hint/);
+    }
+    const packed = packSignatureHints(signatureFor([]), version);
+    expect(() => unpackSignatureHints(packed.slice(0, -1), version)).toThrow(/length/);
+    packed.fill(255, prefix);
+    expect(() => unpackSignatureHints(packed, version)).toThrow(/rank/);
   });
 });

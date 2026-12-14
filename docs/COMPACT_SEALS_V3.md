@@ -55,7 +55,7 @@ The seal payload is a binary record. Integers are unsigned, big endian.
 | Field | Bytes | Meaning |
 | --- | ---: | --- |
 | Magic/version | 4 | ASCII `QRS3`, `QRS6` or `QRS7` |
-| Flags | 1 | Bits 0–5 select gzip, PDF, multipage PDF, zlib, binary page evidence and public key identifier respectively. Reject other bits and combined gzip and zlib |
+| Flags | 1 | Bits 0–6 select gzip, PDF, multipage PDF, zlib, binary page evidence, public key identifier and losslessly packed ML-DSA hints respectively. Bit 6 is valid only for v6/v7. Reject other bits and combined gzip and zlib |
 | Timestamp | 8 | Unix milliseconds; must be representable as a JavaScript date |
 | Key ID | 8 | First eight bytes of SHA-256 of the raw public key, excluding any text prefix |
 | Page index, if multipage | 2 | Zero based |
@@ -63,7 +63,7 @@ The seal payload is a binary record. Integers are unsigned, big endian.
 | Document root, if multipage | 32 | Full SHA-256 Merkle root |
 | Identifier length, if bit 5 | 1 | Number of identifier bytes minus one |
 | Public key identifier, if bit 5 | 1–256 | ASCII DID including any method fragment, or a GitHub or GitLab identifier for v3 only |
-| Signature | 64, 3,309 or 2,420 | Raw signature for v3, v6 or v7 respectively |
+| Signature | 64, 3,309 or 2,420 (packed: 3,291 or 2,387) | Raw signature, or losslessly packed ML-DSA signature if bit 6 is set |
 | Content | Remaining | UTF-8 text or binary page evidence, optionally one complete zlib/gzip stream |
 
 Without an identifier, a text-only or single-page PDF record has 21 bytes of metadata
@@ -111,6 +111,28 @@ explicitly, including for identical pages. A root is a signed document
 fingerprint; scanning one page does not independently recompute the entire
 multipage document or establish a Merkle inclusion proof.
 
+## Lossless ML-DSA hint packing
+
+New QRS6 and QRS7 records set bit 6. Leave the standard challenge and response
+bytes unchanged (3,248 and 2,336 bytes respectively). Replace only the FIPS 204
+hint field with a fixed-width unsigned big-endian integer:
+
+| Version | Positions | Maximum weight | Raw hints | Packed hints |
+| --- | ---: | ---: | ---: | ---: |
+| v6 | 1,536 | 55 | 61 bytes | 43 bytes |
+| v7 | 1,024 | 80 | 84 bytes | 51 bytes |
+
+Number positions as 256 times the polynomial index plus the coefficient index.
+For ascending positions p1 through pw, rank the subset as the sum of C(n,j)
+for 0 <= j < w, plus the sum of C(pi,i) for 1 <= i <= w (C(a,b)=0 when a<b).
+Reject ranks at or above the sum of C(n,j) for 0 <= j <= maximum weight.
+Unrank by weight and colexicographic order, then reconstruct the FIPS 204
+sorted per-polynomial indices, zero padding and cumulative counts exactly.
+The rank is a transport encoding, not a new signature algorithm. Signature
+verification and record identity use the complete reconstructed standard bytes.
+Unflagged records retain the original raw signature representation. The flag
+does not participate in the signed message.
+
 ## Signed message
 
 Sign the concatenation of these bytes with the selected algorithm.
@@ -118,7 +140,7 @@ Sign the concatenation of these bytes with the selected algorithm.
 1. The UTF-8 domain `QRed signed document v3` (Ed25519),
    `QRed signed document v6` (ML-DSA-65) or `QRed signed document v7`
    (ML-DSA-44), followed by one zero byte.
-2. The flags **with bits 0 and 3 cleared**, timestamp, key ID and conditional
+2. The flags **with bits 0, 3 and 6 cleared**, timestamp, key ID and conditional
    multipage fields (17 or 53 bytes), followed by the identifier length byte
    and the identifier itself if bit 5 is set.
 3. The complete uncompressed content: canonical UTF-8 text, or the binary page
@@ -154,7 +176,7 @@ determine the number of codes. Optional visual detail uses the remaining
 capacity. A multipart watermark uses four pieces. Collect all of them.
 
 The table gives the maximum **encoded content bytes** for a single-page
-record without an identifier at QR version 40-L. ML-DSA-44 saves 889 signature
+record without an identifier at QR version 40-L. With lossless hint packing, ML-DSA-44 saves 904 signature
 bytes per page compared with ML-DSA-65. Each code in a multipart set
 includes a 40-byte chunk header. These are transport limits. Placement and
 optical recovery may require more codes or an appended sheet.
@@ -162,8 +184,8 @@ optical recovery may require more codes or an appended sheet.
 | Record | Bytes before content | One QR | Two QRs | Four QRs |
 | --- | ---: | ---: | ---: | ---: |
 | v3 Ed25519 | 85 | 2,868 | 5,741 | 11,567 |
-| v6 ML-DSA-65 | 3,330 | Cannot fit | 2,496 | 8,322 |
-| v7 ML-DSA-44 | 2,441 | 512 | 3,385 | 9,211 |
+| v6 ML-DSA-65 | 3,312 | Cannot fit | 2,514 | 8,340 |
+| v7 ML-DSA-44 | 2,408 | 545 | 3,418 | 9,244 |
 
 Subtract 36 bytes per record for multipage PDFs. For a public key identifier,
 subtract one byte plus the length of the identifier. These deductions
@@ -256,6 +278,9 @@ even in QRED5 bundles. Readers that accept only DIDs reject v3 records
 with GitHub or GitLab identifiers. Earlier records without the flag still verify.
 Readers need support for each local record version even inside QRED5 bundles.
 An older reader that supports ML-DSA-65 still needs an update for ML-DSA-44.
+Readers predating lossless hint packing reject bit 6, including inside QRED5
+bundles. Refresh offline readers before issuing packed seals; previous raw
+ML-DSA seals still verify.
 QR images from the retired post-terminator padding format are intentionally
 unsupported and must be re-sealed. Existing v3/v4 copyable strings can still be verified or re-encoded in ordinary
 byte-mode QRs. Current verifiers still

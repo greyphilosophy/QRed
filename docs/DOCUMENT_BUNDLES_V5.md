@@ -44,8 +44,8 @@ would lose most cross-page savings.
 
 The decoded body begins with a two-byte original page count. Each entry is a
 four-byte record length followed by a complete QRS3, QRS4, QRS6 or QRS7 envelope, using
-plaintext body encoding. Metadata, identity, signature, page evidence and body
-bytes are retained; only compression flags change. Existing page signatures bind
+plaintext body encoding. Metadata, identity, complete decoded signature, page evidence
+and body bytes are retained; transport compression flags and lossless hint packing may change. Existing page signatures bind
 the original metadata and uncompressed body, independently of compression.
 
 The decoded bundle, including lengths and envelopes, is limited to 8 MiB. The
