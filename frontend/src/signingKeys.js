@@ -1,7 +1,7 @@
 import { getPublicKeyAsync, keygenAsync, localEvaluation, signAsync, verifyAsync } from "./localCrypto.js";
-import { freshRandomBytes, requireKeyGeneration } from "./keyRandomness.js";
+import { freshRandomBytes } from "./keyRandomness.js";
 import { LocalCryptoUnavailable } from "./localCryptoError.js";
-import { generateMlDsaKeys, importMlDsaSigner, mlDsaAlgorithms, mlDsaLengths, verifyMlDsa } from "./mlDsa.js";
+import { generateMlDsaKeys, importMlDsaSigner, mlDsaAlgorithms, mlDsaLengths, requireMlDsaProvider, verifyMlDsa } from "./mlDsa.js";
 import { bytesEqual, decodeBase64Url, encodeBase64Url } from "./byteCodec.js";
 import { ED25519, isLocalSealVersion, localSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
 
@@ -87,12 +87,12 @@ export async function readVerificationKeyFile(file) {
 }
 
 export async function generateSigningKeyPair(algorithm = ED25519, movementDigest) {
-  requireKeyGeneration();
   if (!globalThis.crypto?.getRandomValues || !globalThis.crypto?.subtle) {
     throw new Error("Secure key generation is unavailable. Open QRed over HTTPS (or localhost) in a browser with Web Crypto support.");
   }
   localSealVersion(algorithm);
   if (movementDigest !== undefined) {
+    if (mlDsaLengths(algorithm)) requireMlDsaProvider();
     if (localEvaluation) throw new LocalCryptoUnavailable("Supplemental input is unavailable in this evaluation.");
     const seed = freshRandomBytes(32, movementDigest);
     try {

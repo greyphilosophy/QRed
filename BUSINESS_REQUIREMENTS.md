@@ -56,9 +56,8 @@ algorithm offline on older browsers. A deployment that requires a validated
 ML-DSA provider must block these operations without documented coverage,
 including authentication of cached issuer lists.
 
-Allow installations to require existing private keys. Disable generation
-and account sealing in that configuration, including when a validated
-ML-DSA provider is required. An imported key alone cannot prove its origin.
+The ML-DSA policy leaves Ed25519 key generation, private-key import and
+account sealing available. An imported key alone cannot prove its origin.
 
 In the ordinary build, allow optional movement input for one key. Collect
 only deliberate pad interactions, keep them local and give them no credit

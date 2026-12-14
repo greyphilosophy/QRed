@@ -51,9 +51,7 @@ Choose **Use a private key · offline** before opening the PDF.
   randomness or measure key strength.
 
 If you distrust the device, avoid creating or opening private keys on it.
-An installation that requires an existing key hides generation and account
-sign-in. Use an authorized key in [QRed format](COMPACT_SEALS_V3.md#local-key-files)
-on a trusted device. QRed cannot check how the key was generated.
+QRed cannot check how an imported key was generated.
 
 | Algorithm | When to use it |
 | --- | --- |

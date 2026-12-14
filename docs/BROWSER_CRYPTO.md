@@ -6,6 +6,73 @@ Keep both builds separate from production sites, browser profiles and caches.
 The [regular ML-DSA policy](COMPACT_SEALS_V3.md#browser-ml-dsa-providers)
 has no switch to enable either experiment.
 
+## Paired gesture study
+
+**Security decision.** Give [optional movement](COMPACT_SEALS_V3.md#randomness-and-failures)
+zero bits of credit. A tap, a keyboard activation or a perfectly observed
+gesture can provide no secret information. Keep the full browser randomness
+requirement. An independent mask cannot raise the entropy of an already
+uniform 256-bit seed beyond 256 bits.
+
+### Reproduce the comparison
+
+Open [movement.html](../frontend/scripts/entropy/movement.html) locally in
+a browser with Web Crypto and raw DEFLATE support. Try two practice drags
+or select the original ZIP from the [SapiMouse study](https://www.ms.sapientia.ro/~manyi/sapimouse/sapimouse.html)
+by Antal, Fejer and Buza. The page pins the archive digest, works offline,
+clears a completed practice pair and has no access to QRed signing keys.
+The production build excludes the study. The public study involved mouse
+and touchpad tasks outside QRed.
+
+For each of 120 participants take one three-minute and one one-minute
+session, choosing the latest file per duration. In each session take
+the first completed left-button drag with nondecreasing times and at
+least eight drag updates whose first eight stay strictly within 100 CSS
+pixels horizontally and 50 vertically of the press. This fits a centered
+stroke on the tested 358 × 112 pixel pad. Keep only the signs of the
+eight successive horizontal and vertical changes. Ignore timing, distance,
+starting position and later updates. Count identical direction sequences
+as repeats even when the original events would hash differently.
+
+| Comparison | Repeats | Upper repeat probability | Model lower bound per gesture |
+| --- | ---: | ---: | ---: |
+| Participants with both drags | 1 / 79 | 9.04% | 1.73 bits |
+| Count all 41 missing pairs as repeats | 42 / 120 | 47.07% | 0.54 bits |
+
+In Chromium 151 and 159 we replayed all 158 qualifying paths through
+QRed’s actual pad offline at a 390 × 844 viewport. We checked the direction
+sequences and independently reconstructed each disposable Ed25519 seed
+using the observed event fields and fixed test bytes. This checks the
+implementation. Automation supplies no evidence of human unpredictability.
+
+### What the estimate assumes
+
+Assume independently sampled participants and two independent draws
+from the same distribution for each participant, with no observation of
+the target gesture. For one participant with pattern probabilities pᵢ,
+the best one-guess probability is max pᵢ. Its square is at most the
+repeat probability Σ pᵢ². Averaging over participants and applying
+Cauchy–Schwarz bounds the average one-guess probability by the square
+root of the average repeat probability. This allows the guesser to know
+the participant’s distribution. For the missing-pair sensitivity check,
+assign a guess probability of one to missing pairs.
+
+For k repeats in n pairs, use the [exact binomial upper limit](https://www.itl.nist.gov/div898/software/dataplot/refman2/auxillar/exacbici.htm)
+U solving P(X ≤ k | n, U) = 0.005, or one when k = n. The two one-sided
+99.5% limits give at least 99% joint coverage under the model for fixed
+comparisons. Report −½ log₂ U as a lower bound on average conditional
+min-entropy, rounding bits down and probabilities up.
+
+This exploratory analysis reused previously inspected data. Task
+differences, participant selection, correlated trials and device changes
+can break the assumptions. The limits cannot be transferred to individual
+users, touchscreens or actual key strength. Never extrapolate per update.
+A QRed-specific estimate needs a new, consented sample with fixed inclusion
+rules, repeated trials on representative devices and a defined observer.
+[SP 800-90B](https://doi.org/10.6028/NIST.SP.800-90B) requires separate
+source characterization, raw samples, restart testing and health tests.
+This study cannot qualify the source.
+
 ## ML-DSA entropy experiment
 
 **Decision.** Keep ML-DSA blocked in validated-only builds. The verifier
@@ -27,7 +94,8 @@ hedged signing. The provider still imposes its own source requirements.
 The [NIST PQC FAQ](https://csrc.nist.gov/projects/post-quantum-cryptography/faqs)
 allows a seed as a private-key representation across modules. A correct
 key-pair check cannot tell whether the generating module used an approved
-source. See [import-only signing](COMPACT_SEALS_V3.md#require-existing-signing-keys).
+source. Document the generating module, approved mode, key identity,
+authorized export and custody separately. Keep secrets out of audit records.
 
 ### What the browser checks
 

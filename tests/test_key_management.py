@@ -3,6 +3,7 @@
 import os
 import json
 import subprocess
+from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 from browser_helpers import (
@@ -285,6 +286,48 @@ class TestKeyGenerationImportAndSignatureVerification:
                 !JSON.stringify([sessionStorage, localStorage]).includes(key);
             }""")
             guard.assert_quiet()
+        finally:
+            context.close()
+
+    def test_paired_movement_study(self, browser):
+        """Use fictional input only. The public archive stays outside CI and the application."""
+        context = browser.new_context(offline=True)
+        try:
+            page = context.new_page()
+            requests = []
+            page.on("request", lambda request: requests.append(request.url))
+            study = Path(__file__).resolve().parents[1] / "frontend/scripts/entropy/movement.html"
+            page.goto(study.as_uri())
+            # Check both tails against independent beta quantiles. Seeding a
+            # recurrence with (1-p)**n underflows near 120 repeats and inflates
+            # the estimate. Zero repeats cannot establish unlimited entropy.
+            for hits, count, expected in [(0, 120, .043192105349), (1, 79, .090316012824),
+                                          (42, 120, .470605849788), (119, 120, .999958229691),
+                                          (120, 120, 1)]:
+                rate = page.evaluate("([x,n]) => upperRepeatRate(x,n)", [hits, count])
+                assert rate == pytest.approx(expected, abs=1e-10, rel=0)
+            assert page.evaluate("describe(1, 79)").endswith("1.73 bits per gesture.")
+            assert page.evaluate("describe(42, 120)").endswith("0.54 bits per gesture.")
+            assert page.evaluate("describe(0, 0)") == "No usable pairs."
+
+            def drag(dx, start):
+                return [f"{start},Left,Pressed,0,0"] + [
+                    f"{start+i},Left,Drag,{dx*i},0" for i in range(1, 9)
+                ] + [f"{start+9},Left,Released,0,0"]
+
+            def pattern(*strokes):
+                rows = ["time,button,state,x,y"] + [row for stroke in strokes for row in stroke]
+                return page.evaluate("csv => firstPattern(csv)", "\n".join(rows))
+
+            # Time, speed and extra trials must not manufacture differences.
+            assert pattern(drag(1, 10)) == pattern(drag(3, 1000), drag(-1, 2000))
+            assert pattern(drag(1, 10)) != pattern(drag(-1, 10))
+            assert pattern(drag(1, 10)[:-1]) is None
+            assert pattern(drag(13, 10)) is None
+            assert pattern(drag(13, 10), drag(1, 30)) == pattern(drag(1, 10))
+            page.locator("#archive").set_input_files({"name": "bad.zip", "mimeType": "application/zip", "buffer": b"invalid"})
+            expect(page.locator("#report")).to_contain_text("Unable to reproduce")
+            assert requests == [study.as_uri()]
         finally:
             context.close()
 

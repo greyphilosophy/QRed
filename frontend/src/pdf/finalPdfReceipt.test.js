@@ -357,8 +357,8 @@ it("does not blame the key or PDF when its fingerprint service fails", async () 
   }
 });
 
-it("blocks direct account receipt signing under the import-only policy", async () => {
-  vi.stubEnv("VITE_QRED_KEY_POLICY", "import-only");
+it("blocks direct account receipt signing in the isolated evaluation", async () => {
+  vi.doMock("../localCrypto.js", async importOriginal => ({ ...await importOriginal(), localEvaluation: ["3"] }));
   vi.resetModules();
   try {
     const { attachFinalPdfReceipt: restricted } = await import("./finalPdfReceipt.js");
@@ -367,7 +367,7 @@ it("blocks direct account receipt signing under the import-only policy", async (
       .rejects.toThrow(/Account sealing is unavailable/);
     expect(signFinalPdf).not.toHaveBeenCalled();
   } finally {
-    vi.unstubAllEnvs();
+    vi.doUnmock("../localCrypto.js");
     vi.resetModules();
   }
 });

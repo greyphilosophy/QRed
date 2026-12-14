@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>QRed movement study</title>
+<style>
+  body { margin: 3rem auto; max-width: 40rem; padding: 0 1rem; font: 1rem/1.55 system-ui,sans-serif; color:#183438 }
+  h1,h2 { line-height:1.15; letter-spacing:-.03em }
+  h2 { font-size:1.3rem; margin: 2rem 0 .5rem }
+  section { padding: 1rem; background:#ecf6f2; border-radius:.7rem }
+  input { max-width:100% }
+  button { color:inherit; background:white; border:1px solid #216558; border-radius:.6rem; font:inherit; padding:.6rem }
+  #pad { display:block; width:100%; height:7rem; touch-action:none; user-select:none; margin-bottom:.6rem;
+    border-style:dashed; background:radial-gradient(circle,#05755f 0 6px,white 7px); cursor:crosshair }
+  output { display:block; margin-top:.6rem; font-weight:600; white-space:pre-line }
+</style>
+<h1>QRed movement study</h1>
+<p>This offline experiment creates no keys. QRed credits <strong>zero bits</strong> toward required randomness. This page can compare gestures without measuring the strength of a key.</p>
+<h2>Compare two practice drags</h2>
+<p>Start near the dot. Drag slowly and release. Repeat once. We compare the directions of the first eight updates, ignoring timing, starting position and distance. Keep within 100 pixels horizontally and 50 vertically of the press. When a pair is complete, the page clears its directions. Reset discards an unfinished pair.</p>
+<section>
+  <button id="pad" type="button" aria-label="Practice drag pad"></button>
+  <button id="reset" type="button">Reset</button>
+  <output id="practice">Ready for the first drag.</output>
+</section>
+<h2>Reproduce the public study</h2>
+<p>Select the original SapiMouse ZIP listed in QRed’s browser cryptography notes. This page checks its digest and reads it locally. It sends nothing and accepts no other archive.</p>
+<section>
+  <label>Study archive <input type="file" id="archive" accept=".zip"></label>
+  <output id="report"></output>
+</section>
+<p>For each participant we compare one qualifying drag per session. The second calculation counts missing pairs as repeats. The numbers describe a model of independent draws from a stable distribution for each person. We use the upper 99.5% one-sided binomial limit for the repeat rate, then take the negative base-2 logarithm of its square root. Changes in devices or tasks and an observer who sees the gesture can invalidate the estimate. Never multiply the result by the number of updates or add it to a key’s security strength.</p>
+<script>
+"use strict";
+const pad = document.querySelector("#pad");
+const practice = document.querySelector("#practice");
+const archive = document.querySelector("#archive");
+const report = document.querySelector("#report");
+
+function trial(x, y) {
+  return { startX: x, startY: y, x, y, moves: [] };
+}
+
+function move(t, x, y) {
+  if (t.moves.length === 8) return;
+  if (Math.abs(x - t.startX) >= 100 || Math.abs(y - t.startY) >= 50) t.outside = true;
+  t.moves.push(3 * Math.sign(x - t.x) + Math.sign(y - t.y));
+  t.x = x;
+  t.y = y;
+}
+
+function pattern(t) {
+  return t && !t.outside && t.moves.length === 8 ? t.moves.join(",") : null;
+}
+
+let first = null, current = null;
+function reset() {
+  first = current = null;
+  practice.textContent = "Ready for the first drag.";
+}
+document.querySelector("#reset").onclick = reset;
+window.addEventListener("pagehide", reset);
+pad.onpointerdown = e => {
+  if (!e.isPrimary || current || e.button !== 0) return;
+  current = trial(Math.round(e.clientX), Math.round(e.clientY));
+  current.id = e.pointerId;
+  pad.setPointerCapture(e.pointerId);
+};
+pad.onpointermove = e => {
+  if (current?.id !== e.pointerId || !(e.buttons & 1)) return;
+  const rect = pad.getBoundingClientRect();
+  if (e.clientX < rect.left || e.clientX >= rect.right || e.clientY < rect.top || e.clientY >= rect.bottom) return;
+  move(current, Math.round(e.clientX), Math.round(e.clientY));
+};
+pad.onpointerup = e => {
+  if (current?.id !== e.pointerId) return;
+  const result = pattern(current);
+  current = null;
+  if (!result) practice.textContent = "Incomplete drag. Try a slower, shorter stroke.";
+  else if (!first) {
+    first = result;
+    practice.textContent = "First drag recorded. Repeat once.";
+  } else {
+    practice.textContent = first === result ? "Same directions. Pair cleared." : "Different directions. Pair cleared.";
+    first = null;
+  }
+};
+pad.onlostpointercapture = pad.onpointercancel = e => { if (current?.id === e.pointerId) reset(); };
+
+function firstPattern(csv) {
+  let t = null, time;
+  for (const row of csv.trim().split(/\r?\n/).slice(1)) {
+    const [stamp, button, state, x, y] = row.split(",");
+    if (button === "Left" && state === "Pressed") t = trial(+x, +y);
+    else if (t && button === "Left" && +stamp >= time && state === "Drag") move(t, +x, +y);
+    else {
+      if (t && button === "Left" && +stamp >= time && state === "Released" && pattern(t)) return pattern(t);
+      t = null;
+    }
+    time = +stamp;
+  }
+  return null;
+}
+
+function upperRepeatRate(hits, n) {
+  if (!Number.isInteger(n) || !Number.isInteger(hits) || n < 1 || n > 120 || hits < 0 || hits > n) throw Error("Invalid counts");
+  if (hits === n) return 1;
+  let lo = 0, hi = 1;
+  for (let step = 0; step < 52; step++) {
+    const p = (lo + hi) / 2;
+    let choose = 1, cdf = 0;
+    for (let j = 0; j <= hits; j++) {
+      cdf += choose * p ** j * (1 - p) ** (n - j);
+      choose *= (n - j) / (j + 1);
+    }
+    if (cdf > 0.005) lo = p;
+    else hi = p;
+  }
+  return hi;
+}
+
+function describe(hits, n) {
+  if (!n) return "No usable pairs.";
+  const upper = upperRepeatRate(hits, n);
+  const bits = Math.floor(100 * -Math.log2(Math.sqrt(upper))) / 100;
+  return hits + "/" + n + " repeats. Model lower bound ≈ " + bits.toFixed(2) + " bits per gesture.";
+}
+
+async function study(file) {
+  const reject = () => { throw Error("Select the unchanged SapiMouse ZIP."); };
+  if (file.size !== 8056327) reject();
+  const bytes = await file.arrayBuffer();
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  if (Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") !==
+      "c843ae25d82eb827fa92f26489a3d4ae27492ef98fa179646783af4525f9fa60") reject();
+
+  const view = new DataView(bytes);
+  const u16 = p => view.getUint16(p, true);
+  const u32 = p => view.getUint32(p, true);
+  const end = bytes.byteLength - 22;
+  const groups = new Map();
+  const decoder = new TextDecoder();
+  let pos = u32(end + 16);
+  for (let i = 0; i < u16(end + 10); i++) {
+    const name = decoder.decode(new Uint8Array(bytes, pos + 46, u16(pos + 28)));
+    const match = /^sapimouse\/(user\d+)\/session_(?:\d{4}_\d{2}_\d{2}_)?([13])min\.csv$/.exec(name);
+    if (match) {
+      const [, id, duration] = match;
+      if (!groups.has(id)) groups.set(id, {});
+      const pair = groups.get(id);
+      if (!pair[duration] || name > pair[duration].name) {
+        const entry = u32(pos + 42);
+        const start = entry + 30 + u16(entry + 26) + u16(entry + 28);
+        pair[duration] = { name, start, size: u32(pos + 20) };
+      }
+    }
+    pos += 46 + u16(pos + 28) + u16(pos + 30) + u16(pos + 32);
+  }
+  if (groups.size !== 120) reject();
+  async function read({ start, size }) {
+    const stream = new Blob([bytes.slice(start, start + size)]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return firstPattern(await new Response(stream).text());
+  }
+  let hits = 0, missing = 0;
+  for (const pair of groups.values()) {
+    const a = await read(pair[3]), b = await read(pair[1]);
+    if (!a || !b) missing++;
+    else if (a === b) hits++;
+  }
+  return "Complete pairs — " + describe(hits, groups.size - missing) +
+    "\nIncluding missing pairs — " + describe(hits + missing, groups.size);
+}
+
+archive.onchange = async () => {
+  const file = archive.files[0];
+  if (!file) return;
+  archive.disabled = true;
+  report.textContent = "Checking archive…";
+  try { report.textContent = await study(file); }
+  catch { report.textContent = "Unable to reproduce. Use the original ZIP in a browser with Web Crypto and raw DEFLATE support."; }
+  finally { archive.value = ""; archive.disabled = false; }
+};
+</script>
+</html>

@@ -122,8 +122,12 @@ it.each(["validated-only", "misspelled"])("blocks ML-DSA before either provider 
   const { verifyQRedSeals: verify } = await import("./qredVerifier.js");
   const { authenticateRegistry: authenticate } = await import("./registry/protocol.js");
   const capabilities = vi.spyOn(SubtleCrypto, "supports");
+  const random = vi.spyOn(crypto, "getRandomValues");
+  const { generateMlDsaKeys } = await import("./mlDsa.js");
   for (const { name, keys, record } of fixtures) {
     await expect(strictKeys.generateSigningKeyPair(name)).rejects.toThrow(/FIPS 140-3/);
+    await expect(generateMlDsaKeys(name)).rejects.toThrow(/FIPS 140-3/);
+    await expect(strictKeys.generateSigningKeyPair(name, new Uint8Array(32).fill(4))).rejects.toThrow(/FIPS 140-3/);
     await expect(strictKeys.deriveSigningPublicKey(keys.privateKey)).rejects.toThrow(/FIPS 140-3/);
     await expect(seal({ ...keys, content })).rejects.toThrow(/FIPS 140-3/);
     expect(await verify(record.seals, keys.publicKey)).toMatchObject({
@@ -134,8 +138,13 @@ it.each(["validated-only", "misspelled"])("blocks ML-DSA before either provider 
   expect(capabilities).not.toHaveBeenCalled();
   vi.stubGlobal("SubtleCrypto", undefined);
   await expect(authenticate(registry, registryConfig)).rejects.toThrow(/FIPS 140-3/);
-  await expect(strictKeys.generateSigningKeyPair("Ed25519")).rejects.toThrow(/existing private key/);
-  await expect(strictKeys.generateSigningKeyPair("ML-DSA-65", new Uint8Array(32))).rejects.toThrow(/existing private key/);
+  expect(random).not.toHaveBeenCalled();
+  const { accountSealingAvailable } = await import("./accountSealing.js");
+  expect(accountSealingAvailable).toBe(true);
+  for (const mask of [undefined, new Uint8Array(32).fill(1)]) {
+    const pair = await strictKeys.generateSigningKeyPair("Ed25519", mask);
+    expect(await strictKeys.deriveSigningPublicKey(pair.privateKey)).toBe(pair.publicKey);
+  }
   expect((await verify((await seal({ ...classical, content })).seals, classical.publicKey)).status).toBe("VALID");
 });
 
@@ -185,38 +194,6 @@ it.each(["missing", "unavailable", "a different buffer", "unchanged"])(
     expect(random).not.toHaveBeenCalled();
   });
 
-// An issuer-only installation cannot mint replacement identities through the
-// standard generator, optional movement path or account signing.
-it.each(["import-only", "unknown"])("enforces %s before randomness or account requests", async policy => {
-  const fixtures = await Promise.all(["Ed25519", ...algorithms].map(name => generateSigningKeyPair(name)));
-  vi.stubEnv("VITE_QRED_KEY_POLICY", policy);
-  vi.resetModules();
-  const keys = await import("./signingKeys.js");
-  const { generateMlDsaKeys } = await import("./mlDsa.js");
-  const { keygenAsync } = await import("./localCrypto.js");
-  const { createQRedSeals: seal } = await import("./qredSealer.js");
-  const { prepareAccountSignIn, accountSealingAvailable } = await import("./accountSealing.js");
-  const random = vi.spyOn(crypto, "getRandomValues");
-  const generate = vi.spyOn(crypto.subtle, "generateKey");
-  for (const name of ["Ed25519", ...algorithms]) {
-    for (const mask of [undefined, new Uint8Array(32).fill(1)]) {
-      await expect(keys.generateSigningKeyPair(name, mask)).rejects.toThrow(/existing private key/);
-    }
-  }
-  await expect(keygenAsync()).rejects.toThrow(/existing private key/);
-  await expect(generateMlDsaKeys("ML-DSA-65")).rejects.toThrow(/existing private key/);
-  expect(random).not.toHaveBeenCalled();
-  expect(generate).not.toHaveBeenCalled();
-  const fetchImpl = vi.fn();
-  expect(accountSealingAvailable).toBe(false);
-  await expect(prepareAccountSignIn([{}])("google", { fetchImpl })).rejects.toThrow(/Account sealing is unavailable/);
-  expect(fetchImpl).not.toHaveBeenCalled();
-  for (const pair of fixtures) {
-    expect(await keys.deriveSigningPublicKey(pair.privateKey)).toBe(pair.publicKey);
-    expect((await verifyQRedSeals((await seal({ ...pair, content })).seals, pair.publicKey)).status).toBe("VALID");
-  }
-});
-
 it.each(["Ed25519", ...algorithms])("combines optional input with one fresh %s seed and refuses a failed source", async name => {
   const mask = new Uint8Array(32).fill(0x65);
   const random = vi.spyOn(crypto, "getRandomValues").mockImplementation(bytes => bytes.fill(0x34));
@@ -239,14 +216,21 @@ it("rejects an untouched Ed25519 seed even without extra input", async () => {
   await expect(generateSigningKeyPair()).rejects.toThrow(/Secure randomness/);
 });
 
-it("keeps account callbacks out of both PDF entry points in an import-only build", async () => {
-  vi.stubEnv("VITE_QRED_KEY_POLICY", "import-only");
+it("keeps account requests and PDF callbacks disabled for the isolated evaluation", async () => {
   vi.resetModules();
-  const pdf = await import("./pdfClientSeal.js");
-  const callback = vi.fn();
-  await expect(pdf.prepareAccountPdfSeal({})).rejects.toThrow(/Account sealing is unavailable/);
-  await expect(pdf.sealPdfInBrowser({ attestPages: callback, signFinalPdf: callback })).rejects.toThrow(/Account sealing is unavailable/);
-  expect(callback).not.toHaveBeenCalled();
+  vi.doMock("./localCrypto.js", async importOriginal => ({ ...await importOriginal(), localEvaluation: ["3"] }));
+  try {
+    const { prepareAccountSignIn, accountSealingAvailable } = await import("./accountSealing.js");
+    const pdf = await import("./pdfClientSeal.js");
+    const callback = vi.fn();
+    expect(accountSealingAvailable).toBe(false);
+    await expect(prepareAccountSignIn([{}])("google", { fetchImpl: callback })).rejects.toThrow(/Account sealing is unavailable/);
+    await expect(pdf.prepareAccountPdfSeal({})).rejects.toThrow(/Account sealing is unavailable/);
+    await expect(pdf.sealPdfInBrowser({ attestPages: callback, signFinalPdf: callback })).rejects.toThrow(/Account sealing is unavailable/);
+    expect(callback).not.toHaveBeenCalled();
+  } finally {
+    vi.doUnmock("./localCrypto.js");
+  }
 });
 
 it("refuses an all-zero seed from a native key export", async () => {

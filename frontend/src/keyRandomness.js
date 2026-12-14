@@ -1,13 +1,5 @@
 import { LocalCryptoUnavailable } from "./localCryptoError.js";
 
-export const requireValidatedMlDsa = (import.meta.env?.VITE_QRED_ML_DSA_POLICY ?? "auto") !== "auto";
-export const importOnly = requireValidatedMlDsa || (import.meta.env?.VITE_QRED_KEY_POLICY ?? "generate") !== "generate";
-
-export function requireKeyGeneration() {
-  if (importOnly) throw new LocalCryptoUnavailable(
-    "Open an existing private key. This installation disables key generation and has no FIPS 140-3 validation.");
-}
-
 export function freshRandomBytes(length, mask) {
   if (mask !== undefined && (!(mask instanceof Uint8Array) || mask.length !== length)) {
     throw new LocalCryptoUnavailable("Invalid supplemental input.");

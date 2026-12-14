@@ -58,30 +58,20 @@ drawing the seed, XORs the two 32-byte values, rejects an all-zero result
 and derives the public key through the import path. It stores no gesture
 history and sends no samples or digest. It clears working buffers after
 use and discards the pad state on cancellation or changing algorithms.
-The option is absent from evaluations and import-only builds.
+The isolated evaluation omits this option.
 
 [SP 800-90B](https://doi.org/10.6028/NIST.SP.800-90B) section 2.2.1 describes
 mouse movement as a possible non-physical noise source. Timing and positions
 may be predictable or observable. We assign **zero bits** of required
-entropy to the pad and have no estimate for it. The pad cannot compensate
-for a compromised device or establish generator compliance.
+entropy to the pad. The [paired gesture study](BROWSER_CRYPTO.md#paired-gesture-study)
+estimates repeatability under specific assumptions. It cannot establish
+a minimum for QRed users or compensate for a compromised device.
 
 An imported seed supports public-key derivation without new randomness.
 A normal ML-DSA signing operation still requires a working source. Signing never
 falls back to deterministic mode. Verification and issuer-list authentication
 use public inputs. The [isolated experiment](BROWSER_CRYPTO.md#ml-dsa-entropy-experiment)
 checks those operations separately.
-
-### Require existing signing keys
-
-In `frontend/`, run `VITE_QRED_KEY_POLICY=import-only npm run build`.
-The app opens the local signing form and blocks account signing and key
-generation. Existing keys can still sign offline with available providers.
-The default is `generate`. Unrecognized values also restrict signing to
-imported keys. This control cannot certify an imported key or constrain
-another build. The issuer must document the generating module, approved
-mode, key identity, authorized export and custody. Never put the secret
-itself in an audit record.
 
 ### Require a validated ML-DSA provider
 
@@ -94,9 +84,9 @@ change the policy.
 
 **This release has no approved browser provider.** The strict build blocks ML-DSA key
 generation, derivation, signing, verification and registry authentication,
-including cached snapshots. It also enforces import-only signing regardless
-of the key policy setting. Imported Ed25519 keys and Ed25519 verification
-remain available under their ordinary security assumptions.
+including cached snapshots. This restriction also applies when the signer adds
+movement. Ed25519 generation, import, signing, verification and account
+sealing remain available under their ordinary security assumptions.
 It does not establish FIPS 140-3 validation for QRed. Before enabling a
 provider, document the module certificate and security policy, the covered
 browser build and operating environment, and how the deployment enforces

@@ -8,7 +8,6 @@ import { createSealingAttempt } from "./pdf/sealingAttempt.js";
 import { PdfToolsLoadError } from "./pdf/loadPdfTools.js";
 import { usePreparedAccountSeal } from "./pdf/usePreparedAccountSeal.js";
 import { normalizeSigningKey } from "./signingKeys.js";
-import { importOnly } from "./keyRandomness.js";
 import { localSigningOnly } from "./signingPolicy.js";
 import { GenerateKey } from "./GenerateKey.jsx";
 import { mlDsaRestriction } from "./mlDsa.js";
@@ -230,7 +229,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
 
   async function sealPdf(choices = pageLayouts) {
     if (!file || !method || (method === "private-key" && !keys.privateKey.trim())) {
-      setMessage("Choose a PDF and a sealing method. For local sealing, open or paste your private key.");
+      setMessage("Choose a PDF and a sealing method. For local sealing, generate, open, or paste your private key.");
       return;
     }
     if (usesAccount) {
@@ -394,33 +393,29 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
       </p>}
       {method === "private-key" && <section className="seal-private-section" aria-labelledby="seal-private-heading">
         <h3 id="seal-private-heading">Seal with a private key</h3>
-        <p className="seal-auth-copy">{importOnly
-          ? "This installation requires an existing private key. Use a key from a trusted source. QRed cannot check how it was generated."
-          : "Generate or open a private key to sign without an account. Save it securely—QRed cannot recover it."}</p>
+        <p className="seal-auth-copy">Generate or open a private key to sign without an account. Save it securely—QRed cannot recover it.</p>
         <div className="seal-key-start-actions">
           <label htmlFor="signing-private-key-file">Open private key file</label>
           <input id="signing-private-key-file" type="file" accept=".txt,text/plain" onChange={openKeyFile} disabled={keys.busy || loading} />
-          {!importOnly && <>
-            <label htmlFor="signing-algorithm">New key algorithm</label>
-            <select id="signing-algorithm" disabled={keys.busy || loading} value={keys.newAlgorithm}
-              onChange={event => keys.setNewAlgorithm(event.target.value)} aria-describedby="signing-algorithm-help">
-              <option value={ED25519}>Ed25519 · Compact</option>
-              <optgroup label="Post-quantum" disabled={!!mlDsaRestriction}>
-                <option value={ML_DSA_44}>ML-DSA-44 · Smaller signatures</option>
-                <option value={ML_DSA_65}>ML-DSA-65 · Higher security</option>
-              </optgroup>
-            </select>
-            <small className="seal-key-help" id="signing-algorithm-help" aria-live="polite">
-              {keys.newAlgorithm === ML_DSA_44 &&
-                "With ML-DSA-44, a short record can fit in one QR code. Longer records may need extra codes or seal sheets. "}
-              {keys.newAlgorithm === ML_DSA_65 &&
-                "ML-DSA-65 needs at least two QR codes and may add seal sheets. "}
-              {keys.algorithm && keys.newAlgorithm !== keys.algorithm &&
-                `Your current key still uses ${keys.algorithm}. Generate a new pair to switch algorithms.`}
-            </small>
-            {active && <GenerateKey key={keys.newAlgorithm} algorithm={keys.newAlgorithm}
-              generate={keys.generate} busy={keys.busy} disabled={keys.busy || loading} />}
-          </>}
+          <label htmlFor="signing-algorithm">New key algorithm</label>
+          <select id="signing-algorithm" disabled={keys.busy || loading} value={keys.newAlgorithm}
+            onChange={event => keys.setNewAlgorithm(event.target.value)} aria-describedby="signing-algorithm-help">
+            <option value={ED25519}>Ed25519 · Compact</option>
+            <optgroup label="Post-quantum" disabled={!!mlDsaRestriction}>
+              <option value={ML_DSA_44}>ML-DSA-44 · Smaller signatures</option>
+              <option value={ML_DSA_65}>ML-DSA-65 · Higher security</option>
+            </optgroup>
+          </select>
+          <small className="seal-key-help" id="signing-algorithm-help" aria-live="polite">
+            {keys.newAlgorithm === ML_DSA_44 &&
+              "With ML-DSA-44, a short record can fit in one QR code. Longer records may need extra codes or seal sheets. "}
+            {keys.newAlgorithm === ML_DSA_65 &&
+              "ML-DSA-65 needs at least two QR codes and may add seal sheets. "}
+            {keys.algorithm && keys.newAlgorithm !== keys.algorithm &&
+              `Your current key still uses ${keys.algorithm}. Generate a new pair to switch algorithms.`}
+          </small>
+          {active && <GenerateKey key={keys.newAlgorithm} algorithm={keys.newAlgorithm}
+            generate={keys.generate} busy={keys.busy} disabled={keys.busy || loading} />}
         </div>
         <label className="seal-key-label" htmlFor="signing-private-key">Private Key</label>
         <input
@@ -430,7 +425,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           type={keys.visible ? "text" : "password"}
           value={keys.privateKey}
           onChange={e => keys.setPrivateKey(e.target.value)}
-          placeholder={importOnly ? "Open or paste a private key" : "Open, generate, or paste a private key"}
+          placeholder="Open, generate, or paste a private key"
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
