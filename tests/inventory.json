@@ -358,6 +358,11 @@
       "purpose": "Check exactly-once assignment of collected browser cases."
     },
     {
+      "path": "tools/fips/check.mjs",
+      "mode": "ci",
+      "purpose": "Offline QRed record interoperability and provider failure controls in the separate Linux readiness workflow."
+    },
+    {
       "path": "tools/optical-benchmarks.mjs",
       "mode": "manual",
       "purpose": "Opt-in sequential optical measurements using the same mandatory regression cases; reports and optional fictional PDFs only."
@@ -409,6 +414,7 @@
       "large-raster",
       "local-photos",
       "native-canvas",
+      "native-openssl",
       "node",
       "ocr-model",
       "pdf-raster",
@@ -708,6 +714,7 @@
     "tools/ci/verify_e2e_partitions.py": {"features":["tooling"],"levels":["integration"],"resources":["python"]},
     "tools/ci/verify_frontend_split.test.mjs": {"features":["tooling"],"levels":["unit"],"resources":["node"]},
     "tools/ci/verify_ocr_shards.test.mjs": {"features":["ocr","tooling"],"levels":["unit"],"resources":["node"]},
+    "tools/fips/check.mjs": {"features":["document-bundles","exact-pdf","offline","seal-format","sealing","security","verification"],"levels":["integration"],"resources":["git","native-openssl","node"]},
     "tools/optical-benchmarks.mjs": {"features":["performance","qr","verification","watermark"],"levels":["performance"],"resources":["git","node","pdf-raster"]},
     "tools/replay_photo_files.py": {"features":["camera","diagnostics","ocr","qr","verification"],"levels":["e2e"],"resources":["built-app","chromium","local-photos","ocr-model","python"]}
   }

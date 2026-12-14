@@ -6,6 +6,7 @@
 | Understand a signer or issuer result | [Trust sources](USER_GUIDE.md#trust-sources) · [W3C issuer results](USER_GUIDE.md#read-the-issuer-result) |
 | Decide what QRed may send or store | [Privacy](https://qred.org/privacy) · [Security and data flows](https://qred.org/security) |
 | Set up or operate a deployment | [Deployment](DEPLOYMENT.md) · [Account setup](ACCOUNT_ATTESTATION.md) · [Registry administration](REGISTRY_ADMIN.md) |
+| Assess cryptographic module readiness | [FIPS 140-3 Level 1 engineering assessment](FIPS_READINESS.md) |
 | Set product expectations or find test evidence | [Business requirements](../BUSINESS_REQUIREMENTS.md) · [Traceability](requirements-traceability.json) |
 | Implement a compatible reader | [Protocol index](../TECHNICAL_SPECIFICATION.md) · [Architecture](ARCHITECTURE.md) |
 | Run or change QRed | [Development quick start](QUICK_START.md) · [Contributor instructions](../AGENTS.md) |
@@ -60,6 +61,7 @@ separately. Historical reports describe earlier work.
 
 - [docs/ACCOUNT_ATTESTATION.md](ACCOUNT_ATTESTATION.md) — Account setup, trust, session protocol and troubleshooting
 - [docs/EXTERNAL_KEYS.md](EXTERNAL_KEYS.md) — Optional public key lookup, trust limits and provider integration
+- [docs/FIPS_READINESS.md](FIPS_READINESS.md) — Offline provider boundary, evidence and deployment gaps
 - [docs/GOOGLE_ATTESTATION.md](GOOGLE_ATTESTATION.md) — Google sign-in configuration and compatibility
 - [docs/LICENSING_AND_COMPATIBILITY.md](LICENSING_AND_COMPATIBILITY.md) — licensing and compatibility
 - [docs/REGISTRY_ADMIN.md](REGISTRY_ADMIN.md) — Offline registry operation, signing and recovery

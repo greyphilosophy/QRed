@@ -44,7 +44,8 @@ Resources are known execution prerequisites and notable capabilities, not an
 exhaustive dependency declaration or a prediction of duration. Node/Python,
 Chromium, built-app and Git denote runtime/environment needs. OCR-model is for
 known real OCR execution, not every file tagged OCR; native-canvas, pdf-raster,
-Poppler and large-raster describe known extra needs. Public-network, external-corpus,
+Poppler and large-raster describe known extra needs. The native-openssl
+check uses a [separate Linux build](FIPS_READINESS.md#reproduce-the-engineering-check) of the provider and test helpers. Public-network, external-corpus,
 local-photos and physical-equipment distinguish special standalone runs.
 Opt-in reports can have additional prerequisites (for example Git for the
 experimental QR benchmark reports). A missing optional resource label does **not** prove a suite can run without it;

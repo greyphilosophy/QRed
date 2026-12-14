@@ -1,0 +1,13 @@
+config_diagnostics = 1
+openssl_conf = init
+.include fipsmodule.cnf
+
+[init]
+providers = providers
+alg_section = properties
+
+[providers]
+fips = fips_sect
+
+[properties]
+default_properties = provider=fips,fips=yes

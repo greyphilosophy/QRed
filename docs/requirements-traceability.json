@@ -222,6 +222,16 @@
   "manual": [
     {
       "requirements": [
+        "BR-01",
+        "BR-04",
+        "BR-06",
+        "BR-08"
+      ],
+      "path": "docs/FIPS_READINESS.md",
+      "limitation": "Offline interoperability and error handling cover a defined record profile. Deployment evidence and validation remain separate."
+    },
+    {
+      "requirements": [
         "BR-02",
         "BR-05",
         "BR-07",
