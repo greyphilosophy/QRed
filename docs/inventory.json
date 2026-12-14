@@ -136,6 +136,12 @@
       "purpose": "final pdf receipts"
     },
     {
+      "path": "docs/FIPS_READINESS.md",
+      "category": "security",
+      "status": "current",
+      "purpose": "Offline provider boundary, evidence and deployment gaps"
+    },
+    {
       "path": "docs/GOOGLE_ATTESTATION.md",
       "category": "security",
       "status": "current",

@@ -1,0 +1,60 @@
+name: QRed offline cryptography readiness
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/fips-readiness.yml'
+      - '.node-version'
+      - 'tools/fips/**'
+      - 'docs/FIPS_READINESS.md'
+      - 'frontend/package*.json'
+      - 'frontend/src/byteCodec.js'
+      - 'frontend/src/signatureProfile.js'
+      - 'frontend/src/signingKeys.js'
+      - 'frontend/src/seal*.js'
+      - 'frontend/src/documentBundle.js'
+      - 'frontend/src/pageEvidence.js'
+      - 'frontend/src/qredSealer.js'
+      - 'frontend/src/qredVerifier.js'
+      - 'frontend/src/finalPdfReceiptFormat.js'
+      - 'frontend/src/pdf/finalPdfReceipt.js'
+      - 'frontend/src/registry/protocol.js'
+      - 'frontend/src/registry/registry-public-pin.json'
+      - 'frontend/public/registry/issuers.jws'
+
+permissions:
+  contents: read
+
+jobs:
+  interoperability:
+    name: Offline record verification and provider failure controls
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --prefix frontend
+      - name: Build the isolated test provider from a checksum-pinned release
+        run: |
+          archive="$RUNNER_TEMP/openssl-3.5.9.tar.gz"
+          curl -fsSL --retry 3 --proto '=https' -o "$archive" https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz
+          tools/fips/build-lab.sh "$archive"
+      - name: Run QRed interoperability and failure checks
+        run: |
+          mkdir -p test-artifacts/fips
+          QRED_FIPS_DIR="$PWD/tools/fips/build" node tools/fips/check.mjs > test-artifacts/fips/evidence.json
+          cat test-artifacts/fips/evidence.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qred-fips-engineering-evidence
+          path: test-artifacts/fips/evidence.json
+          if-no-files-found: error
+          retention-days: 14
