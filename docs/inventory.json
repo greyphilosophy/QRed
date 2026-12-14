@@ -85,7 +85,7 @@
       "path": "docs/BROWSER_CRYPTO.md",
       "category": "security",
       "status": "current",
-      "purpose": "Offline Ed25519 and SHA-256 verifier, Level 1 evidence, ML-DSA and entropy evaluations"
+      "purpose": "Offline Ed25519 and SHA-256 checks, managed release review, Level 1 evidence, ML-DSA and entropy evaluations"
     },
     {
       "path": "docs/BUSINESS_RULES.md",

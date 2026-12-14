@@ -107,9 +107,9 @@ async function verifyReceipt(bytes, key, id) {
 }
 
 const MiB = 1024 * 1024;
-export async function evaluate({ mode, file, keyFile, signature, expected }) {
+export async function evaluate({ mode, file, keyFile, signature, expected, verifyPdf, progress }) {
   requireInput(file, "Choose a file first.");
-  const max = { digest: 32, receipt: 32, records: 18, detached: 8 }[mode];
+  const max = { digest: 32, pdf: 32, receipt: 32, records: 18, detached: 8 }[mode];
   requireInput(file.size <= max * MiB, "Choose a file no larger than " + max + " MiB.");
   if (mode === "digest") {
     const known = expected.trim().toLowerCase();
@@ -126,7 +126,13 @@ export async function evaluate({ mode, file, keyFile, signature, expected }) {
   const fingerprint = bytesToHex(await sha256(key)), id = fingerprint.slice(0, 16);
   const bytes = new Uint8Array(await file.arrayBuffer());
   let result;
-  if (mode === "records") result = await verifyRecords(strictUtf8.decode(bytes), key, id);
+  if (mode === "pdf" && verifyPdf) {
+    const match = await verifyPdf(bytes, key, progress);
+    requireInput(match, "No complete v3 PDF match. Check the key, receipt and readable page seals.");
+    result = { state: "verified", title: "PDF and page signatures verified",
+      detail: "Authenticated " + match.records + " signed page record(s) and a receipt covering " +
+        match.pages + " PDF page(s). Issuer authority and visible text remain separate checks." };
+  } else if (mode === "records") result = await verifyRecords(strictUtf8.decode(bytes), key, id);
   else if (mode === "receipt") result = await verifyReceipt(bytes, key, id);
   else {
     requireInput(mode === "detached", "Unsupported operation.");

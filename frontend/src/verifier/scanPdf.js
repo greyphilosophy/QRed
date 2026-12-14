@@ -209,7 +209,7 @@ export async function scanPdfPage(image, { onSeal = () => {}, onCredential, sign
   }
 }
 
-export async function scanPdfSeals(file, { onSeal = () => {}, onCredential, onOriginalPage, onProgress = () => {}, signal, onTiming } = {}) {
+export async function scanPdfSeals(file, { onSeal = () => {}, onCredential, onOriginalPage, onProgress = () => {}, signal, onTiming, maxBundlePages } = {}) {
   signal?.throwIfAborted();
   const { withPdfDocument, renderPdfPage } = await loadPdfTools();
   signal?.throwIfAborted();
@@ -284,7 +284,7 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onCredential, onOr
           signal?.throwIfAborted();
           // Page numbers route the raster; the UI verifies with the recipient's
           // trusted key before allowing any text or visual comparison.
-          const recovered = await verifyQRedSeals(seals);
+          const recovered = await verifyQRedSeals(seals, undefined, undefined, { maxBundlePages });
           for (const page of recovered.document_bundle ? recovered.pages ?? [] : [recovered]) {
             if (!["VALID", "UNVERIFIED"].includes(page.status) || !page.pdf || page.page_count >= firstSheet) continue;
             try {

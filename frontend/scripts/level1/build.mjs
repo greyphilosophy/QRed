@@ -9,11 +9,13 @@ import { build } from "vite";
 const dir = import.meta.dirname;
 const frontend = resolve(dir, "../..");
 const root = resolve(frontend, "..");
-const offline = process.argv[2] === "--offline";
-assert(process.argv.length === (offline ? 3 : 2), "Use --offline for the standalone verifier");
-const out = join(root, offline ? "test-artifacts/level1-offline" : "test-artifacts/browser-level1");
+const managed = process.argv[2] === "--managed";
+const offline = managed || process.argv[2] === "--offline";
+assert(process.argv.length === (offline ? 3 : 2), "Use --offline or --managed for the public verifier");
+const reviewFolder = process.env.QRED_REVIEW_TEST === "1" ? "test-artifacts/level1-managed-test" : "test-artifacts/level1-managed";
+const out = join(root, managed ? reviewFolder : offline ? "test-artifacts/level1-offline" : "test-artifacts/browser-level1");
 const site = join(out, "site");
-for (const name of ["evidence.json", "build.json", "QRed-Offline-Verifier.html"]) rmSync(join(out, name), { force: true });
+for (const name of ["evidence.json", "build.json", "QRed-Offline-Verifier.html", "QRed-Review.html", "QRed-Release.txt", "QRed-PDF.qred"]) rmSync(join(out, name), { force: true });
 const sha = data => createHash("sha256").update(data).digest("hex");
 const read = path => readFileSync(path, "utf8");
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -61,7 +63,8 @@ const evidence = { validatedDeployment: false, scope: "Local Ed25519 and SHA-256
 if (offline) {
   const { standalone } = await import("./offline/build.mjs");
   evidence.provenance = provenance;
-  await standalone({ artifact, evidence, out, goroot, info, go, tags, overlay });
+  const review = managed ? await (await import("./managed/prepare.mjs")).prepareReview(out, evidence) : null;
+  await standalone({ artifact, evidence, out, goroot, info, go, tags, overlay, review });
 } else {
   const built = await build({
     root: frontend, configFile: join(frontend, "vite.config.js"),

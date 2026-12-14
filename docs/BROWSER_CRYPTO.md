@@ -374,6 +374,144 @@ certificate and toolchain scope, and assess the actual browser, OS and
 hardware under the applicable porting rules. A successful startup report
 does not establish a covered operating environment or a QRed validation.
 
+### Managed browser review
+
+Use this isolated build to evaluate the actual QRed PDF scan and receipt
+workflow with the public-only Go caller. Keep **Evaluation** visible. It
+does not enable a mode on qred.org. Use only fictional data, an isolated
+profile and disposable evaluation keys.
+
+**QRed PDF and page seals** replaces the receipt-only option here. It
+uses [QRed's PDF controller](../frontend/src/verifier/pdfFileCheck.js),
+an embedded PDF.js worker and the QR reader. It requires an unchanged
+v3 receipt, a matching physical page count, every signed page record, the
+ordered document root and the supplied Ed25519 public key. The limits
+are 32 MiB and 64 final pages, including seal sheets. An incomplete scan
+cannot confirm the file. The other three public checks retain the
+[limits above](#single-file-offline-verifier). There is no signing,
+ML-DSA, account, OCR, registry, issuer lookup or network fallback.
+An exact match leaves authorization and visible content for separate review.
+
+#### Operating environment decision
+
+Record the hardware model, processor, OS build, browser build and Wasm
+engine from controlled inventory. Check certificate status, the
+[Go security policy](https://csrc.nist.gov/CSRC/media/projects/cryptographic-module-validation-program/documents/security-policies/140sp5247.pdf)
+and local risk acceptance on each change. Table 3 lists these v1.0.1
+WebAssembly environments.
+
+| Browser | Engine | OS | Hardware field in review profile |
+| --- | --- | --- | --- |
+| Safari 26 | JavaScriptCore | macOS 26 | `MacBook Air (M2, 2022)` |
+| Chrome 150 or Edge 148 | V8 | Windows 11 | `Lenovo ThinkPad L13 Gen 2 / Intel Core i3-1115G4` |
+| Firefox 152 | SpiderMonkey | Windows 11 | `Lenovo ThinkPad L13 Gen 2 / Intel Core i3-1115G4` |
+
+Select one basis for a review. None approves deployment.
+
+- `lab` records a development exercise. The automated Linux run uses this basis.
+- `table3-candidate` requires one complete row. Verify the actual installation
+  and all applicable policy conditions separately. Keep browsers patched.
+- `port-candidate` requires a separate written assessment. Under the
+  [CMVP Management Manual §7.9.2 and footnote 5](https://csrc.nist.gov/csrc/media/Projects/cryptographic-module-validation-program/documents/fips%20140-3/FIPS-140-3-CMVP%20Management%20Manual.pdf),
+  document the unchanged module, permitted recompilation procedure, general
+  purpose platform, OS compatibility, Wasm runtime, service behavior and
+  acceptance by the relying organization. Resolve any uncertainty before
+  use. CMVP offers no assurance for operation on an unlisted configuration.
+
+The [profile check](../frontend/scripts/level1/managed/policy.js) can
+reject a wrong browser family, major version, OS family or time window.
+User-agent strings can be reduced or spoofed. They cannot attest hardware,
+OS version, engine or clock integrity. Control installation, system time,
+profile access and updates outside the page. A failed check never switches
+to a more permissive profile.
+
+#### Review build and approval
+
+1. The builder follows the [Ed25519 procedure](#build-and-run-the-ed25519-checks)
+   and sets `QRED_GEOMYS_SOURCE` as in the
+   [evidence procedure](#reproduce-the-evidence-package). Run
+   `python frontend/scripts/level1/managed/check.py` to exercise two releases
+   with a disposable, non-exportable browser signing key. This writes
+   `test-artifacts/level1-managed-test/evidence.json`. Its synthetic
+   approvals have no operational authority.
+2. For an independent evaluation the reviewer supplies a public JSON profile
+   outside the checkout. Use exactly these fields. Replace the placeholder
+   with the unpadded Base64URL encoding of the 32-byte release public key.
+   Use a nonpersonal review reference, a positive increasing sequence per
+   release authority and UTC epoch milliseconds. Issuance is inclusive and
+   expiration exclusive. Set a short review window consistent with the
+   organization's offline update interval.
+
+```json
+{
+  "basis": "table3-candidate", "browser": "Chrome", "major": 150,
+  "system": "Windows", "systemVersion": "11",
+  "hardware": "Lenovo ThinkPad L13 Gen 2 / Intel Core i3-1115G4",
+  "review": "EXAMPLE-01", "releaseKey": "REPLACE_WITH_PUBLIC_KEY",
+  "sequence": 1, "issued": 1801353600000, "expires": 1801440000000
+}
+```
+
+3. Set `QRED_REVIEW_PROFILE` to the absolute profile path and run
+   `node frontend/scripts/level1/build.mjs --managed`. Candidate builds require
+   a clean checkout and the reviewed toolchain archive. Inspect
+   `test-artifacts/level1-managed/build.json`, compare the selected source,
+   lockfile, module, runtime, worker and compiler digests, and reproduce the
+   launcher and component independently. Confirm that the caller overlay
+   and build procedure satisfy the module policy. Keep unresolved differences
+   as blockers.
+4. The release reviewer checks `QRed-Release.txt` against the approved
+   inventory and digests. It binds the evaluation scope, module version,
+   source commit, component and Wasm hashes and full public profile.
+   Use a separately controlled offline browser signer to sign the **exact
+   bytes** with pure Ed25519. Preserve both LF characters. Deliver the raw
+   64-byte signature as a `.sig` file. Keep private material outside this
+   build. Record custody, access, expiry and destruction under the
+   organization's key policy. Never use document keys for releases.
+5. The administrator authenticates and locks the entire `QRed-Review.html`
+   launcher through a separate managed channel. Pin its SHA-256, release key
+   fingerprint and minimum sequence independently of the download. A replaced
+   launcher can replace its own checks. Supply the matching `QRed-PDF.qred`
+   and signature. Verify the installation with a known example and a changed
+   copy before allowing evaluation. Keep the signed request, build record,
+   inventory review, test results and startup report together.
+
+#### Operator procedure and recovery
+
+1. Confirm the current launcher, release number, key fingerprint, review
+   reference, clock and target against the administrator's record. Stop on
+   any discrepancy. Open the pinned local HTML offline. Choose **QRed PDF
+   component** and **Release approval signature**, then **Verify release**.
+   The launcher verifies the signed request and exact component digest with
+   the Go caller before executing the component. Script hashes and a
+   connection-blocking content policy restrict execution.
+2. Wait for **Ready offline** and **Release signature verified**. Select
+   a separately authenticated issuer public key and the fictional PDF.
+   Choose **Check signature**. Check the displayed key fingerprint. Use
+   **Clear** between documents. **Save startup report** includes public
+   release identifiers and the declared target. It excludes input documents,
+   issuer keys and results. Store no private data in review fields.
+3. An invalid document or wrong key leaves the document unconfirmed.
+   A service, startup, release or storage failure stops the session. Close
+   the page, quarantine the distribution, record the build and failure
+   stage and contact the administrator. Restore only an independently
+   authenticated current installation. Avoid saving screenshots or inputs.
+4. The launcher stores a release-key fingerprint, highest accepted sequence
+   and signed-request fingerprint in IndexedDB. It rejects an older or
+   conflicting release in the same storage context and rechecks the record
+   before and after use. A new profile, changed file origin, cleared or
+   restored storage, tampered clock or replaced launcher can defeat local
+   history. Reprovision from the external minimum sequence in these cases.
+   Never clear storage to authorize a rollback.
+5. Remove superseded launchers and close old sessions. To restore earlier
+   code, review it again and issue a higher sequence. On key compromise,
+   suspend use, revoke the key through the independent channel, replace
+   the launcher and trust anchor, assess affected checks and repeat them
+   with reviewed material. Offline copies cannot learn of revocation until
+   an update reaches them. Stop at expiry or sooner if freshness is uncertain.
+   Repeat acceptance after browser, OS, hardware, module, build or policy
+   changes. Destroy disposable keys and test downloads after review.
+
 ### Go boundary and failure behavior
 
 The cryptographic boundary is the module described by the vendor. QRed,

@@ -1,0 +1,15 @@
+<fieldset id="approval" disabled>
+<section>
+<h2>Open a reviewed release</h2>
+<p id="target" style="overflow-wrap:anywhere"></p>
+<p>Use only the independently issued launcher for this computer. This evaluation stores the last approved release number and public fingerprints in this browser. Confirm the target against your inventory. Browser information cannot prove the hardware or OS version.</p>
+<small>Check the release key SHA-256 against your independent record.</small>
+<code id="authority"></code>
+<label for="program">QRed PDF component</label>
+<input type="file" id="program" accept=".qred">
+<label for="approvalSig">Release approval signature</label>
+<small>Choose the 64-byte signature supplied by the reviewer. Never select a signing key.</small>
+<input type="file" id="approvalSig" accept=".sig">
+<div class="row"><button type="button" class="primary" id="open" disabled>Verify release</button></div>
+</section>
+</fieldset>
