@@ -107,7 +107,10 @@ See [what each provider confirms](ACCOUNT_ATTESTATION.md#what-a-seal-attests).
 1. Wait for the sign-in links. Text recognition can take time on the last page.
 2. Open the Google, Microsoft or Amazon link. Keep the QRed tab open.
    QRed can finish signing automatically after you sign in.
-3. Return to QRed after login. Use **Check sign-in status** if needed.
+3. After you choose your account, return to QRed. If the account picker or
+   sign-in tab stays on screen, use the tab switcher to open the original
+   QRed tab. Keep it open without reloading. Choose **Check sign-in status**
+   if needed. If sign-in is still pending, finish it in the provider tab.
    Sessions last five minutes from preparation. If yours expires, choose
    **Prepare sign-in again**.
 4. Wait for the sealed PDF to download.

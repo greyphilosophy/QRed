@@ -401,12 +401,19 @@ def test_prepared_provider_link_opens_direct_popup_without_losing_pdf(page, prov
                        status_box["y"] - cancel_box["y"] - cancel_box["height"])
     assert max(horizontal_gap, vertical_gap) >= 8, (status_box, cancel_box, horizontal_gap, vertical_gap)
 
+    # Dismissing a picker before its callback must leave the original tab waiting.
+    popup.close()
+    check_status.click()
+    expect(progress).to_contain_text("Sign-in is not complete yet")
+    expect(page.locator("#stamp-result")).to_have_count(0)
+    cancel.click()
+    expect(page.locator("#stamp-result")).to_have_text("Sealing cancelled.")
+
     # The only network requests bearing a document commitment go to QRed,
     # never to the third-party provider. No PDF bytes are in any auth body.
     for call in calls:
         assert "%PDF" not in call["body"]
         assert "Invoice" not in call["body"]
-    popup.close()
 
 
 @pytest.mark.parametrize("already_read", [True, False], ids=["after-pdf-check", "before-first-pdf"])

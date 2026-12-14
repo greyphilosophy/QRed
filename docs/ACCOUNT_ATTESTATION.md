@@ -40,11 +40,12 @@ of a revoked authority key.
 2. **Sign in.** Preparation opens no tabs. Once a validated link is ready,
    tap it to open the provider directly. If switching from private-key mode,
    tap once to start preparation and again when ready.
-3. **Return to QRed.** Use the tab switcher if the login tab stays open.
-   Keep the original tab open without reloading until the download finishes.
-   It keeps the PDF and evidence in memory, polls the Worker and saves the
-   sealed file locally. Use **Check sign-in status** or **Cancel sealing** as
-   needed. A failed callback leaves the error visible.
+3. **Return to QRed.** After verification, the sign-in tab displays success
+   and tries to close. If it stays open, follow the
+   [return steps](USER_GUIDE.md#account-signing). A failed callback leaves
+   the error visible. The original tab keeps the PDF and evidence in memory.
+   Only a verified Worker session can authorize sealing. Closing a tab
+   cannot authorize it.
 
 Editing layouts pauses preparation. Changes can affect commitments across
 the whole document. A placement retry can reuse compatible local evidence

@@ -1,3 +1,5 @@
+import { returnControls, returnScript } from "./signInReturn.js";
+
 // Microsoft is a public SPA client: its authorization code is redeemed in the
 // callback window with PKCE. The Worker still validates the signed ID token
 // and binds the resulting identity to the document's encrypted session.
@@ -37,19 +39,18 @@ export function microsoftSpaCallbackPage({ id, code, verifier, clientId }) {
       const tokens = await tokenResponse.json();
       if (typeof tokens.id_token !== "string" || !tokens.id_token) throw new Error("Microsoft did not provide an identity token.");
       const result = await complete({ id_token: tokens.id_token });
-      if (!result.ok) {
-        const message = await result.json();
-        throw new Error(message.error || "QRed could not verify the Microsoft identity.");
+      const message = await result.json().catch(() => null);
+      if (!result.ok || message?.status !== "ready") {
+        throw new Error(message?.error || "QRed could not verify the Microsoft identity.");
       }
-      status.textContent = "Microsoft sign-in completed. Return to the QRed document window.";
-      if (window.opener) window.opener.postMessage({ type: "qred-account-complete", id }, location.origin);
-      window.close();
     } catch (error) {
-      // End the document-bound session promptly instead of leaving the main
-      // window polling for ten minutes. The server chooses the error message.
       await complete({ error: "failed" }).catch(() => {});
       status.textContent = error instanceof Error ? error.message : "Microsoft sign-in failed. Return to QRed and try again.";
+      return;
     }
+    status.textContent = "Microsoft sign-in completed.";
+    ${returnScript}
+    returnToDocument(id, location.origin);
   })();`;
   const headers = new Headers({
     "Content-Type": "text/html; charset=utf-8",
@@ -59,8 +60,10 @@ export function microsoftSpaCallbackPage({ id, code, verifier, clientId }) {
     "Content-Security-Policy": "default-src 'none'; script-src 'nonce-" + nonce + "'; connect-src 'self' https://login.microsoftonline.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   });
   return new Response(
-    "<!doctype html><html><head><meta charset=\"utf-8\"><title>QRed Microsoft sign-in</title></head>" +
-    "<body><p id=\"status\" role=\"status\">Completing Microsoft sign-in securely…</p>" +
+    '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>QRed Microsoft sign-in</title></head><body><h1>QRed sign-in</h1>' +
+    '<p id="status" role="status">Completing Microsoft sign-in securely…</p>' + returnControls +
     "<script nonce=\"" + nonce + "\">" + script + "</script></body></html>",
     { headers }
   );
