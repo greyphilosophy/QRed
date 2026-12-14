@@ -5,6 +5,7 @@ import json
 import os
 import platform
 import subprocess
+import sys
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,7 +14,10 @@ from threading import Thread
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[3]
-OUT = ROOT / "test-artifacts/browser-entropy"
+TARGET = sys.argv[1] if len(sys.argv) == 2 else "arm64"
+if TARGET not in ("arm64", "x64") or len(sys.argv) > 2:
+    raise ValueError("Expected arm64 or x64")
+OUT = ROOT / "test-artifacts" / ("browser-entropy-x64" if TARGET == "x64" else "browser-entropy")
 SITE = OUT / "site"
 
 
@@ -22,6 +26,7 @@ def digest(path):
 
 
 def validate(build):
+    assert build["target"] == TARGET
     expected = {**build["runtime"], "index.html": build["hashes"]["index"], "guest.tar": build["hashes"]["guest"],
                 "exercise.js": build["hashes"]["exercise"], "issuers.jws": build["hashes"]["registry"]}
     for name, value in expected.items():

@@ -16,6 +16,7 @@
         "tests/test_vc_birth_credential.py",
         "frontend/src/registry/sync.test.js",
         "tests/test_network_privacy.py",
+        "tests/test_key_management.py",
         "frontend/src/verifier/prepareOfflineChecking.test.js",
         "tests/test_photo_offline.py",
         "frontend/src/serviceWorkerOffline.test.js"

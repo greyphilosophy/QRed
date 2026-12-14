@@ -40,19 +40,48 @@ apply to [issuer registry verification](TRUSTED_ISSUERS.md) offline.
 
 ### Randomness and failures
 
-Native operations rely on the browser’s internal generator. The bundled
-implementation obtains a new 32-byte value from `crypto.getRandomValues`
+By default native ML-DSA key generation uses the browser’s internal generator.
+For Ed25519 in the ordinary app and for either ML-DSA profile with optional
+movement, QRed requests a fresh 32-byte seed via `crypto.getRandomValues`.
+The bundled ML-DSA implementation requests a new 32-byte value from that API
 for each key seed and each randomized signature, including every page
 and the final receipt. QRed clears its temporary buffers and keeps no
 randomness reserve. A missing source, exception, unexpected return buffer
 or all-zero result stops that request. These checks catch specific
 failures and cannot establish how much entropy a source provides.
 
+With **Add movement (optional)**, the pad hashes only deliberate input
+inside the control. SHA-256 starts with a version label and algorithm,
+then receives each event time and relative position. Keyboard activation
+contributes timing with zero coordinates. QRed finalizes the digest before
+drawing the seed, XORs the two 32-byte values, rejects an all-zero result
+and derives the public key through the import path. It stores no gesture
+history and sends no samples or digest. It clears working buffers after
+use and discards the pad state on cancellation or changing algorithms.
+The option is absent from evaluations and import-only builds.
+
+[SP 800-90B](https://doi.org/10.6028/NIST.SP.800-90B) section 2.2.1 describes
+mouse movement as a possible non-physical noise source. Timing and positions
+may be predictable or observable. We assign **zero bits** of required
+entropy to the pad and have no estimate for it. The pad cannot compensate
+for a compromised device or establish generator compliance.
+
 An imported seed supports public-key derivation without new randomness.
-A normal signing operation still requires a working source. Signing never
+A normal ML-DSA signing operation still requires a working source. Signing never
 falls back to deterministic mode. Verification and issuer-list authentication
 use public inputs. The [isolated experiment](BROWSER_CRYPTO.md#ml-dsa-entropy-experiment)
 checks those operations separately.
+
+### Require existing signing keys
+
+In `frontend/`, run `VITE_QRED_KEY_POLICY=import-only npm run build`.
+The app opens the local signing form and blocks account signing and key
+generation. Existing keys can still sign offline with available providers.
+The default is `generate`. Unrecognized values also restrict signing to
+imported keys. This control cannot certify an imported key or constrain
+another build. The issuer must document the generating module, approved
+mode, key identity, authorized export and custody. Never put the secret
+itself in an audit record.
 
 ### Require a validated ML-DSA provider
 
@@ -65,7 +94,9 @@ change the policy.
 
 **This release has no approved browser provider.** The strict build blocks ML-DSA key
 generation, derivation, signing, verification and registry authentication,
-including cached snapshots. It leaves Ed25519 and other algorithms unchanged.
+including cached snapshots. It also enforces import-only signing regardless
+of the key policy setting. Imported Ed25519 keys and Ed25519 verification
+remain available under their ordinary security assumptions.
 It does not establish FIPS 140-3 validation for QRed. Before enabling a
 provider, document the module certificate and security policy, the covered
 browser build and operating environment, and how the deployment enforces

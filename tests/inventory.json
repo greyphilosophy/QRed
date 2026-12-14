@@ -312,7 +312,7 @@
     {
       "path": "frontend/scripts/entropy/check.py",
       "mode": "manual",
-      "purpose": "Offline browser ML-DSA entropy controls, imported-key seals, SHA-256, verification, PDF receipts and issuer signatures in an isolated Linux guest."
+      "purpose": "Offline browser ML-DSA entropy controls, imported-key seals, SHA-256, verification, PDF receipts and issuer signatures using cross-built arm64 and staged x86-64 providers in an isolated Linux guest."
     },
     {
       "path": "frontend/scripts/level1/check.py",
@@ -482,7 +482,7 @@
     "frontend/src/mdoc/universalVerify.test.js": {"features":["offline","privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/mdoc/verify.test.js": {"features":["offline","privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/mdoc/wallet.test.js": {"features":["privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
-    "frontend/src/mlDsa.test.js": {"features":["authentication","offline","seal-format","sealing","security","verification"],"levels":["integration","unit"],"resources":["node"]},
+    "frontend/src/mlDsa.test.js": {"features":["authentication","offline","privacy","seal-format","sealing","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/ocrBaseline.test.js": {"features":["ocr","seal-format","sealing","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/ocrBaselineCompact.test.js": {"features":["ocr","seal-format"],"levels":["unit"],"resources":["node"]},
     "frontend/src/pageEvidence.test.js": {"features":["qr","seal-format","sealing","verification"],"levels":["unit"],"resources":["node"]},

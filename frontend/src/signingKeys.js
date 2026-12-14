@@ -1,4 +1,5 @@
 import { getPublicKeyAsync, keygenAsync, localEvaluation, signAsync, verifyAsync } from "./localCrypto.js";
+import { freshRandomBytes, requireKeyGeneration } from "./keyRandomness.js";
 import { LocalCryptoUnavailable } from "./localCryptoError.js";
 import { generateMlDsaKeys, importMlDsaSigner, mlDsaAlgorithms, mlDsaLengths, verifyMlDsa } from "./mlDsa.js";
 import { bytesEqual, decodeBase64Url, encodeBase64Url } from "./byteCodec.js";
@@ -85,9 +86,19 @@ export async function readVerificationKeyFile(file) {
   };
 }
 
-export async function generateSigningKeyPair(algorithm = ED25519) {
+export async function generateSigningKeyPair(algorithm = ED25519, movementDigest) {
+  requireKeyGeneration();
   if (!globalThis.crypto?.getRandomValues || !globalThis.crypto?.subtle) {
     throw new Error("Secure key generation is unavailable. Open QRed over HTTPS (or localhost) in a browser with Web Crypto support.");
+  }
+  localSealVersion(algorithm);
+  if (movementDigest !== undefined) {
+    if (localEvaluation) throw new LocalCryptoUnavailable("Supplemental input is unavailable in this evaluation.");
+    const seed = freshRandomBytes(32, movementDigest);
+    try {
+      const privateKey = encodeSigningKey(seed, "private", algorithm);
+      return { privateKey, publicKey: await deriveSigningPublicKey(privateKey) };
+    } finally { seed.fill(0); }
   }
   if (mlDsaLengths(algorithm)) {
     const { seed, publicKey } = await generateMlDsaKeys(algorithm);
@@ -96,7 +107,6 @@ export async function generateSigningKeyPair(algorithm = ED25519) {
         publicKey: encodeSigningKey(publicKey, "public", algorithm) };
     } finally { seed.fill(0); }
   }
-  if (algorithm !== ED25519) throw new Error("Unsupported local signature algorithm");
   const { secretKey, publicKey } = await keygenAsync();
   try { return { privateKey: encodeBase64Url(secretKey), publicKey: encodeBase64Url(publicKey) }; }
   finally { secretKey.fill(0); }

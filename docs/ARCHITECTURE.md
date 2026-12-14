@@ -39,7 +39,10 @@ native link navigation. Cancellation keeps the request busy until it settles.
   [Preparation can send page fingerprints before sign-in](#optional-account-attestation).
 - **Local.** `useSigningKeys.js` manages in-memory keys, status and replacement
   confirmation. `signingKeys.js` generates, derives, imports and exports
-  [local keys](COMPACT_SEALS_V3.md#local-key-files). Equivalent encodings
+  [local keys](COMPACT_SEALS_V3.md#local-key-files). `keyRandomness.js` enforces
+  the generation policy and checks browser random buffers. `GenerateKey.jsx`
+  handles [optional pad input](COMPACT_SEALS_V3.md#randomness-and-failures)
+  in memory. Equivalent encodings
   preserve the optional public key identifier. After preparation,
   `withLocalSigner` derives and checks the public key against any supplied
   key once per attempt. QRed signs each page and the receipt with that signer, then

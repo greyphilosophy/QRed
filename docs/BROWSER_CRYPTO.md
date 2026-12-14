@@ -19,6 +19,16 @@ in sections 2.4 and 2.8. Table 3 omits this emulated AArch64 Linux guest.
 An approval indicator covers a completed service. It cannot establish
 the source of an imported key, entropy quality or platform eligibility.
 
+### Imported keys and FIPS 204
+
+[FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) section 3.6.1 requires an
+approved generator for a fresh key seed. It allows other fresh input for
+hedged signing. The provider still imposes its own source requirements.
+The [NIST PQC FAQ](https://csrc.nist.gov/projects/post-quantum-cryptography/faqs)
+allows a seed as a private-key representation across modules. A correct
+key-pair check cannot tell whether the generating module used an approved
+source. See [import-only signing](COMPACT_SEALS_V3.md#require-existing-signing-keys).
+
 ### What the browser checks
 
 The [exercise](../frontend/scripts/entropy/exercise.js) uses real QRed page
@@ -103,10 +113,48 @@ together. Require a clean revision for review. The [check](../frontend/scripts/e
 serves only loopback and fails on unexpected network use. The reports
 are unsigned. Normal builds and CI do not download the guest or toolchain.
 
-The [CMVP Management Manual](https://csrc.nist.gov/projects/cryptographic-module-validation-program/cmvp-fips-140-3-management-manual)
-section 7.9 distinguishes user porting from vendor distribution. Establish
-which rules apply to the exact distribution, build, installation and
-environment. A passing browser test supplies no extension of certificate scope.
+### Linux user port assessment
+
+The second test runs the installed x86-64 provider and its original
+`fipsmodule.cnf` in the browser. Box64 translates x86-64 code in the
+AArch64 guest. The first test above uses a separate cross-build.
+Each test checks the same services under denied and available sources.
+
+[CMVP Management Manual v2.8](https://csrc.nist.gov/projects/cryptographic-module-validation-program/cmvp-fips-140-3-management-manual)
+section 7.9.2 permits a user to affirm a Level 1 port under conditions.
+Footnote 5 requires any recompilation to follow the policy's specific
+methods unchanged. CMVP gives no assurance for operation or generated
+key strength on an unlisted environment. Section 7.9.1 addresses vendor
+porting separately. A user's assessment cannot extend certificate 5586
+to every visitor to a public QRed deployment.
+
+| Condition | Evidence and remaining gap |
+| --- | --- |
+| Module identity | The builder compares the compiled and installed provider byte for byte and pins its digest. The guest checks that digest, the installed MAC, version, self-tests and service indicators. Preserve source provenance and the exact toolchain. |
+| Installation | The native test used Debian 13 x86-64, GCC 14.2.0, the release archive above, the section 11.1 Linux build commands and a temporary staging directory. The guest uses a relocated installation. Table 3 does not list this build and no policy determination covers the staging or relocation. |
+| Compatible operating system and processor | The observed Linux 7.3.8+ guest uses a Wasm kernel, emulated AArch64 CPU, Box64 translation and wrapped system libraries. Passing test cases alone cannot establish general-purpose processor or OS compatibility, isolation or equivalent failure handling. |
+| Service scope | The test uses public verification and disposable imported seeds. Browser randomness still boots the guest. Source qualification, imported-key provenance, side-channel resistance and applicable deployment rules remain unresolved. Keep the provider disabled. |
+
+To reproduce, use a fresh source tree and the same `UNKERNEL_DIST`,
+`AARCH64_LIB` and browser as above. Set `OPENSSL_BUILD` to the absolute
+path of the native source tree and `OPENSSL_STAGE` to an empty absolute
+staging path outside it. Set `BOX64` to the arm64 executable from Debian
+`box64` 0.3.4+dfsg-1. Extract the arm64 `util-linux` and `libsmartcols1`
+packages at 2.41.5-0+deb13u1 to the same `UTIL_LINUX` directory for
+Box64's CPU query. Keep all dependencies outside the repository.
+
+```sh
+(
+  cd "$OPENSSL_BUILD" || exit 1
+  ./Configure enable-fips && make && make install DESTDIR="$OPENSSL_STAGE"
+) && bash frontend/scripts/entropy/build.sh x64 &&
+timeout 650 python frontend/scripts/entropy/check.py x64
+```
+
+Retain both JSON reports in `test-artifacts/browser-entropy-x64/`. The
+guest checks the original installation with `fipsinstall -pedantic -verify`.
+The builder checks the native installation and pins the helper and installation digests.
+No provider, emulator or guest image ships with QRed.
 
 ## Ed25519 evaluation
 

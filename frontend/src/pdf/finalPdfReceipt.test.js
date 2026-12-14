@@ -356,3 +356,18 @@ it("does not blame the key or PDF when its fingerprint service fails", async () 
     keyId.mockRestore();
   }
 });
+
+it("blocks direct account receipt signing under the import-only policy", async () => {
+  vi.stubEnv("VITE_QRED_KEY_POLICY", "import-only");
+  vi.resetModules();
+  try {
+    const { attachFinalPdfReceipt: restricted } = await import("./finalPdfReceipt.js");
+    const signFinalPdf = finalizeAccount();
+    await expect(restricted(base, { publicKey, verifiedPages: account.pages, signFinalPdf }))
+      .rejects.toThrow(/Account sealing is unavailable/);
+    expect(signFinalPdf).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});

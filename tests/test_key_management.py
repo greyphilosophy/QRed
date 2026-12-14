@@ -219,6 +219,75 @@ class TestKeyGenerationImportAndSignatureVerification:
         expect(page.get_by_role("heading", name="INVALID", exact=True)).to_be_visible()
         guard.assert_quiet()
 
+    def test_extra_key_input_stays_local_and_never_replaces_browser_randomness(self, browser):
+        """Exercise keyboard, pointer and touch input on a narrow screen with synthetic keys."""
+        context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True)
+        try:
+            guard = OfflineNetworkGuard(context)
+            page = context.new_page()
+            page.goto(BASE_URL, wait_until="networkidle")
+            show_sealer(page)
+            page.get_by_role("button", name="Private key (offline)", exact=True).click()
+            guard.block()
+            toggle = page.get_by_label("Add movement (optional)")
+            pad = page.get_by_role("button", name="Movement pad")
+            generate = page.get_by_role("button", name="Generate key pair")
+            algorithm = page.get_by_label("New key algorithm")
+            status = page.locator("#signing-key-status")
+            private = page.get_by_label("Private Key", exact=True)
+            expect(toggle).not_to_be_checked()
+            expect(pad).to_have_count(0)
+            toggle.check()
+            expect(generate).to_be_disabled()
+            pad.dispatch_event("pointerdown", {"buttons": 1})
+            expect(generate).to_be_disabled()
+            pad.press("Space")
+            expect(generate).to_be_enabled()
+            toggle.uncheck()
+            toggle.check()
+            expect(generate).to_be_disabled()
+            pad.tap()
+            expect(generate).to_be_enabled()
+            algorithm.select_option("ML-DSA-44")
+            expect(toggle).not_to_be_checked()
+            toggle.check()
+            expect(generate).to_be_disabled()
+            pad.hover()
+            page.mouse.down()
+            box = pad.bounding_box()
+            page.mouse.move(box["x"] + 10, box["y"] + 10, steps=6)
+            page.mouse.up()
+            expect(generate).to_be_enabled()
+            page.evaluate("""() => {
+                const original = crypto.getRandomValues.bind(crypto);
+                window.requests = 0;
+                crypto.getRandomValues = bytes => {
+                    if (bytes.length === 32 && ++window.requests === 1) throw Error("private diagnostic");
+                    return original(bytes);
+                };
+            }""")
+            generate.click()
+            expect(status).to_contain_text("Secure randomness is unavailable")
+            expect(status).not_to_contain_text("private diagnostic")
+            expect(private).to_have_value("")
+            expect(toggle).not_to_be_checked()
+            toggle.check()
+            expect(generate).to_be_disabled()
+            pad.tap()
+            generate.click()
+            expect(status).to_contain_text("Key pair generated.")
+            expect(toggle).not_to_be_checked()
+            expect(page.get_by_text("Signing with ML-DSA-44.", exact=True)).to_be_visible()
+            assert page.evaluate("window.requests") == 2
+            assert page.evaluate("""() => {
+              const key = document.querySelector('#signing-private-key').value;
+              return key.startsWith('QRed-ML-DSA-44-private:') &&
+                !JSON.stringify([sessionStorage, localStorage]).includes(key);
+            }""")
+            guard.assert_quiet()
+        finally:
+            context.close()
+
     def test_ml_dsa_randomness_failure_stops_pdf_download(self, context, simple_pdf_path, tmp_path):
         """A signed page is insufficient when randomness fails for the final receipt."""
         guard = OfflineNetworkGuard(context)

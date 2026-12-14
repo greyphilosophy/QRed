@@ -22,7 +22,12 @@ async function rejects(action, message) {
 async function setup(vm, guest, expected) {
   const copy = await vm.exec("sh", ["-c", "mkdir /tmp/lab && cd /tmp/lab && tar -xf - && sha256sum fips.so"], { input: guest });
   check(copy.exitCode === 0 && copy.stdout.split(" ")[0] === expected, "provider digest");
-  for (const options of ["-out fipsmodule.cnf", "-verify -in fipsmodule.cnf"]) {
+  const steps = ["-verify -in fipsmodule.cnf"];
+  if (import.meta.env.QRED_X64) {
+    const version = await vm.exec("sh", ["-c", command + "diagnostic version -v"]);
+    check(version.exitCode === 0 && version.stdout.startsWith("OpenSSL 3.5.9 ") && !version.stderr, "installed version");
+  } else steps.unshift("-out fipsmodule.cnf");
+  for (const options of steps) {
     const result = await vm.exec("sh", ["-c", command + 'diagnostic fipsinstall -pedantic -module "$PWD/fips.so" ' + options]);
     check(result.exitCode === 0 && result.stderr.includes("PASSED") && !/^(entropy|nonce|os) /m.test(result.stderr), "install");
   }
@@ -121,7 +126,7 @@ async function workflow(vm, name, registry) {
 
 export async function run(createKernel, kernel, guest, registry, provider) {
   check(!navigator.onLine, "offline");
-  const vm = await createKernel({ kernel, aslr: true, memoryMiB: 160 });
+  const vm = await createKernel({ kernel, aslr: true, memoryMiB: import.meta.env.QRED_X64 ? 512 : 160 });
   try {
     const os = await vm.exec("uname", ["-srm"]);
     check(os.exitCode === 0, "guest startup");

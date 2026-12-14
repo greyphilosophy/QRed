@@ -45,6 +45,15 @@ Choose **Use a private key · offline** before opening the PDF.
   QRed detects the algorithm and derives the public key.
 - **New key.** Select **New key algorithm**, then **Generate key pair**.
   Changing the selector alone keeps your current key.
+- **Optional input.** Before generating, check **Add movement (optional)**.
+  Drag, tap or focus the pad and press Space. Uncheck to discard. QRed uses
+  the input locally for one attempt. The pad cannot replace secure browser
+  randomness or measure key strength.
+
+If you distrust the device, avoid creating or opening private keys on it.
+An installation that requires an existing key hides generation and account
+sign-in. Use an authorized key in [QRed format](COMPACT_SEALS_V3.md#local-key-files)
+on a trusted device. QRed cannot check how the key was generated.
 
 | Algorithm | When to use it |
 | --- | --- |

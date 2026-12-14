@@ -8,7 +8,8 @@ import { encodedBodyCandidates, selectBodyEncoding } from "./sealCompression.js"
 import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
 import { withLocalSigner } from "./signingKeys.js";
 import { attestationMessage, pageCommitment, decodeFixedBase64 } from "./attestation.js";
-import { localEvaluation, verifyAsync } from "./localCrypto.js";
+import { requireAccountSigning } from "./signingPolicy.js";
+import { verifyAsync } from "./localCrypto.js";
 import { chunkHeaderBytes, DEFAULT_BOOTSTRAP_URL, MAX_CHUNKS, MAX_SEAL_TEXT_BYTES,
   decodeTransport, encodeBase64Url, encodeChunk, encodeEnvelope, sealString, sha256, utf8 } from "./sealFormat.js";
 
@@ -69,7 +70,7 @@ export async function createSignedRecord({
   if (!["automatic", "plaintext", "zlib", "gzip"].includes(encodingStrategy)) throw new Error(`Unsupported encoding strategy: ${encodingStrategy}`);
   const textBytes = pageEvidence || utf8.encode(canonical);
   if (textBytes.length > MAX_SEAL_TEXT_BYTES) throw new Error("Seal text exceeds the 8 MiB limit");
-  if (localEvaluation && attestation) throw new Error("Account sealing is unavailable in this evaluation.");
+  if (attestation) requireAccountSigning();
   if (!attestation && !signer) throw new Error("Missing page attestation or local signer");
   const version = attestation ? "4" : signer.version;
   if (issuerDid !== undefined && (attestation || !planNativeLookup(issuerDid, signatureAlgorithm(version)))) {

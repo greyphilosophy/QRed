@@ -2,10 +2,11 @@ import { decodeFixedBase64, encodeIdentity, MAX_ATTESTATION_PAGES, pageCommitmen
 import { encodeBase64Url } from "./sealFormat.js";
 import { finalPdfReceiptHeader } from "./finalPdfReceiptFormat.js";
 import { authProvider, allowedAuthorizationUrl } from "./authProviders.js";
+import { localSigningOnly, requireAccountSigning } from "./signingPolicy.js";
 import trustedAuthorities from "./trustedAuthorities.json";
 import { ACCOUNT_SESSION_SECONDS } from "./accountAuthLimits.js";
 
-export const accountSealingAvailable = Object.keys(trustedAuthorities).length > 0;
+export const accountSealingAvailable = !localSigningOnly && Object.keys(trustedAuthorities).length > 0;
 const SESSION_MILLISECONDS = ACCOUNT_SESSION_SECONDS * 1000;
 const apiFetch = (...args) => fetch(...args);
 
@@ -19,6 +20,7 @@ function delay(milliseconds, signal) {
 }
 
 function ensurePages(provider, pages) {
+  requireAccountSigning();
   const label = authProvider(provider)?.label;
   if (!label) throw new Error("Unsupported sign-in provider");
   if (!pages.length || pages.length > MAX_ATTESTATION_PAGES) {

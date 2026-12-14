@@ -70,12 +70,12 @@ export function useSigningKeys(onUsePublicKey) {
     setError(failed);
   }
 
-  async function generate() {
+  async function generate(movementDigest) {
     if ((privateKey || publicKey) && !window.confirm("Replace the current keys with a new pair? Save your private key first if you want to reuse it.")) return;
     setBusy(true);
     reportStatus(`Generating an ${newAlgorithm} key pair in this browser...`);
     try {
-      const keys = await generateSigningKeyPair(newAlgorithm);
+      const keys = await generateSigningKeyPair(newAlgorithm, movementDigest);
       derivedFor.current = keys.privateKey;
       setPrivateKeyValue(keys.privateKey);
       setPublicKey(keys.publicKey);

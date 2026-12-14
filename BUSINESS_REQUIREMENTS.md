@@ -56,7 +56,14 @@ algorithm offline on older browsers. A deployment that requires a validated
 ML-DSA provider must block these operations without documented coverage,
 including authentication of cached issuer lists.
 
-Request fresh randomness for bundled ML-DSA key generation and each signature.
+Allow installations to require existing private keys. Disable generation
+and account sealing in that configuration, including when a validated
+ML-DSA provider is required. An imported key alone cannot prove its origin.
+
+In the ordinary build, allow optional movement input for one key. Collect
+only deliberate pad interactions, keep them local and give them no credit
+toward required randomness. Require fresh browser randomness for every
+local key and every randomized ML-DSA signature.
 Stop the operation on failure. Never cache random bytes for a later request,
 retry with a different provider or switch to deterministic signing on failure.
 Verification with a public key must remain independent of signing randomness.

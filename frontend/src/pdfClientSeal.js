@@ -1,5 +1,5 @@
 import { bytesToHex, sha256 } from "./byteCodec.js";
-import { localEvaluation } from "./localCrypto.js";
+import { requireAccountSigning } from "./signingPolicy.js";
 import { createSignedRecord, DEFAULT_BOOTSTRAP_URL } from "./qredSealer.js";
 import { PageLayoutError } from "./pdf/pageLayoutError.js";
 import { resolveLayouts, snapshotLayouts } from "./pdf/pageLayouts.js";
@@ -57,7 +57,6 @@ async function documentMerkleRoot(pageTexts) {
 
 async function preparePageSealing(options) {
   const { privateKey, publicKey, issuerDid, bootstrapUrl, encodingStrategy, attested, pageScalingStrategy, pageLayouts, signal, onProgress } = options;
-  if (localEvaluation && attested) throw new Error("Account sealing is unavailable in this evaluation.");
   const version = attested ? "4" : localSealVersion(signingKeyAlgorithm(privateKey));
   const { file, pageSizes } = options.prepared;
   const layouts = resolveLayouts(pageSizes.length, pageScalingStrategy, pageLayouts);
@@ -134,6 +133,7 @@ async function finishPdfSeal({ file, prepared, pageSealResults, plans, pageScali
 // values live only in this browsing context's memory.
 export async function prepareAccountPdfSeal({ file, bootstrapUrl = DEFAULT_BOOTSTRAP_URL,
   encodingStrategy = "automatic", pageScalingStrategy = DEFAULT_PAGE_LAYOUT, pageLayouts: choices, preparationCache, signal, onProgress }) {
+  requireAccountSigning();
   const pageLayouts = snapshotLayouts(choices);
   await sealingCheckpoint({ signal, onProgress }, "preparing");
   const prepared = await flattenPdfForSealing(file);
@@ -158,6 +158,7 @@ export async function prepareAccountPdfSeal({ file, bootstrapUrl = DEFAULT_BOOTS
 
 export async function sealPdfInBrowser({ file, privateKey, publicKey, issuerDid, attestPages, signFinalPdf, bootstrapUrl = DEFAULT_BOOTSTRAP_URL, encodingStrategy = "automatic", pageScalingStrategy = DEFAULT_PAGE_LAYOUT, pageLayouts: choices, preparationCache, signal, onProgress }) {
   const pageLayouts = snapshotLayouts(choices);
+  if (attestPages) requireAccountSigning();
   if (attestPages && typeof signFinalPdf !== "function") throw new Error("Account sealing requires final PDF attestation");
   await sealingCheckpoint({ signal, onProgress }, "preparing");
   const prepared = await flattenPdfForSealing(file);

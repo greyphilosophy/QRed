@@ -81,7 +81,11 @@ export async function withSession(vm, name, mode, run) {
   }
 }
 
-export const command = 'cd /tmp/lab && export OPENSSL_CONF=/dev/null OPENSSL_MODULES="$PWD" && exec ./ld-linux-aarch64.so.1 --library-path . ./';
+const loader = 'exec ./ld-linux-aarch64.so.1 --library-path . ./';
+export const command = 'cd /tmp/lab && export OPENSSL_CONF=/dev/null OPENSSL_MODULES="$PWD" && ' +
+  (import.meta.env.QRED_X64
+    ? 'export PATH="$PWD:$PATH" BOX64_MAXCPU=1 BOX64_LOG=0 BOX64_NOBANNER=1 BOX64_DYNAREC=1 && ' + loader + 'box64 ./'
+    : loader);
 
 export async function sha256(input) {
   const message = ArrayBuffer.isView(input) ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : new Uint8Array(input);

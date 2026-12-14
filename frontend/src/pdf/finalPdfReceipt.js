@@ -3,6 +3,7 @@ import { decodeFixedBase64, encodeIdentity } from "../attestation.js";
 import { bytesEqual, bytesToHex, concatenate, encodeBase64Url, sha256, utf8 } from "../sealFormat.js";
 import { withLocalSigner, verifySignature } from "../signingKeys.js";
 import { mlDsaRestriction } from "../mlDsa.js";
+import { requireAccountSigning } from "../signingPolicy.js";
 import { LocalCryptoUnavailable } from "../localCryptoError.js";
 import { computeKeyId } from "../sealSignature.js";
 import trustedAuthorities from "../trustedAuthorities.json";
@@ -215,6 +216,7 @@ export async function attachFinalPdfReceipt(input, { privateKey, publicKey, sign
   const message = finalPdfReceiptMessage(header, digest);
   let signature;
   if (mode === 4) {
+    requireAccountSigning();
     if (typeof signFinalPdf !== "function") throw new Error("Account sealing requires final PDF attestation");
     signal?.throwIfAborted();
     const receipt = await signFinalPdf({ pdfDigest: encodeBase64Url(digest), pdfLength: base.length,
