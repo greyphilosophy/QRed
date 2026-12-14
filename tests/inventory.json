@@ -463,7 +463,7 @@
     "frontend/src/mdoc/MdocResult.test.jsx": {"features":["privacy","review","security","ui","verification"],"levels":["integration","unit"],"resources":["dom-emulation","native-canvas","node"]},
     "frontend/src/mdoc/bluetooth.test.js": {"features":["offline","privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/mdoc/paperFields.test.js": {"features":["ocr","review","verification"],"levels":["integration","unit"],"resources":["node"]},
-    "frontend/src/mdoc/proximity.test.js": {"features":["offline","privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
+    "frontend/src/mdoc/proximity.test.js": {"features":["offline","privacy","review","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/mdoc/universalVerify.test.js": {"features":["offline","privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/mdoc/verify.test.js": {"features":["offline","privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/mdoc/wallet.test.js": {"features":["privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},

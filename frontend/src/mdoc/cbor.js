@@ -48,3 +48,23 @@ export function readCbor(input) {
   requireMdoc(reader.done());
   return result;
 }
+
+export function record(value, keys, optional = []) {
+  requireMdoc(value instanceof Map && keys.every(key => value.has(key)) &&
+    [...value.keys()].every(key => keys.includes(key) || optional.includes(key)));
+  return value;
+}
+
+export function text(value, limit = 256) {
+  requireMdoc(typeof value === "string" && value.length > 0 && value.length <= limit &&
+    !/[\p{Cc}\p{Bidi_Control}\p{Cs}\uFEFF\uFFFD]/u.test(value));
+  return value;
+}
+
+export function readTime(value) {
+  requireMdoc(value instanceof Tagged && value.tag === 0 && typeof value.value === "string" &&
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(value.value));
+  const time = Date.parse(value.value);
+  requireMdoc(Number.isFinite(time) && new Date(time).toISOString() === value.value.replace("Z", ".000Z"));
+  return time;
+}

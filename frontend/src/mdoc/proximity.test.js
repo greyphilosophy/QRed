@@ -6,6 +6,8 @@ import { readFixture } from "../testSupport/fixtureFiles.js";
 import { engagement, options, uri, walletReply } from "../testSupport/nearbyWallet.js";
 import { readCbor } from "./cbor.js";
 import { createProximitySession, readEngagement } from "./proximity.js";
+import { nearbyField } from "./nearbyLicense.js";
+import { paperClaims, mdocPaperFields } from "./paperFields.js";
 import { agreement } from "./sessionKeys.js";
 import { verifyMdoc } from "./verify.js";
 
@@ -47,13 +49,49 @@ it.each([false, true])("authenticates exactly the selected fields without retent
   await expect(next.verify(reply.bytes, { now })).rejects.toThrow();
 });
 
+const namespace = "org.iso.18013.5.1";
+
+it.each([false, true])("accepts a signed subset and tracks omissions with or without element errors (%s)", async withErrors => {
+  const reader = await session();
+  const reply = walletReply(reader.message, { disclose: ["family_name"], signature: withErrors,
+    alter: doc => { if (withErrors) doc.set("errors", { [namespace]: { issue_date: 0 } }); } });
+  const result = await reader.verify(reply.bytes, { now });
+  expect(result).toMatchObject({ deviceAuthenticated: true, issuerTrusted: false, notProvided: ["issue_date"] });
+  expect(result.fields).toEqual([{ namespace, identifier: "family_name", value: "Doe" }]);
+  expect(mdocPaperFields(result.fields).map(f => f.value)).toEqual(["Doe"]);
+});
+
+it("requests document evidence without retention, keeping signed images and categories out of OCR", async () => {
+  const selection = paperClaims.map(([id]) => id);
+  const reader = await createProximitySession(await readEngagement(uri), selection);
+  const reply = walletReply(reader.message);
+  expect(reply.fields.sort()).toEqual(selection.map(id => [id, false]).sort());
+  const result = await reader.verify(reply.bytes, { now });
+  expect(result.fields).toHaveLength(6);
+  expect(result.notProvided).toHaveLength(selection.length - 6);
+  expect(result.notProvided).toContain("resident_address");
+  expect(result.fields.find(f => f.identifier === "portrait").image).toBeInstanceOf(Uint8Array);
+  expect(result.fields.find(f => f.identifier === "driving_privileges").value).toContain("Category A");
+  expect(mdocPaperFields(result.fields).map(f => f.value)).toEqual(["Doe", "2019-10-20", "2024-10-20", "123456789"]);
+});
+
 it.each([
   ["an incorrect device signature", { signature: true, alter: doc => {
     doc.get("deviceSigned").get("deviceAuth").deviceSignature[3][2] ^= 1;
   } }, "device"],
   ["an incorrect device MAC", { wrongMac: true }, "device"],
   ["an extra signed disclosure", { disclose: [...fields, "document_number"] }, "disclosure"],
-  ["a missing field", { disclose: ["family_name"] }, "disclosure"],
+  ["no shared fields", { disclose: [] }, "disclosure"],
+  ["an omitted issuer namespace", { alter: doc => doc.get("issuerSigned").delete("nameSpaces") }, "disclosure"],
+  ["a contradictory field error", { alter: doc => doc.set("errors", { [namespace]: { family_name: 0 } }) }, "disclosure"],
+  ["a malformed error map", { disclose: ["family_name"], alter: doc => doc.set("errors", { [namespace]: { issue_date: "0" } }) }, "disclosure"],
+  ["an unsolicited error", { disclose: ["family_name"], alter: doc => doc.set("errors", { [namespace]: { portrait: 0 } }) }, "disclosure"],
+  ["a foreign error namespace", { disclose: ["family_name"], alter: doc => doc.set("errors", { other: { issue_date: 0 } }) }, "disclosure"],
+  ["a partial reply with a bad proof", { disclose: ["family_name"], wrongMac: true }, "device"],
+  ["a changed digest in a partial reply", { disclose: ["family_name"], alter: doc => {
+    const item = doc.get("issuerSigned").get("nameSpaces").get(namespace)[0];
+    item.value[item.value.length - 1] ^= 1;
+  } }, "digest"],
   ["an unrequested substitution", { disclose: ["family_name", "document_number"] }, "disclosure"],
   ["a changed issuer signature", { alter: doc => { doc.get("issuerSigned").get("issuerAuth")[3][0] ^= 1; } }, "signature"],
   ["an altered printed value", { alter: doc => {
@@ -75,7 +113,7 @@ it.each(["ciphertext", "status", "plaintext"])("rejects invalid session data (%s
   await expect(reader.verify(encode(reply), { now })).rejects.toThrow();
 });
 
-it.each([[[]], [["portrait"]], [["family_name", "family_name"]]])("rejects an invalid field selection %j", async (selection) => {
+it.each([[[]], [["age_over_18"]], [["biometric_template_face"]], [["family_name", "family_name"]]])("rejects an invalid field selection %j", async (selection) => {
   await expect(createProximitySession(await readEngagement(uri), selection)).rejects.toThrow();
 });
 
@@ -103,4 +141,33 @@ it.each([
 
 it.each(["mdoc:!", "mdoc:AA", uri + "=", "mdoc:" + "A".repeat(4096)])("rejects malformed QR input %#", async text => {
   await expect(readEngagement(text)).rejects.toThrow();
+});
+
+const licenseField = (identifier, value) => nearbyField(namespace, identifier, value, {
+  requested: new Set([identifier]), signer: { country: "US", province: "US-WA" }, validFrom: now,
+});
+
+it("preserves printed values and the individual signed privilege details for manual inspection", () => {
+  expect(licenseField("sex", 0)).toMatchObject({ value: "0" });
+  expect(licenseField("issuing_country", "US")).toMatchObject({ value: "US" });
+  expect(licenseField("issuing_jurisdiction", "US-WA")).toMatchObject({ value: "US-WA" });
+  expect(licenseField("birth_date", new Tagged(1004, "1980-02-29"))).toMatchObject({ value: "1980-02-29" });
+  const date = "2020-10-20T10:00:00Z";
+  expect(licenseField("issue_date", new Tagged(0, date))).toMatchObject({ value: date });
+  expect(licenseField("signature_usual_mark", Uint8Array.of(1))).toMatchObject({ comparable: false });
+  const codes = [new Map([["code", "01"], ["sign", "="], ["value", "A"]])];
+  const categories = [new Map([["vehicle_category_code", "B"], ["codes", codes]])];
+  expect(licenseField("driving_privileges", categories)).toMatchObject({
+    comparable: false, value: "Category B · code 01 sign = value A",
+  });
+});
+
+it.each([
+  ["issuing_country", "CA"], ["issuing_jurisdiction", "US-CA"],
+  ["issue_date", new Tagged(1004, "2022-01-01")], ["birth_date", new Tagged(1004, "1981-02-29")],
+  ["portrait", "a URL"], ["signature_usual_mark", new Uint8Array()], ["height", -1],
+  ["family_name", true], ["family_name", new Map()], ["resident_address", "   "],
+  ["driving_privileges", [new Map([["vehicle_category_code", "C"], ["codes", [true]]])]],
+])("rejects malformed or inconsistent %s data", (id, data) => {
+  expect(() => licenseField(id, data)).toThrow();
 });

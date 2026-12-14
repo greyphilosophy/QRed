@@ -53,7 +53,7 @@ export function CredentialPageReview({ pageNumber, pageCount, ...props }) {
   return <PageReading key={pageNumber} id={pageNumber ?? 1} label={label} session={session} {...props} />;
 }
 
-function PageReading({ fields, frame, active, onFinish, matchFields = matchBirthFields, id, label, session, barcodeOnly }) {
+function PageReading({ fields, frame, active, onFinish, matchFields = matchBirthFields, id, label, session, barcodeOnly, coverage }) {
   const [review, setReview] = useState(() => frame ? null : pageReview(fields));
   const [progress, setProgress] = useState();
   const [turns, setTurns] = useState(() => session.reviews[id]?.captureId);
@@ -95,7 +95,7 @@ function PageReading({ fields, frame, active, onFinish, matchFields = matchBirth
   return <>
     {review.failed && <div role="alert"><p>Text recognition failed. Compare the fields by eye or try again.</p>
       <button type="button" onClick={reread}>Read page again</button></div>}
-    <FieldReview review={review} barcodeOnly={barcodeOnly} active={active} frame={review.preview || frame} onFinish={onFinish} label={label}
+    <FieldReview coverage={coverage} review={review} barcodeOnly={barcodeOnly} active={active} frame={review.preview || frame} onFinish={onFinish} label={label}
       session={session} evidence={{ id, comparison: review.fingerprint, captureId: review.turns, reference: fields }}
       onRotate={() => { setTurns(((review.turns ?? 0) + 1) % 4); reread(); }} />
   </>;
@@ -116,7 +116,7 @@ function LicenseSummary({ counts }) {
   </div>;
 }
 
-function FieldReview({ review: { values, items, page: photo, located, failed }, barcodeOnly, active, frame, onFinish, onRotate, label, session, evidence }) {
+function FieldReview({ coverage, review: { values, items, page: photo, located, failed }, barcodeOnly, active, frame, onFinish, onRotate, label, session, evidence }) {
   const page = { ...photo, barcodeOnly };
   const flagged = items.filter(item => item.status !== "match");
   const completeMatch = located && !flagged.length;
@@ -182,7 +182,7 @@ function FieldReview({ review: { values, items, page: photo, located, failed }, 
     {summaryTitle}
     {progress}
     {barcodeOnly ? <LicenseSummary counts={counts} /> :
-      <p className="photo-note">The signature covers the credential fields. Check the page for changes that text recognition might have missed.</p>}
+      coverage || <p className="photo-note">The signature covers the credential fields. Check the page for changes that text recognition might have missed.</p>}
     {referenceFields}
     <div className="birth-match-actions">
       <button type="button" className="photo-overview-link" onClick={() => move(0)}>View full page</button>
@@ -196,6 +196,7 @@ function FieldReview({ review: { values, items, page: photo, located, failed }, 
     {summary ? <section className="review-summary" aria-label="Review summary">
       {summaryTitle}
       {barcodeOnly && <LicenseSummary counts={counts} />}
+      {coverage}
       <p className="review-summary-status" role="status">{counts.reviewed} of {counts.total} fields reviewed · {counts.differs} different · {counts.unsure} uncertain</p>
       <ReviewTotals total={counts} />
       <button type="button" onClick={() => move(resume < 0 ? 0 : resume)}>{counts.pending ? "Continue review" : "Revisit readings"}</button>

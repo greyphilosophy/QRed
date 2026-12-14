@@ -2,10 +2,8 @@ import { encode, Tagged } from "cborg";
 import { bytesToHex, decodeBase64Url, encodeBase64Url } from "../byteCodec.js";
 import { readCbor, requireMdoc as check } from "./cbor.js";
 import { agreement, importAgreementKey, sessionKey } from "./sessionKeys.js";
-import { paperClaims } from "./paperFields.js";
+import { licenseType as docType, licenseNamespace as namespace, paperClaims } from "./paperFields.js";
 import { verifyMdoc } from "./verify.js";
-
-const namespace = "org.iso.18013.5.1", docType = namespace + ".mDL";
 
 function validUuid(uuid) {
   return uuid instanceof Uint8Array && uuid.length === 16 && (uuid[8] & 0xc0) === 0x80;
@@ -79,11 +77,9 @@ export async function createProximitySession(engagement, selection) {
       check(encrypted instanceof Uint8Array && encrypted.length > 16, "session");
       const key = await sessionKey(privateKey, engagement.peer, sessionTranscript, "SKDevice");
       const plaintext = await crypto.subtle.decrypt(cipher(1), key, encrypted);
-      const result = await verifyMdoc(new Uint8Array(plaintext), { now, trustAnchors, sessionTranscript, readerPrivateKey: privateKey });
-      check(result.deviceAuthenticated === true && result.docType === docType && result.fields.length === fields.size &&
-        result.fields.every(field => field.namespace === namespace && fields.has(field.identifier) &&
-          field.comparable !== false && field.typedValue === undefined), "disclosure");
-      return result;
+      return verifyMdoc(new Uint8Array(plaintext), {
+        now, trustAnchors, sessionTranscript, readerPrivateKey: privateKey, nearbyFields: fields,
+      });
     },
   };
 }

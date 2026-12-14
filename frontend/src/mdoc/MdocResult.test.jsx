@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../App.jsx";
+import { LicenseImage } from "./LicenseImage.jsx";
 import { stateAuthorities, trustRelease } from "./mobileTrustData.js";
 import { RevokedSignerError } from "./signerRevocation.js";
 import { MAX_MDOC_BYTES, verifyMdoc } from "./verify.js";
@@ -248,4 +249,23 @@ it.each(["file", "wallet"])("withholds all fields on a revoked signer from a %s"
   expect(check.textContent).toContain("Individual credential status was not checked");
   expect(check.textContent).not.toMatch(/Age 18 or older|Recognized issuer|Issuer signature verified|Disclosed fields|Compare with paper/);
   expect(fetch).toHaveBeenCalledTimes(requests);
+});
+
+it("limits signed image previews to bounded JPEGs and releases the local URL", () => {
+  const createObjectURL = vi.fn(() => "blob:local-preview"), revokeObjectURL = vi.fn();
+  vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+  const preview = bytes => <LicenseImage label="Portrait" bytes={Uint8Array.from(bytes)} />;
+  const header = [0xff, 0xd8, 0xff, 0xc0, 0, 8, 8];
+  const { rerender, unmount } = render(preview([0x3c, 0x73, 0x76, 0x67]));
+  expect(screen.getByText(/Preview unavailable/)).toBeTruthy();
+  rerender(preview([...header, 10, 0, 10, 0, 1]));
+  rerender(preview([...header, 0, 20, 17, 0, 1]));
+  rerender(preview([...header, 0, 20]));
+  expect(createObjectURL).not.toHaveBeenCalled();
+  rerender(preview([...header, 0, 20, 0, 30, 1]));
+  expect(screen.getByRole("img", { name: "Portrait from the signed license" }).src).toBe("blob:local-preview");
+  fireEvent.error(screen.getByRole("img"));
+  expect(screen.getByText(/Preview unavailable/)).toBeTruthy();
+  unmount();
+  expect(revokeObjectURL).toHaveBeenCalledWith("blob:local-preview");
 });

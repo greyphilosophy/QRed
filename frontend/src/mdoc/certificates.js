@@ -140,6 +140,7 @@ export async function checkDocumentSigner(chain, { docType, namespaces, signed, 
   const match = matches.length === 1 ? matches[0] : null;
   const revocation = match ? await signerRevocation(match, leaf.serialNumber.valueBlock.valueHexView, now) : undefined;
   const trusted = Boolean(match) && revocation?.status !== "revoked";
-  return { publicKey, trusted, issuer: trusted ? match.issuer : null, issuerSource: trusted ? match.issuerSource : undefined,
+  return { publicKey, trusted, country: subjectAttribute(leaf, COUNTRY), province: subjectAttribute(leaf, PROVINCE),
+    issuer: trusted ? match.issuer : null, issuerSource: trusted ? match.issuerSource : undefined,
     revocation };
 }

@@ -34,19 +34,29 @@ function PdfPaperReview({ file, ...review }) {
 
 export function MdocPaperComparison({ check, active, onPaper, onFinish }) {
   const fields = useMemo(() => mdocPaperFields(check.result.fields), [check.result]);
-  return <CredentialPaperComparison fields={fields} paper={check.paper} paperRevision={check.paperRevision}
-    skipped={check.result.fields.length - fields.length} active={active} onPaper={onPaper} onFinish={onFinish} />;
+  const skipped = check.result.fields.length - fields.length;
+  const missing = check.result.notProvided?.length ?? 0;
+  const coverage = check.nearby && <p className="photo-note">
+    {!check.result.issuerTrusted && <strong>Issuer authority unknown. </strong>}
+    {missing > 0 && <strong>{missing} requested {missing === 1 ? "field was" : "fields were"} not provided. </strong>}
+    {skipped > 0 && <>Check the non-text fields by eye under Disclosed fields. </>}
+    Matching text alone cannot authenticate the paper.
+  </p>;
+  return <CredentialPaperComparison fields={fields} coverage={coverage} paper={check.paper} paperRevision={check.paperRevision}
+    skipped={skipped} active={active} onPaper={onPaper} onFinish={onFinish} />;
 }
 
-export function CredentialPaperComparison({ fields, paper, paperRevision, skipped = 0, active, onPaper, onFinish, barcodeOnly = false }) {
+export function CredentialPaperComparison({ fields, paper, paperRevision, skipped = 0, coverage, active, onPaper, onFinish, barcodeOnly = false }) {
   const [camera, setCamera] = useState(false);
   const input = useRef(null);
-  const review = { fields, active, onFinish, barcodeOnly, matchFields: barcodeOnly ? matchLicenseFront : matchLabelledFields };
+  const review = { fields, coverage, active, onFinish, barcodeOnly, matchFields: barcodeOnly ? matchLicenseFront : matchLabelledFields };
   useEffect(() => { if (!active) setCamera(false); }, [active]);
   const title = barcodeOnly ? "Compare with front of card" : "Compare with paper";
   return <section className="birth-credential" aria-label={title}>
     {!barcodeOnly && <h3>{title}</h3>}
-    {skipped > 0 && <p>{skipped} disclosed {skipped === 1 ? "field has" : "fields have"} no printed text value to compare.</p>}
+    {skipped > 0 && (coverage
+      ? <p>Check {skipped} non-text {skipped === 1 ? "field" : "fields"} by eye under Disclosed fields.</p>
+      : <p>{skipped} disclosed {skipped === 1 ? "field has" : "fields have"} no printed text value to compare.</p>)}
     {fields.length > 0 && <>
       {barcodeOnly ? !paper && <p>Photograph the front or choose a file to compare {fields.length} barcode {fields.length === 1 ? "field" : "fields"} on this device.</p>
         : <p>{paper ? "Compare the corresponding fields on this page. Agreement alone cannot identify the record or authenticate the paper." :

@@ -279,7 +279,7 @@ alone answers neither question.
 | [VCI Directory](#check-a-smart-health-card) | Offline, signed directory | The issuer address and key match the snapshot. Several issuers can share a key. |
 | [SMART Health Card issuer website](#check-a-smart-health-card) | Online with approval, for an eligible missing key | The site supplied the matching key. The directory supplied the issuer name. |
 | [Universal Verify and issuing jurisdictions](#check-an-iso-mdoc-file) | Offline, selected mobile license certificates | A recognized authority certified the signing key for this credential type. |
-| [Nearby wallet](#check-a-nearby-mobile-license) | QR and Bluetooth, local verification | The wallet proved control of the device key for the selected fields. Check the issuer and paper separately. |
+| [Nearby wallet](#check-a-nearby-mobile-license) | QR and Bluetooth, local verification | The wallet proved control of the device key for this exchange. Check the issuer and paper separately. |
 | [Wallet age check](#check-age-18-with-a-wallet) | Fresh wallet request, local verification | The wallet controlled the device key for this signed answer. Confirm issuer trust separately. |
 | [Mobile license signer revocations](TRUSTED_ISSUERS.md#mobile-license-signer-revocations) | Offline, covered authorities only | A listed signing certificate blocks display. This check covers signer certificates only. |
 | [CISA .gov registry](#organization-and-government-domains) | Offline, registered domain | Names the registrant. Several agencies may share it. |
@@ -425,17 +425,24 @@ compatible mobile driver’s license wallet. Turn on Bluetooth on both devices.
 
 1. Ask the holder to show a fresh sharing QR in their wallet.
 2. Choose **Camera**. Frame the QR and choose **Capture now**.
-3. Select only the fields you need. All start unchecked.
+3. QRed selects all 28 supported document fields, including the address,
+   birth date, portrait and signature. Open **Review requested fields**
+   to remove any you do not need.
 4. Choose **Connect to wallet**. Select the nearby wallet in the browser
    dialog. The holder reviews the request on their phone.
-5. Check issuer recognition separately. The device proof applies to this
-   request. It cannot identify the person holding the phone.
-6. Choose **Photograph paper** or **Choose page photo or PDF** to compare
-   the signed fields with print. Review any differences. Select **Finish & clear**
-   when done.
+5. Check issuer recognition and how many fields the wallet shared.
+   The device proof cannot identify the person holding the phone.
+   **Not provided** lists fields QRed could not check. The wallet may
+   leave out a field without giving a reason.
+6. Under **Disclosed fields**, compare any portrait, signature and driving
+   details by eye. An unavailable image preview leaves that comparison open.
+7. Choose **Photograph paper** or **Choose page photo or PDF**. Review the
+   printed text against the shared values. Even a complete text match
+   cannot authenticate the paper.
+8. Choose **Finish & clear** when done.
 
-QRed processes the response locally. It asks for no retention. If the
-holder declines a field, start again with a fresh QR and fewer fields.
+QRed processes the response locally and requests no retention. If the wallet
+shares no fields, scan a fresh QR and try a smaller request.
 The [Bluetooth profile](ARCHITECTURE.md#nearby-mobile-license) requires a
 wallet that advertises its service. If the browser or wallet is incompatible,
 a [saved file](#check-an-iso-mdoc-file) can still provide issuer evidence

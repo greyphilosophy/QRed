@@ -305,11 +305,24 @@ pending work, ignores late selections and disconnects an active link.
 A fresh P-256 reader key and the original QR engagement bytes bind the
 session transcript with a null handover. [Key derivation](../frontend/src/mdoc/sessionKeys.js)
 uses ECDH and HKDF-SHA-256 (§9.1.1.5). Each AES-256-GCM direction sends
-one message. The reader requests only selected printed mDL fields with
-`intentToRetain` false. It requires the exact requested set and verifies
-issuer data and an ES256 device signature or an HMAC-SHA-256 device MAC
-derived with the signed device key (§9.1.3). Failed live checks never
-fall back to file verification. Results feed the same paper comparison.
+one message. The reader preselects all 28 [document fields](../frontend/src/mdoc/paperFields.js)
+in `org.iso.18013.5.1`. It sends only the selected identifiers with
+`intentToRetain` false. The profile excludes age assertions, biometric
+templates, portrait metadata and domestic extensions.
+
+The [nearby license check](../frontend/src/mdoc/nearbyLicense.js) requires
+at least one requested issuer-signed field. It rejects extra fields, duplicate
+identifiers and wrong types. Optional element errors may name only requested
+fields absent from the reply. QRed derives omissions from the request and
+verified fields. It verifies issuer data and an ES256 device signature or
+an HMAC-SHA-256 device MAC derived with the signed device key (§9.1.3).
+Failed live checks never fall back to file verification.
+
+Only disclosed printable fields enter [paper comparison](#paper-comparison).
+Driving categories, dates and codes appear for manual review. Portraits
+and signature marks can preview as local JPEG images up to 4 million pixels
+and 4096 pixels per side. Other formats, including JPEG 2000, have no preview.
+The review summary distinguishes missing disclosures from printed differences.
 
 This experimental profile omits reader certificates, wallets that only
 act as BLE central, NFC and other document types. Browser permissions

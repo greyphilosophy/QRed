@@ -102,3 +102,15 @@ it("formats only barcode dates after recognition and preserves uncertain, compet
   expect(check(reading("DOB: 19/04/1988")).DBB.status).toBe("different");
   expect(check(reading("DOB: 04/19/88")).DBB.status).toBe("different");
 });
+
+it("matches new license labels independently and flags an altered address digit", () => {
+  const disclosed = [
+    ["resident_address", "123 Main"], ["resident_state", "WA"], ["resident_postal_code", "98520"],
+    ["issuing_authority", "Utopia"], ["height", "173"], ["eye_colour", "green"],
+  ].map(([identifier, value]) => ({ namespace, identifier, value }));
+  const fields = mdocPaperFields(disclosed);
+  const compare = number => matchLabelledFields(fields, reading("Address: " + number + " Main",
+    "State: WA", "ZIP: 98520", "Issued by: Utopia", "Hgt: 173", "Eyes: green"));
+  expect(compare("123").map(field => field.status)).toEqual(Array(fields.length).fill("match"));
+  expect(compare("128")[0]).toMatchObject({ status: "different", value: "123 Main", observed: "128 Main" });
+});

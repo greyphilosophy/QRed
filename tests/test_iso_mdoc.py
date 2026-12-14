@@ -6,6 +6,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import expect
 from reportlab.pdfgen.canvas import Canvas
@@ -247,7 +248,8 @@ def test_wallet_qr_requires_browser_support_and_cancels_on_clear(browser):
             Object.defineProperty(navigator, 'bluetooth', { value: bluetooth });
         }""")
         open_qr()
-        page.get_by_role("checkbox", name="Given name").check(timeout=20000)
+        result.locator("summary").filter(has_text="Review requested fields").click(timeout=20000)
+        expect(page.get_by_role("checkbox", name="Given name", exact=True)).to_be_checked()
         connect.click()
         expect(result).to_contain_text("Select the nearby wallet")
         page.get_by_role("button", name="Finish & clear", exact=True).click()
@@ -259,7 +261,8 @@ def test_wallet_qr_requires_browser_support_and_cancels_on_clear(browser):
         context.close()
 
 
-def test_camera_requests_only_selected_mobile_license_fields_over_bluetooth(browser):
+@pytest.mark.parametrize("narrow", [False, True], ids=["all-document-fields", "selected-fields"])
+def test_camera_requests_only_selected_mobile_license_fields_over_bluetooth(browser, narrow):
     """Decode synthetic QR pixels and verify the encrypted fictional wallet reply offline over simulated GATT."""
     qr = engagement_qr()
     requested = []
@@ -340,11 +343,16 @@ def test_camera_requests_only_selected_mobile_license_fields_over_bluetooth(brow
         page.get_by_role("button", name="Capture now", exact=True).click()
         connect = page.get_by_role("button", name="Connect to wallet")
         expect(connect).to_be_visible(timeout=20000)
-        expect(connect).to_be_disabled()
+        expect(connect).to_be_enabled()
         assert page.evaluate("clearInterval(timer); cameraTrack.readyState") == "ended"
+        expect(page.get_by_text("Review requested fields (28 of 28)")).to_be_visible()
+        if narrow:
+            page.get_by_text("Review requested fields (28 of 28)").click()
+            page.get_by_role("button", name="Clear selection").click()
+            expect(connect).to_be_disabled()
+            page.get_by_role("checkbox", name="Family name", exact=True).check()
+            page.get_by_role("checkbox", name="Date of issue").check()
         assert page.evaluate("choices.length") == 0
-        page.get_by_role("checkbox", name="Family name").check()
-        page.get_by_role("checkbox", name="Date of issue").check()
         connect.click()
         result = page.get_by_role("region", name="ISO mdoc check")
         expect(result).to_contain_text("Issuer signature verified", timeout=15000)
@@ -354,20 +362,59 @@ def test_camera_requests_only_selected_mobile_license_fields_over_bluetooth(brow
         assert page.evaluate("choices") == [{"filters": [{"services": ["45efef74-2b2c-4837-a9a3-b0e1d05a6917"]}]}]
         assert page.evaluate("states") == [1, 2]
         assert page.evaluate("disconnected")
-        assert len(requested) == 1 and sorted(requested[0]) == [["family_name", False], ["issue_date", False]]
+        assert len(requested) == 1
+        if narrow:
+            assert sorted(requested[0]) == [["family_name", False], ["issue_date", False]]
+            expect(result).to_contain_text("2 of 2 requested fields shared")
+            expect(result).not_to_contain_text("Not provided")
+        else:
+            assert len(requested[0]) == 28
+            assert all(retain is False for _, retain in requested[0])
+            assert {key for key, _ in requested[0]} == {
+                "family_name", "given_name", "birth_date", "issue_date", "expiry_date", "document_number",
+                "issuing_country", "issuing_authority", "issuing_jurisdiction", "administrative_number",
+                "un_distinguishing_sign", "portrait", "signature_usual_mark", "driving_privileges",
+                "resident_address", "resident_city", "resident_state", "resident_postal_code", "resident_country",
+                "birth_place", "nationality", "sex", "height", "weight", "eye_colour", "hair_colour",
+                "family_name_national_character", "given_name_national_character",
+            }
+            expect(result).to_contain_text("6 of 28 requested fields shared")
+            result.get_by_text("Not provided (22)").click()
+            expect(result.get_by_text("Residential address", exact=True)).to_be_visible()
+            result.get_by_text("Not provided (22)").click()
+            expect(result).to_contain_text("Category A")
+            portrait = result.get_by_role("img", name="Portrait from the signed license")
+            expect(portrait).to_be_visible()
+            assert portrait.evaluate("async image => { await image.decode(); return image.naturalWidth; }") == 100
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        image = Image.new("RGB", (1100, 800), "white")
-        draw = ImageDraw.Draw(image)
-        font = ImageFont.truetype("DejaVuSans.ttf", 40)
-        draw.text((70, 80), "Surname: Doe", font=font, fill="black")
-        draw.text((70, 210), "Date of issue: 2018-10-20", font=font, fill="black")
-        png = io.BytesIO()
-        image.save(png, format="PNG")
-        result.get_by_label("Paper document to compare").set_input_files(
-            {"name": "altered.png", "mimeType": "image/png", "buffer": png.getvalue()})
+
+        def compare(year):
+            image = Image.new("RGB", (1100, 800), "white")
+            draw = ImageDraw.Draw(image)
+            font = ImageFont.truetype("DejaVuSans.ttf", 40)
+            lines = ["Surname: Doe", f"Date of issue: {year}-10-20"]
+            if not narrow:
+                lines.extend(["Expiry date: 2024-10-20", "Document number: 123456789"])
+            for index, line in enumerate(lines):
+                draw.text((70, 80 + index * 130), line, font=font, fill="black")
+            png = io.BytesIO()
+            image.save(png, format="PNG")
+            result.get_by_label("Paper document to compare").set_input_files(
+                {"name": "paper.png", "mimeType": "image/png", "buffer": png.getvalue()})
+
+        summary = result.get_by_role("region", name="Review summary")
+        if not narrow:
+            compare("2019")
+            expect(summary).to_contain_text("4 of 4 fields matched by OCR", timeout=60000)
+            expect(summary).to_contain_text("22 requested fields were not provided")
+            expect(summary).to_contain_text("by eye")
+            expect(summary).to_contain_text("Issuer authority unknown")
+        compare("2018")
         expect(result.locator(".review-reading mark")).to_have_text(["9", "8"], timeout=60000)
         result.get_by_role("button", name="Difference found", exact=True).click()
         expect(result).to_contain_text("1 of 1 fields reviewed · 1 different")
+        if not narrow:
+            expect(summary).to_contain_text("22 requested fields were not provided")
         page.get_by_role("button", name="Finish & clear", exact=True).first.click()
         expect(page.get_by_role("heading", name="Check document")).to_be_visible()
         expect(result).to_have_count(0)
