@@ -197,6 +197,10 @@ fixed five-minute [document session](docs/ACCOUNT_ATTESTATION.md). Keep files,
 text and local keys on the device. Unsalted fingerprints and identity
 metadata can identify a document or person.
 
+After a verified sign-in, try to close the sign-in tab. If it stays open,
+explain how to return to the original tab. Closing a tab alone must never
+authorize sealing.
+
 ### BR-10 — Bounded workflows
 
 - Support tall and wide paper in either camera orientation. Adapt the guide to stable edges. Keep controls clear of the sheet. Orient text for reading and review. Allow manual quarter-turns and keep highlights aligned.

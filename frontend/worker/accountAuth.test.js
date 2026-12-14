@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
+import { runInNewContext } from "node:vm";
+import { JSDOM } from "jsdom";
 import { createAccountAuth } from "./accountAuth.js";
 import { beginAccountSignIn, attestPagesWithAccount } from "../src/accountSealing.js";
 import { cookieSessions, SESSION_SECONDS } from "./accountSession.js";
@@ -367,6 +369,17 @@ it("accepts a recent SSO ID token with matching nonce and preserves PDF-bound re
 });
 
 describe.each(providers)("%s prepared native-link handoff", provider => {
+  it("leaves an abandoned picker pending and refuses the page signature", async () => {
+    const flow = fixture(provider);
+    const auth = "/api/auth/" + provider;
+    const commitments = [fingerprint];
+    const { id, secret } = await (await flow.post(auth + "/start", { commitments })).json();
+    expect(await (await flow.post(auth + "/status", { id, secret })).json()).toEqual({ status: "pending" });
+    const response = await flow.post("/api/attest/" + provider, { id, secret, commitments, index: 0 });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Complete sign-in first" });
+  });
+
   it("verifies and attests a prepared session without a popup handle", async () => {
     const flow = fixture(provider);
     const pages = [{ content: "Native link synthetic document",
@@ -405,12 +418,38 @@ it.each(["google", "amazon"])("closes an authenticated %s native-link tab even w
   expect(html).toContain("tab switcher");
   expect(html).toContain("Do not reload that tab");
   expect(html).toContain("Try to close sign-in tab");
-  // A blocked close() must display a useful manual fallback. Native OAuth
-  // tabs deliberately have no opener, and their closing policy is browser-owned.
-  expect(html).toContain('closeButton.addEventListener("click",tryClose)');
-  expect(html).toContain('setTimeout(function(){closeHelp.hidden=false;},300)');
-  expect(html).toMatch(/try\{if\(window\.opener\)\{window\.opener\.postMessage\(/);
-  expect(html).toMatch(/\}\}catch\(e\)\{\}tryClose\(\);/);
+  const { document } = new JSDOM(html).window;
+  const frames = [], close = vi.fn(), postMessage = vi.fn();
+  const help = document.getElementById("close-qred-help");
+  const button = document.getElementById("close-qred-sign-in");
+  vi.useFakeTimers();
+  try {
+    runInNewContext(document.querySelector("script").textContent, {
+      window: { close, opener: null }, document, setTimeout, clearTimeout,
+      requestAnimationFrame: fn => frames.push(fn),
+    });
+    expect(close).not.toHaveBeenCalled();
+    // A background tab may never get a frame. Run the timeout first, then
+    // resume the tab. There should still be exactly one automatic attempt.
+    vi.advanceTimersByTime(500);
+    expect(close).toHaveBeenCalledOnce();
+    while (frames.length) frames.shift()();
+    expect(close).toHaveBeenCalledOnce();
+    expect(help.hidden).toBe(true);
+    vi.advanceTimersByTime(300);
+    expect(help.hidden).toBe(false);
+    button.click();
+    expect(close).toHaveBeenCalledTimes(2);
+
+    const other = new JSDOM(html).window.document;
+    runInNewContext(other.querySelector("script").textContent, {
+      window: { close, opener: { postMessage } }, document: other, setTimeout, clearTimeout,
+      requestAnimationFrame: fn => frames.push(fn),
+    });
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: "qred-account-complete", id: session.id }, origin);
+  } finally {
+    vi.useRealTimers();
+  }
   expect(html).not.toContain(session.secret);
   expect(callback.headers.get("Cache-Control")).toBe("no-store");
   expect(callback.headers.get("Referrer-Policy")).toBe("no-referrer");

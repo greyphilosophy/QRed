@@ -1,6 +1,7 @@
 import { beforeAll, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import { runInNewContext } from "node:vm";
+import { JSDOM } from "jsdom";
 import { microsoftSpaCallbackPage } from "./microsoftSpaCallback.js";
 
 const id = "Z".repeat(43);
@@ -25,13 +26,15 @@ it("exchanges Microsoft's code in the browser without secrets or stored tokens",
   expect(html).not.toContain("localStorage");
   expect(html).not.toContain("sessionStorage");
 
-  const requests = [], status = { textContent: "" };
-  const close = vi.fn(), clearUrl = vi.fn();
+  const { document } = new JSDOM(html).window;
+  const requests = [], frames = [];
+  const close = vi.fn(() => { throw new Error("Browser blocked close"); }), clearUrl = vi.fn();
   await runInNewContext(script, {
-    document: { getElementById: () => status },
+    document, setTimeout: vi.fn(), clearTimeout: vi.fn(),
+    requestAnimationFrame: fn => frames.push(fn),
     history: { replaceState: clearUrl },
     location: { origin: "https://qred.test" },
-    window: { opener: null, close },
+    window: { opener: { postMessage() { throw new Error("Isolated opener"); } }, close },
     URLSearchParams, Error,
     fetch: async (url, options) => {
       requests.push({ url, options });
@@ -52,8 +55,14 @@ it("exchanges Microsoft's code in the browser without secrets or stored tokens",
   });
   expect(requests[1].url).toBe("/api/auth/microsoft/complete");
   expect(JSON.parse(requests[1].options.body)).toEqual({ id, id_token: "signed-microsoft-id-token" });
+  // A browser error after a verified login must not send a second, failed completion.
+  expect(document.getElementById("status").textContent).toContain("completed");
+  expect(document.getElementById("qred-sign-in-return").hidden).toBe(false);
+  frames.shift()();
+  expect(close).not.toHaveBeenCalled();
+  frames.shift()();
   expect(close).toHaveBeenCalledOnce();
-  expect(status.textContent).toContain("completed");
+  expect(requests).toHaveLength(2);
 });
 
 it("escapes provider-controlled code in callback HTML, preventing script injection", async () => {
@@ -64,21 +73,28 @@ it("escapes provider-controlled code in callback HTML, preventing script injecti
   expect(script).toContain("\\u003c");
 });
 
-it("marks the pending session failed if the browser cannot redeem the code", async () => {
-  const { script } = await scriptFrom(settings);
-  const requests = [], status = { textContent: "" }, close = vi.fn();
+it.each(["exchange", "pending", "malformed"])("keeps Microsoft errors visible on %s failure", async failure => {
+  const { script, html } = await scriptFrom(settings);
+  const { document } = new JSDOM(html).window;
+  const requests = [], close = vi.fn();
   await runInNewContext(script, {
-    document: { getElementById: () => status },
+    document,
     history: { replaceState: vi.fn() },
     location: { origin: "https://qred.test" },
     window: { opener: null, close }, URLSearchParams, Error,
     fetch: async (url, options) => {
       requests.push({ url, options });
-      if (url.startsWith("https://login.microsoftonline.com/")) return new Response("invalid_grant", { status: 400 });
-      return Response.json({ error: "failed" }, { status: 403 });
+      if (url.startsWith("https://login.microsoftonline.com/")) {
+        if (failure === "exchange") return new Response("invalid_grant", { status: 400 });
+        return Response.json({ id_token: "synthetic-token" });
+      }
+      if (failure === "malformed") return new Response("unexpected content");
+      return Response.json({ status: "pending" });
     },
   });
-  expect(JSON.parse(requests[1].options.body)).toEqual({ id, error: "failed" });
+  expect(JSON.parse(requests.at(-1).options.body)).toEqual({ id, error: "failed" });
   expect(close).not.toHaveBeenCalled();
-  expect(status.textContent).toContain("Single-page application");
+  expect(document.getElementById("qred-sign-in-return").hidden).toBe(true);
+  expect(document.getElementById("status").textContent)
+    .toContain(failure === "exchange" ? "Single-page application" : "could not verify");
 });

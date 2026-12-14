@@ -183,6 +183,7 @@
       "contract": "docs/ACCOUNT_ATTESTATION.md",
       "tests": [
         "frontend/worker/accountAuth.test.js",
+        "frontend/worker/microsoftSpaCallback.test.js",
         "frontend/src/AccountSealForm.test.jsx",
         "frontend/worker/accountFinalization.test.js",
         "frontend/src/accountSealing.finalization.test.js",

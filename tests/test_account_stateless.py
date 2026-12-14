@@ -32,8 +32,10 @@ def account_test_bridge(request):
             process.wait(timeout=5)
 
 
-@pytest.mark.parametrize("mobile", [False, True], ids=["desktop", "mobile"])
-def test_stateless_account_cookie_handoff_and_offline_verification(browser, playwright, account_test_bridge, mobile):
+@pytest.mark.parametrize("mobile,close_blocked", [(False, False), (True, False), (True, True)],
+                         ids=["desktop", "mobile", "mobile-blocked-close"])
+def test_stateless_account_cookie_handoff_and_offline_verification(
+        browser, playwright, account_test_bridge, mobile, close_blocked):
     bridge_url, provider = account_test_bridge
     provider_origin = {"google": "https://accounts.google.com", "microsoft": "https://login.microsoftonline.com", "amazon": "https://www.amazon.com"}[provider]
     context = browser.new_context(service_workers="block",
@@ -90,29 +92,37 @@ def test_stateless_account_cookie_handoff_and_offline_verification(browser, play
             assert page.evaluate("window.__qredAmazonDirectOpen === undefined")
         expect(popup.get_by_role("button", name="Continue")).to_be_visible()
         assert popup.evaluate("window.opener === null")
-        # Simulate Android Chrome refusing window.close after an Amazon OAuth
-        # redirect. This must not disrupt the receipt or original PDF window.
-        close_blocked = provider == "amazon" and mobile
+        assert len(context.pages) == 2
         if close_blocked:
-            popup.add_init_script("""Object.defineProperty(window, 'close', {
-                configurable: true, value: () => { window.__closeAttempted = true; }
-            })""")
-        if provider in ("google", "amazon"):
-            if close_blocked:
-                popup.get_by_role("button", name="Continue").click()
-                expect(popup.locator("#close-qred-help")).to_be_visible(timeout=7000)
-                expect(popup.locator("#close-qred-help")).to_contain_text("tab switcher")
-                assert popup.evaluate("window.__closeAttempted === true")
-                popup.get_by_role("button", name="Try to close sign-in tab").click()
-                expect(popup.locator("#close-qred-help")).to_be_visible()
-                assert not popup.is_closed()
-            else:
-                # Other supported browsers can close the OAuth tab themselves.
-                with popup.expect_event("close", timeout=15000):
-                    popup.get_by_role("button", name="Continue").click()
-        else:
+            # Give the callback a chance to paint before trying to close. Otherwise a
+            # stalled tab can still look like the provider's account picker.
+            popup.add_init_script("""
+                window.__closeAttempts = [];
+                let frame = false;
+                requestAnimationFrame(() => { frame = true; });
+                Object.defineProperty(window, 'close', { configurable: true, value: () => {
+                    window.__closeAttempts.push({frame, status: document.body.innerText});
+                }});
+            """)
             popup.get_by_role("button", name="Continue").click()
+            expect(popup.locator("#close-qred-help")).to_be_visible(timeout=7000)
+            expect(popup.locator("#close-qred-help")).to_contain_text("tab switcher")
+            attempts = popup.evaluate("window.__closeAttempts")
+            assert len(attempts) == 1 and attempts[0]["frame"]
+            assert "sign-in completed" in attempts[0]["status"].lower()
+            popup.get_by_role("button", name="Try to close sign-in tab").click()
+            assert popup.evaluate("window.__closeAttempts.length") == 2
+            expect(popup.locator("#close-qred-help")).to_be_visible()
+            assert not popup.is_closed()
+        else:
+            with popup.expect_event("close", timeout=15000):
+                popup.get_by_role("button", name="Continue").click()
         expect(page.locator("output")).to_have_attribute("data-status", "valid", timeout=15000)
+        if close_blocked:
+            # Sealing succeeds even while this tab is still open.
+            assert not popup.is_closed()
+            popup.close()
+        assert context.pages == [page]
         results = json.loads(page.locator("output").text_content())
         assert [result["page_number"] for result in results] == [1, 2, 3]
         assert len({result["timestamp"] for result in results}) == 1
