@@ -1,6 +1,7 @@
 import { encode, Tagged } from "cborg";
 import { bytesEqual } from "../byteCodec.js";
-import { readCbor, requireMdoc as check } from "./cbor.js";
+import { nearbyField, missingFields } from "./nearbyLicense.js";
+import { readCbor, readTime, record, text, requireMdoc as check } from "./cbor.js";
 import { checkDocumentSigner } from "./certificates.js";
 import { RevokedSignerError } from "./signerRevocation.js";
 import { importDevicePublicKey } from "./deviceKey.js";
@@ -10,29 +11,9 @@ export { MAX_MDOC_BYTES } from "./cbor.js";
 
 const digestSizes = new Map([["SHA-256", 32], ["SHA-384", 48], ["SHA-512", 64]]);
 
-function record(value, keys, optional = []) {
-  check(value instanceof Map && keys.every(key => value.has(key)) &&
-    [...value.keys()].every(key => keys.includes(key) || optional.includes(key)));
-  return value;
-}
-
-function text(value, limit = 256) {
-  check(typeof value === "string" && value.length > 0 && value.length <= limit &&
-    !/[\p{Cc}\p{Bidi_Control}\p{Cs}\uFEFF\uFFFD]/u.test(value));
-  return value;
-}
-
 function embedded(value) {
   check(value instanceof Tagged && value.tag === 24);
   return readCbor(value.value);
-}
-
-function readTime(value) {
-  check(value instanceof Tagged && value.tag === 0 && typeof value.value === "string" &&
-    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(value.value));
-  const time = Date.parse(value.value);
-  check(Number.isFinite(time) && new Date(time).toISOString() === value.value.replace("Z", ".000Z"));
-  return time;
 }
 
 function readValidity(value) {
@@ -62,17 +43,18 @@ function checkDeviceEnvelope(deviceSigned) {
     payload === null && signature instanceof Uint8Array && signature.length > 0);
 }
 
-function documentEnvelope(root) {
+function documentEnvelope(root, nearbyFields) {
   check(root instanceof Map);
   if (root.has("issuerAuth")) return { issuerSigned: root };
   record(root, ["version", "documents", "status"]);
   check(root.get("version") === "1.0" && root.get("status") === 0);
   const documents = root.get("documents");
   check(Array.isArray(documents) && documents.length === 1);
-  const document = record(documents[0], ["docType", "issuerSigned", "deviceSigned"]);
+  const document = record(documents[0], ["docType", "issuerSigned", "deviceSigned"], nearbyFields ? ["errors"] : []);
   const deviceSigned = document.get("deviceSigned");
   checkDeviceEnvelope(deviceSigned);
-  return { issuerSigned: document.get("issuerSigned"), outerType: text(document.get("docType")), deviceSigned };
+  return { issuerSigned: document.get("issuerSigned"), outerType: text(document.get("docType")), deviceSigned,
+    errors: document.get("errors") };
 }
 
 function readIssuerAuth(auth) {
@@ -116,9 +98,10 @@ function fieldValue(value) {
   return String(value);
 }
 
-async function disclosedFields(spaces, table, algorithm) {
+async function disclosedFields(spaces, table, algorithm, nearby) {
   const fields = [];
   for (const [namespace, items] of spaces) {
+    if (nearby) check(Array.isArray(items) && items.length > 0, "disclosure");
     const digests = table.get(namespace);
     check(digests && Array.isArray(items) && items.length > 0 && fields.length + items.length <= 256);
     const identifiers = new Set(), ids = new Set();
@@ -133,6 +116,10 @@ async function disclosedFields(spaces, table, algorithm) {
       const digest = new Uint8Array(await crypto.subtle.digest(algorithm, tagged.encoded));
       check(expected && bytesEqual(digest, expected), "digest");
       const data = item.get("elementValue");
+      if (nearby) {
+        fields.push(nearbyField(namespace, identifier, data, nearby));
+        continue;
+      }
       const field = { namespace, identifier, value: fieldValue(data) };
       if (typeof data === "boolean") field.typedValue = data;
       if (!(data instanceof Tagged || typeof data === "boolean" || typeof data === "number" ||
@@ -143,10 +130,12 @@ async function disclosedFields(spaces, table, algorithm) {
   return fields;
 }
 
-export async function verifyMdoc(bytes, { now = Date.now(), trustAnchors, sessionTranscript, readerPrivateKey } = {}) {
+export async function verifyMdoc(bytes, { now = Date.now(), trustAnchors, sessionTranscript, readerPrivateKey, nearbyFields } = {}) {
   check(Number.isFinite(now));
+  check(!nearbyFields || readerPrivateKey !== undefined, "device");
   check(readerPrivateKey === undefined || sessionTranscript !== undefined, "device");
-  const { issuerSigned, outerType, deviceSigned } = documentEnvelope(readCbor(bytes));
+  const { issuerSigned, outerType, deviceSigned, errors } = documentEnvelope(readCbor(bytes), nearbyFields);
+  if (nearbyFields) check(issuerSigned instanceof Map && issuerSigned.has("nameSpaces"), "disclosure");
   record(issuerSigned, ["issuerAuth", "nameSpaces"]);
   const { headers, payload, signature, chain, mso } = readIssuerAuth(issuerSigned.get("issuerAuth"));
   const docType = text(mso.get("docType"));
@@ -166,7 +155,8 @@ export async function verifyMdoc(bytes, { now = Date.now(), trustAnchors, sessio
   const toVerify = encode(["Signature1", headers, new Uint8Array(), payload]);
   check(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, signer.publicKey, signature, toVerify), "signature");
   check(now >= validity.from && now <= validity.until, "validity");
-  const fields = await disclosedFields(spaces, table, algorithm);
+  const nearby = nearbyFields && { requested: nearbyFields, signer, validFrom: validity.from };
+  const fields = await disclosedFields(spaces, table, algorithm, nearby);
   let deviceAuthenticated = false;
   if (sessionTranscript !== undefined) {
     check(deviceSigned, "device");
@@ -176,6 +166,7 @@ export async function verifyMdoc(bytes, { now = Date.now(), trustAnchors, sessio
   }
   if (signer.revocation?.status === "revoked") throw new RevokedSignerError(signer.revocation);
   return { docType, fields, issuerTrusted: signer.trusted, issuerName: signer.issuer, deviceAuthenticated,
+    ...(nearbyFields && { notProvided: missingFields(docType, fields, nearbyFields, errors) }),
     ...(signer.revocation && { revocation: signer.revocation }),
     ...(signer.issuerSource && { issuerSource: signer.issuerSource }),
     validFrom: new Date(validity.from).toISOString(), validUntil: new Date(validity.until).toISOString() };

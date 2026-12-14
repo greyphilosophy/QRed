@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { MAX_MDOC_BYTES } from "./verify.js";
 import { MdocPaperComparison } from "./MdocPaperComparison.jsx";
 import { MobileTrustInfo } from "./MobileTrustInfo.jsx";
+import { LicenseImage } from "./LicenseImage.jsx";
 import { paperClaims } from "./paperFields.js";
 import "./mdoc.css";
 
@@ -21,7 +22,7 @@ const messages = {
   disconnected: "The wallet disconnected before sending a complete response.",
   session: "The wallet ended the exchange without a usable response.",
   packet: "The Bluetooth response was invalid or too large.",
-  disclosure: "The wallet did not share exactly the requested license fields.",
+  disclosure: "The wallet returned no document fields or sent an unexpected disclosure.",
   "too-large": `Choose an mdoc file no larger than ${MAX_MDOC_BYTES / 1024 / 1024} MiB.`,
   cancelled: "The wallet request ended without a credential.",
   validity: "The credential is outside its validity period.",
@@ -53,22 +54,52 @@ function SignerRevocation({ list }) {
   </>;
 }
 
+const documentFields = new Map(paperClaims);
+const allFields = [...documentFields.keys()];
+
 function NearbyRequest({ onConnect }) {
-  const [selection, setSelection] = useState([]);
+  const [selection, setSelection] = useState(allFields);
   return <>
-    <p>Select only the fields you need. The holder approves sharing on their phone.</p>
-    <fieldset className="mdoc-selection">
-      <legend>Mobile driver’s license</legend>
-      {paperClaims.map(([id, label]) => <label key={id}>
-        <input type="checkbox" checked={selection.includes(id)} onChange={event =>
-          setSelection(event.target.checked ? [...selection, id] : selection.filter(key => key !== id))} />
-        {label}
-      </label>)}
-    </fieldset>
-    <p className="verification-note">Enable Bluetooth. QRed keeps shared fields only for this check.</p>
+    <p>Compare a mobile driver’s license with a printed document. QRed requests all supported document fields by default,
+      including address, date of birth, portrait and signature.</p>
+    <details>
+      <summary>Review requested fields ({selection.length} of {allFields.length})</summary>
+      <fieldset className="mdoc-selection">
+        <legend>Mobile driver’s license</legend>
+        <button type="button" onClick={() => setSelection(selection.length ? [] : allFields)}>
+          {selection.length ? "Clear selection" : "Select all"}
+        </button>
+        {paperClaims.map(([id, label]) => <label key={id}>
+          <input type="checkbox" checked={selection.includes(id)} onChange={event =>
+            setSelection(event.target.checked ? [...selection, id] : selection.filter(key => key !== id))} />
+          {label}
+        </label>)}
+      </fieldset>
+    </details>
+    <p className="verification-note">The holder reviews the request on their phone. QRed keeps shared fields on this device only for this check.</p>
     <div className="photo-actions">
       <button type="button" disabled={!selection.length} onClick={() => onConnect(selection)}>Connect to wallet</button>
     </div>
+  </>;
+}
+
+function Disclosures({ result: { fields, notProvided } }) {
+  const nearby = Boolean(notProvided);
+  return <>
+    {nearby && <p><strong>{fields.length} of {fields.length + notProvided.length} requested fields shared</strong></p>}
+    {notProvided?.length > 0 && <details>
+      <summary>Not provided ({notProvided.length})</summary>
+      <p>QRed could not compare these fields with the document.</p>
+      <ul>{notProvided.map(id => <li key={id}>{documentFields.get(id)}</li>)}</ul>
+    </details>}
+    <details open={nearby && fields.length <= 6}><summary>Disclosed fields</summary>
+      <dl>{fields.map(({ namespace, identifier, value, image }) =>
+        <div key={JSON.stringify([namespace, identifier])}>
+          <dt>{nearby ? documentFields.get(identifier) :
+            <><bdi>{identifier}</bdi> <small>(<bdi>{namespace}</bdi>)</small></>}</dt>
+          <dd>{image ? <LicenseImage bytes={image} label={documentFields.get(identifier)} /> : <bdi>{value}</bdi>}</dd>
+        </div>)}</dl>
+    </details>
   </>;
 }
 
@@ -103,14 +134,7 @@ export function MdocResult({ check, active, onPaper, onFinish, onConnect }) {
       <p>{fromWallet ? "The wallet proved possession of the device key for this request."
         : "Holder binding was not checked. A saved file can be copied."}</p>
       {nearby && <p>Device proof does not establish who is holding the phone.</p>}
-      <details open={nearby || undefined}><summary>Disclosed fields</summary>
-        <dl>{result.fields.map(({ namespace, identifier, value }) =>
-          <div key={JSON.stringify([namespace, identifier])}>
-            <dt>{nearby ? paperClaims.find(([id]) => id === identifier)?.[1] :
-              <><bdi>{identifier}</bdi> <small>(<bdi>{namespace}</bdi>)</small></>}</dt>
-            <dd><bdi>{value}</bdi></dd>
-          </div>)}</dl>
-      </details>
+      <Disclosures result={result} />
       <p className="verification-note">Checked <time dateTime={checkedAt}>{new Date(checkedAt).toLocaleString()}</time>.
         {" "}Credential validity: <time dateTime={result.validFrom}>{new Date(result.validFrom).toLocaleString()}</time>
         {" to "}<time dateTime={result.validUntil}>{new Date(result.validUntil).toLocaleString()}</time>.</p>

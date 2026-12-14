@@ -44,6 +44,7 @@ describe("public QRed policy and security pages", () => {
     const html = readProjectFile("../public/" + slug + ".html");
     expect(html).toContain("Check age 18+ with wallet");
     expect(html).toContain("Connect to wallet");
+    expect(html).toMatch(/all supported document fields[^.]*address, birth date, portrait/i);
     expect(html).toContain("no retention");
     expect(html).toContain("remember Bluetooth permissions");
     expect(html).toContain("does not upload the QR");

@@ -11,6 +11,7 @@
         "frontend/src/external/lookup.test.js",
         "tests/test_external_lookup.py",
         "tests/test_iso_mdoc.py",
+        "frontend/src/mdoc/proximity.test.js",
         "tests/test_smart_health_card.py",
         "tests/test_vc_birth_credential.py",
         "frontend/src/registry/sync.test.js",
