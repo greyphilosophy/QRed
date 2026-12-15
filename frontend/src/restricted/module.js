@@ -1,0 +1,71 @@
+import { moduleFailed, stopModule } from "./failure.js";
+import { invokeWorker, usablePublicKey } from "../../scripts/level1/invoke.js";
+import { knownAnswers, serviceError, serviceQueue } from "../../scripts/level1/services.js";
+import { assets, checkBytes } from "./assets.js";
+import { profile } from "./profile.js";
+
+async function resource(pin) {
+  const response = await fetch(pin.path, { mode: "same-origin", redirect: "error", credentials: "omit",
+    referrerPolicy: "no-referrer", signal: AbortSignal.timeout(30000) });
+  if (!response.ok || response.redirected || !response.body) throw serviceError();
+  const bytes = new Uint8Array(pin.bytes);
+  const reader = response.body.getReader();
+  let offset = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes.set(value, offset);
+      offset += value.length;
+    }
+  } finally { reader.cancel().catch(() => {}); }
+  if (offset !== pin.bytes) throw serviceError();
+  return checkBytes(bytes, pin);
+}
+
+let ready;
+
+async function initialize() {
+  if (profile !== "restricted") throw serviceError();
+  const [wasm, worker] = await Promise.all(assets.map(resource));
+  const invoke = request => invokeWorker(request, wasm.buffer, worker);
+  await knownAnswers(message => invoke({ op: "digest", message }),
+    (signature, message, key) => invoke({ op: "verify", key, message, signature }));
+  return invoke;
+}
+
+export async function startModule() {
+  try {
+    if (moduleFailed()) throw serviceError();
+    await (ready ??= initialize());
+    if (moduleFailed()) throw serviceError();
+  } catch {
+    stopModule();
+    throw serviceError();
+  }
+}
+
+const execute = serviceQueue(async request => {
+  await startModule();
+  try {
+    const invoke = await ready;
+    const result = await invoke(request);
+    if (moduleFailed()) { result?.secretKey?.fill(0); throw serviceError(); }
+    return result;
+  } catch {
+    stopModule();
+    throw serviceError();
+  }
+});
+
+export const keygenAsync = () => execute({ op: "generate" });
+export const getPublicKeyAsync = key => execute({ op: "derive", key });
+export const signAsync = (message, key) => execute({ op: "sign", key, message });
+export async function verifyAsync(signature, message, key) {
+  if (!usablePublicKey(key)) return false;
+  return execute({ op: "verify", key, message, signature });
+}
+export function sha256(input) {
+  const message = ArrayBuffer.isView(input) ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : new Uint8Array(input);
+  return execute({ op: "digest", message });
+}

@@ -1,4 +1,9 @@
 *.pdf binary
+frontend/vendor/go/* -text
+frontend/scripts/level1/*.go text eol=lf
+frontend/scripts/level1/go.mod text eol=lf
+frontend/scripts/level1/indicator/*.go text eol=lf
+frontend/scripts/level1/worker.js text eol=lf
 frontend/src/registry/registry-public-pin.json -text whitespace=cr-at-eol
 frontend/public/registry/issuers.jws -text
 frontend/src/registry/universal-verify/* -text

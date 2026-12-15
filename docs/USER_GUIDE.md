@@ -72,8 +72,18 @@ It cannot sign or check ML-DSA records or authenticate QRed’s issuer list.
 
 Keep your key. Generating a new one cannot resolve that restriction.
 
-Use only fictional data and disposable keys in a build marked
-**Evaluation only**. See the [evaluation limits](BROWSER_CRYPTO.md).
+For a browser test, save your work and choose **About → Restricted
+cryptography → Start restricted session**. Check for the **Restricted**
+banner, then select **Prepare offline checking** while connected. Bookmark
+that tab’s address for offline use. A fresh app launch may use standard mode.
+Use **Module details** to see the version or leave the session. A dedicated
+installation can keep this mode on.
+
+Use only fictional data and disposable Ed25519 keys in this mode. Saved
+private keys are unencrypted. Supply the issuer’s public key yourself.
+If the module stops, reload a trusted copy. The interruption tells you
+nothing about the document. See the [evaluation limits](BROWSER_CRYPTO.md#restricted-session-in-the-app).
+
 The [single-file offline verifier](BROWSER_CRYPTO.md#single-file-offline-verifier)
 checks Ed25519 signatures and SHA-256 digests with public inputs. Its PDF
 receipt check leaves individual page seals and visible text unchecked.

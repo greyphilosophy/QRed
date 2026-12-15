@@ -1,5 +1,9 @@
+import { restricted } from "./restricted/profile.js";
+import mark from "../public/qred-mark.svg?raw";
+
+export const markUrl = restricted ? "data:image/svg+xml," + encodeURIComponent(mark) : "/qred-mark.svg";
 export function QRedMark({ size = 24 }) {
-  return <img src="/qred-mark.svg" width={size} height={size} alt="" />;
+  return <img src={markUrl} width={size} height={size} alt="" />;
 }
 
 export function AppIcon({ name }) {

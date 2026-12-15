@@ -1,3 +1,4 @@
+import { restricted } from "./restricted/profile.js";
 import { useEffect, useRef, useState } from "react";
 import { mlDsaRestriction } from "./mlDsa.js";
 import { QrScanner } from "./QrScanner.jsx";
@@ -118,7 +119,9 @@ function App() {
       </div>
     </header>
     <div className="qred-shell">
-      {mlDsaRestriction && <p role="status">{mlDsaRestriction}</p>}
+      {restricted ? <p role="status" className="qred-crypto-banner">Restricted · Ed25519 and SHA-256 · Evaluation only
+        <button type="button" onClick={() => navigate("about")}>Module details</button></p> :
+        mlDsaRestriction && <p role="status">{mlDsaRestriction}</p>}
       {route !== "home" && <button type="button" className="qred-back" onClick={back}><AppIcon name="back" />Back</button>}
 
       <section data-qred-view="home" hidden={route !== "home"} className="qred-home">
@@ -183,7 +186,7 @@ function App() {
 
       <section data-qred-view="about" hidden={route !== "about"}>
         <AboutQRed onPrepareOffline={prepareOffline} hasCheck={hasCheck}
-          onRequestWallet={supportsMdocWallet() ? requestWallet : undefined} />
+          onRequestWallet={!restricted && supportsMdocWallet() ? requestWallet : undefined} />
       </section>
     </div>
   </main>;

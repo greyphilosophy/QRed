@@ -1,3 +1,4 @@
+import { restricted } from "../restricted/profile.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8 } from "../byteCodec.js";
 import { ed25519 } from "../external/assertionKeys.js";
@@ -54,6 +55,7 @@ function readEntries(raw) {
 }
 
 export function rememberedKeys() {
+  if (restricted) return snapshot;
   let raw = null;
   try { raw = localStorage.getItem(storageKey); } catch { /* Storage unavailable. */ }
   if (raw?.length > 256 * 1024) raw = null;

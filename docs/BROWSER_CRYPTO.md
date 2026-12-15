@@ -2,9 +2,10 @@
 
 **QRed has no FIPS 140-3 validation.** These local evaluations keep
 cryptography in the browser. Use fictional documents and disposable keys.
-Keep evaluation builds separate from production sites, browser profiles and caches.
+Use separate browser profiles for trials. The [restricted session](#restricted-session-in-the-app)
+runs in the regular interface. Keep standalone experiments on isolated origins.
 The [regular ML-DSA policy](COMPACT_SEALS_V3.md#browser-ml-dsa-providers)
-has no switch to enable these experiments.
+is independent of this choice.
 
 ## Paired gesture study
 
@@ -222,7 +223,7 @@ timeout 650 python frontend/scripts/entropy/check.py x64
 Retain both JSON reports in `test-artifacts/browser-entropy-x64/`. The
 guest checks the original installation with `fipsinstall -pedantic -verify`.
 The builder checks the native installation and pins the helper and installation digests.
-No provider, emulator or guest image ships with QRed.
+No OpenSSL provider, emulator or guest image ships with QRed.
 
 ## Ed25519 evaluation
 
@@ -248,6 +249,70 @@ lists ML-DSA, but its [security policy](https://csrc.nist.gov/CSRC/media/project
 does not list WebAssembly. Bringing a key still requires a working module
 for signing and verification. The [regular ML-DSA settings](COMPACT_SEALS_V3.md#browser-ml-dsa-providers)
 are independent of this evaluation.
+
+### Restricted session in the app
+
+Open **About → Restricted cryptography → Start restricted session**. Save
+work before switching. The tab reloads with `?crypto=restricted`. Use
+**Module details** to inspect the version and release digest or leave the
+session. The ordinary app does not fetch the Go assets on startup.
+A newly opened tab or installed app can start in standard mode.
+
+For an installation dedicated to this evaluation, build with
+`VITE_QRED_CRYPTO_PROFILE=restricted npm --prefix frontend run build`.
+This fixes the profile at build time. The legacy verifier redirects to the
+restricted checker. Unknown settings and ambiguous crypto parameters stop
+startup. A URL choice alone cannot enforce a deployment policy.
+
+1. On a secure origin, start restricted QRed. The app checks the length and
+   SHA-256 of the Wasm and its worker against the [release values](../frontend/src/restricted/pins.json).
+   It runs SHA-256 and positive and negative Ed25519 verification checks
+   before opening the interface. The photo worker checks the same profile.
+2. Select **Prepare offline checking** in that session. QRed checks the
+   cached bytes and saves the restricted entry point. Bookmark the restricted
+   URL. Repeat preparation after an update or cache eviction. A reload first
+   attempts to retrieve the app shell, then uses its cached copy offline.
+3. Generate a disposable key or open a test seed. Use the corresponding
+   public key obtained independently. Private key files are plaintext.
+   Only local Ed25519 records and their PDF receipts are eligible. The
+   checker recomputes the ordered document root before matching a receipt.
+   Account sealing, ML-DSA, credential checks, registry sync, saved keys,
+   issuer lookups and movement input are unavailable.
+4. Missing module evidence stops the session. Reload a verified installation
+   before retrying. A wrong issuer key or altered signature is a document
+   result and does not switch providers.
+
+Browser Web Crypto checks the downloaded assets. JavaScript checks input
+encodings and screens invalid Ed25519 points. QRed delegates document
+hashes, key generation, public key derivation, signing and verification to
+the Go caller. It checks the version, enforced mode and service indicators
+on every response. These checks cannot authenticate an origin that replaces
+both the program and its pins. They cannot attest to device eligibility,
+browser entropy, imported key provenance, host memory or secure erasure.
+The session does not implement the separate managed release approval process.
+
+#### Reproduce the app provider
+
+The regular build verifies and unpacks the [bundled files](../frontend/vendor/go/NOTICE.txt)
+without downloading a compiler. To reproduce them, use the reviewed toolchain
+below, set `QRED_GEOMYS_SOURCE` to the matching source archive, and run
+the following from a clean checkout with the pinned dependencies installed.
+
+```sh
+node frontend/scripts/level1/build.mjs --app
+npm --prefix frontend run build
+gzip -dc frontend/vendor/go/qred.wasm.gz | cmp - test-artifacts/level1-app/services.wasm
+cmp frontend/build/assets/qred-go-*.js test-artifacts/level1-app/worker.js
+cmp frontend/vendor/go/NOTICE.txt test-artifacts/level1-app/NOTICE.txt
+python frontend/scripts/level1/check.py --app
+```
+
+Retain `test-artifacts/level1-app/build.json` with the comparison results
+and browser log. The test damages both assets independently, removes a
+service indicator, corrupts the integrity record, reloads offline, exercises
+the scanner and checks a generated, saved and reopened test key against
+original and altered files. It also supplies a different issuer key.
+A passing result demonstrates browser integration only.
 
 ### Build and run the Ed25519 checks
 

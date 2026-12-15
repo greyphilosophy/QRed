@@ -6,6 +6,7 @@
  */
 import { decodePageEvidence } from "./pageEvidence.js";
 import { ED25519 } from "./signatureProfile.js";
+import { localEvaluation } from "./localCrypto.js";
 import { LocalCryptoUnavailable } from "./localCryptoError.js";
 import { verifySignature } from "./signingKeys.js";
 import { decompressBytes, MAX_SEAL_TEXT_BYTES } from "./sealCompression.js";
@@ -124,6 +125,9 @@ export async function verifyQRedSeals(seals, publicKey, authorities = trustedAut
 }
 
 async function verifyPageEnvelope(metadata, documentId, sealSheet, publicKey, authorities, { demoKeyOnly, defaultKey = demoKeyOnly, externalKey, rememberedKeyFor }) {
+  if (localEvaluation && !localEvaluation.includes(metadata.version)) {
+    return { status: "ERROR", document_id: documentId, error_message: "This signature type is unavailable in this session." };
+  }
   let content, body, evidence, pageHash;
   try {
     body = metadata.encoding === "plaintext" ? metadata.data : await decompressBytes([metadata.data], metadata.encoding);

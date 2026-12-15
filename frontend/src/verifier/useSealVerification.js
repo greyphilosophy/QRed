@@ -1,3 +1,4 @@
+import { restricted } from "../restricted/profile.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { localEvaluation } from "../localCrypto.js";
 import { rememberedKeyFor } from "../personal/rememberedKeys.js";
@@ -20,6 +21,7 @@ export function useSealVerification() {
   const { publicKey, keyOrigin } = snapshot;
   const [defaultChecked, setDefaultChecked] = useState(false);
   const verifyPage = useCallback((seals, key) => {
+    if (restricted) return verifyQRedSeals(seals, key, {});
     const { keyOrigin } = collection.getSnapshot();
     return verifyQRedSeals(seals, key, undefined, { rememberedKeyFor, defaultKey: keyOrigin !== "selected", demoKeyOnly: keyOrigin === "demo" });
   }, [collection]);
@@ -48,7 +50,12 @@ export function useSealVerification() {
     resetPageChecks();
     setHasActivity(true); setNotice(""); setScanningState(false);
   }, [clearCredential, clearMdoc, clearHealthCard, resetPageChecks]);
+  const unsupported = useCallback(() => {
+    beginNewDocument();
+    setNotice("This session checks only local Ed25519 QRed seals. Other credential formats are unavailable.");
+  }, [beginNewDocument]);
   const acceptCredential = useCallback((text, frame) => {
+    if (restricted) return unsupported();
     if (isMdocEngagement(text)) {
       clearHealthCard();
       clearCredential();
@@ -61,27 +68,29 @@ export function useSealVerification() {
     }
     clearHealthCard();
     return checkCredential(text, frame);
-  }, [checkHealthCard, clearHealthCard, checkCredential, clearCredential, prepareNearby]);
+  }, [checkHealthCard, clearHealthCard, checkCredential, clearCredential, prepareNearby, unsupported]);
   const [pdfFileCheck] = useState(() => createPdfFileCheck({ getPublicKey: collection.getPublicKey, verifyPage, getExternalKey: collection.getExternalKey,
     onBegin: beginNewDocument,
     onCancel: beginNewDocument,
     onReverify: () => resetPageChecks({ retainKey: true }),
-    onCredential: (text, frame) => { void acceptCredential(text, frame); },
+    onCredential: restricted ? undefined : (text, frame) => { void acceptCredential(text, frame); },
     onComplete: result => {
       clearHealthCard();
       collection.acceptPdf(result, photoCollection);
     },
   }));
   const openHealthCard = useCallback(file => {
+    if (restricted) return unsupported();
     pdfFileCheck.clear();
     beginNewDocument();
     return checkHealthCard({ file });
-  }, [pdfFileCheck, beginNewDocument, checkHealthCard]);
+  }, [pdfFileCheck, beginNewDocument, checkHealthCard, unsupported]);
   const openMdoc = useCallback((file, paper) => {
+    if (restricted) return unsupported();
     pdfFileCheck.clear();
     beginNewDocument();
     return checkMdoc({ file, paper });
-  }, [pdfFileCheck, beginNewDocument, checkMdoc]);
+  }, [pdfFileCheck, beginNewDocument, checkMdoc, unsupported]);
   const pdfCheck = useSyncExternalStore(pdfFileCheck.subscribe, pdfFileCheck.getSnapshot);
   const beginPhotoCheck = useCallback(file => {
     setPaperCandidate(isPaperFile(file) ? file : null);
@@ -164,7 +173,7 @@ export function useSealVerification() {
       textChecks.clear();
       return collection.verify(collection.getPublicKey(), verifyPage);
     },
-    onExternalKeys: defaultChecked ? (keys, plan, signal) => collection.useExternalKey(snapshot.results, keys, plan, signal, pdfFileCheck) : undefined,
+    onExternalKeys: !restricted && defaultChecked ? (keys, plan, signal) => collection.useExternalKey(snapshot.results, keys, plan, signal, pdfFileCheck) : undefined,
     scanning, setScanning, textChecks, clear, hasActivity, markActivity, pdfFileCheck, pdfCheck, beginPhotoCheck, sourceEpoch,
     replacePhoto: (id, file) => {
       if (collection.getSnapshot().session === snapshot.session && captureEpoch.current === sourceEpoch) {

@@ -24,6 +24,9 @@ export function decodeSigningKey(value, kind) {
   const trimmed = typeof value === "string" ? value.trim() : "";
   const label = kind === "private" ? "Private key" : "Public key";
   const algorithm = signingKeyAlgorithm(trimmed);
+  if (localEvaluation && !localEvaluation.includes(localSealVersion(algorithm))) {
+    throw new LocalCryptoUnavailable("This key type is unavailable in this session.");
+  }
   const lengths = mlDsaLengths(algorithm);
   if (lengths) {
     const prefix = `QRed-${algorithm}-${kind}:`;
@@ -37,7 +40,9 @@ export function decodeSigningKey(value, kind) {
     throw new Error(`${label} must be a QRed ${algorithm} ${kind} key with its original label.`);
   }
   const format = kind === "private" ? "32-byte Ed25519 seed" : "32-byte Ed25519 public key";
-  const invalid = () => new Error(`${label} must be a Base64URL- or Base64-encoded ${format} or a labeled QRed ML-DSA-44 or ML-DSA-65 ${kind} key.`);
+  const invalid = () => new Error(localEvaluation
+    ? `${label} must be a Base64URL- or Base64-encoded ${format}.`
+    : `${label} must be a Base64URL- or Base64-encoded ${format} or a labeled QRed ML-DSA-44 or ML-DSA-65 ${kind} key.`);
   if (!/^[A-Za-z0-9+/_-]{43}=?$/.test(trimmed)) throw invalid();
   const bytes = decodeBase64Url(trimmed);
   const normalized = trimmed.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

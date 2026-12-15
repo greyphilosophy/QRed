@@ -1,0 +1,23 @@
+{
+  "version": "v1.0.1",
+  "certificateReference": 5247,
+  "toolchain": "go1.26.7",
+  "toolchainRevision": "6e72b6add272ab1062a39d73026dd81ab87e2c94",
+  "archive": "0a9bfccef9f8011257e3303788d3420dee2677b2ceafc38b81450cc60799d007",
+  "runtime": "42b4f9ca09a059c0415df86ccca099d2d1d9496969e95fb3424185dd2148ff1e",
+  "notice": "5f373d22638b2ea9e6c066345350497c7ae6e32ae41f07ed44619a07899087fa",
+  "caller": {
+    "main.go": "371254e4fe4fc93516c0ca67d16ebcee02cbf985e84a59a8ea0cfe9936d3e20e",
+    "private.go": "fa59347fa64d809212db7939c8fe70c388422d1118fe8c89bd854d8613541020",
+    "indicator/read.go": "61314d42fbf39c78e9fcbe11702e08f234cef69023585bbf2f5696c529836cd4",
+    "go.mod": "b4974c62475bc32cc8455e998e382e381fcc39f019b3cc1d53ed9671bfae37a7"
+  },
+  "wasm": {
+    "sha256": "129fb77b0a97a76da9ca301d2074427bcfa091ab463e71650c97267d9eae9346",
+    "bytes": 3139012
+  },
+  "worker": {
+    "sha256": "b75c4897219d297f65c46089c69c6bd2fe6c0b0abd7c6748736efaa51c9949ed",
+    "bytes": 18761
+  }
+}

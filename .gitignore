@@ -25,6 +25,8 @@ frontend/build/
 frontend/build-smoke/
 frontend/dist/
 frontend/public/pdfjs/
+frontend/public/assets/qred-go-*
+frontend/public/GO-NOTICES.txt
 frontend/public/ocr/
 .npm/
 

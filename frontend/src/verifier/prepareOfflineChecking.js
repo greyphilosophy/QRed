@@ -1,3 +1,5 @@
+import { restricted } from "../restricted/profile.js";
+import { assets, checkBytes } from "../restricted/assets.js";
 import { loadPdfTools } from "../pdf/loadPdfTools.js";
 import { version as pdfVersion } from "pdfjs-dist/package.json";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
@@ -134,7 +136,16 @@ async function prepareApp(signal) {
     const html = new TextDecoder().decode(await boundedBody(response, 256 * 1024));
     return html.includes('name="qred-offline" content="' + manifest + '"');
   };
-  const entries = main ? new Set([path, "/", "/app/"]) : [path];
+  const entries = main ? new Set([path, "/", "/app/"]) : new Set([path]);
+  if (restricted) {
+    for (const entry of [...entries]) entries.add(entry + "?crypto=restricted");
+
+    await Promise.all(assets.map(async pin => {
+      const data = await publicBytes(pin.path, signal, pin.bytes);
+      try { await checkBytes(data, pin); }
+      catch (error) { await discardCached(pin.path); throw error; }
+    }));
+  }
   const failure = "Could not save this version of QRed. Reload while online and try again.";
   for (const name of await caches.keys()) {
     if (!/^qred-v\d+$/.test(name)) continue;
@@ -182,7 +193,7 @@ export async function prepareOfflineChecking({ signal } = {}) {
       controller.signal.throwIfAborted();
       await Promise.all([
         loadPdfTools(),
-        import("../vc/verify.js"),
+        !restricted && import("../vc/verify.js"),
         preparePdfSupport(controller.signal),
         prepareApp(controller.signal),
         ...[pdfWorkerUrl, photoWorkerUrl].map(url => publicBytes(url, controller.signal, MAX_BYTES)),
