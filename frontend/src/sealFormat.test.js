@@ -1,4 +1,5 @@
 import { createHash, createPublicKey, verify as verifyNode } from "node:crypto";
+import * as hintCodec from "./signatureHintCodec.js";
 import { compactSignatureBytes, packSignatureHints, unpackSignatureHints } from "./signatureHintCodec.js";
 import { decodeSigningKey, generateSigningKeyPair, signLocal } from "./signingKeys.js";
 import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
@@ -6,7 +7,7 @@ import { planLookup } from "./external/providers.js";
 import { createDocumentBundle } from "./documentBundle.js";
 import { qredPayloadFromScanResult } from "./qr/qrPayload.js";
 import { Buffer } from "node:buffer";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createQRedSeals } from "./qredSealer.js";
 import { decodeSeal, verifyQRedSeals } from "./qredVerifier.js";
 import { concatenate, decodeEnvelope, decodeTransport, encodeChunk, encodeEnvelope, encodeMetadata, qrPayloadBytes, sealSheetString, sealString, sha256, strictUtf8, utf8 } from "./sealFormat.js";
@@ -260,6 +261,32 @@ describe.each([
   const options = { content, timestamp: metadata.timestamp, encodingStrategy: "plaintext" };
   const assemble = seals => seals.length === 1 ? qrPayloadBytes(seals[0]) : concatenate(seals.map(seal => decodeSeal(seal).data));
 
+  // Every valid hint set fits today. Simulate a packer declining the
+  // signature so this test exercises the automatic full-size path.
+  it("retains the signer's exact bytes and sizes the chunks from the fallback record", async () => {
+    const pair = await generateSigningKeyPair(algorithm);
+    const limit = version === "6" ? 2496 : 512;
+    const page = { ...options, ...pair, pageContext: { pageNumber: 1, pageCount: 1 }, content: "x".repeat(limit + 1) };
+    const compact = await createQRedSeals(page);
+    expect(compact.seals).toHaveLength(count);
+    const pack = vi.spyOn(hintCodec, "packSignatureHints").mockReturnValue(null);
+    try {
+      const raw = await createQRedSeals(page);
+      expect(raw.seals).toHaveLength(count + 1);
+      const bytes = assemble(raw.seals);
+      expect(bytes[4]).toBe(2);
+      expect(bytes).toHaveLength(21 + signatureLength + page.content.length);
+      expect(Buffer.from(bytes.slice(21, 21 + signatureLength)).toString("base64url")).toBe(JSON.parse(raw.payload_json).signature);
+      expect(await verifyQRedSeals(raw.seals.toReversed(), pair.publicKey))
+        .toMatchObject({ status: "VALID", signature_valid: true, content: page.content });
+      expect(await verifyQRedSeals(raw.seals.slice(1), pair.publicKey)).toMatchObject({ status: "INCOMPLETE" });
+      await expect(createQRedSeals({ ...page, maxPageSeals: count })).rejects.toThrow(/QR limit/);
+      expect(await verifyQRedSeals(compact.seals, pair.publicKey)).toMatchObject({ status: "VALID" });
+    } finally {
+      pack.mockRestore();
+    }
+  });
+
   it("verifies independently with OpenSSL and round-trips both QR byte and text inputs", async () => {
     const pair = await generateSigningKeyPair(algorithm);
     const result = await createQRedSeals({ ...options, privateKey: pair.privateKey });
@@ -290,6 +317,11 @@ describe.each([
     const invalid = record.slice();
     invalid.fill(255, 21 + (version === "6" ? 3248 : 2336), 21 + compactSignatureBytes(version));
     expect(() => decodeEnvelope(invalid)).toThrow(/hint rank/);
+    // Enough bytes for a raw signature must never cause a second interpretation.
+    const mislabeled = legacy.slice();
+    mislabeled[4] |= 0x40;
+    mislabeled.fill(255, 21 + (version === "6" ? 3248 : 2336), 21 + compactSignatureBytes(version));
+    expect(() => decodeEnvelope(mislabeled)).toThrow(/hint rank/);
     for (const seal of result.seals) {
       expect(seal).toContain(`#QRED${version}:`);
       expect(qredPayloadFromScanResult({ binaryData: qrPayloadBytes(seal) })).toBe(seal);
@@ -395,6 +427,7 @@ describe.each([
     padding[prefix] = 1;
     for (const invalid of [invalidCount, duplicate, padding]) {
       expect(() => packSignatureHints(invalid, version)).toThrow(/hint/);
+      expect(() => encodeEnvelope({ ...metadata, version }, invalid, utf8.encode("x"), "plaintext")).toThrow(/hint/);
     }
     const packed = packSignatureHints(signatureFor([]), version);
     expect(() => unpackSignatureHints(packed.slice(0, -1), version)).toThrow(/length/);

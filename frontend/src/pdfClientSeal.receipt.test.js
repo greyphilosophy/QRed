@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { signAsync } from "@noble/ed25519";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
+import * as hintCodec from "./signatureHintCodec.js";
 import { deriveSigningPublicKey } from "./signingKeys.js";
 import { prepareAccountPdfSeal, sealPdfInBrowser } from "./pdfClientSeal.js";
 import { attestationMessage, decodeFixedBase64, pageCommitment } from "./attestation.js";
 import { computeKeyId } from "./sealSignature.js";
-import { decodeBase64Url, encodeBase64Url } from "./sealFormat.js";
+import { decodeBase64Url, encodeBase64Url, qrPayloadBytes } from "./sealFormat.js";
 import { verifyQRedSeals } from "./qredVerifier.js";
 import { verifySealCollection } from "./sealCollection.js";
 import { finalPdfReceiptHeader, finalPdfReceiptMessage, finalPdfRecordRoot } from "./finalPdfReceiptFormat.js";
@@ -64,6 +65,34 @@ describe("sealing final PDF receipt", () => {
     })).rejects.toMatchObject({ name: "AbortError" }), 2);
     const other = await deriveSigningPublicKey("QRed-ML-DSA-44-private:" + publicKey);
     await checkAttempt(() => expect(sealPdfInBrowser({ ...options, publicKey: other })).rejects.toThrow(/does not match/), 0);
+  }, 30_000);
+
+  // Packed hints leave 509 bytes per page here. The thumbnail fits that
+  // budget but exceeds the 476 bytes available with the original signature.
+  it("replans optional evidence and binds the new root if full signatures would add a QR", async () => {
+    const pdf = await PDFDocument.create();
+    const texts = ["Ref 2037", "Ref 2038"];
+    for (const text of texts) pdf.addPage([612, 792]).drawText(text, { x: 54, y: 700, size: 18 });
+    const file = new File([await pdf.save()], "references.pdf", { type: "application/pdf" });
+    const key = "QRed-ML-DSA-44-private:" + privateKey;
+    const expected = await deriveSigningPublicKey(key);
+    const options = { file, privateKey: key, pageScalingStrategy: "legal-footer", encodingStrategy: "plaintext", preparationCache: {} };
+    const packed = await sealPdfInBrowser(options);
+    expect(packed.pageSealResults.map(page => page.total_seals)).toEqual([1, 1]);
+    expect(packed.sealResult.payload_bytes).toBeGreaterThan(2953 - 33);
+    const pack = vi.spyOn(hintCodec, "packSignatureHints").mockReturnValue(null);
+    try {
+      const raw = await sealPdfInBrowser(options);
+      expect(raw.pageSealResults.map(page => page.total_seals)).toEqual([1, 1]);
+      expect(raw.sealResult.document_root).not.toBe(packed.sealResult.document_root);
+      for (const [seal] of raw.pageSealStrings) expect(qrPayloadBytes(seal)[4] & 0x40).toBe(0);
+      const verifiedPages = await verifySealCollection(raw.pageSealStrings.flat(), expected);
+      expect(verifiedPages.map(page => [page.status, page.content])).toEqual(texts.map(text => ["VALID", text]));
+      const receipt = inspectFinalPdfReceipt(new Uint8Array(await raw.blob.arrayBuffer()));
+      expect(await verifyFinalPdfReceipt(receipt, { publicKey: expected, verifiedPages })).toMatchObject({ status: "matched" });
+    } finally {
+      pack.mockRestore();
+    }
   }, 30_000);
 
   it("derives the local public key and signs the actual final output after backup sheets are appended", async () => {

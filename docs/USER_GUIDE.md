@@ -66,6 +66,8 @@ it can sign as you.
 Use [QRed key files](COMPACT_SEALS_V3.md#local-key-files) up to 4 KiB.
 Keep ML-DSA prefixes intact. Do not import SSH, PEM, hex or expanded private
 keys. Ask recipients to update older verifiers for ML-DSA or signed identifiers.
+Even readers that support earlier ML-DSA seals need the update to read
+packed signatures. Existing keys and seals still work with the updated reader.
 See [QR capacity](COMPACT_SEALS_V3.md#multiple-qrs-for-one-page).
 
 #### Add a public key identifier

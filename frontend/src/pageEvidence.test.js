@@ -149,13 +149,16 @@ describe("optional evidence budget", () => {
       }
     }
   });
-  it.each([false, true])("reserves a full ML-DSA-65 signature before spending spare QR space (multipage %s)", async multiple => {
-    const options = { version: "6", multiple, encodingStrategy: "plaintext", maxPageSeals: 2 };
-    // A direct planner call can bypass layout preflight. Even a blank page requires the full signature.
+  it.each([
+    [false, true, 2514], [true, true, 2478],
+    [false, false, 2496], [true, false, 2460],
+  ])("reserves ML-DSA-65 wire bytes before optional evidence (multipage %s, packed %s)", async (multiple, compactSignature, limit) => {
+    const options = { version: "6", multiple, compactSignature, encodingStrategy: "plaintext", maxPageSeals: 2 };
+    // Both representations exceed one QR, even for a blank page without a layout preflight.
     await expect(planPageEvidence({ ...base, blank: true, text: "" }, { ...options, maxPageSeals: 1 }))
       .rejects.toThrow(/ML-DSA-65.*multiple QR codes/);
-    const limit = 2 * (2953 - 40) - (4 + (multiple ? 53 : 17) + 3309);
     expect(evidenceBodyBudget(1, options)).toBe(limit);
+    expect(evidenceBodyBudget(limit, options)).toBe(limit);
     expect(evidenceBodyBudget(limit + 1, options)).toBe(0);
     const page = { ...base, text: "x".repeat(limit), lines: [], image };
     const plan = await planPageEvidence(page, options);

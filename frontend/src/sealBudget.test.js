@@ -44,4 +44,9 @@ it("keeps the losslessly packed ML-DSA-44 signature in one QR up to the encoded 
   expect(evidenceBodyBudget(546, { ...settings, maxPageSeals: 2 })).toBe(3418);
   expect(evidenceBodyBudget(509, { ...settings, multiple: true })).toBe(509);
   expect(evidenceBodyBudget(510, { ...settings, multiple: true })).toBe(0);
+  const raw = { ...settings, compactSignature: false };
+  expect(evidenceBodyBudget(512, raw)).toBe(512);
+  expect(evidenceBodyBudget(513, raw)).toBe(0);
+  expect(evidenceBodyBudget(476, { ...raw, multiple: true })).toBe(476);
+  expect(evidenceBodyBudget(477, { ...raw, multiple: true })).toBe(0);
 });

@@ -7,7 +7,7 @@ See [NIST FIPS 204](https://csrc.nist.gov/pubs/fips/204/final), Tables 1 and 2,
 for security categories and sizes.
 Signatures protect authenticity and integrity. The page contents remain readable.
 
-| Record | Algorithm | Raw public key | Signature | Chunk | Copyable prefix |
+| Record | Algorithm | Raw public key | Standard signature | Chunk | Copyable prefix |
 | --- | --- | ---: | ---: | --- | --- |
 | `QRS3` | Ed25519 | 32 bytes | 64 bytes | `QRC3` | `QRED3:` |
 | `QRS6` | ML-DSA-65 | 1,952 bytes | 3,309 bytes | `QRC6` | `QRED6:` |
@@ -113,9 +113,10 @@ multipage document or establish a Merkle inclusion proof.
 
 ## Lossless ML-DSA hint packing
 
-New QRS6 and QRS7 records set bit 6. Leave the standard challenge and response
-bytes unchanged (3,248 and 2,336 bytes respectively). Replace only the FIPS 204
-hint field with a fixed-width unsigned big-endian integer:
+QRS6 and QRS7 support two representations. With bit 6 clear, read the
+standard signature. With bit 6 set, keep the challenge and response bytes
+unchanged (3,248 and 2,336 bytes respectively) and decode the FIPS 204
+hint field from a fixed-width unsigned big-endian integer.
 
 | Version | Positions | Maximum weight | Raw hints | Packed hints |
 | --- | ---: | ---: | ---: | ---: |
@@ -128,10 +129,15 @@ for 0 <= j < w, plus the sum of C(pi,i) for 1 <= i <= w (C(a,b)=0 when a<b).
 Reject ranks at or above the sum of C(n,j) for 0 <= j <= maximum weight.
 Unrank by weight and colexicographic order, then reconstruct the FIPS 204
 sorted per-polynomial indices, zero padding and cumulative counts exactly.
-The rank is a transport encoding, not a new signature algorithm. Signature
-verification and record identity use the complete reconstructed standard bytes.
-Unflagged records retain the original raw signature representation. The flag
-does not participate in the signed message.
+The maximum ranks need 338 bits for v6 and 401 bits for v7. Every valid
+hint set fits, saving 18 or 33 bytes regardless of the key. The planner
+budgets the smaller field only when the entire range fits. The writer sets
+bit 6 only after a smaller encoding reconstructs the exact signature.
+Otherwise it carries the full signature. Malformed hint counts, ordering
+or padding are errors. The reader rejects invalid packed ranks without
+trying a second interpretation. Signature verification and record identity
+use the full standard bytes. Bit 6 stays outside the signed message.
+Key files and final PDF receipts keep their existing formats.
 
 ## Signed message
 
@@ -184,8 +190,10 @@ optical recovery may require more codes or an appended sheet.
 | Record | Bytes before content | One QR | Two QRs | Four QRs |
 | --- | ---: | ---: | ---: | ---: |
 | v3 Ed25519 | 85 | 2,868 | 5,741 | 11,567 |
-| v6 ML-DSA-65 | 3,312 | Cannot fit | 2,514 | 8,340 |
-| v7 ML-DSA-44 | 2,408 | 545 | 3,418 | 9,244 |
+| v6 ML-DSA-65 packed | 3,312 | Cannot fit | 2,514 | 8,340 |
+| v6 ML-DSA-65 full | 3,330 | Cannot fit | 2,496 | 8,322 |
+| v7 ML-DSA-44 packed | 2,408 | 545 | 3,418 | 9,244 |
+| v7 ML-DSA-44 full | 2,441 | 512 | 3,385 | 9,211 |
 
 Subtract 36 bytes per record for multipage PDFs. For a public key identifier,
 subtract one byte plus the length of the identifier. These deductions
@@ -279,8 +287,9 @@ with GitHub or GitLab identifiers. Earlier records without the flag still verify
 Readers need support for each local record version even inside QRED5 bundles.
 An older reader that supports ML-DSA-65 still needs an update for ML-DSA-44.
 Readers predating lossless hint packing reject bit 6, including inside QRED5
-bundles. Refresh offline readers before issuing packed seals; previous raw
-ML-DSA seals still verify.
+bundles. Let the browser install the updated verifier online before going
+offline. It caches verification resources automatically on install and update.
+The updated verifier also reads previous full-size ML-DSA seals.
 QR images from the retired post-terminator padding format are intentionally
 unsupported and must be re-sealed. Existing v3/v4 copyable strings can still be verified or re-encoded in ordinary
 byte-mode QRs. Current verifiers still

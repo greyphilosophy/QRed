@@ -11,10 +11,13 @@ export function recordQrCount(length, version = "3") {
   return length <= MAX_QR_PAYLOAD_BYTES ? 1 : Math.ceil(length / (MAX_QR_PAYLOAD_BYTES - chunkHeaderBytes(version)));
 }
 
+export class SignatureBudgetExceeded extends Error {}
+
 export function recordBudget(options = {}) {
   const { version = options.attested ? "4" : "3", multiple = false, maxPageSeals = MAX_PDF_SEALS } = options;
-  const minimumHeader = sealEnvelopeOverhead({ version, multiple, issuerDid: options.issuerDid });
-  const maximumHeader = sealEnvelopeOverhead({ version, multiple, issuerDid: options.issuerDid, identityBytes: MAX_ENCODED_IDENTITY_BYTES });
+  const header = { version, multiple, issuerDid: options.issuerDid, compactSignature: options.compactSignature };
+  const minimumHeader = sealEnvelopeOverhead(header);
+  const maximumHeader = sealEnvelopeOverhead({ ...header, identityBytes: MAX_ENCODED_IDENTITY_BYTES });
   const capacity = recordCapacity(maxPageSeals, version);
   return { version, maxPageSeals, minimumHeader, maximumHeader, capacity, fitsHeader: minimumHeader < capacity };
 }

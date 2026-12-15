@@ -120,15 +120,25 @@ describe("adaptive transport fallback accounting", () => {
     expect(first).toEqual(original);
   }, 20_000);
 
+  // The first overflow with raw hints now fits. Exercise both sides of
+  // the packed limit so the backup still has to carry a fifth component.
   it.each([
-    ["ML-DSA-65", "6", 9000],
-    ["ML-DSA-44", "7", 9212],
-  ])("routes an oversized %s record directly to the complete backup", async (algorithm, version, length) => {
+    ["ML-DSA-65", "6", 8323, 8340],
+    ["ML-DSA-44", "7", 9212, 9244],
+  ])("routes an oversized %s record directly to the complete backup", async (algorithm, version, rawOverflow, limit) => {
     const pair = await generateSigningKeyPair(algorithm);
-    const content = "a".repeat(length);
-    const first = await createQRedSeals({ ...pair, content, encodingStrategy: "plaintext",
+    const seal = (length, compactSignature = true) => createQRedSeals({ ...pair, content: "a".repeat(length),
+      encodingStrategy: "plaintext", compactSignature,
       maxPageSeals: 4096, pageContext: { pageNumber: 1, pageCount: 1 } });
+    expect((await seal(rawOverflow, false)).seals).toHaveLength(5);
+    expect((await seal(rawOverflow)).seals).toHaveLength(4);
+    const exact = await seal(limit);
+    expect(exact).toMatchObject({ total_seals: 4, payload_bytes: 4 * 2953 });
+    expect(await verifyQRedSeals(exact.seals, pair.publicKey)).toMatchObject({ status: "VALID", content: "a".repeat(limit) });
+    const content = "a".repeat(limit + 1);
+    const first = await seal(content.length);
     expect(first.seals).toHaveLength(5);
+    expect(await verifyQRedSeals(first.seals.slice(0, 4), pair.publicKey)).toMatchObject({ status: "INCOMPLETE" });
     const result = await renderSealedPdf({ file: await source(1, [792, 1008]),
       pageSealResults: [first], pagesWithText: [true] });
     expect(preflight.checks).toEqual([]);

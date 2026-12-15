@@ -17,7 +17,7 @@ function preparationFor(owner, source, version, issuerDid, encodingStrategy) {
   return next;
 }
 
-export async function prepareEvidence({ file, pageSizes, source, version, issuerDid, encodingStrategy, layouts, pageLayouts,
+export async function prepareEvidence({ file, pageSizes, source, version, issuerDid, encodingStrategy, layouts, pageLayouts, compactSignature = true,
   preparationCache, signal, onProgress }) {
   signal?.throwIfAborted();
   const { reason, conflicts } = manualPlacement(version, pageLayouts);
@@ -25,19 +25,19 @@ export async function prepareEvidence({ file, pageSizes, source, version, issuer
   const layout = number => layouts[number - 1];
   for (const page of pageSizes) {
     try {
-      minimumFooter(page, layout(page.pageNumber).mode, { version, issuerDid, multiple: pageSizes.length > 1 });
+      minimumFooter(page, layout(page.pageNumber).mode, { version, issuerDid, compactSignature, multiple: pageSizes.length > 1 });
     } catch (error) {
       problems.push({ pageNumber: page.pageNumber, reason: error.message });
     }
   }
   if (problems.length) throw new PageLayoutError(problems);
   const { readPdfPagesWithEvidence } = await loadPdfTools();
-  const cache = preparationFor(preparationCache, source, version, issuerDid, encodingStrategy);
+  const cache = compactSignature ? preparationFor(preparationCache, source, version, issuerDid, encodingStrategy) : null;
   const plans = await readPdfPagesWithEvidence(file, async page => {
     const { maxPageSeals, compactWatermarks, mode } = layout(page.pageNumber);
     try {
       const plan = await planPageEvidence(page, {
-        version, issuerDid, multiple: page.pageCount > 1, encodingStrategy, maxPageSeals, compactWatermarks,
+        version, issuerDid, compactSignature, multiple: page.pageCount > 1, encodingStrategy, maxPageSeals, compactWatermarks,
       });
       signal?.throwIfAborted();
       const { body, pageEvidence, text, hasPdfText, pageNumber, pageCount, ocrUnavailable } = plan;

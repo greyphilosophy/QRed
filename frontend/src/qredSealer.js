@@ -1,6 +1,6 @@
 import { PageLayoutError } from "./pdf/pageLayoutError.js";
 import { planNativeLookup } from "./external/providers.js";
-import { MAX_PDF_SEALS, recordQrCount } from "./sealBudget.js";
+import { MAX_PDF_SEALS, recordQrCount, SignatureBudgetExceeded } from "./sealBudget.js";
 import { decodePageEvidence } from "./pageEvidence.js";
 import { signatureAlgorithm } from "./signatureProfile.js";
 import { qredPayloadCapacity } from "./qredQr.js";
@@ -60,7 +60,7 @@ export async function createQRedSeals({ privateKey, publicKey, ...options }) {
 export async function createSignedRecord({
   content, publicKey, issuerDid, pageContext = null, pageEvidence = null, attestation = null,
   timestamp = new Date().toISOString(), bootstrapUrl = DEFAULT_BOOTSTRAP_URL, encodingStrategy = "automatic",
-  preferFourQrPage = false, maxPageSeals = MAX_PDF_SEALS,
+  preferFourQrPage = false, maxPageSeals = MAX_PDF_SEALS, compactSignature = true, plannedHeader,
 }, signer) {
   const canonical = canonicalizeText(content);
   const evidence = pageEvidence ? decodePageEvidence(pageEvidence) : null;
@@ -96,11 +96,16 @@ export async function createSignedRecord({
     signature = await signer.sign(sealSignatureMessage(metadata, textBytes));
   }
   const { candidates, failures } = await encodedBodyCandidates(textBytes, encodingStrategy, async (body, encoding) => {
-    const chunks = await splitRecord(encodeEnvelope(metadata, signature, body, encoding), metadata.version,
+    const record = encodeEnvelope(metadata, signature, body, encoding, { compactSignature });
+    const chunks = await splitRecord(record, metadata.version,
       { preferFourQrPage: Boolean(pageContext && preferFourQrPage) });
-    return { chunks, qr_count: chunks.length, payload_bytes: chunks.reduce((sum, chunk) => sum + chunk.length, 0) };
+    return { chunks, recordBytes: record.length, qr_count: chunks.length, payload_bytes: chunks.reduce((sum, chunk) => sum + chunk.length, 0) };
   });
   const selected = selectBodyEncoding({ candidates, failures }, encodingStrategy);
+  if (pageEvidence && plannedHeader !== undefined &&
+      recordQrCount(selected.recordBytes, version) > recordQrCount(plannedHeader + selected.body.length, version)) {
+    throw new SignatureBudgetExceeded("Full signature requires a new page evidence budget");
+  }
   if (pageContext && selected.qr_count > maxPageSeals) {
     throw new PageLayoutError([{ pageNumber: pageContext.pageNumber,
       reason: `The signed page exceeds the ${maxPageSeals}-QR limit. Choose seal sheets or split this page's content.` }]);

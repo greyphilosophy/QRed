@@ -11,9 +11,9 @@ three printed steps: open QRed, scan the large seals, photograph the originals.
 The bundle contains every original page, including pages with readable watermarks
 in the hybrid layout. All its pieces must be collected, in any order, before the
 bundle exposes original pages for verification. The current reader also accepts
-QRS3/QRC3, QRS4/QRC4, QRC6, QRS7/QRC7 and lowercase sheet carriers. Refresh
-saved offline readers before scanning an appendix with [ML-DSA records](COMPACT_SEALS_V3.md).
-Older readers may recognize the bundle without understanding its v6 or v7 pages.
+QRS3/QRC3, QRS4/QRC4, QRC6, QRS7/QRC7 and lowercase sheet carriers.
+Each v6 or v7 page carries its own [ML-DSA hint flag](COMPACT_SEALS_V3.md#lossless-ml-dsa-hint-packing).
+Older readers may recognize the bundle without supporting packed pages.
 
 ## Binary QR transport
 
@@ -45,7 +45,7 @@ would lose most cross-page savings.
 The decoded body begins with a two-byte original page count. Each entry is a
 four-byte record length followed by a complete QRS3, QRS4, QRS6 or QRS7 envelope, using
 plaintext body encoding. Metadata, identity, complete decoded signature, page evidence
-and body bytes are retained; transport compression flags and lossless hint packing may change. Existing page signatures bind
+and body bytes are retained. Transport compression flags and lossless hint packing may change. Existing page signatures bind
 the original metadata and uncompressed body, independently of compression.
 
 The decoded bundle, including lengths and envelopes, is limited to 8 MiB. The

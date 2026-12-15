@@ -1,6 +1,6 @@
 import { sha256 as sha256Sync } from "@noble/hashes/sha2.js";
 import { ED25519, isLocalSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
-import { hasCompactHints, compactSignatureBytes, packSignatureHints, unpackSignatureHints } from "./signatureHintCodec.js";
+import { canPackSignatureHints, hasCompactHints, compactSignatureBytes, packSignatureHints, unpackSignatureHints } from "./signatureHintCodec.js";
 import { isSealIdentifier, MAX_ISSUER_DID_BYTES } from "./registry/identifiers.js";
 import { decodeIdentity, encodeIdentity } from "./identityCodec.js";
 import { bytesToHex, concatenate, decodeBase64Url, encodeBase64Url, hexToBytes, strictUtf8, utf8 } from "./byteCodec.js";
@@ -21,7 +21,7 @@ export const MAX_CHUNKS = 4096;
 const MAGIC_BYTES = 4;
 const KEY_IDENTIFIER_FLAG = 0x20;
 const COMPACT_HINTS_FLAG = 0x40;
-const wireSignatureBytes = (version, compact) => compact && hasCompactHints(version) ? compactSignatureBytes(version) : signatureBytes(version);
+const wireSignatureBytes = (version, compact) => compact ? compactSignatureBytes(version) : signatureBytes(version);
 const metadataByteLength = (multiple, attested = false) => attested ? 15 + (multiple ? 20 : 0) : 17 + (multiple ? 36 : 0);
 
 function identifierLength(issuerDid, version) {
@@ -34,7 +34,7 @@ function identifierLength(issuerDid, version) {
 
 // Shared by the wire encoder and the optional-evidence budget planner.
 export function sealEnvelopeOverhead({ attested = false, version = attested ? "4" : "3", multiple = false, identityBytes = 0, issuerDid, compactSignature = true } = {}) {
-  return MAGIC_BYTES + metadataByteLength(multiple, version === "4") + wireSignatureBytes(version, compactSignature)
+  return MAGIC_BYTES + metadataByteLength(multiple, version === "4") + wireSignatureBytes(version, compactSignature && canPackSignatureHints(version))
     + (version === "4" ? identityBytes : 0) + identifierLength(issuerDid, version);
 }
 
@@ -104,9 +104,12 @@ export function encodeEnvelope(metadata, signature, body, encoding, { compactSig
   if (encoding === "zlib") header[0] |= 8;
   const magic = utf8.encode(`QRS${version}`);
   if (version === "4") return concatenate([magic, header, encodeIdentity(metadata.identity), signature, body]);
-  if (compactSignature && hasCompactHints(version)) {
-    header[0] |= COMPACT_HINTS_FLAG;
-    signature = packSignatureHints(signature, version);
+  if (compactSignature && canPackSignatureHints(version)) {
+    const packed = packSignatureHints(signature, version);
+    if (packed) {
+      header[0] |= COMPACT_HINTS_FLAG;
+      signature = packed;
+    }
   }
   return concatenate([magic, header, signature, body]);
 }
@@ -122,12 +125,15 @@ function isSheetCarrier(bytes) {
 export function decodeEnvelope(bytes) {
   const version = pageVersion(bytes, "S");
   const attested = version === "4";
-  if (!version || bytes.length <= sealEnvelopeOverhead({ version }) || bytes.length > MAX_ENVELOPE_BYTES) throw new Error("Invalid or truncated seal record");
+  if (!version || bytes.length <= MAGIC_BYTES || bytes.length > MAX_ENVELOPE_BYTES) throw new Error("Invalid or truncated seal record");
   const flags = bytes[4];
   const allowed = attested ? 31 : 31 | KEY_IDENTIFIER_FLAG | (hasCompactHints(version) ? COMPACT_HINTS_FLAG : 0);
   if ((flags & ~allowed) || ((flags & 9) === 9) || ((flags & 20) && !(flags & 2))) throw new Error("Unsupported seal flags");
   const multiple = Boolean(flags & 4);
+  const compactSignature = Boolean(flags & COMPACT_HINTS_FLAG);
+  const signatureLength = wireSignatureBytes(version, compactSignature);
   let signatureOffset = MAGIC_BYTES + metadataByteLength(multiple, attested);
+  if (bytes.length <= signatureOffset + signatureLength) throw new Error("Truncated seal record");
   let identity, issuerDid;
   if (flags & KEY_IDENTIFIER_FLAG) {
     const start = signatureOffset + 1;
@@ -142,8 +148,7 @@ export function decodeEnvelope(bytes) {
     identity = decoded.identity;
     signatureOffset = decoded.offset;
   }
-  const compactSignature = Boolean(flags & COMPACT_HINTS_FLAG);
-  const bodyOffset = signatureOffset + wireSignatureBytes(version, compactSignature);
+  const bodyOffset = signatureOffset + signatureLength;
   if (bytes.length <= bodyOffset) throw new Error("Truncated seal record");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const milliseconds = attested ? view.getUint32(5) * 65536 + view.getUint16(9)
