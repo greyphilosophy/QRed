@@ -38,6 +38,12 @@ export function AboutQRed({ onPrepareOffline, onRequestWallet, hasCheck }) {
         <button type="button" className="qred-secondary-action" onClick={onRequestWallet}>Check age 18+ with wallet</button>
       </details>}
     </div>
+    <section aria-labelledby="qred-issuing-authorities">
+      <h2 id="qred-issuing-authorities">For issuing authorities</h2>
+      <p>Help QRed match barcode fields to the printed labels on your documents.</p>
+      <p><a href="mailto:greyphilosophy%2BQRed@gmail.com">Email us</a> your barcode specification, field definitions and a sample document with a test barcode.</p>
+      <p><strong>Use fictional data only.</strong> Never send real records or private keys.</p>
+    </section>
     {!restricted && <><RememberedKeys /><OfflineSources /></>}
     <footer className="qred-policy-links" aria-label="QRed policies and project documentation">
       <nav aria-label="Policies and security information">
