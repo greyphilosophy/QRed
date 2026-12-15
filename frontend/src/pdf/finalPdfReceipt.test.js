@@ -104,11 +104,36 @@ describe("final PDF byte receipts", () => {
     vi.resetModules();
     vi.doMock("../restricted/profile.js", () => ({ restricted: true }));
     vi.doMock("../restricted/module.js", async () => ({ ...await vi.importActual("@noble/ed25519"), sha256 }));
-    onTestFinished(() => { vi.doUnmock("../restricted/module.js"); vi.doUnmock("../restricted/profile.js"); vi.resetModules(); });
+    const pins = {};
+    vi.doMock("../trustedAuthorities.json", () => ({ default: pins }));
+    onTestFinished(() => {
+      vi.doUnmock("../trustedAuthorities.json");
+      vi.doUnmock("../restricted/module.js");
+      vi.doUnmock("../restricted/profile.js");
+      vi.resetModules();
+    });
     const strict = await import("./finalPdfReceipt.js");
+    const { verifyQRedSeals: verifyPage } = await import("../qredVerifier.js");
     const check = (input, verifiedPages) => strict.verifyFinalPdfReceipt(strict.inspectFinalPdfReceipt(input),
       { publicKey, authorities, verifiedPages });
-    await expect(check(accountBytes, account.pages)).resolves.toMatchObject({ status: "unsupported" });
+    // Neither the caller's key nor its authority map can authorize an account in a restricted session.
+    await expect(check(accountBytes, account.pages)).resolves.toMatchObject({ status: "untrusted" });
+    await expect(verifyPage(account.records[0].seals, publicKey, authorities)).resolves.toMatchObject({
+      status: "UNVERIFIED", identity_authenticated: false,
+    });
+    pins[keyId] = publicKey;
+    const pages = await Promise.all(account.records.map(record => verifyPage(record.seals, "", {})));
+    for (const page of pages) expect(page).toMatchObject({ status: "VALID", identity_authenticated: true, identity });
+    await expect(check(accountBytes, pages)).resolves.toMatchObject({ status: "matched", mode: 4 });
+    const edited = accountBytes.slice();
+    edited[12] ^= 1;
+    await expect(check(edited, pages)).resolves.toMatchObject({ status: "invalid" });
+    for (const patch of [{ page_hash: "0".repeat(64) }, { identity_authenticated: false }, { identity: { ...identity, subject: "other" } }]) {
+      await expect(check(accountBytes, [pages[0], { ...pages[1], ...patch }])).resolves.toMatchObject({ status: "invalid" });
+    }
+    for (const length of [0, 30, 31, 33]) {
+      await expect(check(accountBytes, pages.map(page => ({ ...page, document_root: "0".repeat(length) })))).resolves.toMatchObject({ status: "invalid" });
+    }
     await expect(check(bytes, local.pages)).resolves.toMatchObject({ status: "matched" });
     const changed = local.pages.map(page => ({ ...page, page_hash: "00".repeat(32) }));
     await expect(check(bytes, changed)).resolves.toMatchObject({ status: "invalid", reason: expect.stringMatching(/ordered page hashes/) });

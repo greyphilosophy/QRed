@@ -5,7 +5,7 @@ import * as moduleProvider from "./restricted/module.js";
 
 const provider = restricted ? moduleProvider : standard;
 export const { getPublicKeyAsync, signAsync, verifyAsync } = provider;
-export const localEvaluation = restricted ? Object.freeze(["3"]) : false;
+export const localEvaluation = restricted ? Object.freeze(["3", "4"]) : false;
 
 export async function keygenAsync() {
   if (restricted) return moduleProvider.keygenAsync();

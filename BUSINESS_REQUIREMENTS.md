@@ -68,7 +68,14 @@ retry with a different provider or switch to deterministic signing on failure.
 Verification with a public key must remain independent of signing randomness.
 
 Offer an explicit [restricted browser session](docs/BROWSER_CRYPTO.md#restricted-session-in-the-app)
-for local Ed25519 seals and SHA-256. Identify it as an evaluation. Allow an
+for local Ed25519 seals, offline verification of account signatures and
+SHA-256. Accept account signatures only under the installed authority pins.
+Keep account issuance disabled. Verify a provisioned issuer list with an
+independent Ed25519 pin over the same payload as the standard release.
+Keep ML-DSA optional for standard document signing. Allow an offline export
+of release identifiers, service evidence and environment review status.
+Exclude document data, signer identities and private keys. Identify the
+session and report as an evaluation. Allow an
 installation to require it. Check the module and its worker before use and
 after an offline restart. Block unsupported services and stop on missing
 service evidence. Never substitute a standard provider in that session.

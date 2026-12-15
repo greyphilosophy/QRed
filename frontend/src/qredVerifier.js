@@ -151,7 +151,7 @@ async function verifyPageEnvelope(metadata, documentId, sealSheet, publicKey, au
     ...(metadata.version === "4" ? { identity: metadata.identity, attestation: metadata.identity.provider, identity_authenticated: false } : {}),
   };
   const external = !publicKey && externalKey?.scope && externalKey.scope === lookupScope(result);
-  if (metadata.version === "4") publicKey = authorities[metadata.key_id];
+  if (metadata.version === "4") publicKey = (localEvaluation ? trustedAuthorities : authorities)[metadata.key_id];
   else if (external) publicKey = externalKey.publicKey;
   else if (demoKeyOnly && metadata.algorithm !== ED25519) publicKey = "";
   const missing = () => ({ ...result, status: "UNVERIFIED", error_message: "No trusted public key available for signature verification" });

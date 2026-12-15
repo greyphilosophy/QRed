@@ -164,6 +164,10 @@ export async function authenticateRegistry(jws, config, now = Date.now()) {
     const publicKey = await importJWK(pin.jwk, "ES256");
     await compactVerify(jws, publicKey, { algorithms: ["ES256"] });
   }
+  return registryPayload(payload, config, now);
+}
+
+export function registryPayload(payload, config, now) {
   const snapshot = validateSnapshot(readJson(payload));
   check(snapshot.authority === config.authority && snapshot.version >= config.minimumVersion, "authority or version");
   check(Date.parse(snapshot.issuedAt) <= now, "future issue date");

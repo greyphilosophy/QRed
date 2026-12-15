@@ -1,4 +1,7 @@
 // Local-only browser test bridge. All providers, identities, codes and keys are synthetic.
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { assets } from "../frontend/src/restricted/assets.js";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -68,6 +71,7 @@ const client = await compile({ platform: "browser", plugins: [pins], external: [
   import { beginAccountSignIn, attestPagesWithAccount } from "./src/accountSealing.js";
   import { openAmazonSignInTab } from "./src/amazonSignInTab.js";
   import { createQRedSeals } from "./src/qredSealer.js";
+  import { documentMerkleRoot } from "./src/documentRoot.js";
   import { encodePageEvidence } from "./src/pageEvidence.js";
   import { verifyQRedSeals } from "./src/qredVerifier.js";
   import { PDFDocument } from "pdf-lib";
@@ -76,10 +80,14 @@ const client = await compile({ platform: "browser", plugins: [pins], external: [
   const contents = ["Synthetic private page one",
     encodePageEvidence({ width: 612, height: 792, visual: { codebook: 1, columns: 2, rows: 2, indices: new Uint8Array([0, 15, 7, 8]) } }),
     encodePageEvidence({ width: 612, height: 792, blank: true })];
+  const documentRoot = await documentMerkleRoot(contents);
   const pages = contents.map((content, i) => ({
-    content, metadata: { pdf: true, ...(i ? { page_evidence: true } : {}), page_number: i + 1, page_count: 3, document_root: "d4".repeat(32) }
+    content, metadata: { pdf: true, ...(i ? { page_evidence: true } : {}), page_number: i + 1, page_count: 3, document_root: documentRoot }
   }));
   let seals, prepared, finalPdf;
+  window.testRecords = async () => ({
+    pages: seals.map(record => record.seals), file: Array.from(new Uint8Array(await finalPdf.arrayBuffer())),
+  });
   window.verifyOffline = () => Promise.all(seals.map(seal => verifyQRedSeals(seal.seals, "")));
   window.verifyFileOffline = async (altered = false) => {
     const bytes = new Uint8Array(await finalPdf.arrayBuffer());
@@ -146,6 +154,28 @@ const client = await compile({ platform: "browser", plugins: [pins], external: [
   };
 ` } });
 
+const restricted = await compile({ platform: "browser", plugins: [pins], stdin: { resolveDir: frontend, loader: "js", contents: `
+  import { moduleEvidence, startModule } from "./src/restricted/module.js";
+  import { inspectFinalPdfReceipt, verifyFinalPdfReceipt } from "./src/pdf/finalPdfReceipt.js";
+  import { verifyQRedSeals } from "./src/qredVerifier.js";
+  import { accountSealingAvailable } from "./src/accountSealing.js";
+  await startModule();
+  window.recheck = async ({ pages, file }) => {
+    const verifiedPages = await Promise.all(pages.map(records => verifyQRedSeals(records, "", {})));
+    const verify = () => verifyFinalPdfReceipt(inspectFinalPdfReceipt(new Uint8Array(file)), { verifiedPages, authorities: {} });
+    const first = await verify();
+    file[20] ^= 1;
+    const second = await verify();
+    return { pages: verifiedPages, original: first.status, altered: second.status,
+      requests: moduleEvidence().approvedRequestsIncludingStartup, accountSealingAvailable };
+  };
+` } });
+const read = name => readFileSync(resolve(frontend, name));
+const resources = {
+  wasm: gunzipSync(read("vendor/go/qred.wasm.gz")),
+  worker: Buffer.concat([read("vendor/go/wasm_exec.js"), Buffer.from("\n"), read("scripts/level1/worker.js")]),
+};
+
 async function respond(request) {
   const url = new URL(request.url);
   if (url.origin === providerOrigins[provider]) {
@@ -167,6 +197,10 @@ async function respond(request) {
       headers: { "Content-Type": "text/html", "Cross-Origin-Opener-Policy": "same-origin" },
     });
   }
+  const asset = assets.find(item => item.path === url.pathname);
+  if (asset) return new Response(resources[asset.kind]);
+  if (url.pathname === "/restricted") return new Response('<!doctype html><script type="module" src="/restricted.js"></script>', { headers: { "Content-Type": "text/html" } });
+  if (url.pathname === "/restricted.js") return new Response(restricted, { headers: { "Content-Type": "text/javascript" } });
   if (url.pathname === "/") return new Response('<!doctype html><button>Seal synthetic document</button><output></output><script type="module" src="/client.js"></script>', { headers: { "Content-Type": "text/html" } });
   if (url.pathname === "/client.js") return new Response(client, { headers: { "Content-Type": "text/javascript" } });
   return createAccountAuth({ fetchImpl: exchange, trusted, verifyTokens: {

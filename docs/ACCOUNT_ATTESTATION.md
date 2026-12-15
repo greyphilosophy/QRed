@@ -30,6 +30,39 @@ unknown key leaves the seal unverified. The [account issuer list](TRUSTED_ISSUER
 identifies QRed only for its own key. Offline copies need an update to learn
 of a revoked authority key.
 
+## Restricted verification and signing boundary
+
+The [restricted browser session](BROWSER_CRYPTO.md#restricted-session-in-the-app)
+checks existing v4 signatures with its installed authority key, including
+the signed identity and timestamp, page commitments and exact PDF receipt.
+A file, caller-supplied key map or registry entry cannot authorize an
+account signer. A valid signature establishes what the authority signed.
+It gives no evidence about which cryptographic module issued the signature.
+
+The current [Worker](../frontend/worker/accountAuth.js) imports the authority
+seed, checks the key pair, then uses `crypto.subtle.sign("Ed25519", …)`
+for pages and the final receipt. Cloudflare lists [Ed25519 support](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
+and describes [FIPS cipher suites for TLS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/cipher-suites/compliance-status/).
+Neither identifies the module version, covered operating environment and
+approved signing service for this deployment. The December 2026 review
+found insufficient evidence for a FIPS 140-3 signing claim.
+
+Keep sign-in, status, completion and issuance disabled in the restricted
+client. Deploy only the static client on a dedicated restricted origin.
+The restricted `build:pages` output omits the account Worker and its API
+routes. Exclude all credentials there. Check for separately deployed routes
+on the same origin. A client setting cannot disable a separate Worker. In standard mode the Worker continues
+to hold the authority secret. Never place it in a distributed browser build.
+For browser-only signing, provision an independent Ed25519 key and use v3.
+This establishes control of the key without asserting an OAuth identity.
+
+Before including account issuance, record the applicable CMVP certificate
+and policy, exact deployment and key lifecycle, approved mode, per-service
+evidence and failure tests for both signing calls. Include the identity and
+session protection services in the review. If no such evidence is available,
+a replacement must retain independent account authentication and protected
+authority key custody. An extra client signature cannot establish those facts.
+
 ## Mobile sign-in, one direct provider tab
 
 1. **Prepare.** By default, selecting a PDF starts account preparation when

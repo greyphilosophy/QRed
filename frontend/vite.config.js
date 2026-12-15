@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -34,6 +35,8 @@ export default defineConfig({
   plugins: [react(), offlineEntries(), ...(evidenceEnabled ? [browserBundleEvidence()] : [])],
   ...(evidenceEnabled ? { worker: { plugins: () => [workerBundleEvidence()] } } : {}),
   define: {
+    "import.meta.env.QRED_REGISTRY_PAYLOAD": JSON.stringify(
+      readFileSync(new URL("./public/registry/issuers.jws", import.meta.url), "utf8").split(".")[1]),
     "import.meta.env.QRED_BUILD_ID": JSON.stringify(buildId),
     "import.meta.env.QRED_BUILD_DATE": JSON.stringify(revisionDate),
   },

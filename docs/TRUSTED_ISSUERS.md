@@ -301,6 +301,35 @@ replacements through an authenticated verifier release. Previously prepared
 offline copies retain their installed pins until updated. The checker uses
 no live certificate directory, CRL or OCSP service.
 
+## Restricted registry authentication
+
+[Restricted sessions](BROWSER_CRYPTO.md#restricted-session-in-the-app)
+accept one release-bound Ed25519 proof. The build takes the exact middle
+segment of the standard `public/registry/issuers.jws` as the payload.
+The detached signing input is the unpadded base64url of the compact UTF-8
+header below, a period and that unchanged payload segment. Preserve field
+order. The key ID is the independently pinned, canonical, unpadded base64url
+encoding of the 32-byte public key.
+
+```json
+{"alg":"Ed25519","typ":"qred-issuer-registry+jws","kid":"<publicKey>"}
+```
+
+The [operator](REGISTRY_ADMIN.md#restricted-browser-release) exports the
+64-byte signature as unpadded base64url. The restricted browser checks
+the signature with the Go module. It enforces canonical encoding, schema,
+authority, minimum version, issue time and schema 1 expiry. It never uses
+a key from the snapshot. Missing or invalid material leaves the list
+unavailable. The browser skips network confirmation and shared storage.
+Schemas 2 and 3 have no live freshness confirmation in this profile.
+The deployment owner must enforce a minimum release to prevent rollback
+of the entire application and its pins.
+
+Module details reports the signed list separately. Authenticating the list
+does not enable other credential formats or change account authority pins.
+The standard client follows the distribution rules below without falling
+back to the Ed25519 proof.
+
 ## Distribution and signature
 
 1. Install the authority ID, a positive minimum version and 1–8 public pins

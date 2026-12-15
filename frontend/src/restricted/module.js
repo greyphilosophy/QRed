@@ -23,14 +23,23 @@ async function resource(pin) {
   return checkBytes(bytes, pin);
 }
 
-let ready;
+let ready, started;
+const approved = { generate: 0, derive: 0, sign: 0, digest: 0, verify: 0 };
+
+export function moduleEvidence() {
+  if (!started || moduleFailed()) throw serviceError();
+  return { startupUTC: started, enabled: true, enforced: true, assetDigestsChecked: true,
+    sha256ABC: "pass", rfc8032Test1: "pass", changedMessageRejected: true,
+    approvedRequestsIncludingStartup: { ...approved } };
+}
 
 async function initialize() {
   if (profile !== "restricted") throw serviceError();
   const [wasm, worker] = await Promise.all(assets.map(resource));
-  const invoke = request => invokeWorker(request, wasm.buffer, worker);
+  const invoke = request => invokeWorker(request, wasm.buffer, worker, ({ service }) => { approved[service]++; });
   await knownAnswers(message => invoke({ op: "digest", message }),
     (signature, message, key) => invoke({ op: "verify", key, message, signature }));
+  started = new Date().toISOString();
   return invoke;
 }
 

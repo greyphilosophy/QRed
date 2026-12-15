@@ -47,6 +47,15 @@ export function matchBrowser(profile, userAgent, now) {
     Number(userAgent.match(patterns[browser])[1]) === profile.major;
 }
 
+export function table3Candidate(agent) {
+  for (const [browser, [major, system, systemVersion, hardware]] of Object.entries(profiles)) {
+    if (matchBrowser({ browser, major, system, issued: 1, expires: 2 }, agent, 1)) {
+      return { browser, major, system, systemVersion, hardware };
+    }
+  }
+  return null;
+}
+
 export function parseRequest(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > 4096) throw new Error("Invalid request size");
   const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);

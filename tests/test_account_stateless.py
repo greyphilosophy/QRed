@@ -134,7 +134,7 @@ def test_stateless_account_cookie_handoff_and_offline_verification(
         assert not [cookie for cookie in context.cookies() if cookie["name"].startswith("__Host-qred-")]
         wire = json.dumps(requests)
         assert "Synthetic private page" not in wire
-        assert "d4" * 32 not in wire
+        assert results[0]["document_root"] not in wire
         finalizations = [(index, json.loads(body)) for index, (url, body) in enumerate(requests)
                          if url == f"https://qred.test/api/attest/{provider}/finalize"]
         assert len(finalizations) == 1
@@ -150,6 +150,10 @@ def test_stateless_account_cookie_handoff_and_offline_verification(
                           if url == f"https://qred.test/api/auth/{provider}/finish"]
         assert len(attestation_indices) == 3 and len(finish_indices) == 1
         assert max(attestation_indices) < final_index < finish_indices[0]
+        if not mobile:
+            restricted = context.new_page()
+            restricted.goto("https://qred.test/restricted?crypto=restricted")
+            restricted.wait_for_function("typeof window.recheck === 'function'", timeout=10000)
         context.set_offline(True)
         before_verification = len(requests)
         verified = page.evaluate("window.verifyOffline()")
@@ -161,6 +165,14 @@ def test_stateless_account_cookie_handoff_and_offline_verification(
                          "finalPages": 3, "hasAuthenticatedFile": True}
         changed = page.evaluate("window.verifyFileOffline(true)")
         assert changed["status"] == "invalid" and not changed["hasAuthenticatedFile"]
+        if not mobile:
+            # Verify real v4 signatures in an independent Go session with only the test build's pinned public key.
+            result = restricted.evaluate("input => window.recheck(input)", page.evaluate("window.testRecords()"))
+            assert result["pages"] == verified
+            assert result["original"] == "matched" and result["altered"] == "invalid"
+            assert not result["accountSealingAvailable"]
+            assert result["requests"]["verify"] == 7 and result["requests"]["digest"] > 1
+            assert all(result["requests"][op] == 0 for op in ("generate", "sign", "derive"))
         assert len(requests) == before_verification
     finally:
         context.close()
