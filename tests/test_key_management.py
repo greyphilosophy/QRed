@@ -44,6 +44,10 @@ class TestKeyGenerationImportAndSignatureVerification:
         # The evaluation starts one in-memory Wasm worker. Require zero network
         # requests in either build and no worker fetch in the ordinary build.
         evaluation = page.get_by_text("Evaluation only.", exact=False).count() > 0
+        if not evaluation:
+            # First installation can outlast networkidle. Scanner warm-up fetches the public verifier first.
+            page.wait_for_function(r"""() => performance.getEntriesByType("resource").some(
+                entry => /\/assets\/photoScan\.worker-[\w-]+\.js$/.test(entry.name))""")
         requests = []
         page.on("request", lambda request: requests.append(request))
         page.get_by_role("button", name="Generate key pair", exact=True).click()
