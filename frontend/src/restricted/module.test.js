@@ -7,10 +7,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { afterEach, expect, it, vi } from "vitest";
-import { assets, checkBytes } from "./assets.js";
+import { resources as moduleAssets, checkBytes } from "./assets.js";
 import { selectProfile } from "./profile.js";
 
 const read = name => readFileSync(new URL("../../" + name, import.meta.url));
+const assets = moduleAssets(false);
 const resources = {
   wasm: gunzipSync(read("vendor/go/qred.wasm.gz")),
   worker: Buffer.concat([read("vendor/go/wasm_exec.js"), Buffer.from("\n"), read("scripts/level1/worker.js")]),
@@ -68,6 +69,30 @@ it("blocks signing and private inputs before file reads, randomness or module re
   expect(text).not.toHaveBeenCalled();
   expect(getRandomValues).not.toHaveBeenCalled();
   expect(fetchResource).not.toHaveBeenCalled();
+});
+
+it.each(moduleAssets(true))("standard verification stops on damaged $kind without disabling normal signing", async pin => {
+  const code = { ...resources, wasm: gunzipSync(read("vendor/go/verify.wasm.gz")) };
+  const fetchResource = vi.fn(path => {
+    const asset = moduleAssets(true).find(item => item.path === path);
+    const bytes = new Uint8Array(code[asset.kind]);
+    if (asset.kind === pin.kind) bytes[0] ^= 1;
+    return new Response(bytes);
+  });
+  vi.stubGlobal("fetch", fetchResource);
+  const remove = vi.fn();
+  vi.stubGlobal("caches", { keys: async () => ["qred-v7", "unrelated"], open: async () => ({ delete: remove }) });
+  const module = await import("./module.js");
+  const issuance = await import("../localCrypto.js");
+  expect(fetchResource).not.toHaveBeenCalled();
+  const message = new Uint8Array([1, 2, 3]);
+  await expect(module.sha256(message)).rejects.toThrow(/QRed seal verification unavailable/);
+  expect(remove.mock.calls).toEqual([[pin.path]]);
+  const { publicKey, secretKey } = await issuance.keygenAsync();
+  const signature = await issuance.signAsync(message, secretKey);
+  await expect(issuance.verifyAsync(signature, message, publicKey)).resolves.toBe(true);
+  await expect(module.verifyAsync(signature, message, publicKey)).rejects.toThrow(/QRed seal verification unavailable/);
+  expect(fetchResource.mock.calls.map(([url]) => url)).toEqual(moduleAssets(true).map(asset => asset.path));
 });
 
 it.each(assets)("rejects changed or incomplete $kind before creating a worker and stays stopped", async pin => {

@@ -158,7 +158,10 @@ def test_stateless_account_cookie_handoff_and_offline_verification(
             restricted.wait_for_function("typeof window.recheck === 'function'", timeout=10000)
         context.set_offline(True)
         before_verification = len(requests)
+        before = page.evaluate("window.approved()")
         verified = page.evaluate("window.verifyOffline()")
+        pages = page.evaluate("window.approved()")
+        assert pages["verify"] == before["verify"] + 3 and pages["digest"] >= before["digest"] + 9
         assert all(result["status"] == "VALID" for result in verified)
         issuer = {"organization": "Example Accounts", "domain": "qred.test", "id": "https://qred.test"}
         assert all(result["account_issuer"] == issuer for result in verified)
@@ -167,6 +170,9 @@ def test_stateless_account_cookie_handoff_and_offline_verification(
                          "finalPages": 3, "hasAuthenticatedFile": True}
         changed = page.evaluate("window.verifyFileOffline(true)")
         assert changed["status"] == "invalid" and not changed["hasAuthenticatedFile"]
+        checked = page.evaluate("window.approved()")
+        assert checked["verify"] == pages["verify"] + 8 and checked["digest"] > pages["digest"]
+        assert all(checked[op] == 0 for op in ("generate", "derive", "sign"))
         for restricted in verifiers:
             # Verify real v4 signatures in an independent Go session with only the test build's pinned public key.
             result = restricted.evaluate("input => window.recheck(input)", page.evaluate("window.testRecords()"))

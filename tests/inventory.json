@@ -331,7 +331,7 @@
     {
       "path": "frontend/scripts/level1/check.py",
       "mode": "manual",
-      "purpose": "Offline signing, public verification and fault injection in the isolated evaluation, both app profiles and their locked builds."
+      "purpose": "Offline signing, default document verification and fault injection in the regular app, isolated evaluation and restricted profiles including locked builds."
     },
     {
       "path": "frontend/scripts/level1/distribution/check.py",
@@ -376,7 +376,7 @@
     {
       "path": "frontend/scripts/verificationImprovements/browserSmoke.mjs",
       "mode": "ci",
-      "purpose": "Standalone real Chromium worker, offline, and mobile UI smoke checks."
+      "purpose": "Real Chromium worker, pinned verification code, offline and mobile UI smoke checks."
     },
     {
       "path": "frontend/scripts/verificationImprovements/replayInk.mjs",

@@ -17,6 +17,7 @@ export async function bundle(out) {
   const worker = [renderer].flat().flatMap(result => result.output);
   assert.equal(worker.length, 1);
   const alias = [
+    { find: "#qred-verification", replacement: join(dir, "public.js") },
     { find: /^(?:\.\.?\/)+(?:localCrypto|signingKeys|mlDsa)\.js$/, replacement: join(dir, "public.js") },
     { find: "../pdf/loadPdfTools.js", replacement: join(dir, "pdf.js") },
   ];

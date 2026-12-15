@@ -1,7 +1,7 @@
 // Local-only browser test bridge. All providers, identities, codes and keys are synthetic.
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { assets, resources as moduleAssets } from "../frontend/src/restricted/assets.js";
+import { resources as moduleAssets } from "../frontend/src/restricted/assets.js";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -85,6 +85,8 @@ const client = await compile({ platform: "browser", plugins: [pins], external: [
     content, metadata: { pdf: true, ...(i ? { page_evidence: true } : {}), page_number: i + 1, page_count: 3, document_root: documentRoot }
   }));
   let seals, prepared, finalPdf;
+  import { moduleEvidence } from "./src/restricted/module.js";
+  window.approved = () => moduleEvidence().approvedRequestsIncludingStartup;
   window.testRecords = async () => ({
     pages: seals.map(record => record.seals), file: Array.from(new Uint8Array(await finalPdf.arrayBuffer())),
   });
@@ -171,6 +173,7 @@ const restricted = await compile({ platform: "browser", plugins: [pins], stdin: 
   };
 ` } });
 const read = name => readFileSync(resolve(frontend, name));
+const assets = moduleAssets(false);
 const verificationWasm = moduleAssets(true)[0];
 const resources = {
   verify: gunzipSync(read("vendor/go/verify.wasm.gz")),

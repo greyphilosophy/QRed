@@ -55,7 +55,7 @@ function validateParameters({ mode, pdfLength, originalPages, finalPages }) {
       !Number.isInteger(finalPages) || finalPages < originalPages || finalPages > MAX_FINAL_PDF_PAGES) throw new Error("Unsupported final PDF page counts");
 }
 
-export async function finalPdfRecordRoot(orderedSignatures, mode = 3) {
+export async function finalPdfRecordRoot(orderedSignatures, mode = 3, digest = sha256) {
   if (!Array.isArray(orderedSignatures) || !orderedSignatures.length || orderedSignatures.length > MAX_FINAL_PDF_ORIGINAL_PAGES) throw new Error("Missing ordered page signatures");
   const { signatureLength, revision } = finalPdfReceiptProfile(mode);
   const signatures = orderedSignatures.map(value => fixedBytes(value, signatureLength, "page signature"));
@@ -63,7 +63,7 @@ export async function finalPdfRecordRoot(orderedSignatures, mode = 3) {
   const count = new Uint8Array(4);
   new DataView(count.buffer).setUint32(0, signatures.length);
   const domain = utf8.encode(`QRed final PDF ordered page records v${revision}\0`);
-  return sha256(concatenate([domain, count, ...signatures]));
+  return digest(concatenate([domain, count, ...signatures]));
 }
 
 export function finalPdfReceiptHeader(parameters) {

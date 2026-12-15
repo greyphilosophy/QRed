@@ -3,6 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "description": "QRed Verifier - Web-based QR document verification",
+  "imports": {
+    "#qred-verification": {
+      "node": "./src/localCrypto.js",
+      "default": "./src/restricted/module.js"
+    }
+  },
   "scripts": {
     "postinstall": "patch-package --error-on-fail",
     "prestart": "patch-package --error-on-fail && node scripts/prepareCryptoAssets.mjs && node scripts/preparePdfAssets.mjs && node scripts/prepareOcrAssets.mjs",

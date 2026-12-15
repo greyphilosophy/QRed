@@ -7,6 +7,14 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { resources } from "../../src/restricted/assets.js";
+
+const [publicWasm] = resources(true);
+function checkVerifierResources(requests) {
+  const loaded = requests.map(request => request.path).filter(path => /\/ocr\/|traineddata|\.wasm$/.test(path));
+  assert.deepEqual([...new Set(loaded)], [publicWasm.path], "Expected only the pinned public verifier, without OCR or signing Wasm");
+}
+
 const args = {};
 for (let index = 2; index < process.argv.length; index += 2) {
   assert.ok(["--url", "--app-url", "--fixtures", "--output-dir", "--playwright", "--chromium", "--skip-qr", "--preflight-only"].includes(process.argv[index]));
@@ -159,7 +167,7 @@ async function checkProductionKeyEntry(viewport, reportKey) {
     assert.equal(await home.getByText("More options", { exact: true }).count(), 0);
     assert.equal(await home.getByRole("button", { name: "Return to document check", exact: true }).count(), 0);
     assert.equal(result.consoleErrors.length, 0); assert.equal(result.pageErrors.length, 0); assert.equal(result.externalRequests.length, 0);
-    assert.equal(result.requests.filter(request => /\/ocr\/|traineddata|\.wasm$/.test(request.path)).length, 0);
+    checkVerifierResources(result.requests);
     result.complete = true;
   } catch (error) {
     try { await screenshot(`${screenshotPrefix}-failure.png`, true, appPage); } catch { /* Preserve original failure. */ }
@@ -298,8 +306,7 @@ try {
   assert.ok(report.cleanup.workers.every(worker => worker.terminated && !worker.errors.length));
   assert.equal(report.externalRequests.length, 0);
   assert.equal(report.consoleErrors.length, 0); assert.equal(report.pageErrors.length, 0);
-  assert.equal(report.requests.filter(request => /\/ocr\/|traineddata|\.wasm$/.test(request.path)).length, 0,
-    "Smoke unexpectedly fetched an OCR model or WASM");
+  checkVerifierResources(report.requests);
   await checkProductionKeyEntry({ width: 390, height: 844 }, "productionUi");
   await checkProductionKeyEntry({ width: 320, height: 568 }, "compactProductionUi");
   report.complete = true;

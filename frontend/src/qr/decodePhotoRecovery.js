@@ -1,6 +1,7 @@
 import { createPhotoScan } from "./decodePhoto.js";
 import { PHOTO_SCAN_BUDGET_MS, photoScanTimeoutAction } from "./photoScanBudget.js";
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
+import { sha256 as verificationHash } from "#qred-verification";
 import { computeKeyId } from "../sealSignature.js";
 import trustedAuthorities from "../trustedAuthorities.json";
 import { createMultipartCandidateResolver, hasCompleteMultipartCandidate } from "./multipartCandidates.js";
@@ -22,7 +23,7 @@ function createAuthenticationCheck(publicKey) {
     if (record.version === "4") return Boolean(trustedAuthorities[record.key_id]);
     if (typeof publicKey !== "string" || !publicKey.trim()) return false;
     if (publicKeyId === undefined) {
-      try { publicKeyId = await computeKeyId(publicKey); } catch { publicKeyId = null; }
+      try { publicKeyId = await computeKeyId(publicKey, verificationHash); } catch { publicKeyId = null; }
     }
     return publicKeyId === record.key_id;
   };

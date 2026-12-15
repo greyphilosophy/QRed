@@ -13,7 +13,7 @@ import { sealingCheckpoint } from "./pdf/sealingProgress.js";
 import { attachFinalPdfReceipt } from "./pdf/finalPdfReceipt.js";
 import { signingKeyAlgorithm, withLocalSigner } from "./signingKeys.js";
 import { localSealVersion } from "./signatureProfile.js";
-import { verifyQRedSeals } from "./qredVerifier.js";
+import { checkCreatedPage } from "./qredVerifier.js";
 
 export async function qrPngBytes(value) {
   const tools = await loadPdfTools();
@@ -75,7 +75,7 @@ async function preparePageSealing(options) {
       const results = signed.map(item => item.value);
       const signingPublicKey = attested ? attestations[0].public_key : signer.publicKey;
       const authorities = attested ? { [results[0].key_id]: signingPublicKey } : undefined;
-      const verifiedPages = await Promise.all(results.map(result => verifyQRedSeals(result.seals, signingPublicKey, authorities)));
+      const verifiedPages = await Promise.all(results.map(result => checkCreatedPage(result.seals, signingPublicKey, authorities)));
       progress.signal?.throwIfAborted();
       return { results, plans, signingPublicKey, verifiedPages };
     },

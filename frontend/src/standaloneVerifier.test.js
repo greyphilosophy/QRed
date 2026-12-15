@@ -74,7 +74,7 @@ function loadStandalone(overrides = {}) {
     terminate() { this.stopped = true; }
   });
   const bindings = {
-    restricted, localEvaluation, mlDsaRestriction, isLocalSealVersion, rememberedKeyFor, isHealthCardScan, isCredentialText, isMdocEngagement, isPaperPdf, isMdocFile, isHealthCardFile,
+    onModuleFailure: vi.fn(), restricted, localEvaluation, mlDsaRestriction, isLocalSealVersion, rememberedKeyFor, isHealthCardScan, isCredentialText, isMdocEngagement, isPaperPdf, isMdocFile, isHealthCardFile,
     authProvider, startCameraSession, observePageScanGuide, createLiveScanWorker, readVerificationKeyFile, createVerificationSession, collectionProgressMessage, createPdfFileCheck, ...verifier, decodeQRedSeal: verifier.decodeSeal,
     preparePhotoScanner: vi.fn(), scanPhotoInWorker, readCameraFrame, captureCameraPhoto, readCameraPhotoFile, cameraPhotoFailure, pauseAfterCapture, cameraFrameDiagnostic, cameraCaptureFeedback, cameraCaptureContext, downloadCameraPhoto,
     createScanPhotoCollection: callback => createScanPhotoCollection(callback, async () => new Blob(["frame"], { type: "image/png" })),

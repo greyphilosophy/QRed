@@ -1,4 +1,5 @@
 import { token } from "../registry/identifiers.js";
+import { sha256 } from "#qred-verification";
 import { matchesFingerprint } from "./keyReference.js";
 import { lookupIdentifier, planLookup, planNativeLookup, samePlan } from "./providers.js";
 
@@ -43,7 +44,7 @@ export async function selectPublishedKey(reference, keys, approved, snapshot) {
     if (key.algorithm !== reference.algorithm || typeof key.id !== "string" || !key.publicKey) continue;
     if (!key.id.startsWith(owner + "#") || !token(key.id.slice(owner.length + 1))) continue;
     if (plan.keyId && key.id !== plan.keyId) continue;
-    if (reference.fingerprint !== null && !await matchesFingerprint(reference, key.publicKey)) continue;
+    if (reference.fingerprint !== null && !await matchesFingerprint(reference, key.publicKey, sha256)) continue;
     if (match || knownKey(snapshot, key.id, key.publicKey)) return;
     const source = { id: key.id, provider: plan.provider, host: plan.host };
     if (plan.accountId) source.account = plan.username;

@@ -32,11 +32,13 @@ of a revoked authority key.
 
 ## Restricted verification and signing boundary
 
-The [restricted browser session](BROWSER_CRYPTO.md#restricted-session-in-the-app)
-checks existing v4 signatures with its installed authority key, including
+The ordinary browser verifier and the
+[restricted browser session](BROWSER_CRYPTO.md#restricted-session-in-the-app)
+use Go to check existing v4 signatures with the installed authority key, including
 the signed identity and timestamp, page commitments and exact PDF receipt.
-A file, caller-supplied key map or registry entry cannot authorize an
-account signer. A valid signature establishes what the authority signed.
+The browser interface never takes an account authority key from the
+document, a user-selected key file or the issuer registry. Restricted
+sessions also ignore caller-supplied key maps. A valid signature establishes what the authority signed.
 It gives no evidence about which cryptographic module issued the signature.
 
 The current [Worker](../frontend/worker/accountAuth.js) imports the authority

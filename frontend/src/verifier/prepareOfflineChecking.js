@@ -1,5 +1,5 @@
-import { profile, restricted, verificationOnly } from "../restricted/profile.js";
-import { assets, checkBytes } from "../restricted/assets.js";
+import { profile, restricted } from "../restricted/profile.js";
+import { assets, checkBytes, discardCached } from "../restricted/assets.js";
 import { loadPdfTools } from "../pdf/loadPdfTools.js";
 import { version as pdfVersion } from "pdfjs-dist/package.json";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
@@ -9,14 +9,6 @@ const MAX_ASSETS = 256, MAX_BYTES = 16 * 1024 * 1024, MAX_MANIFEST_BYTES = 64 * 
 const assetPath = /^(?:cmaps\/[A-Za-z0-9_-]+\.bcmap|standard_fonts\/[A-Za-z0-9_-]+\.(?:pfb|ttf)|wasm\/[A-Za-z0-9_-]+\.(?:js|wasm))$/;
 const sha256 = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
   byte => byte.toString(16).padStart(2, "0")).join("");
-
-async function discardCached(url) {
-  // The only callers use fixed worker/manifest URLs or the checked public list.
-  // Keep all other application storage and cached resources intact.
-  for (const name of await caches.keys()) if (/^qred-v\d+$/.test(name)) {
-    await (await caches.open(name)).delete(url);
-  }
-}
 
 async function boundedBody(response, limit) {
   if (Number(response.headers.get("content-length")) > limit) {
@@ -150,19 +142,18 @@ async function prepareApp(signal) {
   const entries = main ? new Set([path, "/", "/app/"]) : new Set([path]);
   if (restricted) {
     for (const entry of [...entries]) entries.add(entry + "?crypto=" + profile);
-
-    await Promise.all(assets.map(async pin => {
-      const data = await publicBytes(pin.path, signal, pin.bytes);
-      try { await checkBytes(data, pin); }
-      catch (error) { await discardCached(pin.path); throw error; }
-    }));
   }
+  await Promise.all(assets.map(async pin => {
+    const data = await publicBytes(pin.path, signal, pin.bytes);
+    try { await checkBytes(data, pin); }
+    catch (error) { await discardCached(pin.path); throw error; }
+  }));
   const failure = "Could not save this version of QRed. Reload while online and try again.";
   for (const name of await caches.keys()) {
     if (!/^qred-v\d+$/.test(name)) continue;
     const cache = await caches.open(name);
     if (!await cache.match(files[0])) continue;
-    if (main && verificationOnly) {
+    if (main) {
       try { await cacheAppManifest(cache, signal); }
       catch { signal.throwIfAborted(); }
     }

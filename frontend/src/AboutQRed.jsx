@@ -1,4 +1,3 @@
-import { localEvaluation } from "./localCrypto.js";
 import { RestrictedMode } from "./restricted/RestrictedMode.jsx";
 import { restricted } from "./restricted/profile.js";
 import { RememberedKeys } from "./personal/RememberedKeys.jsx";
@@ -17,7 +16,7 @@ export function AboutQRed({ onPrepareOffline, onRequestWallet, hasCheck }) {
       <p>Anyone who receives a document with these codes can use QRed to compare its text with the recorded version. This can help reveal a changed date, name, or amount.</p>
     </section>
     <div className="qred-about-details">
-      {(!localEvaluation || restricted) && <RestrictedMode />}
+      {restricted && <RestrictedMode />}
       <details><summary>Understanding the result</summary>
         <p>An exact sealed PDF result means the file matches the version issued with a trusted signing key. No text review is needed for that file.</p>
         <p>QRed may ask you to review differences because reading text from a photograph is not always accurate.</p>

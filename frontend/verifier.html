@@ -456,11 +456,18 @@
     import { createVerificationSession, collectionProgressMessage } from "./src/verifier/verificationSession.js";
     import { createPdfFileCheck } from "./src/verifier/pdfFileCheck.js";
 
+    import { onModuleFailure, unavailableMessage } from "./src/restricted/failure.js";
     import { profile, restricted } from "./src/restricted/profile.js";
 
     if (restricted) {
       location.replace("/?crypto=" + profile + "#/check");
     } else {
+    onModuleFailure(() => {
+      const notice = document.createElement("p");
+      notice.setAttribute("role", "alert");
+      notice.textContent = unavailableMessage;
+      document.querySelector("header").append(notice);
+    });
     if (mlDsaRestriction) {
       const notice = document.createElement("p");
       notice.textContent = mlDsaRestriction;

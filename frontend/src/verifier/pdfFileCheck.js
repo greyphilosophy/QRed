@@ -160,6 +160,7 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
 }
 
 export function pdfReceiptNotice(status) {
+  if (status === "unavailable") return "QRed could not check this PDF’s signatures. Reload QRed while online and try again.";
   if (status === "absent") return "This PDF has no exact-file proof. Its seals and printed page are checked below.";
   if (status === "unsupported") return "Exact-file verification is not supported for this PDF. Its seals and printed page are checked below.";
   if (status === "untrusted") return "The selected trusted key does not authenticate this PDF’s exact-file proof. Open the issuer’s public key to check it.";

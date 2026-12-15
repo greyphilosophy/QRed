@@ -104,6 +104,7 @@ def test_exact_pdf_skips_ocr_and_replacement_cannot_inherit_success(browser, tmp
                                   is_mobile=True, has_touch=True)
     guard = OfflineNetworkGuard(context)
     page = context.new_page()
+    page.add_init_script(path=Path(__file__).resolve().parents[1] / "frontend/scripts/level1/observer.js")
     errors, observations = [], {"route": route, "layout": data["layout"]}
     page.on("pageerror", lambda error: errors.append(str(error)))
     try:
@@ -122,6 +123,11 @@ def test_exact_pdf_skips_ocr_and_replacement_cannot_inherit_success(browser, tmp
 
         file_input.set_input_files(data["sealed"])
         expect(exact).to_have_attribute("data-status", "matched", timeout=90000)
+        # Three startup hashes and two verification vectors alone cannot prove
+        # that the page signature and the separate PDF receipt used Go.
+        operations = page.evaluate("counts")
+        assert operations["verify"] >= 4 and operations["digest"] > 3, operations
+        assert not any(operations[op] for op in ("generate", "derive", "sign"))
         expect(exact.get_by_role("heading", name="Exact sealed PDF — unchanged", exact=True)).to_be_visible()
         expect(exact.get_by_role("region", name="Signer information", exact=True)).to_contain_text(data["result"]["key_id"])
         expect(page.get_by_role("button", name="Continue to page review", exact=True)).to_have_count(0)

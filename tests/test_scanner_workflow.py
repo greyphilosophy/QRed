@@ -344,6 +344,7 @@ def test_full_printed_page_guidance_capture_and_verification(browser, workflow_f
     try:
         context.route("**/api/keys/default", lambda route: route.fulfill(json={"public_key": PUBLIC_KEY}))
         page = context.new_page()
+        page.add_init_script(path=Path(__file__).resolve().parents[1] / "frontend/scripts/level1/observer.js")
         page.goto(os.environ.get("QRED_BASE_URL", "http://localhost:3000") + path, wait_until="networkidle")
         if path != "/":
             page.locator("#publicKeyFileInput").set_input_files({
@@ -392,6 +393,9 @@ def test_full_printed_page_guidance_capture_and_verification(browser, workflow_f
         # No Capture now click, file picker, seal injection, or decoded result.
         expect(page.get_by_role("region", name="Signer information", exact=True)).to_be_visible(timeout=15000)
         authenticated = time.monotonic()
+        operations = page.evaluate("counts")
+        assert operations["verify"] > 2 and operations["digest"] > 3, operations
+        assert not any(operations[op] for op in ("generate", "derive", "sign"))
         continue_to_page_review(page)
         review = page.get_by_role("region", name="Review Page 1 of 1", exact=True)
         expect(review).to_be_visible(timeout=15000)

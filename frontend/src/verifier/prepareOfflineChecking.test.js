@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { assets } from "../restricted/assets.js";
 import { createHash, webcrypto } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { version } from "pdfjs-dist/package.json";
@@ -19,6 +22,11 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 const body = new TextEncoder().encode("public PDF resource"), base = `/pdfjs/${version}/`;
 const entry = path => ({ path, bytes: body.length, sha256: createHash("sha256").update(body).digest("hex") });
 const files = [entry("cmaps/UniJIS-UTF16-H.bcmap"), entry("standard_fonts/FoxitSymbol.pfb"), entry("wasm/openjpeg.wasm")];
+const read = path => readFileSync(new URL("../../" + path, import.meta.url));
+const publicCode = new Map([
+  [assets[0].path, gunzipSync(read("vendor/go/verify.wasm.gz"))],
+  [assets[1].path, new Blob([read("vendor/go/wasm_exec.js"), "\n", read("scripts/level1/worker.js")])],
+]);
 let worker, fetch, cached;
 function response(bytes = body) { return new Response(bytes, { headers: { "content-type": "application/octet-stream" } }); }
 function manifest(entries = files) { return response(JSON.stringify({ version, files: entries })); }
@@ -173,6 +181,7 @@ it.each(["different revision", "missing script", "invalid path"])("rejects incom
   const put = vi.fn();
   caches.open.mockResolvedValue({ match: async url => cached.get(url)?.clone(), put, delete: vi.fn() });
   fetch.mockImplementation(async url => {
+    if (publicCode.has(url)) return response(publicCode.get(url));
     if (url === "/verify.htm") return new Response(`<meta name="qred-offline" content="${html}">`, { headers: { "content-type": "text/html" } });
     if (url === asset && failure === "missing script") return new Response("not found", { status: 404 });
     return url.endsWith("offline.json") ? manifest() : response();
@@ -191,6 +200,7 @@ it.each(["/", "/app/"])("prepares both main routes from one public page at %s", 
   const put = vi.fn(async (url, page) => cached.set(url, page));
   caches.open.mockResolvedValue({ match: async url => cached.get(url)?.clone(), put, delete: vi.fn() });
   fetch.mockImplementation(async url => {
+    if (publicCode.has(url)) return response(publicCode.get(url));
     if (url === path) return new Response(html, { headers: { "content-type": "text/html" } });
     if (url === asset || url === pdfWorkerUrl || url === photoWorkerUrl || url.startsWith(base)) {
       return url.endsWith("offline.json") ? manifest() : response();
@@ -198,6 +208,7 @@ it.each(["/", "/app/"])("prepares both main routes from one public page at %s", 
     throw new Error("Unexpected request for a second page");
   });
   await prepareOfflineChecking();
+  for (const pin of assets) expect(cached.has(pin.path)).toBe(true);
   expect(fetch).toHaveBeenCalledWith(path, expect.objectContaining({ cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" }));
   for (const entry of ["/", "/app/"]) expect(await cached.get(entry).clone().text()).toBe(html);
   expect(put.mock.calls.map(([url]) => url).sort()).toEqual(["/", "/app/"]);
