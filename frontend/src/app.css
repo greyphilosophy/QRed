@@ -171,6 +171,13 @@
   padding: 1.5rem;
   font: 1.05rem/1.6 system-ui, sans-serif;
 }
+.qred-verification-error {
+  padding: .75rem 1rem;
+  border-radius: .65rem;
+  background: #fff1d6;
+  color: #713b06;
+  line-height: 1.5;
+}
 .qred-crypto-banner {
   display: flex;
   align-items: center;

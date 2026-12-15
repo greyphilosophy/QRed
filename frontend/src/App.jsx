@@ -1,5 +1,6 @@
 import { restricted, verificationOnly } from "./restricted/profile.js";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { moduleFailed, onModuleFailure, unavailableMessage } from "./restricted/failure.js";
 import { mlDsaRestriction } from "./mlDsa.js";
 import { QrScanner } from "./QrScanner.jsx";
 import { PdfSealForm } from "./PdfSealForm.jsx";
@@ -34,6 +35,7 @@ export function BuildVersion({ commit = import.meta.env.QRED_BUILD_ID,
 
 function App() {
   const { route, navigate, back, review } = useAppNavigation();
+  const verificationUnavailable = useSyncExternalStore(onModuleFailure, moduleFailed);
   const [visitedSeal, setVisitedSeal] = useState(route === "seal");
   const [sealingBusy, setSealingBusy] = useState(false);
   const [mobile] = useState(isMobileDevice);
@@ -122,6 +124,7 @@ function App() {
       {restricted ? <p role="status" className="qred-crypto-banner">{verificationOnly ? "Verification only · Ed25519 and SHA-256 · Evaluation" : "Restricted · Ed25519 and SHA-256 · Evaluation only"}
         <button type="button" onClick={() => navigate("about")}>Module details</button></p> :
         mlDsaRestriction && <p role="status">{mlDsaRestriction}</p>}
+      {verificationUnavailable && !restricted && route !== "seal" && <p role="alert" className="qred-verification-error">{unavailableMessage}</p>}
       {route !== "home" && <button type="button" className="qred-back" onClick={back}><AppIcon name="back" />Back</button>}
 
       <section data-qred-view="home" hidden={route !== "home"} className="qred-home">

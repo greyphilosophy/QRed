@@ -22,7 +22,7 @@ export function credentialKeyReference({ issuer, keyId, publicKeyMultibase }) {
   };
 }
 
-export async function matchesFingerprint(reference, publicKey) {
-  if (reference.format === "qred") return await computeKeyId(publicKey) === reference.fingerprint;
+export async function matchesFingerprint(reference, publicKey, digest) {
+  if (reference.format === "qred") return await computeKeyId(publicKey, digest) === reference.fingerprint;
   return reference.format === "w3c" && reference.fingerprint === publicKey;
 }

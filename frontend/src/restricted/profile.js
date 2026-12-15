@@ -17,5 +17,6 @@ export function selectProfile(setting, query, worker = false) {
 export const locked = setting === "restricted" || setting === "verify";
 export const profile = selectProfile(setting, globalThis.location?.search, worker);
 export const verificationOnly = profile === "verify";
+export const publicModule = profile === "standard" || verificationOnly;
 export const workerName = verificationOnly ? verifyWorker : restrictedWorker;
 export const restricted = profile !== "standard";

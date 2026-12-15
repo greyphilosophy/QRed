@@ -254,12 +254,24 @@ are independent of this evaluation.
 
 ### Restricted session in the app
 
-Save work before switching. Open **About → Restricted cryptography**.
+Camera, File and the standalone browser verifier use the public Go caller
+automatically. The app caches its worker and Wasm for offline use. Each
+verification context starts the module on its first supported operation.
+It checks the release digests, startup vectors and service indicators.
+A failed check stops that provider until reload. It cannot authorize a
+fallback or establish whether a document changed.
 
-| Choice | Tab URL | Go caller |
+| Entry | Verification | Other operations |
 | --- | --- | --- |
-| **Start verification only** | `?crypto=verify` | Ed25519 verification and SHA-256. No signing, key creation or derivation. |
-| **Start restricted session** | `?crypto=restricted` | Also permits local Ed25519 signing with disposable test keys. |
+| Ordinary app | Ed25519 QRed signatures and SHA-256 document checks use Go. | Keep ordinary signing, account issuance, other credential formats, saved keys, registry sync and optional online key lookup. |
+| `?crypto=verify` | Evaluate the public caller with installed trust pins. | Disable signing, key creation and derivation. |
+| `?crypto=restricted` | Evaluate the combined caller with installed trust pins. | Also permit local Ed25519 signing with disposable test keys. |
+
+Use a separate tab for either evaluation URL. The ordinary interface has
+no mode selector. The evaluations restrict issuer sources and services so
+an operator can collect evidence for a defined scope. The ordinary app
+does not use the Go caller for key generation, issuance self-checks or
+ML-DSA signatures. Node tools use their existing independent provider.
 
 The verification-only path uses the same checks on every device. It
 requires a secure context, WebAssembly, workers and Web Crypto. Service
@@ -272,10 +284,17 @@ After the known-answer tests, the module rechecks both asset hashes.
 The session stops on missing evidence. Verifiers need no signing entropy
 source. The Go runtime may still require browser randomness during startup.
 
-Use
-**Module details** to inspect the version and release digest or leave the
-session. The ordinary app does not fetch the Go assets on startup.
-A newly opened tab or installed app can start in standard mode.
+For testing, open `/?crypto=verify` or `/?crypto=restricted` and confirm the
+evaluation banner. Use fictional documents and disposable keys. Saved
+private keys are unencrypted. **Module details** shows the version, release
+digest and issuer list status. **Deployment evidence → Save evidence report**
+saves an unsigned JSON report. Review it before sharing. Only the signing
+evaluation includes checklist responses. Save your work before leaving.
+
+The [single-file offline verifier](#single-file-offline-verifier) checks
+a PDF receipt without checking its page seals. The [managed browser review](#operator-procedure-and-recovery)
+checks both. Follow the [offline release workflow](#offline-release-workflow)
+to authenticate the launcher. Keep release keys off the verification device.
 
 For a verification-only installation, set
 `VITE_QRED_CRYPTO_PROFILE=verify` at build time. This excludes the

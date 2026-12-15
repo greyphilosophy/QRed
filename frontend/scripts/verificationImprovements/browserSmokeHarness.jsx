@@ -9,6 +9,7 @@ import { comparePageReading } from "../../src/verifier/photoReading.js";
 import { createPhotoOcrReader } from "../../src/verifier/photoOcr.js";
 import { createReviewItems } from "../../src/verifier/reviewFindings.js";
 import { preparePhotoScanner, scanPhotoInWorker } from "../../src/qr/photoScanClient.js";
+import { assets, checkBytes } from "../../src/restricted/assets.js";
 import { verifyQRedSeals } from "../../src/qredVerifier.js";
 import { qrPayloadBytes } from "../../src/sealFormat.js";
 import "../../src/app.css";
@@ -37,6 +38,11 @@ window.Worker = class ObservedWorker extends NativeWorker {
   }
   postMessage(message, transfer) {
     const record = { type: message?.type || "scan", keys: Object.keys(message || {}).sort() };
+    if (this.record.url.startsWith("blob:")) {
+      assert(message.source instanceof ArrayBuffer && message.source.byteLength === assets[0].bytes &&
+        ["digest", "verify"].includes(message.request?.op), "Unexpected local worker operation");
+      record.type = message.request.op;
+    }
     if (message?.type === "start") {
       record.planKeys = Object.keys(message.plan || {}).sort();
       record.observationKeys = [...new Set((message.plan?.observations || []).flatMap(Object.keys))].sort();
@@ -262,7 +268,18 @@ async function warmOffline() {
   }), 10000, "Service worker did not control the tab");
   assert(await prepareInkDiscovery(), "Ink worker warm failed");
   await within(preparePhotoScanner(), 10000, "Photo scanner warm did not finish");
-  const workerUrls = [...new Set(workers.map(worker => new URL(worker.url, location.href).href))];
+  const workerUrls = new Set();
+  for (const worker of workers) {
+    if (worker.url.startsWith("blob:")) {
+      assert(worker.messages.length === 1 && ["digest", "verify"].includes(worker.messages[0].type),
+        "Only single-use verification workers may have temporary URLs");
+    } else workerUrls.add(new URL(worker.url, location.href).href);
+  }
+  for (const asset of assets) {
+    const response = await caches.match(asset.path);
+    assert(response?.ok, "Missing cached verification resource");
+    await checkBytes(new Uint8Array(await response.arrayBuffer()), asset);
+  }
   const cached = [];
   for (const url of workerUrls) {
     let found;

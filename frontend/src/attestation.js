@@ -9,7 +9,7 @@ const COMMITMENT_DOMAIN = new TextEncoder().encode("QRed page commitment v2\0");
 const SIGNATURE_DOMAIN = new TextEncoder().encode("QRed Google document attestation v1\0");
 const ACCOUNT_SIGNATURE_DOMAIN = new TextEncoder().encode("QRed account document attestation v1\0");
 
-export async function pageCommitment(metadata, content) {
+export async function pageCommitment(metadata, content, { digest = sha256 } = {}) {
   // The server receives this deterministic SHA-256 commitment, but never
   // receives the page text, visual evidence, or raw complete-document root.
   // Because it is not salted, a server operator could test guessed content
@@ -18,7 +18,7 @@ export async function pageCommitment(metadata, content) {
   const context = encodeMetadata({ ...metadata, version: "4", timestamp: "1970-01-01T00:00:00.000Z", key_id: "0000000000000000" });
   // The QRS4 context starts its optional page index/count/root at byte 15.
   // Dropping bytes 1..14 removes ONLY the server-issued timestamp/key ID.
-  return sha256(concatenate([COMMITMENT_DOMAIN, context.subarray(0, 1), context.subarray(15), signedContentBytes(content)]));
+  return digest(concatenate([COMMITMENT_DOMAIN, context.subarray(0, 1), context.subarray(15), signedContentBytes(content)]));
 }
 
 export function attestationMessage({ timestamp, key_id, identity }, commitment) {

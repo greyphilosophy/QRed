@@ -340,6 +340,13 @@ path remains. Unknown QR content can still be displayed without being verified.
 
 ## Verification coverage
 
+Both browser verifiers use the [Go verification caller](BROWSER_CRYPTO.md#restricted-session-in-the-app)
+by default for v3 and v4 Ed25519 signatures, including records in v5
+bundles. SHA-256 checks cover multipart records, key identifiers,
+account commitments, page hashes and exact PDF receipts. A matched
+Ed25519 receipt also requires the ordered page hashes to reproduce the
+signed document root. This does not change the wire format.
+
 The [offline evaluation](BROWSER_CRYPTO.md#single-file-offline-verifier)
 limits its checks to public Ed25519 and SHA-256 services. It accepts existing
 v3 records and v5 bundles containing v3 records without changing their format.

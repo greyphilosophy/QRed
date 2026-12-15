@@ -44,7 +44,8 @@ for (const [file, expected] of Object.entries(runtime)) {
 }
 const bundle = await build({
   root: frontend, configFile: false, publicDir: false, define: { "import.meta.env.QRED_X64": JSON.stringify(x64) },
-  resolve: { alias: [{ find: /^\.\.?\/(?:localCrypto|mlDsa)\.js$/, replacement: join(dir, "provider.js") }] },
+  resolve: { alias: [{ find: "#qred-verification", replacement: join(dir, "provider.js") },
+    { find: /^\.\.?\/(?:localCrypto|mlDsa)\.js$/, replacement: join(dir, "provider.js") }] },
   build: { outDir: site, emptyOutDir: true, lib: {
     entry: join(dir, "exercise.js"), name: "QRedExperiment", formats: ["iife"], fileName: () => "exercise.js",
   } },

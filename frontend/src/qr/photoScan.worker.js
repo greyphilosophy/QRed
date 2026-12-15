@@ -1,5 +1,5 @@
 import { restricted, verificationOnly } from "../restricted/profile.js";
-import { onModuleFailure } from "../restricted/failure.js";
+import { onModuleFailure, unavailableMessage } from "../restricted/failure.js";
 import { startModule } from "../restricted/module.js";
 import { qrFrameAction } from "./decodePhoto.js";
 import { decodePhotoWithRecovery } from "./decodePhotoRecovery.js";
@@ -11,8 +11,8 @@ import { scanStageDiagnostic } from "./photoScanDiagnostics.js";
 // A camera session submits one frame at a time. Quality-approved captures
 // finish all recovery on that photo; ordinary live scanning stays bounded.
 let scanQrFrame;
-const moduleFailed = () => self.postMessage({ moduleFailed: true, error: "Restricted scanner unavailable." });
-if (restricted) onModuleFailure(moduleFailed);
+const moduleFailed = () => self.postMessage({ moduleFailed: true, error: restricted ? "Restricted scanner unavailable." : unavailableMessage });
+onModuleFailure(moduleFailed);
 const captureGate = createPageCaptureGate();
 self.onmessage = async ({ data: { restricted: requested = false, verificationOnly: publicOnly = false, image, returnPayload, publicKey, live = false, requirePageQuality = false, captureOnly = false, sealOnly = false, frameTime, prepareReading = false } }) => {
   try {

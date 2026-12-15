@@ -73,13 +73,19 @@ def start(browser, url, verify=False):
 def check_app_startup(browser, url):
     context = browser.new_context()
     page = context.new_page()
+    page.add_init_script(OBSERVER)
     page.goto(url, wait_until="networkidle")
     if not LOCKED:
-        assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('qred-go-'))")
+        wait_for_offline_resources(page, photo=True)
+        public = json.loads((ROOT / "frontend/src/restricted/verification.json").read_text())["wasm"]["sha256"]
+        cached = page.evaluate("""async () => (await Promise.all((await caches.keys()).map(async name =>
+            (await (await caches.open(name)).keys()).map(req => new URL(req.url).pathname)))).flat()""")
+        assert [path for path in cached if "qred-go-" in path and path.endswith(".wasm")] == [f"/assets/qred-go-{public}.wasm"]
+        assert not any(page.evaluate("counts").values())
         page.get_by_role("button", name="About QRed").click()
-        page.get_by_text("Restricted cryptography", exact=True).click()
-        expect(page.get_by_role("link", name="Start verification only")).to_have_attribute("href", "/?crypto=verify#/")
-        page.get_by_role("link", name="Start restricted session").click()
+        expect(page.get_by_text("Restricted cryptography", exact=True)).to_have_count(0)
+        expect(page.locator('a[href*="crypto="]')).to_have_count(0)
+        page.goto(url + "/?crypto=restricted")
     expect(page.get_by_role("button", name="Module details")).to_be_visible()
     page.get_by_role("button", name="Module details").click()
     switch = page.get_by_role("link", name="Return to standard QRed")
@@ -240,6 +246,59 @@ def offline(browser, url, tmp):
                      "page-seal.txt": ("\n".join(result["seals"]) + "\n").encode()}
 
 
+def check_default(browser, url, examples):
+    context = browser.new_context()
+    guard = OfflineNetworkGuard(context, url, build=SITE)
+    page = context.new_page()
+    page.add_init_script(OBSERVER)
+    page.goto(url, wait_until="networkidle")
+    prepare_text_for_offline(page)
+    wait_for_offline_resources(page, pdf=True, photo=True)
+    context.set_offline(True)
+    page.reload(wait_until="networkidle")
+    guard.block()
+    expect(page.get_by_role("button", name="File", exact=True)).to_be_visible()
+    expect(page.locator(".qred-crypto-banner")).to_have_count(0)
+    mark = page.get_by_role("button", name="QRed home").locator("img")
+    assert mark.get_attribute("src").startswith("data:image/svg+xml,")
+    assert not any(page.evaluate("counts").values())
+    sealed = examples / "example.pdf"
+    checked = check_receipt(page, sealed, examples / "public-key.txt")
+    assert checked["verify"] >= 4 and checked["digest"] > 3, checked
+    assert not any(checked[op] for op in ("generate", "derive", "sign"))
+
+    # An otherwise valid signature must never succeed through another
+    # provider if the module's service indicator is absent.
+    page.evaluate("window.fault = 'verify-indicator'")
+    pdf = page.get_by_label("Open PDF to verify", exact=True)
+    proof = page.get_by_role("region", name="PDF file verification", exact=True)
+    pdf.set_input_files(sealed)
+    expect(page.get_by_role("alert").filter(has_text="QRed seal verification unavailable")).to_be_visible(timeout=60000)
+    expect(proof).to_have_attribute("data-status", "unavailable", timeout=60000)
+    assert page.evaluate("faults === 1")
+    page.evaluate("window.fault = null")
+    pdf.set_input_files({"name": "retry.pdf", "mimeType": "application/pdf", "buffer": sealed.read_bytes()})
+    expect(proof).to_have_attribute("data-status", "unavailable", timeout=60000)
+    expect(proof.get_by_text("Exact sealed PDF — unchanged")).to_have_count(0)
+    show_sealer(page)
+    page.get_by_role("button", name="Private key (offline)", exact=True).click()
+    expect(page.locator('optgroup[label="Post-quantum"]')).to_be_enabled()
+    page.get_by_role("button", name="Generate key pair", exact=True).click()
+    expect(page.locator("#signing-key-status")).to_contain_text("Key pair generated.")
+    expect(page.get_by_text("QRed seal verification unavailable", exact=False)).not_to_be_visible()
+    # Exercise both page and final-receipt self-checks after the public verifier stopped.
+    with TemporaryDirectory() as tmp:
+        source = Path(tmp) / "fictional.pdf"
+        make_simple_pdf(str(source))
+        page.get_by_label("Open PDF", exact=True).set_input_files(source)
+        choose_layout(page, "legal-footer")
+        saved, result = stamp_and_save(page, source, Path(tmp) / "sealed.pdf")
+        assert result["version"] == "3" and b"%QRED-FINAL-PDF-1 " in saved.read_bytes()
+    assert not any(page.evaluate("counts")[op] for op in ("generate", "derive", "sign"))
+    guard.assert_quiet()
+    context.close()
+
+
 def check_verification(browser, url, examples):
     check_corruption(browser, url, "verify")
     for fault in ("generate", "derive", "sign", "verify-indicator", "positive", "binary"):
@@ -355,6 +414,7 @@ def main():
                     fixtures.mkdir(exist_ok=True)
                     for name, contents in examples.items():
                         (fixtures / name).write_bytes(contents)
+                    check_default(browser, url, fixtures)
                     package["verificationOnly"] = check_verification(browser, url, fixtures)
                 report.write_text(json.dumps(package, indent=2) + "\n")
                 print(f"Restricted app passed in Chromium {browser.version}. Operations through first match: {counts}")

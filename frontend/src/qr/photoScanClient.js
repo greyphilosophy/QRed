@@ -1,4 +1,5 @@
 import { restricted, verificationOnly, workerName } from "../restricted/profile.js";
+import { cacheVerificationCode } from "../restricted/module.js";
 import { stopModule } from "../restricted/failure.js";
 import workerUrl from "./photoScan.worker.js?worker&url";
 import { PHOTO_SCAN_BUDGET_MS, photoScanTimeoutAction } from "./photoScanBudget.js";
@@ -23,6 +24,7 @@ export function preparePhotoScanner() {
       navigator.serviceWorker.addEventListener("controllerchange", controlled);
       controlled();
     });
+    if (!restricted) await cacheVerificationCode();
     const response = await fetch(workerUrl);
     if (!response.ok) throw new Error("Photo scanner could not be prepared for offline use.");
     await response.arrayBuffer();
@@ -47,7 +49,7 @@ function runPhotoWorker(image, { signal, onStage, ...request }) {
     signal?.addEventListener("abort", abort, { once: true });
     worker.onmessage = ({ data }) => {
       if (finished) return;
-      if (restricted && data.moduleFailed) stopModule();
+      if (data.moduleFailed) stopModule();
       if (data.scanStage) {
         const next = scanStageDiagnostic(data.scanStage);
         if (next) {
@@ -116,7 +118,7 @@ export function createLiveScanWorker({ onResult, onError, publicKey, getPublicKe
           worker = current;
           current.onmessage = ({ data }) => {
             if (worker !== current || stopped || !busy) return;
-            if (restricted && data.moduleFailed) stopModule();
+            if (data.moduleFailed) stopModule();
             if (data.error) { fail(current, new Error(data.error)); return; }
             if (data.scanStage) {
               const next = scanStageDiagnostic(data.scanStage);

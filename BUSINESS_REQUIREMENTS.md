@@ -67,6 +67,14 @@ Stop the operation on failure. Never cache random bytes for a later request,
 retry with a different provider or switch to deterministic signing on failure.
 Verification with a public key must remain independent of signing randomness.
 
+Use the verification-only Go module automatically in Camera, File and the
+standalone browser verifier for Ed25519 QRed signatures and SHA-256
+document checks. Cache its public code for offline use. Check its integrity,
+startup tests and service indicators. Report an unavailable check if it
+fails and never retry that operation with another provider. Keep ordinary
+sealing, saved keys, registry access and optional lookups available.
+Keep evaluation switches out of the ordinary interface.
+
 Offer an explicit [restricted browser session](docs/BROWSER_CRYPTO.md#restricted-session-in-the-app)
 for local Ed25519 seals, offline verification of account signatures and
 SHA-256. Accept account signatures only under the installed authority pins.

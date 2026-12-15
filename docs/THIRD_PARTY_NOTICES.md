@@ -17,7 +17,7 @@ No QRed license terms are changed.
 ## Go browser module
 
 The browser build copies the [Go, x/crypto and x/sys notices](../frontend/vendor/go/NOTICE.txt)
-to `/GO-NOTICES.txt` alongside the restricted session assets. The
+to `/GO-NOTICES.txt` alongside the verification and evaluation assets. The
 [asset preparation script](../frontend/scripts/prepareCryptoAssets.mjs)
 checks the notice, runtime, caller sources and uncompressed artifact digests.
 Review the [reproduction steps](BROWSER_CRYPTO.md#reproduce-the-app-provider)

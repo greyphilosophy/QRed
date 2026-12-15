@@ -174,11 +174,11 @@ export async function signLocal(message, privateBytes, version) {
   return withLocalSigner({ privateKey }, signer => signer.sign(message));
 }
 
-export async function verifySignature(signature, message, publicKey, version, options) {
+export async function verifySignature(signature, message, publicKey, version, options, verifyEd25519 = verifyAsync) {
   if (localEvaluation && !localEvaluation.includes(version)) throw new LocalCryptoUnavailable("This signature type is unavailable in this evaluation.");
   const algorithm = signatureAlgorithm(version);
   if (signingKeyAlgorithm(publicKey) !== algorithm || signature.length !== signatureBytes(version)) return false;
   const bytes = decodeSigningKey(publicKey, "public");
-  if (algorithm === ED25519) return verifyAsync(signature, message, bytes, options);
+  if (algorithm === ED25519) return verifyEd25519(signature, message, bytes, options);
   return verifyMlDsa(algorithm, signature, message, bytes);
 }

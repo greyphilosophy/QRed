@@ -10,6 +10,7 @@ export function decodeSigningKey(value, kind) {
   return decodeFixedBase64(value, 32);
 }
 
+export const verifyAsync = (...args) => provider.verifyAsync(...args);
 export const sha256 = input => provider.sha256(input);
 export async function verifySignature(signature, message, key, version) {
   if (version !== "3" || signature.length !== 64) throw new LocalCryptoUnavailable();

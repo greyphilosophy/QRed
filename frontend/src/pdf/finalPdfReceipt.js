@@ -1,4 +1,5 @@
 import { byteInput, embed, receiptBytes, terminalProfile } from "./receiptBytes.js";
+import * as verification from "#qred-verification";
 import { restricted } from "../restricted/profile.js";
 import { documentRootFromHashes } from "../documentRoot.js";
 import { PDFDocument } from "pdf-lib";
@@ -94,10 +95,10 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
   // authentication until the selected key itself is known to match this file.
   const suppliedPages = snapshotPages(verifiedPages);
   let keyId;
-  try { keyId = await computeKeyId(trustedKey); }
+  try { keyId = await computeKeyId(trustedKey, verification.sha256); }
   catch (error) {
     signal?.throwIfAborted();
-    if (error instanceof LocalCryptoUnavailable) return fail("unsupported", error.message);
+    if (error instanceof LocalCryptoUnavailable) return fail("unavailable", error.message);
     return fail("untrusted", "The selected public key could not be read");
   }
   signal?.throwIfAborted();
@@ -105,20 +106,20 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
   try {
     const pages = authenticatedPages(suppliedPages, fields.mode, fields.keyId, fields.originalPages);
     const base = new Uint8Array(await baseFile.arrayBuffer());
-    const digest = await sha256(base);
+    const digest = await verification.sha256(base);
     const message = finalPdfReceiptMessage(fields.header, digest);
-    if (!await verifySignature(fields.signature, message, trustedKey, String(fields.mode), { zip215: false })) {
+    if (!await verifySignature(fields.signature, message, trustedKey, String(fields.mode), { zip215: false }, verification.verifyAsync)) {
       return fail("invalid", "The final PDF signature does not verify");
     }
     signal?.throwIfAborted();
-    if (!bytesEqual(await finalPdfRecordRoot(pages.signatures, fields.mode), fields.recordRoot)) {
+    if (!bytesEqual(await finalPdfRecordRoot(pages.signatures, fields.mode, verification.sha256), fields.recordRoot)) {
       return fail("invalid", "The authenticated page records do not match this PDF receipt");
     }
-    if (restricted) {
+    if (fields.mode === 3 || fields.mode === 4) {
       const hashes = suppliedPages.map(page => page.page_hash);
       const length = fields.mode === 4 && hashes.length > 1 ? 32 : 64;
       if (hashes.some(hash => typeof hash !== "string" || !/^[0-9a-f]{64}$/u.test(hash)) ||
-          (await documentRootFromHashes(hashes)).slice(0, length) !== suppliedPages[0].document_root) {
+          (await documentRootFromHashes(hashes, verification.sha256)).slice(0, length) !== suppliedPages[0].document_root) {
         return fail("invalid", "The ordered page hashes do not match the signed document root");
       }
     }
@@ -130,7 +131,7 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
       recordIds: Object.freeze(pages.recordIds), addedBytes: state.fallbackFile.size - fields.pdfLength });
   } catch (error) {
     signal?.throwIfAborted();
-    if (error instanceof LocalCryptoUnavailable) return fail("unsupported", error.message);
+    if (error instanceof LocalCryptoUnavailable) return fail("unavailable", error.message);
     return fail("invalid", error.message);
   }
 }

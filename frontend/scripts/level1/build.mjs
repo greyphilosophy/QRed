@@ -86,7 +86,8 @@ if (app) {
 } else {
   const built = await build({
     root: frontend, configFile: join(frontend, "vite.config.js"),
-    resolve: { alias: [{ find: /^\.\.?\/(?:src\/)?localCrypto\.js$/, replacement: join(dir, "provider.js") }] },
+    resolve: { alias: [{ find: "#qred-verification", replacement: join(dir, "provider.js") },
+      { find: /^\.\.?\/(?:src\/)?localCrypto\.js$/, replacement: join(dir, "provider.js") }] },
     plugins: [artifact()], worker: { plugins: () => [artifact()] },
     build: { outDir: site, emptyOutDir: true },
   });

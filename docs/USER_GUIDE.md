@@ -72,39 +72,6 @@ It cannot sign or check ML-DSA records or authenticate the standard ML-DSA issue
 
 Keep your key. Generating a new one cannot resolve that restriction.
 
-To check existing Ed25519 QRed seals, save your work and choose **About →
-Restricted cryptography → Start verification only**. Confirm the
-**Verification only** banner. You can use **File** or **Camera** without
-creating a key or signing in. For a local seal, obtain the issuer’s Ed25519
-public key independently. Never select a private key. An unlabeled private
-seed can look like a public key. Account seals use the installed authority
-key automatically, even offline.
-
-Select **Prepare offline checking** while connected. Bookmark that tab’s
-address for offline use. A fresh app launch may use standard mode. Use
-**Module details** to see the version or leave the session. A dedicated
-installation can keep this mode on.
-
-**Start restricted session** is a separate evaluation that also allows
-local signing. Use fictional data and disposable keys. Saved private keys
-are unencrypted. New account seals require standard mode and sign-in.
-
-**Module details** shows whether the installation includes a separately
-signed issuer list. **Deployment evidence → Save evidence report** saves
-a local JSON file. Review the file before sharing it. It contains release
-information and counts. Only the signing evaluation includes checklist responses.
-If the module stops, reload a trusted copy. The interruption tells you
-nothing about the document. See the [evaluation limits](BROWSER_CRYPTO.md#restricted-session-in-the-app).
-
-The [single-file offline verifier](BROWSER_CRYPTO.md#single-file-offline-verifier)
-checks Ed25519 signatures and SHA-256 digests with public inputs. Its PDF
-receipt check leaves individual page seals and visible text unchecked.
-The separate [managed browser review](BROWSER_CRYPTO.md#operator-procedure-and-recovery)
-checks the receipt and page seals together. Follow the [offline release
-workflow](BROWSER_CRYPTO.md#offline-release-workflow) to check the launcher
-before opening it. Keep release keys off the verification device. Confirm the issuer and the visible
-document independently.
-
 To reuse a new key, choose **Save private key** before leaving the page.
 QRed cannot recover it. **Keep the unencrypted file secret.** Anyone with
 it can sign as you.
@@ -243,16 +210,22 @@ or **File** for a PDF, photo or saved scan ZIP. For credentials, use the
 [main app](https://qred.org/). If the [standalone verifier](https://qred.org/verify.htm)
 sends you there, select the file again. QRed does not transfer it.
 
+QRed automatically checks Ed25519 signatures and SHA-256 document hashes
+with the [Go Cryptographic Module](BROWSER_CRYPTO.md#restricted-session-in-the-app).
+Account seals use the built-in authority key. No sign-in or mode switch is required.
+
 For a local QRed seal, obtain the public key from a trusted source.
+Never ask for the issuer’s private key.
 In the document check, expand **Optional: issuer public key** and choose
 **Open issuer public key file**. QRed detects the algorithm. If you lack
 a key, you may be able to [look it up](#look-up-a-public-key).
 
 | Result | What to do |
 | --- | --- |
-| **Exact PDF verified** | Check **Signer information**. The file matches the issued PDF. No text review is needed. |
+| **Exact sealed PDF — unchanged** | Check **Signer information**. The file matches the issued PDF. No text review is needed. |
 | Valid seal on paper or a PDF without an exact match | [Compare the page](#review-results). A missing receipt alone does not prove tampering. |
 | Missing pieces or unknown key | Collect all codes or confirm the key. Treat the result as incomplete until it verifies. |
+| QRed seal verification unavailable | Save any work, reload QRed while online and try again. This message says nothing about whether the document changed. |
 | Signature failed | Stop. Check the key with the issuer. Do not rely on the seal. |
 
 Opening a replacement PDF starts a new check with your selected key.
@@ -606,8 +579,8 @@ While connected, prepare each verifier you use.
   Expand **Prepare for offline checking** and choose **Prepare offline checking**.
 
 Wait for **Offline text checking ready** before disconnecting. Reopen the
-same page in the same browser. If it loses the cached files, prepare again
-online. Offline lists may be older than the linked public files.
+same page in the same browser. Repeat preparation after an update or if
+the browser clears its cache. Offline lists may be older than the linked public files.
 Account signing and external key lookup require a connection.
 
 Keep the tab open to retain your review. Reloading starts a new check.

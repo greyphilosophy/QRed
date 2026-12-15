@@ -136,6 +136,7 @@ describe("final PDF byte receipts", () => {
     }
     await expect(check(bytes, local.pages)).resolves.toMatchObject({ status: "matched" });
     const changed = local.pages.map(page => ({ ...page, page_hash: "00".repeat(32) }));
+    await expect(verify(bytes, { ...local, pages: changed })).resolves.toMatchObject({ status: "invalid", reason: expect.stringMatching(/ordered page hashes/) });
     await expect(check(bytes, changed)).resolves.toMatchObject({ status: "invalid", reason: expect.stringMatching(/ordered page hashes/) });
   });
 
@@ -394,7 +395,7 @@ it("does not blame the key or PDF when its fingerprint service fails", async () 
   const bytes = await fileBytes(await attachFinalPdfReceipt(base, { privateKey, publicKey, verifiedPages: local.pages }));
   const keyId = vi.spyOn(sealSignature, "computeKeyId").mockRejectedValueOnce(new LocalCryptoUnavailable("Service unavailable"));
   try {
-    expect(await rejected(bytes)).toMatchObject({ status: "unsupported", reason: "Service unavailable" });
+    expect(await rejected(bytes)).toMatchObject({ status: "unavailable", reason: "Service unavailable" });
   } finally {
     keyId.mockRestore();
   }
