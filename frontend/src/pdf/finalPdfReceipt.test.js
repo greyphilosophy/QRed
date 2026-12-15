@@ -96,6 +96,24 @@ describe("final PDF byte receipts", () => {
     expect(await fileBytes(result.verifiedFile)).toEqual(base);
   });
 
+  it("checks the ordered document root in restricted sessions before returning a matched file", async ({ onTestFinished }) => {
+    const bytes = await fileBytes(await attachFinalPdfReceipt(base, { privateKey, publicKey, verifiedPages: local.pages }));
+    const accountBytes = await fileBytes(await attachFinalPdfReceipt(base, {
+      publicKey, verifiedPages: account.pages, signFinalPdf: finalizeAccount(),
+    }));
+    vi.resetModules();
+    vi.doMock("../restricted/profile.js", () => ({ restricted: true }));
+    vi.doMock("../restricted/module.js", async () => ({ ...await vi.importActual("@noble/ed25519"), sha256 }));
+    onTestFinished(() => { vi.doUnmock("../restricted/module.js"); vi.doUnmock("../restricted/profile.js"); vi.resetModules(); });
+    const strict = await import("./finalPdfReceipt.js");
+    const check = (input, verifiedPages) => strict.verifyFinalPdfReceipt(strict.inspectFinalPdfReceipt(input),
+      { publicKey, authorities, verifiedPages });
+    await expect(check(accountBytes, account.pages)).resolves.toMatchObject({ status: "unsupported" });
+    await expect(check(bytes, local.pages)).resolves.toMatchObject({ status: "matched" });
+    const changed = local.pages.map(page => ({ ...page, page_hash: "00".repeat(32) }));
+    await expect(check(bytes, changed)).resolves.toMatchObject({ status: "invalid", reason: expect.stringMatching(/ordered page hashes/) });
+  });
+
   it("withholds a valid ML-DSA receipt when the deployment requires a validated provider", async ({ onTestFinished }) => {
     const fixture = await makeRecords(6);
     const options = { ...fixture.keys, verifiedPages: fixture.pages };

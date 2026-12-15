@@ -37,7 +37,7 @@ export async function standalone({ artifact, evidence, out, goroot, info, go, ta
       "scripts/level1/managed/template.js", "scripts/level1/managed/statement.js", "scripts/level1/managed/floor.js"] :
       review ? ["qred:review", "scripts/level1/managed/launch.js", "scripts/level1/managed/floor.js", "scripts/level1/managed/policy.js"] : ["scripts/level1/offline/entry.js"]),
     "qred:level1-artifact", "disabled-hash", "node_modules/@noble/ed25519/index.js",
-    ...["provider", "services", "offline/app", "offline/verify"].map(name => "scripts/level1/" + name + ".js"),
+    ...["provider", "invoke", "services", "offline/app", "offline/verify"].map(name => "scripts/level1/" + name + ".js"),
     ...["attestation", "authProviders", "byteCodec", "documentBundle", "documentRoot", "finalPdfReceiptFormat",
       "identityCodec", "localCryptoError", "ocrBaseline", "ocrBaselineCompact", "ocrBaselinePixels", "pageEvidence",
       "pdf/receiptBytes", "registry/identifiers", "sealCompression", "sealFormat", "signatureProfile"].map(name => "src/" + name + ".js"),

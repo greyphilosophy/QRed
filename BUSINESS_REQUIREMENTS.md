@@ -67,8 +67,11 @@ Stop the operation on failure. Never cache random bytes for a later request,
 retry with a different provider or switch to deterministic signing on failure.
 Verification with a public key must remain independent of signing randomness.
 
-Keep the [browser module evaluation](docs/BROWSER_CRYPTO.md) separate from
-deployment. Stop local signing and verification on missing service evidence.
+Offer an explicit [restricted browser session](docs/BROWSER_CRYPTO.md#restricted-session-in-the-app)
+for local Ed25519 seals and SHA-256. Identify it as an evaluation. Allow an
+installation to require it. Check the module and its worker before use and
+after an offline restart. Block unsupported services and stop on missing
+service evidence. Never substitute a standard provider in that session.
 A provider failure cannot establish document tampering or authenticity.
 The [offline evaluation](docs/BROWSER_CRYPTO.md#single-file-offline-verifier)
 must allow only public verification and hashing. Report partial coverage.

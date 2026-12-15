@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { ExternalLookup } from "../external/ExternalLookup.jsx";
 import { lookupTarget, nativeVerificationKey } from "../external/nativeKey.js";
+import { restricted } from "../restricted/profile.js";
 import { RememberKey } from "../personal/RememberedKeys.jsx";
 import { DomainContext } from "../registry/DomainContext.jsx";
 import { IDENTITY_PROVIDERS } from "../authProviders.js";
@@ -87,7 +88,7 @@ function Signer({ group: { identity, issuer, source, key, timestamp, algorithm, 
             ? "Check the account independently. A key listing cannot prove who signed or whether they may issue this document."
             : "Check this identifier with the issuer through a trusted channel."}</p>
       </> : <p>This key alone cannot identify a person. Confirm who supplied the public key through a trusted channel.</p>}
-      {key && <RememberKey publicKey={key.publicKey} savedOnly={key.remembered} source={source} />}
+      {!restricted && key && <RememberKey publicKey={key.publicKey} savedOnly={key.remembered} source={source} />}
     </>}
     {timestamp && <p className="photo-note">Sealed <time dateTime={timestamp}>{sealTime.format(new Date(timestamp))}</time>
       {identity ? " (attestation server clock)" : " (signer’s clock)"}</p>}

@@ -1,5 +1,8 @@
+import mark from "../public/qred-mark.svg?raw";
+
+const logo = "data:image/svg+xml," + encodeURIComponent(mark);
 export function QRedMark({ size = 24 }) {
-  return <img src="/qred-mark.svg" width={size} height={size} alt="" />;
+  return <img src={logo} width={size} height={size} alt="" />;
 }
 
 export function AppIcon({ name }) {

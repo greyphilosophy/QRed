@@ -1,6 +1,6 @@
-import { Point } from "@noble/ed25519";
+import { invokeWorker, usablePublicKey } from "./invoke.js";
 import { source, worker, digest } from "qred:level1-artifact";
-import { checkResponse, serviceError, serviceQueue } from "./services.js";
+import { serviceError, serviceQueue } from "./services.js";
 
 export const localEvaluation = Object.freeze(["3"]);
 
@@ -16,30 +16,7 @@ async function initialize() {
 
 async function run(request) {
   const wasm = await (ready ??= initialize());
-  const url = URL.createObjectURL(new Blob([worker], { type: "text/javascript" }));
-  let thread, timer;
-  try {
-    const result = await new Promise((resolve, reject) => {
-      thread = new Worker(url);
-      const fail = () => reject(serviceError());
-      timer = setTimeout(fail, 30000);
-      thread.onerror = thread.onmessageerror = fail;
-      thread.onmessage = event => resolve(event.data);
-      thread.postMessage({ source: wasm, request });
-    });
-    try {
-      const output = checkResponse(request.op, result);
-      onApproval?.({ version: result.version, enabled: result.enabled, enforced: result.enforced, service: result.op });
-      return output;
-    } catch (error) {
-      if (result?.secretKey instanceof Uint8Array) result.secretKey.fill(0);
-      throw error;
-    }
-  } finally {
-    clearTimeout(timer);
-    thread?.terminate();
-    URL.revokeObjectURL(url);
-  }
+  return invokeWorker(request, wasm, worker, onApproval);
 }
 
 const execute = serviceQueue(run);
@@ -59,9 +36,6 @@ export const getPublicKeyAsync = key => execute({ op: "derive", key });
 export const signAsync = (message, key) => execute({ op: "sign", key, message });
 
 export async function verifyAsync(signature, message, key) {
-  try {
-    const point = Point.fromBytes(key, false);
-    if (point.isSmallOrder() || !point.isTorsionFree()) return false;
-  } catch { return false; }
+  if (!usablePublicKey(key)) return false;
   return execute({ op: "verify", key, message, signature });
 }

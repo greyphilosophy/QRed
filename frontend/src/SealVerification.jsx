@@ -1,3 +1,4 @@
+import { restricted } from "./restricted/profile.js";
 import { useEffect, useRef, useState } from "react";
 import { decodeSeal } from "./qredVerifier.js";
 import { isLocalSealVersion } from "./signatureProfile.js";
@@ -140,7 +141,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       collectionProgress={verification.progress}
       onScanMore={onScanMore} onChooseMore={onChooseMore} addingPage={photoScan.busy}
       scanning={verification.scanning} verifying={busy} onReplacePhoto={verification.replacePhoto} onFinish={onFinish || verification.clear} />}
-    {verification.paperCandidate && !showingCredential && !seals.length && <label className="verification-details">Compare this paper with an mdoc
+    {!restricted && verification.paperCandidate && !showingCredential && !seals.length && <label className="verification-details">Compare this paper with an mdoc
       <input type="file" accept=".mdoc,.cbor,application/cbor" onChange={event => {
         const file = event.target.files?.[0]; event.target.value = "";
         if (file) verification.openMdoc(file, verification.paperCandidate);
@@ -154,10 +155,10 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       <label htmlFor="issuer-public-key-file">Open issuer public key file</label>
       <input id="issuer-public-key-file" type="file" accept=".txt,text/plain" onChange={openPublicKeyFile} disabled={openingKey} />
       <p role="status">{keyFileStatus || (verification.selectedKey && "Using the public key selected in this tab.")}</p>
-      <p className="verification-note">Obtain the key from the issuer through a trusted channel. The default demo key is public test data and proves no issuer identity.</p>
+      <p className="verification-note">Obtain the key from the issuer through a trusted channel.{!restricted && " The default demo key is public test data and proves no issuer identity."}</p>
     </details>}
     <details className="verification-details" ref={fileDetails}><summary>Open a document file</summary>
-    <p className="verification-note">Choose a PDF, photo, scan ZIP, SMART Health Card (.smart-health-card), or ISO mdoc (.mdoc or .cbor). To compare paper with an mdoc, you can choose both files together. Files stay in this browser.</p>
+    <p className="verification-note">{restricted ? "Choose a PDF, photo or scan ZIP with local Ed25519 QRed seals." : "Choose a PDF, photo, scan ZIP, SMART Health Card (.smart-health-card), or ISO mdoc (.mdoc or .cbor). To compare paper with an mdoc, you can choose both files together."} Files stay in this browser.</p>
     <details>
       <summary>Optional: use airplane mode</summary>
       <p>Load QRed, then enable airplane mode and turn Wi-Fi and Bluetooth off in your device settings to limit network access while you work. Keep this tab open.</p>
@@ -165,10 +166,10 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     </details>
     <label htmlFor="qr-image">Choose QR image</label>
     <input id="qr-image" type="file" accept="image/*" onChange={readImage} />
-    <input id="qr-scan-file" type="file" aria-label="Browse for a PDF, photo, scan ZIP, SMART Health Card or mdoc" hidden onChange={readSelectedFile} />
-    <label htmlFor="mdoc-paper-files">Open an mdoc and paper together</label>
+    <input id="qr-scan-file" type="file" aria-label={restricted ? "Browse for a PDF, photo or scan ZIP" : "Browse for a PDF, photo, scan ZIP, SMART Health Card or mdoc"} hidden onChange={readSelectedFile} />
+    {!restricted && <><label htmlFor="mdoc-paper-files">Open an mdoc and paper together</label>
     <input id="mdoc-paper-files" type="file" multiple accept=".mdoc,.cbor,.pdf,application/cbor,application/pdf,image/jpeg,image/png,image/webp"
-      onChange={readPairedFiles} />
+      onChange={readPairedFiles} /></>}
     <PdfSealInput check={verification.pdfFileCheck} session={verification.session} onActivity={startFileActivity} hideStatus />
     </details>
     {!showingCredential && <details className="verification-details"><summary>Seal details and recovered text</summary>

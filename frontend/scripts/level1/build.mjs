@@ -1,4 +1,4 @@
-// Local evaluation only. The vendor toolchain and generated binaries stay outside version control.
+// Build from a separately reviewed toolchain. Write all compiler outputs to test-artifacts.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -9,12 +9,13 @@ import { build } from "vite";
 const dir = import.meta.dirname;
 const frontend = resolve(dir, "../..");
 const root = resolve(frontend, "..");
+const app = process.argv[2] === "--app";
 const managed = process.argv[2] === "--managed";
 const authority = process.argv[2] === "--authority";
 const offline = authority || managed || process.argv[2] === "--offline";
-assert(process.argv.length === (offline ? 3 : 2), "Choose --offline, --managed or --authority");
+assert(process.argv.length === (offline || app ? 3 : 2), "Choose --app, --offline, --managed or --authority");
 const reviewFolder = process.env.QRED_REVIEW_TEST === "1" ? "test-artifacts/level1-managed-test" : "test-artifacts/level1-managed";
-const out = join(root, authority ? "test-artifacts/level1-authority" : managed ? reviewFolder : offline ? "test-artifacts/level1-offline" : "test-artifacts/browser-level1");
+const out = join(root, app ? "test-artifacts/level1-app" : authority ? "test-artifacts/level1-authority" : managed ? reviewFolder : offline ? "test-artifacts/level1-offline" : "test-artifacts/browser-level1");
 const site = join(out, "site");
 for (const name of ["evidence.json", "build.json", "QRed-Install.html", "QRed-Authority.html", "QRed-Offline-Verifier.html", "QRed-Review.html", "QRed-Template.txt", "QRed-Release.txt", "QRed-PDF.qred"]) rmSync(join(out, name), { force: true });
 const sha = data => createHash("sha256").update(data).digest("hex");
@@ -37,10 +38,11 @@ assert(!existsSync(join(goroot, "src/crypto/qredindicator")), "Indicator caller 
 writeFileSync(overlay, JSON.stringify({ Replace: { [extra]: join(dir, "indicator/read.go") } }));
 const binary = join(out, "services.wasm");
 const variant = authority ? "-tags=release" : "-tags=verifyonly";
-const tags = offline ? [variant, "-buildvcs=false", "-a"] : [];
+const selection = offline ? [variant] : [];
+const tags = offline || app ? [...selection, "-buildvcs=false", "-a"] : [];
 let provenance;
-if (offline) {
-  const selected = go("list", variant, "-overlay", overlay, "-f", "{{.Dir}}", "crypto/internal/fips140");
+if (offline || app) {
+  const selected = go("list", ...selection, "-overlay", overlay, "-f", "{{.Dir}}", "crypto/internal/fips140");
   provenance = JSON.parse(execFileSync("python", [join(dir, "offline/source.py"), goroot, selected], { encoding: "utf8" }));
 }
 go("build", "-trimpath", ...tags, "-overlay", overlay, "-o", binary, ".");
@@ -62,7 +64,21 @@ const evidence = { validatedDeployment: false, scope: "Local Ed25519 and SHA-256
   version: "v1.0.1", toolchain: go("env", "GOVERSION"), commit: git("rev-parse", "HEAD"), dirty: !!git("status", "--porcelain"),
   hashes: { archive, runtime: sha(runtime), worker: sha(worker), wasm: sha(wasm),
     lock: sha(readFileSync(join(frontend, "package-lock.json"))) } };
-if (offline) {
+if (app) {
+  assert(provenance.toolchainSourceChecked, "Supply the reviewed toolchain source archive");
+  const caller = go("list", ...tags, "-overlay", overlay, "-f", '{{join .GoFiles " "}}', ".");
+  assert.equal(caller, "main.go private.go");
+  evidence.scope = "QRed restricted in-app provider";
+  evidence.provenance = provenance;
+  evidence.caller = caller;
+  evidence.goBuild = info.split("\n").slice(1).map(s => s.trim()).filter(Boolean);
+  writeFileSync(join(out, "worker.js"), worker);
+  writeFileSync(join(out, "NOTICE.txt"), [
+    ["Go, including wasm_exec.js", "LICENSE"],
+    ["Go crypto", "src/vendor/golang.org/x/crypto/LICENSE"],
+    ["Go sys", "src/vendor/golang.org/x/sys/LICENSE"],
+  ].map(([name, file]) => name + "\n" + read(join(goroot, file))).join("\n"));
+} else if (offline) {
   const { standalone } = await import("./offline/build.mjs");
   evidence.provenance = provenance;
   const review = managed ? await (await import("./managed/prepare.mjs")).prepareReview(out, evidence) : null;

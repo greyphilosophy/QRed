@@ -456,6 +456,11 @@
     import { createVerificationSession, collectionProgressMessage } from "./src/verifier/verificationSession.js";
     import { createPdfFileCheck } from "./src/verifier/pdfFileCheck.js";
 
+    import { restricted } from "./src/restricted/profile.js";
+
+    if (restricted) {
+      location.replace("/?crypto=restricted#/check");
+    } else {
     if (mlDsaRestriction) {
       const notice = document.createElement("p");
       notice.textContent = mlDsaRestriction;
@@ -1217,6 +1222,7 @@
       } catch (e) {}
       console.assert(ok, "Expected window.__qredTestVerify to be a function");
     })();
+    }
   </script>
 </body>
 </html>

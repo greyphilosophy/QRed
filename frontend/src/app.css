@@ -164,3 +164,32 @@
   .qred-app .qred-example-entry { margin-top: 4px; }
   .qred-home-footer { margin-top: 0; }
 }
+
+.qred-crypto-start {
+  max-width: 36rem;
+  margin: 12vh auto;
+  padding: 1.5rem;
+  font: 1.05rem/1.6 system-ui, sans-serif;
+}
+.qred-crypto-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  padding: .6rem .8rem;
+  border-radius: .65rem;
+  background: #e6f3ef;
+  color: #0b4e45;
+  font-size: .9rem;
+  font-weight: 650;
+}
+.qred-crypto-banner button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  text-decoration: underline;
+  font: inherit;
+  padding: .3rem 0;
+  cursor: pointer;
+}
+.qred-crypto-mode code { overflow-wrap: anywhere; }

@@ -1,4 +1,6 @@
 import { byteInput, embed, receiptBytes, terminalProfile } from "./receiptBytes.js";
+import { restricted } from "../restricted/profile.js";
+import { documentRootFromHashes } from "../documentRoot.js";
 import { PDFDocument } from "pdf-lib";
 import { decodeFixedBase64, encodeIdentity } from "../attestation.js";
 import { bytesEqual, bytesToHex, encodeBase64Url, sha256 } from "../sealFormat.js";
@@ -84,6 +86,7 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
   if (candidate.status !== "candidate") return state.result;
   const fail = (status, reason) => Object.freeze({ status, reason, receiptPresent: true, fallbackFile: state.fallbackFile });
   const { fields, baseFile } = state;
+  if (restricted && fields.mode !== 3) return fail("unsupported", "Only local Ed25519 receipts are available in this session.");
   if (mlDsaRestriction && (fields.mode === 6 || fields.mode === 7)) return fail("unsupported", mlDsaRestriction);
   const trustedKey = fields.mode === 4 ? authorities?.[fields.keyId] : publicKey;
   if (!trustedKey) return fail("untrusted", "No trusted key is available for this final PDF receipt");
@@ -110,6 +113,10 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
     signal?.throwIfAborted();
     if (!bytesEqual(await finalPdfRecordRoot(pages.signatures, fields.mode), fields.recordRoot)) {
       return fail("invalid", "The authenticated page records do not match this PDF receipt");
+    }
+    if (restricted && (suppliedPages.some(page => !/^[0-9a-f]{64}$/.test(page.page_hash)) ||
+        await documentRootFromHashes(suppliedPages.map(page => page.page_hash)) !== suppliedPages[0].document_root)) {
+      return fail("invalid", "The ordered page hashes do not match the signed document root");
     }
     if (await parsedPageCount(base) !== fields.finalPages) return fail("invalid", "The PDF page count does not match its final receipt");
     signal?.throwIfAborted();

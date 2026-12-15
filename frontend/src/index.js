@@ -1,12 +1,23 @@
+import { restricted } from "./restricted/profile.js";
+import { onModuleFailure } from "./restricted/failure.js";
+import { startModule } from "./restricted/module.js";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import { startRegistrySync } from "./registry/sync.js";
 
-startRegistrySync();
-void import("./vc/verify.js").catch(() => {});
-
-createRoot(document.getElementById("root")).render(React.createElement(App));
+const root = createRoot(document.getElementById("root"));
+const showApp = () => root.render(React.createElement(App));
+if (restricted) {
+  const status = (role, text) => root.render(React.createElement("main", { role, className: "qred-crypto-start" }, text));
+  status("status", "Checking the Go module before starting restricted QRed…");
+  onModuleFailure(() => status("alert", "Restricted session stopped. Local cryptography unavailable. Check the installation and reload. No other provider will be used."));
+  startModule().then(showApp, () => {});
+} else {
+  startRegistrySync();
+  void import("./vc/verify.js").catch(() => {});
+  showApp();
+}
 
 // Register service worker for offline PWA support
 if ("serviceWorker" in navigator) {

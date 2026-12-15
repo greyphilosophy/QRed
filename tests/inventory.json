@@ -148,6 +148,7 @@
       "frontend/src/registry/admin.test.js",
       "frontend/src/registry/protocol.test.js",
       "frontend/src/registry/sync.test.js",
+      "frontend/src/restricted/module.test.js",
       "frontend/src/sealBudget.test.js",
       "frontend/src/sealCollection.test.js",
       "frontend/src/sealCompression.test.js",
@@ -329,7 +330,7 @@
     {
       "path": "frontend/scripts/level1/check.py",
       "mode": "manual",
-      "purpose": "Offline signing, verification and fault injection with the separate Geomys WebAssembly evaluation build and disposable keys."
+      "purpose": "Offline signing, verification and fault injection with disposable keys in the isolated Go evaluation and the restricted app."
     },
     {
       "path": "frontend/scripts/level1/distribution/check.py",
@@ -634,6 +635,7 @@
     "frontend/src/registry/admin.test.js": {"features":["privacy","security","verification"],"levels":["integration"],"resources":["node"]},
     "frontend/src/registry/protocol.test.js": {"features":["security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/registry/sync.test.js": {"features":["offline","privacy","review","security","verification"],"levels":["integration","unit"],"resources":["node"]},
+    "frontend/src/restricted/module.test.js": {"features":["authentication","offline","privacy","sealing","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/sealBudget.test.js": {"features":["qr","seal-format","sealing"],"levels":["unit"],"resources":["node"]},
     "frontend/src/sealCollection.test.js": {"features":["document-bundles","seal-format","security","verification"],"levels":["integration"],"resources":["node"]},
     "frontend/src/sealCompression.test.js": {"features":["seal-format"],"levels":["unit"],"resources":["node"]},

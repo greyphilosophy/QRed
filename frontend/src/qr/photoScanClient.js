@@ -1,3 +1,5 @@
+import { restricted, workerName } from "../restricted/profile.js";
+import { stopModule } from "../restricted/failure.js";
 import workerUrl from "./photoScan.worker.js?worker&url";
 import { PHOTO_SCAN_BUDGET_MS, photoScanTimeoutAction } from "./photoScanBudget.js";
 import { scanStageDiagnostic } from "./photoScanDiagnostics.js";
@@ -6,6 +8,8 @@ import { photoScanCheckpoint } from "./photoScanActions.js";
 // Warm only public application code while the page is online. Wait for the
 // service worker to control this tab so later scans/cancellations work offline.
 let preparation;
+const workerOptions = restricted ? { type: "module", name: workerName } : { type: "module" };
+const policy = restricted ? { restricted: true } : {};
 export function preparePhotoScanner() {
   if (!navigator.serviceWorker) return Promise.resolve();
   return preparation ??= (async () => {
@@ -28,7 +32,7 @@ export function preparePhotoScanner() {
 function runPhotoWorker(image, { signal, onStage, ...request }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(new DOMException("Scan cancelled", "AbortError")); return; }
-    const worker = new Worker(workerUrl, { type: "module" });
+    const worker = new Worker(workerUrl, workerOptions);
     let finished = false, timeout, partial = null, fallback = null, stage = null;
     const finish = (error, action) => {
       if (finished) return;
@@ -43,6 +47,7 @@ function runPhotoWorker(image, { signal, onStage, ...request }) {
     signal?.addEventListener("abort", abort, { once: true });
     worker.onmessage = ({ data }) => {
       if (finished) return;
+      if (restricted && data.moduleFailed) stopModule();
       if (data.scanStage) {
         const next = scanStageDiagnostic(data.scanStage);
         if (next) {
@@ -63,7 +68,7 @@ function runPhotoWorker(image, { signal, onStage, ...request }) {
     if (!request.prepareReading) timeout = setTimeout(() =>
       finish(null, photoScanTimeoutAction(photoScanCheckpoint(partial, fallback), stage, workerUrl)), PHOTO_SCAN_BUDGET_MS);
     try {
-      worker.postMessage({ image: { data: image.data, width: image.width, height: image.height }, ...request },
+      worker.postMessage({ ...policy, image: { data: image.data, width: image.width, height: image.height }, ...request },
         [image.data.buffer]);
     } catch (error) { finish(error); }
   });
@@ -107,10 +112,11 @@ export function createLiveScanWorker({ onResult, onError, publicKey, getPublicKe
       if (stopped || paused || busy) return false;
       try {
         if (!worker) {
-          const current = new Worker(workerUrl, { type: "module" });
+          const current = new Worker(workerUrl, workerOptions);
           worker = current;
           current.onmessage = ({ data }) => {
             if (worker !== current || stopped || !busy) return;
+            if (restricted && data.moduleFailed) stopModule();
             if (data.error) { fail(current, new Error(data.error)); return; }
             if (data.scanStage) {
               const next = scanStageDiagnostic(data.scanStage);
@@ -151,7 +157,7 @@ export function createLiveScanWorker({ onResult, onError, publicKey, getPublicKe
         const qualityOptions = requirePageQuality ? { requirePageQuality, frameTime: performance.now(),
           ...(captureOnly ? { captureOnly: true } : {}) } : {};
         const scanKey = getPublicKey ? getPublicKey() : publicKey;
-        worker.postMessage({ image: { data: image.data, width: image.width, height: image.height }, returnPayload, live: true, ...(scanKey ? { publicKey: scanKey } : {}), ...(sealOnly ? { sealOnly } : {}), ...qualityOptions },
+        worker.postMessage({ ...policy, image: { data: image.data, width: image.width, height: image.height }, returnPayload, live: true, ...(scanKey ? { publicKey: scanKey } : {}), ...(sealOnly ? { sealOnly } : {}), ...qualityOptions },
           [image.data.buffer]);
         return true;
       } catch (error) {

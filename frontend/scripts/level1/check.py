@@ -1,4 +1,4 @@
-"""Exercise the isolated evaluation site with synthetic inputs only."""
+"""Exercise the isolated site or the production app (--app) with synthetic inputs only."""
 
 import hashlib
 import json
@@ -14,7 +14,8 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "test-artifacts/browser-level1"
-SITE = OUT / "site"
+APP = sys.argv[1:] == ["--app"]
+SITE = ROOT / "frontend/build" if APP else OUT / "site"
 sys.path.insert(0, str(ROOT / "tests"))
 from browser_helpers import (
     OfflineNetworkGuard, choose_layout, prepare_text_for_offline, show_file_inputs,
@@ -34,11 +35,77 @@ def start(browser, url):
     guard.public_paths.discard("/api/keys/default")
     page = context.new_page()
     page.add_init_script(OBSERVER)
-    page.goto(url, wait_until="networkidle")
-    expect(page.get_by_text("Evaluation only.", exact=False)).to_be_visible()
+    if APP:
+        entry = url + "/?crypto=restricted"
+
+        def navigate(route):
+            assert route.request.method == "GET" and route.request.post_data is None
+            if guard.preparing:
+                assert route.request.is_navigation_request()
+                route.continue_()
+            else:
+                assert route.request.service_worker
+                route.abort("internetdisconnected")
+
+        context.route(entry, navigate)
+        page.goto(entry, wait_until="networkidle")
+        expect(page.get_by_role("button", name="Module details")).to_be_visible()
+        assert page.evaluate("counts.digest === 1 && counts.verify === 2")
+    else:
+        page.goto(url, wait_until="networkidle")
+        expect(page.get_by_text("Evaluation only.", exact=False)).to_be_visible()
     show_sealer(page)
     expect(page.locator('optgroup[label="Post-quantum"]')).to_be_disabled()
     return page, guard
+
+
+def check_app_startup(browser, url):
+    context = browser.new_context()
+    page = context.new_page()
+    page.goto(url, wait_until="networkidle")
+    assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('qred-go-'))")
+    page.get_by_role("button", name="About QRed").click()
+    page.get_by_text("Restricted cryptography", exact=True).click()
+    page.get_by_role("link", name="Start restricted session").click()
+    expect(page.get_by_role("button", name="Module details")).to_be_visible()
+    page.get_by_role("button", name="Module details").click()
+    expect(page.get_by_role("link", name="Return to standard QRed")).to_be_visible()
+    context.close()
+
+    for extension in ("js", "wasm"):
+        path, = (SITE / "assets").glob(f"qred-go-*.{extension}")
+        changed = bytearray(path.read_bytes())
+        changed[-1] ^= 1
+        context = browser.new_context()
+        page = context.new_page()
+        page.add_init_script(OBSERVER)
+        page.route(url + "/assets/" + path.name, lambda route: route.fulfill(body=bytes(changed)))
+        page.goto(url + "/?crypto=restricted")
+        expect(page.get_by_role("alert")).to_contain_text("Restricted session stopped")
+        expect(page.get_by_role("button", name="Seal PDF")).to_have_count(0)
+        assert page.evaluate("responses === 0")
+        context.close()
+
+
+def check_scanner(page):
+    path, = (SITE / "assets").glob("photoScan.worker-*.js")
+    for requested in (True, False):
+        result = page.evaluate("""([url, restricted]) => new Promise((resolve, reject) => {
+          const thread = new Worker(url, {type:"module", name:"qred-restricted"});
+          const timeout = setTimeout(() => reject(new Error("No scanner response")), 10000);
+          thread.onerror = () => reject(new Error("Scanner worker failed"));
+          thread.onmessage = ({data}) => {
+            clearTimeout(timeout);
+            thread.terminate();
+            resolve(data);
+          };
+          thread.postMessage({ live:true, restricted,
+            image:{data:new Uint8ClampedArray(64 * 64 * 4), width:64, height:64} });
+        })""", ["/assets/" + path.name, requested])
+        if requested:
+            assert result["action"]["status"] == "continue", result
+        else:
+            assert result.get("moduleFailed"), result
 
 
 def reject_fault(browser, url, fault):
@@ -47,6 +114,10 @@ def reject_fault(browser, url, fault):
     page.evaluate("value => window.fault = value", fault)
     for _ in range(2):
         page.get_by_role("button", name="Generate key pair", exact=True).click()
+        if APP:
+            expect(page.get_by_role("alert")).to_contain_text("Restricted session stopped")
+            expect(page.locator("#signing-key-status")).to_have_count(0)
+            break
         expect(page.locator("#signing-key-status")).to_contain_text("Local cryptography unavailable")
         expect(page.get_by_label("Private Key", exact=True)).to_have_value("")
         page.evaluate("window.fault = null")
@@ -61,9 +132,13 @@ def offline(browser, url, tmp):
     make_simple_pdf(str(source))
     page, guard = start(browser, url)
     prepare_text_for_offline(page)
-    wait_for_offline_resources(page, pdf=True)
-    show_sealer(page)
+    wait_for_offline_resources(page, pdf=True, photo=APP)
     guard.block()
+    if APP:
+        page.reload(wait_until="networkidle")
+        expect(page.get_by_role("button", name="Module details")).to_be_visible()
+        check_scanner(page)
+    show_sealer(page)
     page.get_by_role("button", name="Generate key pair", exact=True).click()
     status = page.locator("#signing-key-status")
     expect(status).to_contain_text("Key pair generated.")
@@ -111,26 +186,34 @@ def offline(browser, url, tmp):
 
 
 def main():
+    if sys.argv[1:] and not APP:
+        raise SystemExit("Usage: check.py [--app]")
     if not __debug__:
         raise RuntimeError("Enable Python assertions")
-    report = OUT / "evidence.json"
-    report.unlink(missing_ok=True)
-    build = json.loads((OUT / "build.json").read_text())
-    manifest = hashlib.sha256()
-    for path in sorted((p for p in SITE.rglob("*") if p.is_file()), key=lambda p: p.as_posix()):
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        manifest.update(f"{digest}  {path.relative_to(SITE).as_posix()}\n".encode())
-    assert build["hashes"]["site"] == manifest.hexdigest(), "Rebuild the evaluation before testing"
+    if not APP:
+        report = OUT / "evidence.json"
+        report.unlink(missing_ok=True)
+        build = json.loads((OUT / "build.json").read_text())
+        manifest = hashlib.sha256()
+        for path in sorted((p for p in SITE.rglob("*") if p.is_file()), key=lambda p: p.as_posix()):
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            manifest.update(f"{digest}  {path.relative_to(SITE).as_posix()}\n".encode())
+        assert build["hashes"]["site"] == manifest.hexdigest(), "Rebuild the evaluation before testing"
     handler = partial(SimpleHTTPRequestHandler, directory=str(SITE))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as playwright:
         url = f"http://127.0.0.1:{server.server_port}"
         Thread(target=server.serve_forever, daemon=True).start()
         browser = playwright.chromium.launch()
         try:
+            if APP:
+                check_app_startup(browser, url)
             for fault in ("indicator", "binary"):
                 reject_fault(browser, url, fault)
             with TemporaryDirectory() as tmp:
                 counts, examples = offline(browser, url, Path(tmp))
+            if APP:
+                print(f"Restricted app passed in Chromium {browser.version}. Operations through first match: {counts}")
+                return
             (OUT / "examples").mkdir(exist_ok=True)
             for name, contents in examples.items():
                 (OUT / "examples" / name).write_bytes(contents)
