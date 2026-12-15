@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { checkProfile, matchBrowser, releaseRequest } from "./policy.js";
+import { checkProfile, matchBrowser, parseRequest, releaseRequest } from "./policy.js";
 
 const profile = {
   basis: "table3-candidate", browser: "Chrome", major: 150, system: "Windows", systemVersion: "11",
@@ -47,4 +47,14 @@ it("rejects malformed or extended profiles and binds the full target and program
   expect(request(profile, "d")).not.toBe(original);
   expect(request(profile, "a", "d")).not.toBe(original);
   expect(request(profile, "a", "b", "d")).not.toBe(original);
+});
+
+it("rejects bytes that would change or ambiguously encode the signed approval", () => {
+  const text = releaseRequest(profile, "c".repeat(40), "b".repeat(64), "a".repeat(64));
+  const encode = s => new TextEncoder().encode(s);
+  expect(parseRequest(encode(text)).profile).toEqual(profile);
+  for (const invalid of ["\uFEFF" + text, text.replaceAll("\n", "\r\n"), text.trimEnd(), text + " ",
+    text.replace('{"scope"', '{"scope":"anything","scope"'), text.replace(/"commit":"(c+)"/, '"commit":["$1"]')]) {
+    expect(() => parseRequest(encode(invalid))).toThrow();
+  }
 });

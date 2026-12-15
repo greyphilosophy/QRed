@@ -78,8 +78,9 @@ The [single-file offline verifier](BROWSER_CRYPTO.md#single-file-offline-verifie
 checks Ed25519 signatures and SHA-256 digests with public inputs. Its PDF
 receipt check leaves individual page seals and visible text unchecked.
 The separate [managed browser review](BROWSER_CRYPTO.md#operator-procedure-and-recovery)
-checks the receipt and page seals together after an administrator supplies
-a trusted launcher and signed release. Confirm the issuer and the visible
+checks the receipt and page seals together. Follow the [offline release
+workflow](BROWSER_CRYPTO.md#offline-release-workflow) to check the launcher
+before opening it. Keep release keys off the verification device. Confirm the issuer and the visible
 document independently.
 
 To reuse a new key, choose **Save private key** before leaving the page.

@@ -25,7 +25,8 @@ export function checkProfile(profile) {
 }
 
 export function releaseRequest(profile, commit, hash, wasm) {
-  if (!/^[0-9a-f]{40}$/.test(commit) || ![hash, wasm].every(value => /^[0-9a-f]{64}$/.test(value))) {
+  if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit) ||
+      ![hash, wasm].every(value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value))) {
     throw new Error("Missing artifact identity");
   }
   return "QRed public verification review v1\n" + JSON.stringify({
@@ -44,4 +45,13 @@ export function matchBrowser(profile, userAgent, now) {
   const browser = Object.keys(patterns).find(key => patterns[key].test(userAgent));
   return !!browser && system === profile.system && browser === profile.browser &&
     Number(userAgent.match(patterns[browser])[1]) === profile.major;
+}
+
+export function parseRequest(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > 4096) throw new Error("Invalid request size");
+  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  const data = JSON.parse(text.split("\n")[1]);
+  const canonical = releaseRequest(data.profile, data.commit, data.hash, data.wasm);
+  if (text !== canonical) throw new Error("Noncanonical approval");
+  return data;
 }

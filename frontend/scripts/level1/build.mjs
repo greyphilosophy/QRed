@@ -10,12 +10,13 @@ const dir = import.meta.dirname;
 const frontend = resolve(dir, "../..");
 const root = resolve(frontend, "..");
 const managed = process.argv[2] === "--managed";
-const offline = managed || process.argv[2] === "--offline";
-assert(process.argv.length === (offline ? 3 : 2), "Use --offline or --managed for the public verifier");
+const authority = process.argv[2] === "--authority";
+const offline = authority || managed || process.argv[2] === "--offline";
+assert(process.argv.length === (offline ? 3 : 2), "Choose --offline, --managed or --authority");
 const reviewFolder = process.env.QRED_REVIEW_TEST === "1" ? "test-artifacts/level1-managed-test" : "test-artifacts/level1-managed";
-const out = join(root, managed ? reviewFolder : offline ? "test-artifacts/level1-offline" : "test-artifacts/browser-level1");
+const out = join(root, authority ? "test-artifacts/level1-authority" : managed ? reviewFolder : offline ? "test-artifacts/level1-offline" : "test-artifacts/browser-level1");
 const site = join(out, "site");
-for (const name of ["evidence.json", "build.json", "QRed-Offline-Verifier.html", "QRed-Review.html", "QRed-Release.txt", "QRed-PDF.qred"]) rmSync(join(out, name), { force: true });
+for (const name of ["evidence.json", "build.json", "QRed-Install.html", "QRed-Authority.html", "QRed-Offline-Verifier.html", "QRed-Review.html", "QRed-Template.txt", "QRed-Release.txt", "QRed-PDF.qred"]) rmSync(join(out, name), { force: true });
 const sha = data => createHash("sha256").update(data).digest("hex");
 const read = path => readFileSync(path, "utf8");
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -35,10 +36,11 @@ const extra = join(goroot, "src/crypto/qredindicator/read.go");
 assert(!existsSync(join(goroot, "src/crypto/qredindicator")), "Indicator caller must be a new package");
 writeFileSync(overlay, JSON.stringify({ Replace: { [extra]: join(dir, "indicator/read.go") } }));
 const binary = join(out, "services.wasm");
-const tags = offline ? ["-tags=verifyonly", "-buildvcs=false", "-a"] : [];
+const variant = authority ? "-tags=release" : "-tags=verifyonly";
+const tags = offline ? [variant, "-buildvcs=false", "-a"] : [];
 let provenance;
 if (offline) {
-  const selected = go("list", "-tags=verifyonly", "-overlay", overlay, "-f", "{{.Dir}}", "crypto/internal/fips140");
+  const selected = go("list", variant, "-overlay", overlay, "-f", "{{.Dir}}", "crypto/internal/fips140");
   provenance = JSON.parse(execFileSync("python", [join(dir, "offline/source.py"), goroot, selected], { encoding: "utf8" }));
 }
 go("build", "-trimpath", ...tags, "-overlay", overlay, "-o", binary, ".");
@@ -64,7 +66,7 @@ if (offline) {
   const { standalone } = await import("./offline/build.mjs");
   evidence.provenance = provenance;
   const review = managed ? await (await import("./managed/prepare.mjs")).prepareReview(out, evidence) : null;
-  await standalone({ artifact, evidence, out, goroot, info, go, tags, overlay, review });
+  await standalone({ artifact, evidence, out, goroot, info, go, tags, overlay, review, authority });
 } else {
   const built = await build({
     root: frontend, configFile: join(frontend, "vite.config.js"),

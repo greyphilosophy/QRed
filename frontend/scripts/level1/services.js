@@ -3,6 +3,9 @@ import { LocalCryptoUnavailable } from "../../src/localCryptoError.js";
 export const serviceError = () => new LocalCryptoUnavailable("Local cryptography unavailable. Stop this evaluation and check the installation.");
 
 const services = {
+  enroll: ["generate", "wrapping-key", "seal", "open"],
+  protect: ["derive", "wrapping-key", "seal", "open"],
+  approve: ["open", "derive", "sign", "verify"],
   generate: ["generate"], derive: ["derive"], sign: ["derive", "sign", "verify"],
   verify: ["verify"], digest: ["digest"],
 };
@@ -25,7 +28,12 @@ export function checkResponse(op, result) {
     if (typeof result.valid !== "boolean") throw serviceError();
     return result.valid;
   }
-  if (!bytes(result.bytes, op === "sign" ? 64 : 32)) throw serviceError();
+  if (op === "enroll" || op === "protect") {
+    if (!bytes(result.bytes, 100) || !bytes(result.secretKey, 32)) throw serviceError();
+    return { vault: result.bytes, secretKey: result.secretKey };
+  }
+  const size = op === "approve" || op === "sign" ? 64 : 32;
+  if (!bytes(result.bytes, size)) throw serviceError();
   return result.bytes;
 }
 

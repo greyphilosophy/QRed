@@ -78,6 +78,10 @@ verify release approval and reject incompatible or superseded releases
 within the managed profile. Require the receipt and recovered page seals
 for a complete PDF match. Keep installation trust and device inventory
 under independent administrative control.
+The [offline release workflow](docs/BROWSER_CRYPTO.md#offline-release-workflow)
+must authenticate the full launcher before installation, support a separate
+release authority, keep its secrets off verifiers and distinguish reported
+environment evidence from authorization.
 
 - Allow a signed public key identifier. Keep it for equivalent encodings of the same private key. Clear it on key replacement. Accept a recipient’s identifier only when the seal omits one.
 - Try local keys first. For unknown keys, allow lookup by independently confirmed `did:web` or cheqd identifier. For local Ed25519 seals, support GitHub and GitLab signing keys and SSH public key export.

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__CSP__' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QRed · Check a release</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#172c3d;background:#f3f6f8;font:1rem/1.52 system-ui,sans-serif}
+main{max-width:47rem;margin:auto;padding:clamp(.9rem,4vw,2.1rem)}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+.brand{font-size:1.4rem;font-weight:850;letter-spacing:-.06em;display:flex;align-items:center;gap:.62rem}
+.brand:before{content:"";display:block;width:.66em;height:.66em;border:.2em solid #08685e;box-shadow:inset 0 0 0 .14em #f3f6f8;transform:rotate(-12deg);background:#08685e}
+.tag{font-size:.78rem;border:1px solid #9cacbc;border-radius:2rem;padding:.28rem .72rem;font-weight:650}
+h1{font-size:clamp(1.8rem,6vw,2.55rem);letter-spacing:-.045em;margin:1.2rem 0 .25rem;line-height:1.15}
+h2{font-size:1.2rem;margin:0 0 .25rem}p{margin:.25rem 0 .7rem;color:#42576b}
+small,footer{font-size:.88rem;color:#42576b}fieldset{padding:0;margin:0;border:0;min-width:0}
+section{background:white;border:1px solid #d9e2e9;border-radius:1rem;padding:clamp(.9rem,4vw,1.45rem);margin-bottom:.85rem}
+label{font-weight:660;display:block;margin-top:.9rem}
+input,button{font:inherit;color:inherit;border:1px solid #98aab8;border-radius:.54rem;padding:.62rem;background:white}
+input{width:100%;display:block;margin-top:.25rem;min-height:3rem}
+input::file-selector-button{background:#e7f2f1;border:0;border-radius:.32rem;padding:.44rem .75rem;margin-right:.65rem;color:#075750;font:600 .92rem system-ui;cursor:pointer}
+:focus-visible{outline:3px solid #278dde;outline-offset:3px}button{cursor:pointer;padding:.66rem 1.1rem;font-weight:650}
+button:disabled{cursor:default;opacity:.56}button.primary{color:white;background:#075e57;border-color:#075e57;flex:1}
+button:hover:enabled{filter:brightness(.93)}.row{margin-top:1.25rem}#status{margin:.8rem 0 1.1rem;font-weight:600;font-size:.95rem}
+#status[data-state=ready]{color:#075e57}#status[data-state=stopped]{color:#962b20}
+#result{padding:1rem;border-radius:.5rem;background:#ecf1f5;border-left:.32rem solid #547087;overflow-wrap:anywhere}
+#result[data-state=verified]{background:#e2f5ed;border-color:#10765d}#result[data-state=failed]{background:#feede9;border-color:#a3321b}
+code,pre{white-space:pre-wrap;overflow-wrap:anywhere;font:.88rem/1.45 ui-monospace,monospace}code{display:block;margin:.2rem 0 .85rem;user-select:all}
+summary{cursor:pointer;font-weight:650}footer{margin-top:1rem}pre{font-size:.75rem}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand">QRed</div><span class="tag">Offline · Technical evaluation</span></header>
+<h1>Check a release before opening it</h1>
+<p>Get this checker and the current release record through a trusted channel separate from the files under review. An untrusted copy could replace its own checks.</p>
+<div id="status" role="status" data-state="starting">Checking the local cryptographic module…</div>
+<fieldset id="controls" disabled>
+<section>
+<h2>1. Select the administrator’s record</h2>
+<p id="warning">Confirm the source independently. Never select a private key or document.</p>
+<label for="record">Trusted release record (.json)</label>
+<input type="file" id="record" accept=".json" aria-describedby="warning">
+</section>
+<section>
+<h2>2. Select the release files</h2>
+<p>The checker reads these files locally and never runs the supplied code. Use one release for all five files.</p>
+<label for="launcher">Launcher · QRed-Review.html</label>
+<input type="file" id="launcher" accept=".html">
+<label for="program">PDF component · QRed-PDF.qred</label>
+<input type="file" id="program" accept=".qred">
+<label for="request">Release request · QRed-Release.txt</label>
+<input type="file" id="request" accept=".txt">
+<label for="signature">Release approval signature (.sig)</label>
+<input type="file" id="signature" accept=".sig">
+<label for="distribution">Distribution signature (.sig)</label>
+<input type="file" id="distribution" accept=".sig">
+<p><small>Verification records the release number and public fingerprints in this browser. A newer release retires older copies in the same storage context.</small></p>
+<div class="row"><button class="primary" type="button" id="check" disabled>Verify release files</button><button type="button" id="clear">Clear</button></div>
+</section>
+</fieldset>
+<section id="result" role="status" aria-live="polite" hidden>
+<h2 id="title"></h2>
+<p id="detail"></p>
+<div id="verified" hidden>
+<small>Launcher SHA-256</small><code id="hash"></code>
+<p>Check the actual hardware, OS version and clock against your administrator’s inventory before use. Save only the checked copy and keep it under administrator control.</p>
+<button class="primary" type="button" id="save" disabled>Save checked launcher</button>
+</div>
+</section>
+<footer>
+<p>These checks establish file integrity against the supplied record. The browser cannot attest the device or detect offline revocation. QRed has no FIPS 140-3 validation.</p>
+<details><summary>Licenses and notices</summary><pre>__NOTICES__</pre></details>
+</footer>
+</main>
+<script>__SCRIPT__</script>
+</body>
+</html>

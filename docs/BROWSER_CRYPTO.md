@@ -425,22 +425,142 @@ OS version, engine or clock integrity. Control installation, system time,
 profile access and updates outside the page. A failed check never switches
 to a more permissive profile.
 
-#### Review build and approval
+#### Offline release workflow
 
-1. The builder follows the [Ed25519 procedure](#build-and-run-the-ed25519-checks)
-   and sets `QRED_GEOMYS_SOURCE` as in the
-   [evidence procedure](#reproduce-the-evidence-package). Run
-   `python frontend/scripts/level1/managed/check.py` to exercise two releases
-   with a disposable, non-exportable browser signing key. This writes
-   `test-artifacts/level1-managed-test/evidence.json`. Its synthetic
-   approvals have no operational authority.
-2. For an independent evaluation the reviewer supplies a public JSON profile
-   outside the checkout. Use exactly these fields. Replace the placeholder
-   with the unpadded Base64URL encoding of the 32-byte release public key.
-   Use a nonpersonal review reference, a positive increasing sequence per
-   release authority and UTC epoch milliseconds. Issuance is inclusive and
-   expiration exclusive. Set a short review window consistent with the
-   organization's offline update interval.
+This is a browser-only rehearsal. Use separate offline profiles and disposable
+keys. Authenticate the tools and the independent build record before opening
+them. Never use an authority or installer obtained solely from the package
+it is meant to authenticate. A compromised origin can change both code and
+instructions.
+
+| Role | Local file | Output |
+| --- | --- | --- |
+| Key custodian and release reviewer | `QRed-Authority.html` | Protected key, public key, signatures and current administrator record |
+| Builder | `QRed-Prepare.html` | Unsigned launcher, request and derived build metadata |
+| Device administrator | `QRed-Install.html` | An exact copy of the checked launcher |
+| Verifier | `QRed-Review.html` | Signature results and optional startup report |
+| Environment reviewer | `QRed-Environment.html` | Unsigned worksheet with explicit gaps and no deployment authority |
+
+**Create or bring a release key.** In the offline authority choose
+**Create a release key** or **Protect an existing release key**. For import,
+use a dedicated 32-byte Ed25519 seed and its matching public key in separate
+Base64URL text files. Never use a document key. Choose **Prepare encrypted
+key**. Save `release-key.qkey` and `release-public.txt`. Use **Show secret
+unlock code** to record the random code in separate controlled storage
+before clearing the session. The page removes it after five minutes.
+Anyone with both secrets can issue releases. The original seed file, if
+used, still requires protection. Test recovery on a second isolated profile
+before relying on a backup. Record authorized custodians, purpose, issue and
+retirement dates and a recovery owner outside QRed.
+
+**Prepare the release.** Supply the builder only with the public key file.
+Open the preparer and select the trusted `QRed-Template.txt`, its independent
+`build.json` and `release-public.txt`. Choose the review basis and target.
+Use a nonpersonal reference, a higher number from the authority's register
+and a short validity interval. Confirm the UTC preview. Choose **Prepare
+release** and save all three unsigned outputs separately. Profile changes
+use the same checked template and PDF component. Code changes require
+another reviewed build.
+
+**Authorize exact bytes.** On the signing device choose **Review a release**.
+Use the original independent build record and template, the last issued
+number from the external register, the prepared request and launcher, and
+the approved `QRed-PDF.qred`. Choose **Compare release files**. Check the
+displayed target, expiry, source and fingerprints. The authority reconstructs
+the expected launcher and request and requires byte equality before it
+accepts an encrypted key. Select that file and enter its unlock code.
+Choose **Sign this release**. Stop on missing evidence, discrepancies or
+unavailable storage.
+
+- Keep both raw signatures with their corresponding release files.
+  `approval.sig` covers the exact canonical `QRed-Release.txt` bytes including
+  both line feeds. `distribution.sig` covers `QRed-Distribution.txt`. The
+  [distribution statement](../frontend/scripts/level1/managed/statement.js)
+  binds the release key fingerprint, sequence, expiry and SHA-256 digests of
+  the request, approval signature, complete HTML launcher and PDF component.
+- Update the external register and distribute `record.json` separately
+  through an independently authenticated channel. Its `keyId`, `minimum`
+  and `statementHash` select the authorized key, sequence floor and exact
+  distribution. An old valid signature cannot prove freshness.
+- **Clear session** and close the profile. Keep secrets, backups and private
+  signing tools off the verifier. Never include the unlock code or protected
+  key in evidence. Use a new authority and replace the trust record after
+  loss or compromise.
+
+**Install without executing unverified HTML.** Open the independently pinned
+installer first. Choose the current administrator record, unopened launcher,
+PDF component, request and both signatures. Choose **Verify release files**.
+The checker requires the expected Wasm digest, signatures, release pins,
+browser family and major version, OS family, time window and release history.
+It commits both sequence records in one local transaction. Choose **Save
+checked launcher** only after verification. Lock that copy against replacement.
+Use the [operator procedure](#operator-procedure-and-recovery) with the
+checked launcher, component and `approval.sig`. A person can bypass a
+standalone checker by opening untrusted HTML directly. Restrict executable
+files and distribution channels administratively.
+
+**Record the environment.** On the target, save the startup report. Open
+the worksheet with the request, distribution statement and startup report.
+Enter the three pins from the trusted administrator record and independently
+observed device inventory. Check only statements you can substantiate.
+Choose **Save review JSON**. Keep the separate inventory and acceptance
+record. The worksheet compares metadata and fingerprints using Web Crypto.
+It cannot authenticate the startup report, inspect hardware, verify the
+operator's assertions or grant approval. A laboratory run stays lab-only.
+
+#### Key protection and service scope
+
+The [authority caller](../frontend/scripts/level1/release.go) is compiled
+separately with the release build tag. It generates or imports Ed25519
+keys, uses a fresh 256-bit AES key for each protected file, and immediately
+decrypts and checks each new file. The 43-character Base64URL unlock code
+encodes that raw AES key. No human password or entropy cache is involved.
+The 100-byte file contains the ASCII marker `QRedKey1`, the 32-byte public
+key, a 12-byte module-generated nonce, 32 encrypted seed bytes and a 16-byte
+authentication tag. AES-GCM authenticates the first 40 bytes as additional
+data. One wrapping key protects one seed. Imported seeds are compared with
+a separately supplied public key. Each signature is immediately verified.
+Missing service indicators or unusable randomness stop the operation.
+
+The browser never needs to send signing material to the builder or verifier.
+The public-only Wasm caller excludes the authority and ordinary private
+services. The authority checks its own service indicators. A successful
+indicator cannot establish randomness quality, authorization, secure
+storage or erasure. Review the Go security policy §§2.7–2.9 and 9, source
+of randomness, key-entry and output paths, and the actual operating
+environment separately. The protected file format and browser application
+have no independent validation.
+
+#### Reproduce the release tests
+
+Follow the [Ed25519 procedure](#build-and-run-the-ed25519-checks), set
+`QRED_GEOMYS_SOURCE` as in the [evidence procedure](#reproduce-the-evidence-package)
+and run the following from the repository root. These are developer checks.
+The operator workflow above runs from local files without a server.
+
+```sh
+node frontend/scripts/level1/build.mjs --offline
+node frontend/scripts/level1/build.mjs --authority
+python frontend/scripts/level1/managed/check.py
+python frontend/scripts/level1/prepare/check.py
+python frontend/scripts/level1/distribution/check.py
+python frontend/scripts/level1/environment/check.py
+python frontend/scripts/level1/authority/check.py
+python frontend/scripts/level1/managed/package.py
+```
+
+The managed test issues two independently signed fictional builds in
+`test-artifacts/level1-managed-test`. The authority test creates its own
+temporary key and runs preparation, signing, installation and actual PDF
+verification in three isolated browser profiles. Other results appear
+under `test-artifacts/level1-*`. Packaging checks one clean revision and
+writes `test-artifacts/QRed-Release-Kit.zip`. Extract it and open
+`Start-here.html`. These manual tests require the reviewed
+toolchain. Ordinary CI includes the service, target and worksheet unit tests.
+
+For an independent base build, supply a public profile outside the checkout.
+Replace the placeholder with the unpadded Base64URL public key. Use UTC epoch
+milliseconds with inclusive issuance and exclusive expiry.
 
 ```json
 {
@@ -452,29 +572,13 @@ to a more permissive profile.
 }
 ```
 
-3. Set `QRED_REVIEW_PROFILE` to the absolute profile path and run
-   `node frontend/scripts/level1/build.mjs --managed`. Candidate builds require
-   a clean checkout and the reviewed toolchain archive. Inspect
-   `test-artifacts/level1-managed/build.json`, compare the selected source,
-   lockfile, module, runtime, worker and compiler digests, and reproduce the
-   launcher and component independently. Confirm that the caller overlay
-   and build procedure satisfy the module policy. Keep unresolved differences
-   as blockers.
-4. The release reviewer checks `QRed-Release.txt` against the approved
-   inventory and digests. It binds the evaluation scope, module version,
-   source commit, component and Wasm hashes and full public profile.
-   Use a separately controlled offline browser signer to sign the **exact
-   bytes** with pure Ed25519. Preserve both LF characters. Deliver the raw
-   64-byte signature as a `.sig` file. Keep private material outside this
-   build. Record custody, access, expiry and destruction under the
-   organization's key policy. Never use document keys for releases.
-5. The administrator authenticates and locks the entire `QRed-Review.html`
-   launcher through a separate managed channel. Pin its SHA-256, release key
-   fingerprint and minimum sequence independently of the download. A replaced
-   launcher can replace its own checks. Supply the matching `QRed-PDF.qred`
-   and signature. Verify the installation with a known example and a changed
-   copy before allowing evaluation. Keep the signed request, build record,
-   inventory review, test results and startup report together.
+Set `QRED_REVIEW_PROFILE` to the absolute profile path and run
+`node frontend/scripts/level1/build.mjs --managed`. Candidate builds require
+a clean checkout and the reviewed toolchain archive. Inspect
+`test-artifacts/level1-managed/build.json`. Compare source, lockfile, module,
+runtime, worker and compiler digests. Reproduce the launcher and component
+independently. Confirm the caller overlay and build procedure satisfy the
+module policy. Resolve differences before use.
 
 #### Operator procedure and recovery
 
@@ -532,7 +636,7 @@ OCR, offline-asset checks, account services and platform security are
 outside this assessment. No result establishes identity or validates text
 read from a physical page.
 
-Key files remain plaintext. The app clears temporary buffers and terminates
+Ordinary document key files remain plaintext. The app clears temporary buffers and terminates
 workers. Browser-managed copies, downloads and strings can survive. Keep
 keys and documents out of reports. Close the test profile and discard the
 test downloads when done.

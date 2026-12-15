@@ -51,7 +51,7 @@ def validate(path, report, build):
     assert startup["enforced"] and startup["enabled"] and startup["changedMessageRejected"]
     assert startup["sha256ABC"] == startup["rfc8032Test1"] == "pass" and startup["validatedDeployment"] is False
     assert set(report["blockedFaults"]) == {"verify indicator after startup", "pin", "binary", "indicator",
-                                           "mode", "version", "positive", "sign", "generate", "derive"}
+                                           "mode", "version", "positive", "sign", "generate", "derive", "enroll", "protect", "approve"}
     cases = report["cases"]
     expected = {"real PDF receipt": "verified", "real printed seal transport": "verified",
                 "fictional record": "verified", "reversed multipart": "verified", "shuffled bundle": "verified",

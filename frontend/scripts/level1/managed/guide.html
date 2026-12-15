@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>QRed · Offline release kit</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:52rem;background:#f3f6f8;padding:clamp(.9rem,4vw,2.5rem);font:1rem/1.55 system-ui,sans-serif;color:#173242;overflow-wrap:anywhere}
+header,section{padding:clamp(1rem,4vw,2rem);border-radius:1rem;background:white;margin-bottom:1rem;border:1px solid #dbe5e7}
+header{background:#153749;color:white;border:0}header small{color:#abe4cf}small{font-weight:720;letter-spacing:.08em;color:#08645a}h1,h2{line-height:1.18;letter-spacing:-.035em;margin:.5rem 0 1rem}
+h1{font-size:clamp(2rem,5vw,2.7rem)}h2{font-size:1.42rem}
+a{color:#006157;text-underline-offset:.2em;font-weight:650}ol{padding-left:1.32rem}li{margin-bottom:.7rem}p{margin:.6rem 0}
+code{font: .9rem/1.55 ui-monospace,monospace}summary{font-weight:700;cursor:pointer}details{margin:1rem 0}
+.warn{padding:1rem;border-left:4px solid #d19832;background:#fff5de}nav{display:flex;gap:1rem;flex-wrap:wrap;margin-top:1rem}nav a{color:#c2f3df}
+@media print{header,body{background:white;color:#142d38}header small,nav a{color:#08645a}section{break-inside:avoid}}
+</style></head>
+<body>
+<header><small>QRED &nbsp; / &nbsp; OFFLINE EVALUATION</small>
+<h1>Check a browser release</h1>
+<p>Start with the fictional example or prepare a fresh release for your own test browser. Everything runs locally after extraction. QRed has no FIPS 140-3 validation.</p>
+<nav><a href="#sample">Check the sample</a><a href="#fresh">Make a release</a><a href="#records">Review evidence</a></nav></header>
+<section id="sample"><small>01 &nbsp; / &nbsp; TRY THE SAMPLE</small><h2>Verify the files before opening the launcher</h2>
+<p>Use a separate test profile. The sample targets Chromium 159 on Linux, expires at <strong>@@UNTIL@@</strong> and uses a disposable key. If it is incompatible or expired, <a href="#fresh">make a fresh release</a>. Keep your clock accurate and browser updated.</p>
+<p class="warn"><strong>Authenticate this kit independently first.</strong> Its included tools, record and checksums come from the same source. They illustrate the process. Real custody requires a current administrator record and trusted tools obtained independently.</p>
+<ol><li>Open <a href="Install/QRed-Install.html">the release checker</a>. From Sample choose <code>record.json</code>, <code>QRed-Review.html</code> and <code>QRed-Release.txt</code>. Choose <code>QRed-PDF.qred</code> from Base.</li>
+<li>From Sample choose <code>lab.sig</code> as the approval and <code>distribution.sig</code> as the distribution signature. Select <strong>Verify release files</strong>, then <strong>Save checked launcher</strong>. Stop if verification fails.</li>
+<li>Open the saved HTML in the same browser. Select <code>QRed-PDF.qred</code> from Base and <code>lab.sig</code> from Sample. Choose <strong>Verify release</strong>.</li>
+<li>Use <code>public-key.txt</code> and <code>example.pdf</code> from Examples. Choose <strong>Check signature</strong>. Expect <strong>PDF and page signatures verified</strong>. Issuer authority and visible text remain separate checks.</li>
+<li>Choose <strong>Save startup report</strong> under Module and startup evidence. Continue to the <a href="#records">environment review</a>.</li></ol></section>
+<section id="fresh"><small>02 &nbsp; / &nbsp; NEW OFFLINE RELEASE</small><h2>Use your own test browser</h2>
+<p>The sample expiry does not expire the tools or template. Use only fictional inputs and disposable keys. Keep the signer in a separate offline profile. Carry only public material between profiles.</p>
+<ol><li>In <a href="Authority/QRed-Authority.html">Release authority</a>, choose <strong>Create a release key</strong> then <strong>Prepare encrypted key</strong>. Save both files. Store the secret unlock code separately before clearing the page. The code disappears after five minutes. Never send it or the encrypted key to anyone.</li>
+<li>In <a href="Prepare/QRed-Prepare.html">Prepare a browser release</a>, choose the template and build record from Base and your new <code>release-public.txt</code>. Use the lab basis, confirm browser and OS, supply nonpersonal equipment details and a review reference, and enter 1 for the first sequence. Check the time window. Save all outputs in a new folder.</li>
+<li>Return to the authority in the signer profile. Select <strong>Review a release</strong>. Use the original Base build record, template and PDF component. Enter 0 for a new key. Select the new request and launcher. Choose <strong>Compare release files</strong>. Confirm the details. Open your encrypted file and enter its unlock code only here. Sign and save all four outputs. Clear the signing session.</li>
+<li>Repeat the <a href="#sample">installation procedure</a> with your new files. Use <code>approval.sig</code> instead of the sample signature. Keep the fresh record separate and record the issued number. Every later release under this key needs a higher number.</li></ol>
+<p>Browser storage remembers public release fingerprints and sequence numbers. A new browser profile or cleared storage loses that history. Use the independently maintained release record for recovery.</p></section>
+<section id="records"><small>03 &nbsp; / &nbsp; EVIDENCE</small><h2>Record what the device can establish</h2>
+<p>Open the <a href="Environment/QRed-Environment.html">environment worksheet</a>. Choose the release request, distribution statement and startup report. Compare the current administrator record with the independently recorded device configuration. Complete only checks you can substantiate. Save the review JSON.</p>
+<p>The worksheet cannot attest the hardware or authorize deployment. Qualify the specific operating environment, key source and administrative controls independently. ML-DSA remains excluded from the restricted build.</p>
+<details><summary>Inspect the test reports</summary>
+<p><a href="Authority/evidence.json">Full release cycle</a> · <a href="Prepare/evidence.json">Preparation</a> · <a href="Install/install-evidence.json">Installer</a> · <a href="Sample/evidence.json">PDF verification</a> · <a href="Environment/evidence.json">Environment controls</a></p>
+<p><a href="Base/build.json">Build record</a> · <a href="SHA256SUMS.txt">File checksums</a></p></details>
+<p>Source revision <code>@@COMMIT@@</code></p><a href="https://github.com/greyphilosophy/QRed/blob/@@COMMIT@@/docs/BROWSER_CRYPTO.md#offline-release-workflow">Online operating procedure</a></section></body></html>

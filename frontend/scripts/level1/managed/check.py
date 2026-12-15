@@ -78,6 +78,17 @@ def build_releases(browser, temp):
             first = sha(PROGRAM)
         else:
             assert first == sha(PROGRAM)
+    # Form the signed distribution independently of the JavaScript parser.
+    key_id = hashlib.sha256(bytes(public)).hexdigest()
+    payload = dict(scope="evaluation-only", keyId=key_id, sequence=profile["sequence"], expires=profile["expires"],
+                   approvalHash=sha(OUT / "QRed-Release.txt"), signatureHash=hashlib.sha256(signatures[1]).hexdigest(),
+                   launcherHash=sha(HTML), programHash=sha(PROGRAM))
+    statement = "QRed distribution review v1\n" + json.dumps(payload, separators=(",", ":")) + "\n"
+    (OUT / "QRed-Distribution.txt").write_bytes(statement.encode())
+    distribution = signer.evaluate("data => window.approve(data)", statement)
+    (OUT / "distribution.sig").write_bytes(bytes(distribution))
+    record = dict(keyId=key_id, minimum=profile["sequence"], statementHash=hashlib.sha256(statement.encode()).hexdigest())
+    (OUT / "record.json").write_text(json.dumps(record) + "\n")
     signer.close()
     (OUT / "lab.sig").write_bytes(signatures[1])
     return build, previous, signatures
@@ -177,6 +188,7 @@ def exercise(browser, temp, build, old, signatures):
         page.click("#save")
     report = json.loads(download.value.path().read_text())
     assert report["validatedDeployment"] is False
+    (OUT / "QRed-startup.json").write_text(json.dumps(report) + "\n")
     assert report["release"]["approvalSHA256"] == sha(OUT / "QRed-Release.txt")
     assert report["release"]["hardwareAttestedByBrowser"] is False
     assert report["release"]["release"] == 2 and report["release"]["releaseSHA256"] == sha(PROGRAM)
