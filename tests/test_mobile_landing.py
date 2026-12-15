@@ -214,6 +214,15 @@ def test_mobile_security_note_and_state_survive_about_and_browser_history(page):
     choose_layout(page, "seal-sheets")
     page.get_by_role("button", name="About QRed", exact=True).click()
     expect(page.get_by_role("heading", name="What is QRed?", exact=True)).to_be_visible()
+    invitation = page.get_by_role("region", name="For issuing authorities")
+    expect(invitation).to_be_visible()
+    expect(invitation).to_contain_text("barcode specification, field definitions and a sample document with a test barcode")
+    expect(invitation).to_contain_text("fictional data only")
+    expect(invitation).to_contain_text("Never send real records or private keys")
+    # The current document and its filename must stay out of the email link.
+    expect(invitation.get_by_role("link", name="Email us")).to_have_attribute(
+        "href", "mailto:greyphilosophy%2BQRed@gmail.com")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.get_by_role("button", name="Back", exact=True).click()
     expect(page.locator(".seal-file-name")).to_have_text("live-qa-invoice.pdf")
     expect(page.locator(".seal-layout-summary strong")).to_have_text("Separate seal pages")

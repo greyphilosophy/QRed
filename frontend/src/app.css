@@ -107,6 +107,7 @@
 .qred-about-content h2 { margin: 0 0 8px; font-size: 1.08rem; line-height: 1.35; }
 .qred-about-content p { margin: 0 0 14px; color: var(--qred-muted); }
 .qred-about-content strong { color: var(--qred-text); }
+.qred-about-content a[href^="mailto:"] { color: var(--qred-action); }
 .qred-about-content .qred-directory-dates { overflow-wrap: anywhere; }
 .qred-about-content .qred-directory-dates time { white-space: nowrap; }
 .qred-about-details + section { margin-top: 24px; }
