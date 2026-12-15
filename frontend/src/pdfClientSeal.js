@@ -9,6 +9,8 @@ import { QR_SIZE, planQrStampLayout, planQrStampLayoutForFooterBand } from "./pd
 import { prepareEvidence } from "./pdf/prepareEvidence.js";
 import { flattenPdfForSealing } from "./pdf/flattenPdf.js";
 import { loadPdfTools } from "./pdf/loadPdfTools.js";
+import { recordBudget, SignatureBudgetExceeded } from "./sealBudget.js";
+import { canPackSignatureHints } from "./signatureHintCodec.js";
 import { sealingCheckpoint } from "./pdf/sealingProgress.js";
 import { attachFinalPdfReceipt } from "./pdf/finalPdfReceipt.js";
 import { signingKeyAlgorithm, withLocalSigner } from "./signingKeys.js";
@@ -36,9 +38,12 @@ async function preparePageSealing(options) {
   const { privateKey, publicKey, issuerDid, bootstrapUrl, encodingStrategy, attested, pageScalingStrategy, pageLayouts, signal, onProgress } = options;
   const version = attested ? "4" : localSealVersion(signingKeyAlgorithm(privateKey));
   const { file, pageSizes } = options.prepared;
+  const { compactSignature = true } = options;
+  const plannedHeader = compactSignature && canPackSignatureHints(version)
+    ? recordBudget({ version, issuerDid, multiple: pageSizes.length > 1 }).minimumHeader : undefined;
   const layouts = resolveLayouts(pageSizes.length, pageScalingStrategy, pageLayouts);
   const plans = await prepareEvidence({ file, pageSizes, source: options.source, preparationCache: options.preparationCache,
-    version, issuerDid, encodingStrategy, layouts, pageLayouts, signal, onProgress });
+    version, issuerDid, compactSignature, encodingStrategy, layouts, pageLayouts, signal, onProgress });
   if (plans.length !== layouts.length) throw new Error("Inconsistent PDF page count.");
   signal?.throwIfAborted();
   const merkleRoot = await documentMerkleRoot(plans.map(page => page.body));
@@ -61,7 +66,7 @@ async function preparePageSealing(options) {
       }
       const signed = await Promise.allSettled(plans.map((page, index) => createSignedRecord({
         content: page.text, pageEvidence: page.pageEvidence, publicKey, issuerDid,
-        bootstrapUrl, encodingStrategy, timestamp, pageContext: contexts[index],
+        bootstrapUrl, encodingStrategy, timestamp, pageContext: contexts[index], compactSignature, plannedHeader,
         // Only watermark-eligible text pages need the one-or-four split.
         preferFourQrPage: page.hasPdfText && layouts[index].watermark,
         maxPageSeals: layouts[index].maxPageSeals,
@@ -69,8 +74,14 @@ async function preparePageSealing(options) {
       }, signer)));
       progress.signal?.throwIfAborted();
       const failures = signed.filter(item => item.status === "rejected");
-      const fatal = failures.find(item => !(item.reason instanceof PageLayoutError));
+      const needsFullBudget = item => plannedHeader !== undefined && item.reason instanceof SignatureBudgetExceeded;
+      const fatal = failures.find(item => !(item.reason instanceof PageLayoutError) && !needsFullBudget(item));
       if (fatal) throw fatal.reason;
+      if (failures.some(needsFullBudget)) {
+        // A different thumbnail changes the document root shared by all pages.
+        const full = await preparePageSealing({ ...options, compactSignature: false });
+        return full.complete({ signer, progress });
+      }
       if (failures.length) throw new PageLayoutError(failures.flatMap(item => item.reason.pageProblems));
       const results = signed.map(item => item.value);
       const signingPublicKey = attested ? attestations[0].public_key : signer.publicKey;

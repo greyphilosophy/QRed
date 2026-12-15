@@ -37,11 +37,16 @@ it.each(["3", "6", "7"])("budgets the signed locator before adding optional evid
   expect(evidenceBodyBudget(available + 1, { ...settings, issuerDid })).toBe(0);
 });
 
-it("keeps the full ML-DSA-44 signature in one QR up to the encoded evidence limit", () => {
+it("keeps the losslessly packed ML-DSA-44 signature in one QR up to the encoded evidence limit", () => {
   const settings = { version: "7", maxPageSeals: 1 };
-  expect(evidenceBodyBudget(512, settings)).toBe(512);
-  expect(evidenceBodyBudget(513, settings)).toBe(0);
-  expect(evidenceBodyBudget(513, { ...settings, maxPageSeals: 2 })).toBe(3385);
-  expect(evidenceBodyBudget(476, { ...settings, multiple: true })).toBe(476);
-  expect(evidenceBodyBudget(477, { ...settings, multiple: true })).toBe(0);
+  expect(evidenceBodyBudget(545, settings)).toBe(545);
+  expect(evidenceBodyBudget(546, settings)).toBe(0);
+  expect(evidenceBodyBudget(546, { ...settings, maxPageSeals: 2 })).toBe(3418);
+  expect(evidenceBodyBudget(509, { ...settings, multiple: true })).toBe(509);
+  expect(evidenceBodyBudget(510, { ...settings, multiple: true })).toBe(0);
+  const raw = { ...settings, compactSignature: false };
+  expect(evidenceBodyBudget(512, raw)).toBe(512);
+  expect(evidenceBodyBudget(513, raw)).toBe(0);
+  expect(evidenceBodyBudget(476, { ...raw, multiple: true })).toBe(476);
+  expect(evidenceBodyBudget(477, { ...raw, multiple: true })).toBe(0);
 });

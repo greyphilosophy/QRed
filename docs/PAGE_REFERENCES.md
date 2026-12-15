@@ -44,10 +44,13 @@ The planner measures the compressed or plaintext size of the page text, legacy
 OCR readings and the full line boxes needed to locate those readings.
 Each page has its own budget. The planner reserves the signature size
 before adding optional evidence. A manually placed square holds one code.
-With ML-DSA-44 it can carry up to [512 encoded evidence bytes](COMPACT_SEALS_V3.md#multiple-qrs-for-one-page)
-for a single page or 476 per page for a multipage PDF. An optional public
-key identifier reduces each limit by its byte length plus one. ML-DSA-65
-always needs multiple codes because its signature alone occupies 3,309 bytes.
+With ML-DSA-44 it can carry up to [545 encoded evidence bytes](COMPACT_SEALS_V3.md#multiple-qrs-for-one-page)
+for a single page or 509 per page for a multipage PDF. Full signatures
+allow 512 or 476 bytes respectively. An optional public key identifier
+reduces each limit by its byte length plus one. ML-DSA-65 always needs
+multiple codes. If a full signature would add a code to a page with
+evidence, QRed replans once using full sizes and signs the resulting
+document root. Required readings and their positions remain mandatory.
 A footer or auto-positioned watermark can carry up to four. Pages using
 seal sheets have a larger budget and reserve space for an eligible format-2
 or compact format-3 baseline. If the document includes an appendix, its
