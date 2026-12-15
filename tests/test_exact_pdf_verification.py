@@ -17,7 +17,7 @@ from playwright.sync_api import expect
 
 from browser_helpers import (
     continue_to_page_review,
-    BASE_URL, OfflineNetworkGuard, choose_layout, prepare_text_for_offline,
+    BASE_URL, OfflineNetworkGuard, choose_layout,
     show_file_inputs, show_seal_details, stamp_and_save, wait_for_offline_resources,
 )
 from sealing_ocr_helpers import (
@@ -109,8 +109,8 @@ def test_exact_pdf_skips_ocr_and_replacement_cannot_inherit_success(browser, tmp
     page.on("pageerror", lambda error: errors.append(str(error)))
     try:
         page.goto(BASE_URL + route, wait_until="networkidle")
-        prepare_text_for_offline(page)
-        wait_for_offline_resources(page, pdf=True)
+        # The first PDF, including the altered copy that needs OCR, relies on installation alone.
+        wait_for_offline_resources(page, pdf=True, photo=True)
         show_file_inputs(page)
         show_seal_details(page)
         page.get_by_label("Open issuer public key file", exact=True).set_input_files({

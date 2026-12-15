@@ -25,8 +25,8 @@ not invent decoded chunks, authentication results or OCR readings. The saved-fil
 test controls native camera input and stalls the first decode request; after
 reload, the actual worker, file opening, signature checks and OCR all run.
 Its setup loads the public app under the installed service worker before going
-offline. OCR preparation promises continued use of the current tab, not a fresh
-offline navigation immediately after the very first visit.
+offline. A separate first-visit test disconnects after service worker
+installation and reopens each launch page without manual preparation.
 
 ## Existing coverage and remaining combinations
 
@@ -34,7 +34,7 @@ offline navigation immediately after the very first visit.
 | --- | --- | --- |
 | Capture, light and framing | Both-route native-still, same-lens zoom/light/reopen, failed capture and retake tests | A lens switch followed by cancellation while native capture is pending; late results must not attach to the replacement capture. |
 | Page layout and collection | Real watermark workflows; seal-sheet collection followed by unmarked originals; PDF input with the default layout | One mixed document whose text page has a watermark and whose image page uses an appended seal sheet, scanned out of order. Check page association and final completeness together. |
-| Offline preparation and startup | Offline processing in an open tab; saved-file reopening after the app is cached | First-visit offline restart, if that becomes a supported promise. The initial navigation precedes service-worker installation and is not automatically cached. |
+| Offline preparation and startup | Offline processing in an open tab, saved-file reopening and first-visit offline restart on all three launch paths | Browser storage eviction during an active review. |
 | Optical recovery | Pixel-level bending, shadows, overprint and parity tests; whole-photo curved dispatch; conventional footer dispatch | Broader combinations of physical wrinkles, shadows, printing and blur. Synthetic coverage does not establish printer/phone success rates. |
 
 All workshop fixtures now run in the blocking scanner-integration CI check.

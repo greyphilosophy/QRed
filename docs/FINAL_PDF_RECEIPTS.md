@@ -144,13 +144,10 @@ path. It never renders a stripped or repaired file as authenticated after a
 failed proof. Content-comparison success cannot be relabeled exact-file success.
 Older sealed files and photographs continue to work through content comparison.
 
-Explicit offline preparation loads the text reader, PDF reader, workers, and
-versioned public PDF fonts, character maps and image decoders before reporting
-readiness. A bounded resource manifest supplies expected sizes and hashes;
-public-resource cache writes must finish before preparation succeeds. This
-allows a recipient's first PDF to work offline without a previous sealing run
-having loaded those dependencies. Preparation does not recognize a document,
-and ordinary camera OCR preparation remains separate.
+Service worker installation and updates cache the readers, workers, PDF
+fonts, character maps and image decoders so the first PDF can open offline.
+The optional readiness check verifies cached files against a bounded resource
+manifest with sizes and hashes. Neither step reads a document.
 
 ## Validation
 

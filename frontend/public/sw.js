@@ -1,6 +1,6 @@
 // Service Worker for QRed — offline PWA support
-// HTML: network-first (never stale verifier). JS/CSS/img: cache-first (content-hashed).
-// Bump V string to invalidate existing installs.
+// Production builds supply the release manifest. Development uses runtime caching.
+const RELEASE = null;
 
 const CACHE_VERSION = "v7";
 const CACHE_NAME = `qred-${CACHE_VERSION}`;
@@ -9,8 +9,37 @@ const JS_CSS_ASSET_RE = /\.(?:m?js|css|woff2?|ttf|otf|pfb|bcmap|wasm|traineddata
 // Vite bundles include a content hash; PDF resources include the PDF.js version.
 const VERSIONED_ASSET_RE = /^\/(?:assets\/|pdfjs\/[^/]+\/|ocr\/v\d+\/)/;
 
+function publicRequest(path, integrity) {
+  return new Request(new URL(path, self.location.origin), {
+    cache: Object.hasOwn(RELEASE.entries, path) ? "no-cache" : "default",
+    integrity, mode: "same-origin", redirect: "error", credentials: "omit", referrerPolicy: "no-referrer",
+  });
+}
+
+async function installVerifier() {
+  if (!RELEASE) return;
+  const cache = await caches.open(CACHE_NAME);
+  // A WebAssembly function type with one v128 parameter selects Tesseract's SIMD core.
+  const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 1, 123, 0]));
+  const files = Object.entries(RELEASE.files).filter(([path]) =>
+    !path.endsWith("-lstm.wasm.js") || path.endsWith("-simd-lstm.wasm.js") === simd);
+  let next = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (next < files.length) {
+      const [path, integrity] = files[next++];
+      const cached = await cache.match(path);
+      if (cached?.ok) {
+        const hash = await crypto.subtle.digest("SHA-256", await cached.arrayBuffer());
+        if (integrity.split(" ").includes("sha256-" + btoa(String.fromCharCode(...new Uint8Array(hash))))) continue;
+      }
+      await cache.add(publicRequest(path, integrity));
+    }
+  }));
+  await cache.addAll(Object.entries(RELEASE.entries).map(([path, hash]) => publicRequest(path, hash)));
+}
+
 self.addEventListener("install", (event) => {
-  self.skipWaiting();
+  event.waitUntil(installVerifier().then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -44,6 +73,9 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
+          if (RELEASE && Object.hasOwn(RELEASE.entries, url.pathname)) {
+            return response.ok ? response : caches.match(request).then(saved => saved || response);
+          }
           if (response && response.ok) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));

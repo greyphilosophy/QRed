@@ -92,7 +92,7 @@ def test_missing_ocr_resource_stops_before_camera_and_retries(browser):
 
 
 @pytest.mark.parametrize("path", ["/", "/app/", "/verify.htm"])
-def test_first_visit_preparation_survives_offline_reload(browser, path):
+def test_first_visit_installation_survives_offline_reload(browser, path):
     # A second online load would let the service worker cache the missing HTML and mask this failure.
     context = browser.new_context(service_workers="allow")
     try:
@@ -103,10 +103,24 @@ def test_first_visit_preparation_survives_offline_reload(browser, path):
             urls = page.evaluate("performance.getEntriesByType('resource').map(entry => entry.name)")
             for source in ("dotgov", "vci", "ror", "fdic"):
                 assert any(f"/assets/{source}-" in url and url.endswith(".js") for url in urls), source
-        prepare_text_for_offline(page)
+        # No preparation button, PDF, camera, or OCR action before disconnecting.
+        wait_for_offline_resources(page, pdf=True, photo=True)
+        cached = page.evaluate("""async () => (await Promise.all((await caches.keys()).map(async name =>
+            (await (await caches.open(name)).keys()).map(req => new URL(req.url).pathname)))).flat()""")
+        assert {"/", "/app/", "/verify.htm", "/manifest.json", "/ocr/v1/worker.min.js",
+                "/ocr/v1/eng.traineddata.gz"}.issubset(cached)
+        manifest, = (ROOT / "frontend/build/pdfjs").glob("*/offline.json")
+        pdf = json.loads(manifest.read_text())
+        assert {f"/pdfjs/{pdf['version']}/{item['path']}" for item in pdf["files"]}.issubset(cached)
+        assert len([path for path in cached if path.endswith("-lstm.wasm.js")]) == 1
+        assert len([path for path in cached if "qred-go-" in path and path.endswith(".wasm")]) == 1
+        assert not any(path.startswith(("/api/", "/registry/")) for path in cached)
         context.set_offline(True)
         page.reload(wait_until="networkidle")
         expect(page.get_by_role("button", name="Browse files" if path == "/verify.htm" else "File", exact=True)).to_be_visible()
+        # Reopening a prepared release should not re-read every local asset.
+        urls = page.evaluate("performance.getEntriesByType('resource').map(entry => entry.name)")
+        assert not any("/pdfjs/" in url or "/ocr/" in url or "/assets/pdf.worker" in url for url in urls)
         prepare_text_for_offline(page)
         if path != "/verify.htm":
             # Preparing in Chrome should also prepare the app icon, and vice versa.

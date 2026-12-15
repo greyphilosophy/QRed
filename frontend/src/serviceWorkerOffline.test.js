@@ -1,13 +1,18 @@
+import { createHash, webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { expect, it, vi } from "vitest";
 
 const source = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { resolve, promise }; };
-function setup({ cached, put = vi.fn().mockResolvedValue() } = {}) {
-  const handlers = {}, cache = { match: vi.fn().mockResolvedValue(cached), put };
+function setup({ cached, put = vi.fn().mockResolvedValue(), release = null, simd = true } = {}) {
+  const handlers = {}, skipWaiting = vi.fn();
+  const cache = { match: vi.fn().mockResolvedValue(cached), put, add: vi.fn(), addAll: vi.fn() };
   const response = new Response("public resource"), fetch = vi.fn().mockResolvedValue(response);
-  vm.runInNewContext(source, { URL, fetch, caches: { open: vi.fn().mockResolvedValue(cache) }, self: {
+  const worker = source.replace("const RELEASE = null;", "const RELEASE = " + JSON.stringify(release) + ";");
+  vm.runInNewContext(worker, {
+    URL, Request, fetch, crypto: webcrypto, btoa, WebAssembly: { validate: () => simd },
+    caches: { open: vi.fn().mockResolvedValue(cache), match: cache.match }, self: { skipWaiting,
     location: { origin: "https://qred.test" }, addEventListener: (name, handler) => { handlers[name] = handler; },
   } });
   function request(path, options) {
@@ -15,8 +20,69 @@ function setup({ cached, put = vi.fn().mockResolvedValue() } = {}) {
     handlers.fetch({ request: new Request(`https://qred.test${path}`, options), respondWith: value => { promise = value; } });
     return promise;
   }
-  return { request, cache, fetch, response };
+  function install() {
+    let done;
+    handlers.install({ waitUntil: promise => { done = promise; } });
+    return done;
+  }
+  return { request, cache, fetch, response, install, skipWaiting };
 }
+
+const hash = value => "sha256-" + createHash("sha256").update(value).digest("base64");
+const release = {
+  entries: { "/": hash("home"), "/verify.htm": hash("verifier") },
+  files: {
+    "/ocr/v1/eng.traineddata.gz": hash("compressed") + " " + hash("decoded"),
+    "/pdfjs/1/font.ttf": hash("font"),
+    "/ocr/v1/tesseract-core-lstm.wasm.js": hash("basic"),
+    "/ocr/v1/tesseract-core-simd-lstm.wasm.js": hash("simd"),
+  },
+};
+
+it.each([true, false])("installs only missing or damaged dependencies before publishing all pages (SIMD %s)", async simd => {
+  const { install, cache, skipWaiting } = setup({ release, simd });
+  cache.match.mockResolvedValueOnce(new Response("decoded")).mockResolvedValueOnce(new Response("bad font"));
+  const files = deferred(), pages = deferred();
+  cache.add.mockReturnValue(files.promise);
+  cache.addAll.mockReturnValue(pages.promise);
+  const done = install();
+  await vi.waitFor(() => expect(cache.add).toHaveBeenCalledTimes(2));
+  const paths = cache.add.mock.calls.map(([request]) => {
+    const path = new URL(request.url).pathname;
+    expect(request).toMatchObject({ credentials: "omit", redirect: "error", integrity: release.files[path] });
+    return path;
+  });
+  expect(paths.sort()).toEqual([`/ocr/v1/tesseract-core${simd ? "-simd" : ""}-lstm.wasm.js`, "/pdfjs/1/font.ttf"]);
+  expect(cache.addAll).not.toHaveBeenCalled();
+  files.resolve();
+  await vi.waitFor(() => expect(cache.addAll).toHaveBeenCalledOnce());
+  expect(cache.addAll.mock.calls[0][0].map(req => [new URL(req.url).pathname, req.integrity])).toEqual(Object.entries(release.entries));
+  expect(skipWaiting).not.toHaveBeenCalled();
+  pages.resolve();
+  await done;
+  expect(skipWaiting).toHaveBeenCalledOnce();
+});
+
+// A partially installed release must not replace the last working offline pages.
+it("keeps the previous release available if a dependency fails during update", async () => {
+  const { install, cache, skipWaiting } = setup({ release });
+  cache.add.mockRejectedValue(new Error("incomplete"));
+  await expect(install()).rejects.toThrow("incomplete");
+  expect(cache.addAll).not.toHaveBeenCalled();
+  expect(skipWaiting).not.toHaveBeenCalled();
+});
+
+it("uses the network for navigation without overwriting the installed page or preparing files again", async () => {
+  const cached = new Response("last complete release");
+  const { request, cache, fetch, response } = setup({ release, cached });
+  await expect(request("/verify.htm")).resolves.toBe(response);
+  expect(cache.put).not.toHaveBeenCalled();
+  expect(cache.match).not.toHaveBeenCalled();
+  expect(cache.add).not.toHaveBeenCalled();
+  fetch.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(new Response("", { status: 503 }));
+  await expect(request("/verify.htm")).resolves.toBe(cached);
+  await expect(request("/verify.htm")).resolves.toBe(cached);
+});
 
 // Explicit offline preparation relies on a resolved response
 // also having finished its public-resource cache write.

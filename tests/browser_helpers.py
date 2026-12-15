@@ -137,6 +137,8 @@ class OfflineNetworkGuard:
         assert (build / "index.html").is_file(), "Build the production frontend before this test"
         self.public_paths = {"/" + path.relative_to(build).as_posix() for path in build.rglob("*") if path.is_file()}
         self.public_paths.update({"/", "/api/keys/default"})
+        if "/app/index.html" in self.public_paths:
+            self.public_paths.add("/app/")
         context.route(re.compile(r"^https?://"), self._http)
         context.route_web_socket(re.compile(r"^wss?://"), lambda socket: self.attempts.append(f"WebSocket {socket.url}"))
 

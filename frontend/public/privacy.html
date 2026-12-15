@@ -67,7 +67,7 @@
 <p><strong>Consider confidentiality before sharing:</strong> a valid seal does not prevent recipients from copying the page, reading its content, or redistributing the seal and its embedded data.</p></section>
 <section aria-labelledby="p4"><h2 id="p4">4. Third-party services</h2>
 <p>QRed's site and optional Worker API run on Cloudflare infrastructure. An identity provider you choose processes its normal sign-in request and identity information under its own terms and privacy policy. QRed's document-processing page does not load a provider's JavaScript login SDK.</p>
-<p>The browser may download application code, fonts or OCR model resources from qred.org when they are not yet available locally. Offline verification is possible once its required resources have been loaded and the relevant trust keys are available.</p></section>
+<p>Your browser automatically saves public verification code, fonts and OCR resources from qred.org during installation and updates. Offline verification is possible once its required resources have been loaded and the relevant trust keys are available.</p></section>
 <section aria-labelledby="p5"><h2 id="p5">5. Retention and deletion</h2>
 <p>QRed does not currently maintain a database of individual sign-ins or stored PDFs. Encrypted sign-in cookies expire and are cleared when possible on completion or cancellation. Hosting-layer logs may exist independently and have separate retention controls. A completed seal remains with the document wherever its holder stores or distributes it; QRed cannot remotely retrieve or delete those copies.</p>
 <p>For account permissions, deletion requests, and the limits of deletion, see <a href="/data-deletion.html">Data deletion instructions</a>.</p></section>
