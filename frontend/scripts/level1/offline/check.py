@@ -171,14 +171,14 @@ def run_controls(context, build, engine):
     expect(page.locator("#result")).to_be_hidden()
     assert page.evaluate("faults === 1 && !document.querySelector('#file').files.length")
     page.close()
-    faults = ["pin", "binary", "indicator", "mode", "version", "positive", "sign", "generate", "derive"]
+    faults = ["pin", "binary", "indicator", "mode", "version", "positive", "sign", "generate", "derive", "enroll", "protect", "approve"]
     for fault in faults:
         page = start(context, fault)
         expect(page.locator("#controls")).to_have_js_property("disabled", True)
         expect(page.locator("#check")).to_be_disabled()
         expect(page.locator("#save")).to_be_disabled()
         assert page.evaluate("faults") == 1
-        if fault in ("sign", "generate", "derive", "binary"):
+        if fault in ("sign", "generate", "derive", "enroll", "protect", "approve", "binary"):
             assert page.evaluate("responses === 1 && lastEmpty"), fault
         page.close()
     return dict(startup=report, cases=checks, blockedFaults=["verify indicator after startup", *faults], staleResultCleared=True)

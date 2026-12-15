@@ -94,6 +94,8 @@
         "frontend/src/vc/BirthCredential.test.jsx",
         "frontend/src/external/sshKeys.test.js",
         "frontend/src/mlDsa.test.js",
+        "frontend/scripts/level1/environment/review.test.js",
+        "frontend/scripts/level1/managed/policy.test.js",
         "frontend/scripts/level1/services.test.js",
         "frontend/src/documentBundle.test.js",
         "frontend/src/signingKeys.test.js",

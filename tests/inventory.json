@@ -3,6 +3,8 @@
   "suites": {
     "vitest": [
       "frontend/scripts/createAttestationKey.test.js",
+      "frontend/scripts/level1/environment/review.test.js",
+      "frontend/scripts/level1/managed/policy.test.js",
       "frontend/scripts/level1/services.test.js",
       "frontend/scripts/updateCrl.test.js",
       "frontend/scripts/updateDotGov.test.js",
@@ -320,9 +322,34 @@
       "purpose": "Compare two practice drags and reproduce the paired SapiMouse direction study in an isolated offline browser."
     },
     {
+      "path": "frontend/scripts/level1/authority/check.py",
+      "mode": "manual",
+      "purpose": "Exercise browser enrollment, encrypted key recovery, release signatures and deployment checks in isolated profiles with disposable keys."
+    },
+    {
       "path": "frontend/scripts/level1/check.py",
       "mode": "manual",
       "purpose": "Offline signing, verification and fault injection with the separate Geomys WebAssembly evaluation build and disposable keys."
+    },
+    {
+      "path": "frontend/scripts/level1/distribution/check.py",
+      "mode": "manual",
+      "purpose": "Reject changed release files, superseded approvals and storage failures before issuing an offline launcher."
+    },
+    {
+      "path": "frontend/scripts/level1/environment/check.py",
+      "mode": "manual",
+      "purpose": "Compare managed startup and distribution evidence with independently entered target and custody records offline."
+    },
+    {
+      "path": "frontend/scripts/level1/managed/check.py",
+      "mode": "manual",
+      "purpose": "Exercise release approval, offline rollback controls and exact PDF verification with the isolated browser review build."
+    },
+    {
+      "path": "frontend/scripts/level1/prepare/check.py",
+      "mode": "manual",
+      "purpose": "Reproduce a managed review from a pinned template and issue fresh unsigned files locally."
     },
     {
       "path": "frontend/scripts/level1/offline/check.py",
@@ -452,8 +479,15 @@
     "frontend/scripts/updateMobileTrust.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/entropy/check.py": {"features":["authentication","exact-pdf","offline","privacy","sealing","security","tooling","verification"],"levels":["integration"],"resources":["built-app","chromium","git","node","python"]},
     "frontend/scripts/entropy/movement.html": {"features":["offline","privacy","security","tooling"],"levels":["integration"],"resources":["chromium","external-corpus"]},
+    "frontend/scripts/level1/authority/check.py": {"features":["exact-pdf","offline","privacy","security","tooling"],"levels":["e2e"],"resources":["built-app","chromium","node","python"]},
     "frontend/scripts/level1/check.py": {"features":["authentication","exact-pdf","offline","privacy","sealing","security","verification"],"levels":["e2e"],"resources":["built-app","chromium","node","ocr-model","python"]},
+    "frontend/scripts/level1/distribution/check.py": {"features":["offline","privacy","security","tooling"],"levels":["e2e"],"resources":["built-app","chromium","node","python"]},
+    "frontend/scripts/level1/environment/check.py": {"features":["offline","privacy","security","tooling"],"levels":["e2e"],"resources":["built-app","chromium","node","python"]},
+    "frontend/scripts/level1/environment/review.test.js": {"features":["offline","security","tooling"],"levels":["unit"],"resources":["node"]},
+    "frontend/scripts/level1/managed/check.py": {"features":["exact-pdf","offline","privacy","security","verification"],"levels":["e2e"],"resources":["built-app","chromium","node","python"]},
+    "frontend/scripts/level1/managed/policy.test.js": {"features":["offline","security","tooling"],"levels":["unit"],"resources":["node"]},
     "frontend/scripts/level1/offline/check.py": {"features":["exact-pdf","offline","privacy","security","verification"],"levels":["e2e"],"resources":["built-app","chromium","node","python"]},
+    "frontend/scripts/level1/prepare/check.py": {"features":["offline","privacy","security","tooling"],"levels":["e2e"],"resources":["built-app","chromium","node","python"]},
     "frontend/scripts/level1/services.test.js": {"features":["authentication","security","tooling"],"levels":["unit"],"resources":["node"]},
     "frontend/scripts/ocrCropRegression/run.mjs": {"features":["ocr","performance","review","verification"],"levels":["integration","performance"],"resources":["external-corpus","native-canvas","node","ocr-model"]},
     "frontend/scripts/prepareWatermarkPrintPack.mjs": {"features":["pdf","qr","sealing","verification","watermark"],"levels":["acceptance","integration"],"resources":["node","pdf-raster"]},

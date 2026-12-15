@@ -25,6 +25,13 @@ const makePages = (count = 6, text = noise(5000)) => Promise.all(Array.from({ le
   createQRedSeals({ ...keys, content: `Fictional page ${i + 1}. ${text}`, timestamp,
     pageContext: { pageNumber: i + 1, pageCount: count, documentRoot: root } })));
 
+it("applies a caller's bundle page limit before expanding the signed records", async () => {
+  const bundle = await createDocumentBundle(await makePages(2));
+  const check = maxBundlePages => verifyQRedSeals(bundle.seals, keys.publicKey, {}, { maxBundlePages });
+  expect((await check(1)).status).toBe("ERROR");
+  expect((await check(2)).pages.map(page => page.status)).toEqual(["VALID", "VALID"]);
+});
+
 it("compresses across pages, retains signatures, and collects pieces in any order", async () => {
   const records = await makePages(), bundle = await createDocumentBundle(records);
   const oldBytes = records.flatMap(page => page.seals).reduce((n, seal) => n + qrPayloadBytes(seal).length, 0);

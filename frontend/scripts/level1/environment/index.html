@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__PIN__'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>QRed · Operating environment review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#172c3d;background:#eff4f5;font:1rem/1.48 system-ui,sans-serif}
+main{max-width:48rem;margin:auto;padding:clamp(1rem,4vw,2.1rem);overflow-wrap:anywhere}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap}
+strong{font-size:1.45rem;letter-spacing:-.04em}header small{padding:.25rem .65rem;border:1px solid #97adbc;border-radius:2rem}
+h1{font-size:clamp(1.8rem,6vw,2.4rem);letter-spacing:-.045em;line-height:1.15}
+h2{font-size:1.16rem;margin:0}p,small,li{color:#395165}p{margin:.52rem 0}small{font-size:.88rem}
+section{background:white;border:1px solid #d3dde3;border-radius:1rem;padding:clamp(.9rem,4vw,1.6rem);margin:1rem 0}
+label{display:block;font-weight:620;margin-top:.9rem}select,input,button{font:inherit;color:inherit;background:white;padding:.6rem;border:1px solid #91a4b1;border-radius:.5rem}
+input:not([type=checkbox]),select{width:100%;font-weight:400;min-width:0;margin-top:.25rem}
+input[type=checkbox]{width:1.2em;height:1.2em;flex:none;accent-color:#096558}
+.checks label{display:flex;gap:.7rem;font-weight:450}
+button{font-weight:660;cursor:pointer}#save{background:#075e57;color:white;width:100%;margin-top:.85rem}
+#notice,#target{font-weight:600}#summary{color:#8a4211;font-weight:650}#summary[data-state=awaiting-independent-review]{color:#075e57}
+:focus-visible{outline:3px solid #2466a6;outline-offset:3px}
+</style>
+</head>
+<body>
+<main>
+<header><strong>QRed</strong><small>Offline · Evaluation only</small></header>
+<h1>Operating environment review</h1>
+<p>Check one managed QRed installation against independent records. This worksheet cannot validate QRed or authorize deployment.</p>
+<section>
+<div class="row"><h2>1. Match the public records</h2><button type="button" id="clear">Clear</button></div>
+<p>Check the signed distribution independently. Run the resulting launcher in this browser. After <b>Verify release</b>, choose <b>Save startup report</b>. Keep all files on this device.</p>
+<small>Choose only the named public files. Never select a key, a document or your inventory.</small>
+<label>QRed-Release.txt<input type="file" id="request" accept=".txt"></label>
+<label>QRed-Distribution.txt<input type="file" id="statement" accept=".txt"></label>
+<label>QRed-startup.json<input type="file" id="startup" accept=".json"></label>
+<p id="notice" role="status">JavaScript and local Web Crypto are required.</p>
+<p id="target"></p>
+</section>
+<div id="assessment" hidden>
+<form id="inventory" autocomplete="off" spellcheck="false">
+<section>
+<h2>2. Compare the controlled inventory</h2>
+<p>Use the administrator’s independent release record and controlled inventory. Avoid device identifiers, serial numbers and personal details. These entries stay local.</p>
+<label>Distribution SHA-256 (statementHash)<input name="statementHash" spellcheck="false" maxlength="64" autocapitalize="off"></label>
+<label>Release key SHA-256 (keyId)<input name="keyId" spellcheck="false" maxlength="64" autocapitalize="off"></label>
+<label>Minimum release number<input name="floor" inputmode="numeric" maxlength="16"></label>
+<label>Exact browser version from inventory<input name="browserBuild" spellcheck="false" maxlength="27"></label>
+<label>OS release from inventory<input name="systemVersion" maxlength="120"></label>
+<label>Hardware model and processor from inventory<input name="hardware" maxlength="120"></label>
+<label>WebAssembly engine<select name="engine"><option value="">Select an engine</option><option>V8</option><option>SpiderMonkey</option><option>JavaScriptCore</option></select></label>
+</section>
+<section>
+<h2>3. Record the operator’s checks</h2>
+<p>Browser version strings may be shortened or spoofed. Use managed records to confirm the full versions, hardware and clock. Leave unsupported claims unchecked.</p>
+<div class="checks" id="controls"></div>
+<div class="checks" id="port" hidden>
+<p><b>User port</b> · Review CMVP Management Manual §7.9.2 and footnote 5. CMVP gives no assurance for operation on an unlisted configuration.</p>
+</div>
+</section>
+</form>
+<section>
+<h2>4. Retain the findings</h2>
+<p id="summary" role="status"></p>
+<ul id="findings"></ul>
+<small>This unsigned worksheet uses Web Crypto for SHA-256 comparisons. It records checks, public build references and file digests. It cannot authenticate the supplied reports. It excludes raw inventory, keys and browser strings. Keep the underlying records separately. Repeat the review after changes.</small>
+<button type="button" id="save">Save review JSON</button>
+</section>
+</div>
+</main>
+<script>__CODE__</script>
+</body>
+</html>

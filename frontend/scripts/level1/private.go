@@ -1,4 +1,4 @@
-//go:build js && wasm && !verifyonly
+//go:build js && wasm && !verifyonly && !release
 
 package main
 

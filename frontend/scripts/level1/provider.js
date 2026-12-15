@@ -44,6 +44,11 @@ async function run(request) {
 
 const execute = serviceQueue(run);
 
+export function releaseOperation(op, wrappingKey, message, protectedKey) {
+  if (!["enroll", "protect", "approve"].includes(op)) throw serviceError();
+  return execute({ op, key: wrappingKey, message, signature: protectedKey });
+}
+
 export async function sha256(input) {
   const message = ArrayBuffer.isView(input) ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : new Uint8Array(input);
   return execute({ op: "digest", message });

@@ -66,3 +66,19 @@ it("stops queued and later work on the first failure without exposing raw diagno
   expect(work).toHaveBeenCalledTimes(1);
   expect(work.mock.calls[0][0].key.every(byte => byte === 0)).toBe(true);
 });
+
+it.each([
+  ["enroll", ["generate", "wrapping-key", "seal", "open"]],
+  ["protect", ["derive", "wrapping-key", "seal", "open"]],
+  ["approve", ["open", "derive", "sign", "verify"]],
+])("requires every indicated step for the isolated %s operation", (op, approved) => {
+  const bytes = new Uint8Array(op === "approve" ? 64 : 100);
+  const result = { ...flags, op, approved, bytes, ...(op === "approve" ? {} : { secretKey: new Uint8Array(32) }) };
+  const checked = checkResponse(op, result);
+  expect(op === "approve" ? checked : checked.vault).toBe(bytes);
+  for (const step of approved) {
+    expect(() => checkResponse(op, { ...result, approved: approved.filter(s => s !== step) })).toThrow(LocalCryptoUnavailable);
+  }
+  expect(() => checkResponse(op, { ...result, bytes: bytes.slice(1) })).toThrow(LocalCryptoUnavailable);
+  if (op !== "approve") expect(() => checkResponse(op, { ...result, secretKey: null })).toThrow(LocalCryptoUnavailable);
+});

@@ -24,7 +24,7 @@ window.Worker = class extends Worker {
         }, true);
     }
     postMessage(data, ...args) {
-        if (["sign", "generate", "derive"].includes(window.fault)) {
+        if (["sign", "generate", "derive", "enroll", "protect", "approve"].includes(window.fault)) {
             data.request = { op: window.fault, key: new Uint8Array(32), message: new Uint8Array(1) };
             window.faults++;
         }

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__CSP__' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QRed · Offline release authority</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:clamp(14px,4vw,32px);max-width:48rem;background:#f4f6f8;color:#183247;font:1rem/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2{line-height:1.17;letter-spacing:-.035em}h1{margin:.5em 0}h2{font-size:1.35rem}header{color:#075e57;font-weight:700}
+section{background:white;padding:clamp(16px,4vw,28px);border:1px solid #d8e3e8;border-radius:14px;margin:1rem 0}
+section>:first-child{margin-top:0}fieldset{margin:0;border:0;padding:0;min-width:0}
+input,select,button,a{font:inherit;border-radius:8px;padding:.65rem;display:block;width:100%;min-width:0;max-width:100%;margin:.3rem 0 1rem}
+input,select{background:#fff;color:inherit;border:1px solid #8b9ca9}button,a{font-weight:650;cursor:pointer;text-align:center;color:white;background:#075e57;border:0}button:disabled{opacity:.55;cursor:default}
+label,summary{font-weight:650}summary{cursor:pointer}small,footer{color:#486070}#status,#message{padding:.5rem 0;font-weight:650}#status[data-state=stopped],#message{color:#843b19}
+pre,code{font: .88rem/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#summary{background:#eef6f4;padding:1rem}details{margin:.8rem 0}a{background:#e1f1ee;color:#075e57}
+</style></head>
+<body><header>QRed &nbsp; / &nbsp; Offline evaluation</header>
+<h1>Release authority</h1>
+<p>Use a trusted offline copy with disposable evaluation keys. Keep the authority separate from document signing and verification. QRed has no FIPS 140-3 validation.</p>
+<div role="status" id="status">Checking the local module…</div>
+<fieldset id="controls" disabled>
+<label for="mode">Task</label>
+<select id="mode"><option value="approve">Review a release</option><option value="enroll">Create a release key</option><option value="protect">Protect an existing release key</option></select>
+<section id="enrollment" hidden>
+<h2>Protect a dedicated release key</h2>
+<p>The browser creates an encrypted file and a random unlock code. Keep the file and code separately. Losing either can permanently prevent signing. Both tasks need a trusted random source. This test cannot establish its quality.</p>
+<div id="imported" hidden>
+<p>Use a dedicated Ed25519 release key pair only. Each text file must hold a 32-byte value encoded in Base64URL. The original seed file remains unencrypted.</p>
+<label for="seed">Private seed file</label><input id="seed" type="file">
+<label for="public">Matching public key</label><input id="public" type="file">
+</div></section>
+<section id="release"><h2>Compare the build</h2>
+<p>Use the build record from a trusted, independent rebuild. Obtain the last issued number from the external register. Enter zero only for a new authority.</p>
+<label for="build">Independent build.json</label><input id="build" type="file">
+<label for="template">QRed-Template.txt from the same build</label><input id="template" type="file">
+<label for="previous">Last issued number</label><input id="previous" type="text" inputmode="numeric" autocomplete="off">
+<label for="request">QRed-Release.txt</label><input id="request" type="file">
+<label for="launcher">QRed-Review.html</label><input id="launcher" type="file">
+<label for="program">QRed-PDF.qred</label><input id="program" type="file">
+<button type="button" id="compare">Compare release files</button>
+<pre id="summary" hidden></pre></section>
+<section id="unlock" hidden>
+<h2 id="operation">Authorize this release</h2>
+<div id="protected"><p>Confirm the review reference, target, commit and fingerprints against your independent records. Keep signing files and unlock codes off the verification device.</p>
+<label for="vault">Encrypted release key</label><input type="file" id="vault">
+<label for="unlockCode">Secret unlock code</label>
+<input type="password" id="unlockCode" autocomplete="off" maxlength="43" spellcheck="false"></div>
+<button type="button" id="run">Sign this release</button>
+</section>
+<div role="alert" id="message"></div>
+<section id="output" hidden><h2 id="done"></h2><p id="instructions"></p><details id="reveal" hidden><summary>Show secret unlock code</summary><p>Store this code separately from the encrypted file. It disappears when you clear this page or after five minutes.</p><code id="secret"></code></details><div id="downloads"></div></section>
+<button type="button" id="reset">Clear session</button>
+</fieldset>
+<footer><details><summary>Licenses and notices</summary><pre>__NOTICES__</pre></details></footer>
+<script>__SCRIPT__</script></body></html>

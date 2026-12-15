@@ -9,6 +9,10 @@ async function pageContentHash(body) { return sha256Hex(body); }
 
 export async function documentMerkleRoot(pageTexts) {
   const leaves = await Promise.all(pageTexts.map((pageText) => pageContentHash(pageText)));
+  return documentRootFromHashes(leaves);
+}
+
+export async function documentRootFromHashes(leaves) {
   if (leaves.length === 0) return sha256Hex(new Uint8Array());
   let level = leaves;
   while (level.length > 1) {

@@ -105,7 +105,7 @@ export async function verifyQRedSeals(seals, publicKey, authorities = trustedAut
       const record = concatenate(Array.from({ length: first.total_chunks }, (_, index) => chunks.get(index).data));
       if (!bytesEqual((await sha256(record)).subarray(0, first.digest.length), first.digest)) return { status: "INVALID", error_message: "Seal set digest does not match its contents" };
       if (first.document_bundle) {
-        const metadataPages = await decodeDocumentBundle(record);
+        const metadataPages = await decodeDocumentBundle(record, options.maxBundlePages);
         const pages = [];
         for (const metadata of metadataPages) {
           pages.push({ ...await verifyPageEnvelope(metadata, pageDocumentId(metadata), true, publicKey, authorities, options), bundle_id: first.document_id });
