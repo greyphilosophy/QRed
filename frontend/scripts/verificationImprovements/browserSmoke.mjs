@@ -7,12 +7,19 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { OCR_ASSET_PATH } from "../../src/ocrEngine.js";
 import { resources } from "../../src/restricted/assets.js";
 
 const [publicWasm] = resources(true);
+const installOcr = new Set(["worker.min.js", "eng.traineddata.gz", "tesseract-core-simd-lstm.wasm.js", "tesseract-core-lstm.wasm.js"]
+  .map(name => OCR_ASSET_PATH + "/" + name));
 function checkVerifierResources(requests) {
-  const loaded = requests.map(request => request.path).filter(path => /\/ocr\/|traineddata|\.wasm$/.test(path));
-  assert.deepEqual([...new Set(loaded)], [publicWasm.path], "Expected only the pinned public verifier, without OCR or signing Wasm");
+  // Installation saves OCR and PDF decoders. The page must still leave them idle before document selection.
+  const loaded = requests.filter(({ serviceWorker, path }) => {
+    if (serviceWorker && (installOcr.has(path) || /^\/pdfjs\/\d+\.\d+\.\d+\/wasm\/[\w-]+\.wasm$/.test(path))) return false;
+    return /\/ocr\/|traineddata|\.wasm$/.test(path);
+  }).map(request => request.path);
+  assert.deepEqual([...new Set(loaded)], [publicWasm.path], "Expected only the pinned public verifier outside offline preparation");
 }
 
 const args = {};
@@ -126,7 +133,9 @@ async function checkProductionKeyEntry(viewport, reportKey) {
     if (new URL(route.request().url()).origin === url.origin) await route.continue();
     else { result.externalRequests.push(route.request().url()); await route.abort(); }
   });
-  appContext.on("request", request => result.requests.push({ path: new URL(request.url()).pathname, resourceType: request.resourceType() }));
+  appContext.on("request", request => result.requests.push({
+    path: new URL(request.url()).pathname, resourceType: request.resourceType(), serviceWorker: Boolean(request.serviceWorker()),
+  }));
   const appPage = await appContext.newPage(); appPage.setDefaultTimeout(10000);
   appPage.on("console", message => { if (message.type() === "error") result.consoleErrors.push(message.text()); });
   appPage.on("pageerror", error => result.pageErrors.push(error.message));
@@ -166,6 +175,7 @@ async function checkProductionKeyEntry(viewport, reportKey) {
     await layout("production home after import", appPage, result.layoutChecks);
     assert.equal(await home.getByText("More options", { exact: true }).count(), 0);
     assert.equal(await home.getByRole("button", { name: "Return to document check", exact: true }).count(), 0);
+    await appPage.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
     assert.equal(result.consoleErrors.length, 0); assert.equal(result.pageErrors.length, 0); assert.equal(result.externalRequests.length, 0);
     checkVerifierResources(result.requests);
     result.complete = true;
