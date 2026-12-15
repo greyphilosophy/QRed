@@ -80,6 +80,13 @@ installation to require it. Check the module and its worker before use and
 after an offline restart. Block unsupported services and stop on missing
 service evidence. Never substitute a standard provider in that session.
 A provider failure cannot establish document tampering or authenticity.
+
+Offer a verification-only session and dedicated build. Apply the same checks
+on every browser without a device allowlist. Limit the Go caller to Ed25519
+verification and SHA-256. Exclude signing, key creation and private-key
+derivation. Require the module to recheck both asset digests. Export the
+observed checks without device details or a claim of deployment approval.
+
 The [offline evaluation](docs/BROWSER_CRYPTO.md#single-file-offline-verifier)
 must allow only public verification and hashing. Report partial coverage.
 Bind its technical evidence to the tested build and environment.

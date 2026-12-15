@@ -7,7 +7,7 @@ const { VITE_QRED_CRYPTO_PROFILE: profile } = loadEnv("production", process.cwd(
 if (profile !== undefined && profile !== "standard") {
   await rm("build/_worker.js", { force: true });
   await rm("build/_routes.json", { force: true });
-  if (profile !== "restricted") throw new Error("Unknown QRed cryptographic profile");
+  if (profile !== "restricted" && profile !== "verify") throw new Error("Unknown QRed cryptographic profile");
 } else {
   const result = await build({ entryPoints: ["worker/index.js"], bundle: true, format: "esm", platform: "browser",
     target: "es2022", outfile: "build/_worker.js", minify: true, metafile: evidenceEnabled });

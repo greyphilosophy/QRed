@@ -1,4 +1,4 @@
-import { restricted } from "../restricted/profile.js";
+import { profile, restricted, verificationOnly } from "../restricted/profile.js";
 import { assets, checkBytes } from "../restricted/assets.js";
 import { loadPdfTools } from "../pdf/loadPdfTools.js";
 import { version as pdfVersion } from "pdfjs-dist/package.json";
@@ -120,6 +120,17 @@ async function prepareFiles(files, signal, prepare) {
   }));
 }
 
+async function cacheAppManifest(cache, signal) {
+  const url = "/manifest.json";
+  const response = await fetch(url, { signal, cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
+  if (!response.ok) return;
+  const bytes = await boundedBody(response, MAX_MANIFEST_BYTES);
+  const manifest = JSON.parse(new TextDecoder().decode(bytes));
+  if (manifest.start_url === "/app/" && manifest.short_name === "QRed") {
+    await cache.put(url, new Response(bytes, { headers: { "Content-Type": "application/manifest+json" } }));
+  }
+}
+
 async function prepareApp(signal) {
   if (typeof document === "undefined") return;
   const manifest = document.querySelector('meta[name="qred-offline"]')?.content;
@@ -138,7 +149,7 @@ async function prepareApp(signal) {
   };
   const entries = main ? new Set([path, "/", "/app/"]) : new Set([path]);
   if (restricted) {
-    for (const entry of [...entries]) entries.add(entry + "?crypto=restricted");
+    for (const entry of [...entries]) entries.add(entry + "?crypto=" + profile);
 
     await Promise.all(assets.map(async pin => {
       const data = await publicBytes(pin.path, signal, pin.bytes);
@@ -151,6 +162,10 @@ async function prepareApp(signal) {
     if (!/^qred-v\d+$/.test(name)) continue;
     const cache = await caches.open(name);
     if (!await cache.match(files[0])) continue;
+    if (main && verificationOnly) {
+      try { await cacheAppManifest(cache, signal); }
+      catch { signal.throwIfAborted(); }
+    }
     let page = await cache.match(path);
     const current = await matches(page?.clone());
     if (!current) {

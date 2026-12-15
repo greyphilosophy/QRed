@@ -4,6 +4,11 @@ import { LocalCryptoUnavailable } from "./localCryptoError.js";
 import { generateMlDsaKeys, importMlDsaSigner, mlDsaAlgorithms, mlDsaLengths, requireMlDsaProvider, verifyMlDsa } from "./mlDsa.js";
 import { bytesEqual, decodeBase64Url, encodeBase64Url } from "./byteCodec.js";
 import { ED25519, isLocalSealVersion, localSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
+import { verificationOnly } from "./restricted/profile.js";
+
+function requirePrivateOperations() {
+  if (verificationOnly) throw new LocalCryptoUnavailable("Verification only. Choose the issuer’s Ed25519 public key.");
+}
 
 export function signingKeyAlgorithm(value) {
   const text = typeof value === "string" ? value.trim() : "";
@@ -21,6 +26,7 @@ function encodeSigningKey(bytes, kind, algorithm) {
 }
 
 export function decodeSigningKey(value, kind) {
+  if (kind === "private") requirePrivateOperations();
   const trimmed = typeof value === "string" ? value.trim() : "";
   const label = kind === "private" ? "Private key" : "Public key";
   const algorithm = signingKeyAlgorithm(trimmed);
@@ -65,6 +71,7 @@ function exportedSigningKey(file) {
 
 export async function readSigningKeyFile(file, kind) {
   if (!file) throw new Error("Choose a key text file saved by QRed.");
+  if (kind === "private" || /(?:^|[^a-z])(?:private|secret|seed)(?:[^a-z]|$)/i.test(file.name)) requirePrivateOperations();
   if (file.size > 4096) throw new Error("Key files must be small text files (4 KB or less) containing one QRed signing key.");
   const exported = exportedSigningKey(file);
   if (exported && exported[2] !== kind) {
@@ -92,6 +99,7 @@ export async function readVerificationKeyFile(file) {
 }
 
 export async function generateSigningKeyPair(algorithm = ED25519, movementDigest) {
+  requirePrivateOperations();
   if (!globalThis.crypto?.getRandomValues || !globalThis.crypto?.subtle) {
     throw new Error("Secure key generation is unavailable. Open QRed over HTTPS (or localhost) in a browser with Web Crypto support.");
   }
@@ -160,6 +168,7 @@ export async function validateSigningKeyPair({ privateKey, publicKey }) {
 }
 
 export async function signLocal(message, privateBytes, version) {
+  requirePrivateOperations();
   if (!isLocalSealVersion(version)) throw new Error("Unsupported local signature version");
   const privateKey = encodeSigningKey(privateBytes, "private", signatureAlgorithm(version));
   return withLocalSigner({ privateKey }, signer => signer.sign(message));

@@ -1,4 +1,4 @@
-import { restricted, workerName } from "../restricted/profile.js";
+import { restricted, verificationOnly, workerName } from "../restricted/profile.js";
 import { stopModule } from "../restricted/failure.js";
 import workerUrl from "./photoScan.worker.js?worker&url";
 import { PHOTO_SCAN_BUDGET_MS, photoScanTimeoutAction } from "./photoScanBudget.js";
@@ -9,7 +9,7 @@ import { photoScanCheckpoint } from "./photoScanActions.js";
 // service worker to control this tab so later scans/cancellations work offline.
 let preparation;
 const workerOptions = restricted ? { type: "module", name: workerName } : { type: "module" };
-const policy = restricted ? { restricted: true } : {};
+const policy = verificationOnly ? { restricted: true, verificationOnly: true } : restricted ? { restricted: true } : {};
 export function preparePhotoScanner() {
   if (!navigator.serviceWorker) return Promise.resolve();
   return preparation ??= (async () => {

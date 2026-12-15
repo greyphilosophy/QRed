@@ -150,9 +150,11 @@ def test_stateless_account_cookie_handoff_and_offline_verification(
                           if url == f"https://qred.test/api/auth/{provider}/finish"]
         assert len(attestation_indices) == 3 and len(finish_indices) == 1
         assert max(attestation_indices) < final_index < finish_indices[0]
-        if not mobile:
+        verifiers = []
+        for profile in (() if mobile else ("restricted", "verify")):
             restricted = context.new_page()
-            restricted.goto("https://qred.test/restricted?crypto=restricted")
+            verifiers.append(restricted)
+            restricted.goto(f"https://qred.test/restricted?crypto={profile}")
             restricted.wait_for_function("typeof window.recheck === 'function'", timeout=10000)
         context.set_offline(True)
         before_verification = len(requests)
@@ -165,7 +167,7 @@ def test_stateless_account_cookie_handoff_and_offline_verification(
                          "finalPages": 3, "hasAuthenticatedFile": True}
         changed = page.evaluate("window.verifyFileOffline(true)")
         assert changed["status"] == "invalid" and not changed["hasAuthenticatedFile"]
-        if not mobile:
+        for restricted in verifiers:
             # Verify real v4 signatures in an independent Go session with only the test build's pinned public key.
             result = restricted.evaluate("input => window.recheck(input)", page.evaluate("window.testRecords()"))
             assert result["pages"] == verified

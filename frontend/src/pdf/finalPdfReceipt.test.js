@@ -102,7 +102,7 @@ describe("final PDF byte receipts", () => {
       publicKey, verifiedPages: account.pages, signFinalPdf: finalizeAccount(),
     }));
     vi.resetModules();
-    vi.doMock("../restricted/profile.js", () => ({ restricted: true }));
+    vi.doMock("../restricted/profile.js", () => ({ restricted: true, verificationOnly: false }));
     vi.doMock("../restricted/module.js", async () => ({ ...await vi.importActual("@noble/ed25519"), sha256 }));
     const pins = {};
     vi.doMock("../trustedAuthorities.json", () => ({ default: pins }));

@@ -15,7 +15,8 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "test-artifacts/browser-level1"
 LOCKED = sys.argv[1:] == ["--app", "--locked"]
-APP = LOCKED or sys.argv[1:] == ["--app"]
+VERIFY_BUILD = sys.argv[1:] == ["--app", "--verify"]
+APP = VERIFY_BUILD or LOCKED or sys.argv[1:] == ["--app"]
 SITE = ROOT / "frontend/build" if APP else OUT / "site"
 sys.path.insert(0, str(ROOT / "tests"))
 from browser_helpers import (
@@ -30,14 +31,14 @@ from deployment_helpers import DEMO_PUBLIC_KEY, make_simple_pdf
 OBSERVER = Path(__file__).with_name("observer.js").read_text()
 
 
-def start(browser, url):
+def start(browser, url, verify=False):
     context = browser.new_context()
     guard = OfflineNetworkGuard(context, url, build=SITE)
     guard.public_paths.discard("/api/keys/default")
     page = context.new_page()
     page.add_init_script(OBSERVER)
     if APP:
-        entry = url + "/?crypto=restricted"
+        entry = url + ("/?crypto=verify" if verify else "/?crypto=restricted")
 
         def navigate(route):
             assert route.request.method == "GET" and route.request.post_data is None
@@ -52,16 +53,18 @@ def start(browser, url):
         page.goto(entry, wait_until="networkidle")
         expect(page.get_by_role("button", name="Module details")).to_be_visible()
         provisioned = json.loads((ROOT / "frontend/src/restricted/registry-signature.json").read_text())["signature"]
-        if not provisioned:
-            assert page.evaluate("counts.digest === 1 && counts.verify === 2")
-        else:
-            assert page.evaluate("counts.digest === 2 && counts.verify === 3")
+        counts = page.evaluate("counts")
+        assert counts["digest"] == 1 + 2 * verify + bool(provisioned)
+        assert counts["verify"] == 2 + bool(provisioned)
         assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/registry/') || r.name.includes('/api/auth/'))")
         mark = page.get_by_role("button", name="QRed home").locator("img")
         expect(page.locator('link[rel="icon"]')).to_have_attribute("href", mark.get_attribute("src"))
     else:
         page.goto(url, wait_until="networkidle")
         expect(page.get_by_text("Evaluation only.", exact=False)).to_be_visible()
+    if verify:
+        expect(page.get_by_role("button", name="Seal PDF")).to_have_count(0)
+        return page, guard
     show_sealer(page)
     expect(page.locator('optgroup[label="Post-quantum"]')).to_be_disabled()
     return page, guard
@@ -75,6 +78,7 @@ def check_app_startup(browser, url):
         assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('qred-go-'))")
         page.get_by_role("button", name="About QRed").click()
         page.get_by_text("Restricted cryptography", exact=True).click()
+        expect(page.get_by_role("link", name="Start verification only")).to_have_attribute("href", "/?crypto=verify#/")
         page.get_by_role("link", name="Start restricted session").click()
     expect(page.get_by_role("button", name="Module details")).to_be_visible()
     page.get_by_role("button", name="Module details").click()
@@ -88,26 +92,34 @@ def check_app_startup(browser, url):
         expect(switch).to_be_visible()
     context.close()
 
-    for extension in ("js", "wasm"):
-        path, = (SITE / "assets").glob(f"qred-go-*.{extension}")
+    check_corruption(browser, url, "restricted")
+
+
+def check_corruption(browser, url, profile):
+    source = ROOT / "frontend/src/restricted"
+    pins = json.loads((source / "pins.json").read_text())
+    if profile == "verify":
+        pins.update(json.loads((source / "verification.json").read_text()))
+    for kind, extension in (("worker", "js"), ("wasm", "wasm")):
+        path = SITE / "assets" / ("qred-go-" + pins[kind]["sha256"] + "." + extension)
         changed = bytearray(path.read_bytes())
         changed[-1] ^= 1
         context = browser.new_context()
         page = context.new_page()
         page.add_init_script(OBSERVER)
         page.route(url + "/assets/" + path.name, lambda route: route.fulfill(body=bytes(changed)))
-        page.goto(url + "/?crypto=restricted")
+        page.goto(url + "/?crypto=" + profile)
         expect(page.get_by_role("alert")).to_contain_text("Restricted session stopped")
         expect(page.get_by_role("button", name="Seal PDF")).to_have_count(0)
         assert page.evaluate("responses === 0")
         context.close()
 
 
-def check_scanner(page):
+def check_scanner(page, verify=False):
     path, = (SITE / "assets").glob("photoScan.worker-*.js")
     for requested in (True, False):
-        result = page.evaluate("""([url, restricted]) => new Promise((resolve, reject) => {
-          const thread = new Worker(url, {type:"module", name:"qred-restricted"});
+        result = page.evaluate("""([url, requested, verify]) => new Promise((resolve, reject) => {
+          const thread = new Worker(url, {type:"module", name:verify ? "qred-verify" : "qred-restricted"});
           const timeout = setTimeout(() => reject(new Error("No scanner response")), 10000);
           thread.onerror = () => reject(new Error("Scanner worker failed"));
           thread.onmessage = ({data}) => {
@@ -115,9 +127,9 @@ def check_scanner(page):
             thread.terminate();
             resolve(data);
           };
-          thread.postMessage({ live:true, restricted,
+          thread.postMessage({ live:true, restricted:verify || requested, verificationOnly:verify && requested,
             image:{data:new Uint8ClampedArray(64 * 64 * 4), width:64, height:64} });
-        })""", ["/assets/" + path.name, requested])
+        })""", ["/assets/" + path.name, requested, verify])
         if requested:
             assert result["action"]["status"] == "continue", result
         else:
@@ -141,6 +153,29 @@ def reject_fault(browser, url, fault):
     assert page.evaluate("counts.generate") == 0
     guard.assert_quiet()
     page.context.close()
+
+
+def check_receipt(page, sealed, public):
+    show_file_inputs(page)
+    counts = page.evaluate("counts")
+    show_seal_details(page)
+    issuer = page.get_by_label("Open issuer public key file", exact=True)
+    issuer.set_input_files(public)
+    pdf = page.get_by_label("Open PDF to verify", exact=True)
+    proof = page.get_by_role("region", name="PDF file verification", exact=True)
+    pdf.set_input_files(sealed)
+    expect(proof).to_have_attribute("data-status", "matched", timeout=60000)
+    checked = page.evaluate("counts")
+    assert checked["verify"] > counts["verify"] and checked["digest"] > counts["digest"], checked
+    issuer.set_input_files({"name": "other.txt", "mimeType": "text/plain", "buffer": DEMO_PUBLIC_KEY.encode()})
+    expect(proof).to_have_attribute("data-status", "untrusted", timeout=60000)
+    issuer.set_input_files(public)
+    expect(proof).to_have_attribute("data-status", "matched", timeout=60000)
+    changed = bytearray(sealed.read_bytes())
+    changed[7] = ord("6") if changed[7] != ord("6") else ord("7")
+    pdf.set_input_files({"name": "changed.pdf", "mimeType": "application/pdf", "buffer": bytes(changed)})
+    expect(proof).to_have_attribute("data-status", "invalid", timeout=60000)
+    return checked
 
 
 def offline(browser, url, tmp):
@@ -176,24 +211,7 @@ def offline(browser, url, tmp):
     assert counts["generate"] == 1 and counts["derive"] >= 1
     assert counts["sign"] >= 2 and counts["digest"] > 0, counts
     finish.click()
-    show_file_inputs(page)
-    show_seal_details(page)
-    issuer = page.get_by_label("Open issuer public key file", exact=True)
-    issuer.set_input_files(tmp / "public.txt")
-    pdf = page.get_by_label("Open PDF to verify", exact=True)
-    proof = page.get_by_role("region", name="PDF file verification", exact=True)
-    pdf.set_input_files(sealed)
-    expect(proof).to_have_attribute("data-status", "matched", timeout=60000)
-    checked = page.evaluate("counts")
-    assert checked["verify"] > counts["verify"] and checked["digest"] > counts["digest"], checked
-    issuer.set_input_files({"name": "other.txt", "mimeType": "text/plain", "buffer": DEMO_PUBLIC_KEY.encode()})
-    expect(proof).to_have_attribute("data-status", "untrusted", timeout=60000)
-    issuer.set_input_files(tmp / "public.txt")
-    expect(proof).to_have_attribute("data-status", "matched", timeout=60000)
-    changed = bytearray(sealed.read_bytes())
-    changed[7] = ord("6") if changed[7] != ord("6") else ord("7")
-    pdf.set_input_files({"name": "changed.pdf", "mimeType": "application/pdf", "buffer": bytes(changed)})
-    expect(proof).to_have_attribute("data-status", "invalid", timeout=60000)
+    checked = check_receipt(page, sealed, tmp / "public.txt")
     if APP:
         page.get_by_role("button", name="Module details").click()
         page.get_by_text("Deployment evidence", exact=True).click()
@@ -222,14 +240,83 @@ def offline(browser, url, tmp):
                      "page-seal.txt": ("\n".join(result["seals"]) + "\n").encode()}
 
 
+def check_verification(browser, url, examples):
+    check_corruption(browser, url, "verify")
+    for fault in ("generate", "derive", "sign", "verify-indicator", "positive", "binary"):
+        context = browser.new_context()
+        page = context.new_page()
+        page.add_init_script(OBSERVER + f"\nwindow.fault = {json.dumps(fault)};")
+        page.goto(url + "/?crypto=verify")
+        expect(page.get_by_role("alert")).to_contain_text("Restricted session stopped", timeout=15000)
+        assert page.evaluate("faults === 1"), fault
+        if fault in ("generate", "derive", "sign", "binary"):
+            assert page.evaluate("lastEmpty"), fault
+        context.close()
+    if VERIFY_BUILD:
+        assert not (SITE / "_worker.js").exists() and not (SITE / "_routes.json").exists()
+        assert len(list((SITE / "assets").glob("qred-go-*.wasm"))) == 1
+        assert json.loads((SITE / "manifest.json").read_text())["name"] == "QRed — Verify Documents"
+        context = browser.new_context()
+        page = context.new_page()
+        page.goto(url)
+        expect(page.locator(".qred-crypto-banner")).to_contain_text("Verification only")
+        page.goto(url + "/?crypto=restricted")
+        expect(page.get_by_role("alert")).to_contain_text("Restricted session stopped")
+        context.close()
+
+    page, guard = start(browser, url, verify=True)
+    page.evaluate("location.hash = '/seal'")
+    expect(page.locator(".qred-check-group")).to_be_visible()
+    expect(page.locator("#pdf-stamp-tool")).to_have_count(0)
+    prepare_text_for_offline(page)
+    wait_for_offline_resources(page, pdf=True, photo=True)
+    assert page.evaluate("async () => (await (await caches.match('/manifest.json')).json()).start_url === '/app/'")
+    guard.block()
+    page.reload(wait_until="networkidle")
+    expect(page.locator(".qred-crypto-banner")).to_contain_text("Verification only")
+    check_scanner(page, verify=True)
+    public = examples / "public-key.txt"
+    check_receipt(page, examples / "example.pdf", public)
+    page.get_by_role("button", name="Module details").click()
+    expect(page.get_by_text("Sign the issuer registry", exact=True)).to_have_count(0)
+    page.get_by_text("Deployment evidence", exact=True).click()
+    expect(page.get_by_text("Review a user port", exact=False)).to_have_count(0)
+    with page.expect_download() as report:
+        page.get_by_role("button", name="Save evidence report", exact=True).click()
+    raw = report.value.path().read_text()
+    evidence = json.loads(raw)
+    assert evidence["environment"] == {"basis": "capability-checks", "coverageAssessed": False}
+    assert not evidence["validatedDeployment"] and not evidence["deploymentAuthorized"]
+    assert evidence["build"]["locked"] is VERIFY_BUILD and evidence["build"]["profile"] == "verify"
+    assert evidence["build"]["commit"] == json.loads((SITE / "build-info.json").read_text())["commit"]
+    pins = evidence["build"]["pins"]
+    assert "verifyonly.go" in pins["caller"] and "private.go" not in pins["caller"]
+    assert pins["wasm"] == json.loads((ROOT / "frontend/src/restricted/verification.json").read_text())["wasm"]
+    assert evidence["module"]["moduleRecheckedAssets"]
+    assert evidence["module"]["privateOperations"] == "disabled"
+    counts = evidence["module"]["approvedRequestsIncludingStartup"]
+    assert counts == page.evaluate("counts") and not any(counts[op] for op in ("generate", "derive", "sign"))
+    for forbidden in ("example.pdf", "changed.pdf", page.evaluate("navigator.userAgent"), public.read_text().strip()):
+        assert forbidden not in raw
+    page.get_by_role("button", name="Back", exact=True).click()
+    page.evaluate("window.fault = 'verify-indicator'")
+    page.get_by_label("Open PDF to verify", exact=True).set_input_files(examples / "example.pdf")
+    expect(page.get_by_role("alert")).to_contain_text("Restricted session stopped", timeout=60000)
+    expect(page.get_by_role("button", name="Save evidence report")).to_have_count(0)
+    assert page.evaluate("faults === 1")
+    guard.assert_quiet()
+    page.context.close()
+    return evidence
+
+
 def main():
     if sys.argv[1:] and not APP:
-        raise SystemExit("Usage: check.py [--app [--locked]]")
+        raise SystemExit("Usage: check.py [--app [--locked|--verify]]")
     if not __debug__:
         raise RuntimeError("Enable Python assertions")
     target = ROOT / "test-artifacts/level1-app" if APP else OUT
     target.mkdir(parents=True, exist_ok=True)
-    report = target / "evidence.json"
+    report = target / ("verification.json" if VERIFY_BUILD else "evidence.json")
     report.unlink(missing_ok=True)
     manifest = hashlib.sha256()
     for path in sorted((p for p in SITE.rglob("*") if p.is_file()), key=lambda p: p.as_posix()):
@@ -244,6 +331,13 @@ def main():
         Thread(target=server.serve_forever, daemon=True).start()
         browser = playwright.chromium.launch()
         try:
+            fixtures = target / "examples"
+            if VERIFY_BUILD:
+                session = check_verification(browser, url, fixtures)
+                report.write_text(json.dumps(dict(session=session, siteSHA256=manifest.hexdigest(), browser=browser.version,
+                                                  offline=True, observedNetworkAttempts=0), indent=2) + "\n")
+                print(f"Verification-only distribution passed in Chromium {browser.version}")
+                return
             if APP:
                 check_app_startup(browser, url)
             for fault in ("indicator", "binary"):
@@ -257,6 +351,11 @@ def main():
                                architecture=platform.machine(), offline=True, observedNetworkAttempts=0,
                                operationsThroughFirstMatch=counts,
                                rejected=["missing indicator", "corrupt binary", "wrong key", "altered PDF"])
+                if not LOCKED:
+                    fixtures.mkdir(exist_ok=True)
+                    for name, contents in examples.items():
+                        (fixtures / name).write_bytes(contents)
+                    package["verificationOnly"] = check_verification(browser, url, fixtures)
                 report.write_text(json.dumps(package, indent=2) + "\n")
                 print(f"Restricted app passed in Chromium {browser.version}. Operations through first match: {counts}")
                 return

@@ -236,7 +236,7 @@
         "BR-04"
       ],
       "path": "docs/BROWSER_CRYPTO.md",
-      "limitation": "Offline browser tests check service use, entropy failures and verification. Device entropy quality, key provenance and validation coverage remain unestablished."
+      "limitation": "Offline browser tests cover the verification-only caller, service indicators and signing evaluation. Device entropy quality, key provenance and validation coverage remain unestablished."
     },
     {
       "requirements": [

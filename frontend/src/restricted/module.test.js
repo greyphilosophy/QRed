@@ -34,6 +34,42 @@ it("keeps normal sessions independent and never downgrades a locked build, worke
   }
 });
 
+it("binds the verification profile across entry points, worker names and locked builds", () => {
+  expect(selectProfile(undefined, "?crypto=verify")).toBe("verify");
+  expect(selectProfile("verify", "")).toBe("verify");
+  expect(selectProfile("standard", "", "qred-verify")).toBe("verify");
+  expect(selectProfile("verify", "", "qred-restricted")).toBe("blocked");
+  expect(selectProfile("restricted", "?crypto=verify")).toBe("blocked");
+  expect(selectProfile("verify", "?crypto=restricted")).toBe("blocked");
+  expect(selectProfile(undefined, "?crypto=verify&crypto=restricted")).toBe("blocked");
+});
+
+it("blocks signing and private inputs before file reads, randomness or module requests", async () => {
+  vi.stubGlobal("location", { search: "?crypto=verify" });
+  const fetchResource = vi.fn(), text = vi.fn(), getRandomValues = vi.fn();
+  vi.stubGlobal("fetch", fetchResource);
+  const keys = await import("../signingKeys.js");
+  const { routeFromHash } = await import("../appNavigation.js");
+  const { pins, assets } = await import("./assets.js");
+  await checkBytes(gunzipSync(read("vendor/go/verify.wasm.gz")), assets[0]);
+  expect(pins.caller["verifyonly.go"]).toBeTruthy();
+  expect(pins.caller["private.go"]).toBeUndefined();
+  expect(routeFromHash("#/seal")).toBe("home");
+  expect(routeFromHash("#/example")).toBe("home");
+  expect(routeFromHash("#/check")).toBe("check");
+  vi.stubGlobal("crypto", { getRandomValues, subtle: {} });
+  for (const name of ["qred-ed25519-private-key.txt", "qred-ed25519-private-key (2).txt", "seed.txt"]) {
+    await expect(keys.readVerificationKeyFile({ name, text })).rejects.toThrow(/Verification only/);
+  }
+  await expect(keys.readSigningKeyFile({ name: "pair.txt", text }, "private")).rejects.toThrow(/Verification only/);
+  await expect(keys.generateSigningKeyPair()).rejects.toThrow(/Verification only/);
+  await expect(keys.deriveSigningPublicKey("A".repeat(43))).rejects.toThrow(/Verification only/);
+  await expect(keys.signLocal(new Uint8Array(), new Uint8Array(32), "3")).rejects.toThrow(/Verification only/);
+  expect(text).not.toHaveBeenCalled();
+  expect(getRandomValues).not.toHaveBeenCalled();
+  expect(fetchResource).not.toHaveBeenCalled();
+});
+
 it.each(assets)("rejects changed or incomplete $kind before creating a worker and stays stopped", async pin => {
   await checkBytes(resources[pin.kind], pin);
   await expect(checkBytes(resources[pin.kind].subarray(1), pin)).rejects.toThrow(/size/);
@@ -97,5 +133,9 @@ it("excludes authority routes from a locked Pages build, including settings read
   build({});
   expect(existsSync(worker)).toBe(false);
   expect(existsSync(routes)).toBe(false);
+  build({ VITE_QRED_CRYPTO_PROFILE: "standard" });
+  expect(existsSync(worker)).toBe(true);
+  build({ VITE_QRED_CRYPTO_PROFILE: "verify" });
+  expect(existsSync(worker)).toBe(false);
   expect(() => build({ VITE_QRED_CRYPTO_PROFILE: "unknown" })).toThrow();
 });

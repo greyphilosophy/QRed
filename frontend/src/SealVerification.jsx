@@ -1,4 +1,4 @@
-import { restricted } from "./restricted/profile.js";
+import { restricted, verificationOnly } from "./restricted/profile.js";
 import { useEffect, useRef, useState } from "react";
 import { decodeSeal } from "./qredVerifier.js";
 import { isLocalSealVersion } from "./signatureProfile.js";
@@ -152,6 +152,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       <p>{hasLocalSeals
         ? "This collection includes a seal made with a private key file. Use the issuer’s public key file to verify it."
         : "If the issuer supplied a public key, you can open it here."}</p>
+      {verificationOnly && <p>Choose only the issuer’s Ed25519 public key. An unlabeled private seed can look like a public key.</p>}
       <label htmlFor="issuer-public-key-file">Open issuer public key file</label>
       <input id="issuer-public-key-file" type="file" accept=".txt,text/plain" onChange={openPublicKeyFile} disabled={openingKey} />
       <p role="status">{keyFileStatus || (verification.selectedKey && "Using the public key selected in this tab.")}</p>
