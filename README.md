@@ -47,7 +47,7 @@ Your PDF, photos, recognized text and private keys stay on your device.
 content and account details. An approved online key lookup can reveal the
 issuer and your IP address to the displayed site.
 
-[Prepare for offline use](docs/USER_GUIDE.md#offline-and-cleanup) before disconnecting.
+QRed saves the verifier automatically. [Check offline readiness](docs/USER_GUIDE.md#offline-and-cleanup) before disconnecting.
 Account signing and online key lookup require a connection.
 
 [Privacy](https://qred.org/privacy) · [Security and data flows](https://qred.org/security) ·

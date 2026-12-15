@@ -98,9 +98,12 @@ with its reader, OCR adapter and renderer. Open tabs can reuse that code across
 deployments. Workers, fonts and models load separately. OCR starts on demand.
 
 [`frontend/vite.config.js`](../frontend/vite.config.js) lists each verifier’s scripts and styles in its HTML.
-After service worker activation, `verifier/prepareOfflineChecking.js` checks
-the cache, including earlier loads. It saves public HTML only for the matching
-path and running asset list. Documents and review state stay in memory.
+`frontend/scripts/cacheVerifier.mjs` embeds their hashes and those of the public
+workers, signature module, OCR and PDF resources in `sw.js`. On installation
+or update the service worker reuses matching files, downloads missing or changed
+files and saves the launch pages together last. Ordinary launches skip this work.
+The optional `verifier/prepareOfflineChecking.js` check can confirm or repair
+the cache. Documents and review state stay in memory.
 
 ### W3C issuer authorization
 

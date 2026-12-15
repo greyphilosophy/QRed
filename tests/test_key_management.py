@@ -227,6 +227,7 @@ class TestKeyGenerationImportAndSignatureVerification:
             guard = OfflineNetworkGuard(context)
             page = context.new_page()
             page.goto(BASE_URL, wait_until="networkidle")
+            wait_for_offline_resources(page)
             show_sealer(page)
             page.get_by_role("button", name="Private key (offline)", exact=True).click()
             guard.block()

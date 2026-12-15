@@ -144,6 +144,8 @@ def check_scanner(page, verify=False):
 
 def reject_fault(browser, url, fault):
     page, guard = start(browser, url)
+    if APP:
+        wait_for_offline_resources(page)
     guard.block()
     page.evaluate("value => window.fault = value", fault)
     for _ in range(2):

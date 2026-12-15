@@ -12,7 +12,7 @@ fingerprints on the device. A later switch cannot retract a sent request.
 
 | Operation | Data and timing |
 | --- | --- |
-| Local sealing or verification | Prepare PDFs, extract text and generate QR codes in the browser. Both verifiers scan and check files and camera frames locally. No document-processing backend is required. Offline preparation caches the selected page and public resources. The review lives only in the open tab. |
+| Local sealing or verification | Prepare PDFs, extract text and generate QR codes in the browser. Both verifiers scan and check files and camera frames locally. No document-processing backend is required. Service worker installation and updates cache both verifiers and their public resources. The review lives only in the open tab. |
 | [Account sign-in preparation](ACCOUNT_ATTESTATION.md) | Choosing a PDF can send deterministic, unsalted SHA-256 page commitments to QRed’s Worker before provider selection. Access to requests can reveal repeats or permit guesses about known content. |
 | Account signing | Each document needs an online provider and Worker. The Worker receives account metadata and, at finalization, the file fingerprint, byte length and original and final page counts. Filenames and raw document roots stay local. Complete [finalization](FINAL_PDF_RECEIPTS.md#issuance) before session cleanup. Polling and retries never extend the deadline set at session creation. |
 | [Online key lookup](EXTERNAL_KEYS.md) | Get consent for each request. The named host may infer the issuer and check time from the requested identifier and connection metadata. |

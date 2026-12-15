@@ -8,7 +8,7 @@ Open [QRed](https://qred.org/) in your browser. You can verify documents without
 | Identify a signer | [Trust sources](#trust-sources) · [Look up a key](#look-up-a-public-key) · [Remember a key](#remember-a-signing-key) |
 | Check a credential | [Birth certificate](#check-a-birth-certificate-qr) · [License barcode](#check-a-pdf417-license-barcode) · [Health card](#check-a-smart-health-card) · [Mobile license file](#check-an-iso-mdoc-file) · [Nearby wallet](#check-a-nearby-mobile-license) · [Wallet age check](#check-age-18-with-a-wallet) |
 | Seal a PDF | [Choose a signing method](#seal-a-pdf) · [Edit pages](#edit-individual-pages) · [Fix placement](#fix-a-layout-problem) |
-| Work without a connection | [Prepare the verifier](#offline-and-cleanup) |
+| Work without a connection | [Check offline readiness](#offline-and-cleanup) |
 
 ## Seal a PDF
 
@@ -571,16 +571,18 @@ for manual review.
 
 ## Offline and cleanup
 
-While connected, prepare each verifier you use.
+When you first open QRed online, your browser saves both verifiers and their
+public files automatically. It repeats this when it installs an update.
+To confirm the download finished or restore missing files, use either option.
 
 - **Home screen.** Open **About → Can I use it offline?** Choose
-  **Prepare for offline checking**. This starts preparation.
+  **Prepare for offline checking**.
 - **Document checker or [standalone verifier](https://qred.org/verify.htm).**
   Expand **Prepare for offline checking** and choose **Prepare offline checking**.
 
-Wait for **Offline text checking ready** before disconnecting. Reopen the
-same page in the same browser. Repeat preparation after an update or if
-the browser clears its cache. Offline lists may be older than the linked public files.
+If you run this check, wait for **Offline text checking ready** before
+disconnecting. Reopen QRed in the same browser. You need the relevant trust
+keys for offline verification. Offline lists may be older than the linked public files.
 Account signing and external key lookup require a connection.
 
 Keep the tab open to retain your review. Reloading starts a new check.

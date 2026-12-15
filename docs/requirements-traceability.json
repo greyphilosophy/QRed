@@ -19,6 +19,7 @@
         "tests/test_key_management.py",
         "frontend/src/verifier/prepareOfflineChecking.test.js",
         "tests/test_photo_offline.py",
+        "tests/test_exact_pdf_verification.py",
         "frontend/src/serviceWorkerOffline.test.js"
       ]
     },
