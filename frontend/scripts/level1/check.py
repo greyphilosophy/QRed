@@ -51,6 +51,8 @@ def start(browser, url):
         page.goto(entry, wait_until="networkidle")
         expect(page.get_by_role("button", name="Module details")).to_be_visible()
         assert page.evaluate("counts.digest === 1 && counts.verify === 2")
+        mark = page.get_by_role("button", name="QRed home").locator("img")
+        expect(page.locator('link[rel="icon"]')).to_have_attribute("href", mark.get_attribute("src"))
     else:
         page.goto(url, wait_until="networkidle")
         expect(page.get_by_text("Evaluation only.", exact=False)).to_be_visible()
