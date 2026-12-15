@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CredentialPaperComparison } from "../mdoc/MdocPaperComparison.jsx";
+import { matchLabelledFields } from "../verifier/credentialFieldMatch.js";
 import { CredentialPageReview } from "../verifier/CredentialPageReview.jsx";
 import { IssuerStatus } from "./IssuerStatus.jsx";
 import "./birthCredential.css";
@@ -14,7 +15,7 @@ export function BirthCredential({ credential: { state, result, frame, onKeys, ba
   const heading = useRef(null);
   const license = result?.credentialType === "AamvaDriversLicenseScannableInformation";
   const title = state === "no-credential" ? "License barcode read"
-    : state !== "signed" ? "W3C credential check"
+    : state !== "signed" || result?.generic ? "W3C credential check"
       : license ? "Driver’s license credential" : "Birth certificate credential";
   useEffect(() => {
     if (active && state !== "checking") {
@@ -36,8 +37,11 @@ export function BirthCredential({ credential: { state, result, frame, onKeys, ba
     {(state === "signed" || state === "missing-key") && <IssuerStatus result={result} onKeys={active ? onKeys : undefined} />}
     {state === "signed" && license && <LicenseReview result={result} frame={frame} active={active} onFinish={onFinish} />}
     {state === "signed" && !license && <>
-      <p>The signature covers all {result.fields.length} birth certificate fields shown for review.</p>
-      <CredentialPageReview fields={result.fields} frame={frame} active={active} onFinish={onFinish} />
+      {result.generic
+        ? <p>The signature covers the text fields shown for review. Check their labels against the paper.</p>
+        : <p>The signature covers all {result.fields.length} birth certificate fields shown for review.</p>}
+      <CredentialPageReview fields={result.fields} matchFields={result.generic ? matchLabelledFields : undefined}
+        frame={frame} active={active} onFinish={onFinish} />
     </>}
   </section>;
 }

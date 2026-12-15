@@ -1,7 +1,4 @@
-import { Buffer } from "node:buffer";
-import { generateKeyPairSync, sign } from "node:crypto";
-import { encode } from "@digitalbazaar/cborld";
-import { cryptosuite } from "@digitalbazaar/ecdsa-rdfc-2019-cryptosuite";
+import { barcode, base45, dates, disposableKey, paperBarcode, signDocument } from "./testSupport/barcode.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { decode as unbase58, encode as base58 } from "base58-universal";
 import { decode as unpack, encode as pack } from "cborg";
@@ -25,24 +22,6 @@ beforeAll(async () => {
   credential = await decodeBarcode(example);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
-
-function base45(bytes) {
-  const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
-  let text = "VC1-R";
-  for (let i = 0; i < bytes.length; i += 2) {
-    const pair = i + 1 < bytes.length;
-    let value = pair ? bytes[i] * 256 + bytes[i + 1] : bytes[i];
-    for (let n = 0; n < (pair ? 3 : 2); ++n) {
-      text += alphabet[value % 45];
-      value = Math.floor(value / 45);
-    }
-  }
-  return text;
-}
-
-async function barcode(jsonldDocument) {
-  return base45(await encode({ jsonldDocument, documentLoader, registryEntryId: 1 }));
-}
 
 it("validates the published QR itself offline, without trusting the fictional hospital or implying a status check", async () => {
   vi.stubGlobal("fetch", vi.fn(() => { throw Error("Unexpected network access"); }));
@@ -89,16 +68,6 @@ it.each([
 
 const issuerId = "https://registrar.example/";
 const webId = "did:web:fictional-records.gov:vital:records";
-const dates = { effectiveAt: "2026-01-01T00:00:00Z", expiresAt: "2028-01-01T00:00:00Z" };
-
-function disposableKey(id) {
-  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-  const { x, y } = publicKey.export({ format: "jwk" });
-  const publicKeyMultibase = "z" + base58(Uint8Array.of(0x80, 0x24, 2 | (Buffer.from(y, "base64url").at(-1) & 1),
-    ...Buffer.from(x, "base64url")));
-  return { privateKey, key: { id: id ?? "did:key:" + publicKeyMultibase, publicKeyMultibase, ...dates, state: "active" } };
-}
-
 function issuerRecord(key, changes) {
   return { id: issuerId, organization: "Fictional Records", domain: "registrar.example", jurisdiction: "Utopia",
     credentialTypes: ["BirthCertificateCredential"], ...dates, state: "active", keys: [key], ...changes };
@@ -115,14 +84,8 @@ async function signedBarcode({ key, privateKey }, issuer = issuerId, created = c
   document.issuer = issuer;
   document.credentialSubject.newborn.name = "Avery Example";
   document.validUntil = "2027-01-01T00:00:00Z";
-  proof.verificationMethod = key.id;
   proof.created = created;
-  const config = { "@context": document["@context"], ...proof };
-  delete config.proofValue;
-  const hash = async value => digest(await cryptosuite.canonize(value, { documentLoader }));
-  const message = Buffer.from(await hash(config) + await hash(document), "hex");
-  proof.proofValue = "z" + base58(sign("sha256", message, { key: privateKey, dsaEncoding: "ieee-p1363" }));
-  return barcode({ ...document, proof });
+  return signDocument({ key, privateKey }, document, proof);
 }
 
 function setClock() {
@@ -347,4 +310,62 @@ it("matches an embedded birth key only under the exact issuer DID, preserving th
   for (const issuer of ["https://host.example/?query", "https://host.example/secret:id", "https://host.example:444"]) {
     expect(credentialPlan({ ...signed, issuer }, null)).toBeNull();
   }
+});
+
+it("checks unfamiliar text claims offline without inheriting a birth issuer's authorization", async () => {
+  setClock();
+  vi.stubGlobal("fetch", vi.fn());
+  const signer = disposableKey();
+  const text = await paperBarcode(signer);
+  const record = issuerRecord(signer.key, { id: "https://hospital.example/issuer", domain: "hospital.example" });
+  const result = await verifyBirthCredential(text, snapshot(record));
+  expect(result).toMatchObject({ generic: true, proofValid: true, issuerTrusted: false, reason: "type",
+    credentialType: "https://example.org/PermitCredential" });
+  expect(result.fields).toHaveLength(2);
+  expect(result.fields).toContainEqual(expect.objectContaining({
+    label: "familyName", value: "Doe", aliases: expect.arrayContaining(["family name", "surname"]),
+  }));
+  expect(result.fields).toContainEqual(expect.objectContaining({ label: "permitCode", value: "A123" }));
+  const changed = await decodeBarcode(text);
+  changed.credentialSubject.familyName = "Poe";
+  expect(await verifyBirthCredential(await barcode(changed))).toEqual({ proofValid: false });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("keeps separate paths to repeated text fields and withholds them without a verification key", async () => {
+  const subject = { holder: { familyName: "Doe" }, agent: { familyName: "Doe" } };
+  const { fields } = await verifyBirthCredential(await paperBarcode(disposableKey(), subject), null);
+  expect(new Set(fields.map(f => f.id)).size).toBe(2);
+  expect(fields.map(f => f.label).sort()).toEqual(["agent · familyName", "holder · familyName"]);
+  const text = await paperBarcode(disposableKey("did:web:hospital.example:issuer#one"), subject);
+  const unchecked = await verifyBirthCredential(text, null);
+  expect(unchecked.proofValid).toBeNull();
+  expect(unchecked).not.toHaveProperty("fields");
+});
+
+it("rejects context tricks, ambiguous claims and known-profile substitutions before generic review", async () => {
+  vi.stubGlobal("fetch", vi.fn());
+  const text = await paperBarcode();
+  const bytes = barcodeBytes(text);
+  for (const [key, value] of [["@import", "https://example.org/remote"], ["@vocab", "https://example.org/"],
+    ["familyName", "https://schema.org/other"], ["familyName", "@id"], ["proof", "https://example.org/proof"],
+    ["constructor", "https://example.org/constructor"], ["__proto__", "https://example.org/__proto__"],
+    ["other", new Map([["@context", "https://example.org/"]])], ["BirthCertificateCredential", "https://w3id.org/vital-records#BirthCertificateCredential"]]) {
+    const root = unpack(bytes.slice(5), { useMaps: true });
+    root.get(1)[1].set(key, value);
+    await expect(verifyBirthCredential(base45([...bytes.slice(0, 5), ...pack(root)]))).rejects.toThrow();
+  }
+  for (const change of [
+    c => { c.type[1] = "https://w3id.org/vital-records#BirthCertificateCredential"; },
+    c => { c.credentialSubject.familyName = ["Doe", "Other"]; },
+    c => { c.credentialSubject.familyName = "D\u202eoe"; },
+    c => { c.credentialSubject = {}; },
+    c => { c.credentialSubject = { holder: { holder: { holder: { holder: { familyName: "Doe" } } } } }; },
+    c => { c.credentialStatus = { id: "https://example.org/status" }; },
+  ]) {
+    const changed = await decodeBarcode(text);
+    change(changed);
+    await expect(verifyBirthCredential(await barcode(changed))).rejects.toThrow();
+  }
+  expect(fetch).not.toHaveBeenCalled();
 });

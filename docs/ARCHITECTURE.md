@@ -107,7 +107,7 @@ the cache. Documents and review state stay in memory.
 
 ### W3C issuer authorization
 
-Both W3C barcode profiles share these checks. Individual credential status remains unknown.
+Supported W3C barcode profiles share these checks. Individual credential status remains unknown.
 
 - `registry/sync.js` [updates the signed list](TRUSTED_ISSUERS.md#synchronization-and-decisions)
   independently of scans, rechecks cached lists and prevents rollback.
@@ -127,7 +127,7 @@ single threshold from the image histogram, within the same deadline. After
 ordinary QR and footer checks, a single license can finish before deep page
 recovery when inspection finds no strong watermark pattern, compact region,
 rectified grid or competing seal. Exact `VC1-R`
-birth certificate text follows the [QR workflow](#birth-certificate-qr).
+credential text follows the [QR workflow](#birth-certificate-qr).
 
 The [W3C AAMVA license profile](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/#aamva-driver-license-and-identification-documents)
 uses [`vc/verifyLicense.js`](../frontend/src/vc/verifyLicense.js).
@@ -167,8 +167,8 @@ A scan cannot guarantee discovery of every adjacent symbol.
 
 - `vc/credentialBarcode.js` decodes up to 4,296 characters of `VC1-R` Base45
   with spaces preserved. It accepts CBOR-LD 1.0 registry 1, requires one
-  bounded numeric-key map with the two exact contexts, and requires byte-for-byte
-  re-encoding. Unsupported or ambiguous encodings fail closed.
+  bounded numeric-key map with the two exact birth contexts for this profile,
+  and requires byte-for-byte re-encoding. Unsupported or ambiguous encodings fail closed.
 - The loader serves only [Credentials v2](https://www.w3.org/ns/credentials/v2)
   from the pinned credentials-context package and [vital-records v1rc1](https://w3id.org/vital-records/v1rc1)
   from the local mapping in `vc/vitalRecords.js`. The latter implements the
@@ -189,6 +189,16 @@ A scan cannot guarantee discovery of every adjacent symbol.
   receives pixels independently of the signed fields and PDF text layer.
   `verifier/credentialLabels.js` and `verifier/credentialFieldMatch.js` share
   printed labels, row geometry and ambiguity checks across credential types.
+  They split camel case, underscores and hyphens in labels and recognize
+  vocabulary such as family name and surname. License-specific synonyms
+  stay scoped to license fields. A conflicting reading or weak label needs review.
+  The local `verifier/credentialTemplates.json` maps section headings and
+  printed labels to roles for each supported layout. Flat label mappings
+  use the credential type and field path. Mobile licenses also require
+  the matching namespace. Template entries cannot add fields to signature
+  coverage. The birth template uses two or more distinct headings and
+  nearby, aligned labels. It assigns names by signed parent role independently
+  of array order. Unrecognized layouts keep the ordinary label comparison.
   `vc/birthPageMatch.js` compares recognized words and their positions
   with the displayed fields, including the date portion of the UTC birth
   timestamp. The QR supplies no page coordinates. Locations are estimates.
@@ -212,6 +222,28 @@ The [fixture notes](../tests/fixtures/w3c-birth-certificate/README.md) distingui
 standalone QR from the low-resolution illustration. The browser tests in
 `tests/test_vc_birth_credential.py` pair the real QR with synthetic print.
 Physical printing and device capture require separate validation.
+
+### Other text credentials
+
+The main app can compare a signed `VC1-R` credential even when it has no
+paper template. It uses the same registry-1 framing, size limits, exact
+re-encoding, issuer checks, UTC dates and P-256 assertion proof as the
+birth certificate reader. It selects the profile before checking the proof.
+A failed birth or license check cannot enter this path.
+
+- Credentials v2 must come first. The second context must be a flat map of
+  1–16 simple terms. Each term must equal the last part of its absolute
+  HTTPS identifier, such as `familyName` in `https://schema.org/familyName`.
+  QRed checks the map before CBOR-LD expansion. It rejects directives,
+  remapped reserved terms, remote contexts and nested contexts.
+- The second credential type must resolve to a supported HTTPS identifier.
+  QRed retains the full identifier. The current issuer list uses short type
+  tokens, so it cannot authorize these additional types.
+- The subject can contain up to 32 nonempty text values within four levels
+  of named objects. QRed displays each path and compares the final key.
+  Shared labels, competing readings and values found without a label
+  need review. Arrays and unsupported properties fail the entire check.
+  QRed treats the barcode as data. It never downloads templates.
 
 ### SMART Health Cards
 

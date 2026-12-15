@@ -2,9 +2,8 @@ import { decode as decodeCborld, encode as encodeCborld } from "@digitalbazaar/c
 import { contexts } from "@digitalbazaar/credentials-context";
 import { decode as decodeCbor } from "cborg";
 import { vitalRecords } from "./vitalRecords.js";
+import { VC, VITAL, paperTerms } from "./paperTerms.js";
 
-const VC = "https://www.w3.org/ns/credentials/v2";
-const VITAL = "https://w3id.org/vital-records/v1rc1";
 const documents = new Map([[VC, contexts.get(VC)], [VITAL, vitalRecords]]);
 const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 const header = [0xd9, 0xcb, 0x1d, 0x82, 0x01]; // CBOR-LD 1.0, registry entry 1
@@ -20,7 +19,8 @@ export async function documentLoader(url) {
 
 export function requireContexts({ document }) {
   const list = document["@context"];
-  requireFormat(Array.isArray(list) && list.length === 2 && list[0] === VC && list[1] === VITAL);
+  requireFormat(Array.isArray(list) && list.length === 2 && list[0] === VC &&
+    (list[1] === VITAL || paperTerms(list[1])));
 }
 
 export function barcodeBytes(text) {
@@ -41,18 +41,19 @@ export function barcodeBytes(text) {
   return bytes;
 }
 
-function checkCompressedTerms(value, depth = 0) {
+function checkCompressedTerms(value, depth = 0, terms) {
   requireFormat(depth <= 8);
   if (value instanceof Map) {
+    if (value === terms) return;
     requireFormat(value.size <= 16);
     for (const [key, child] of value) {
       requireFormat(Number.isInteger(key) && key >= (depth ? 2 : 1) && key <= 1023);
       requireFormat(!(key % 2 && value.has(key - 1)));
-      checkCompressedTerms(child, depth + 1);
+      checkCompressedTerms(child, depth + 1, terms);
     }
   } else if (Array.isArray(value)) {
     requireFormat(value.length <= 8);
-    for (const child of value) checkCompressedTerms(child, depth + 1);
+    for (const child of value) checkCompressedTerms(child, depth + 1, terms);
   } else if (typeof value === "string") {
     requireFormat(value.length <= 256);
   } else {
@@ -74,7 +75,7 @@ export async function decodeCompressed(cborldBytes, { prefix, documentLoader, re
   });
   requireFormat(root instanceof Map);
   compressedContexts(root.get(1));
-  checkCompressedTerms(root);
+  checkCompressedTerms(root, 0, registryEntryId === 1 ? root.get(1)[1] : undefined);
   const options = { documentLoader, typeTableLoader };
   const credential = await decodeCborld({ cborldBytes, ...options });
   validateContexts(credential["@context"]);

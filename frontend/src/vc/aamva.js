@@ -1,6 +1,6 @@
 import { decodeBase64Url, encodeBase64Url } from "../byteCodec.js";
 import { isLicenseBarcode } from "../qr/qrPayload.js";
-import { labelAliases, printedLabels } from "../verifier/credentialLabels.js";
+import { labelAliases, printedLabels, templateLabels } from "../verifier/credentialLabels.js";
 
 const mandatory = {
   DAC: "Given name", DAD: "Middle name", DAG: "Street address", DAI: "City", DAJ: "State or province",
@@ -75,23 +75,22 @@ export function credentialBytes(text) {
   return bytes;
 }
 
-function licenseField(id, value, extraLabels = []) {
+function licenseField(id, value) {
+  const extraLabels = templateLabels("AamvaDriversLicenseScannableInformation", id);
   const label = mandatory[id] || optional[id] || id;
-  return { id, label, value, aliases: labelAliases(label, ...(aliases[id] || []), ...extraLabels) };
+  return { id, label, value, aliases: labelAliases(id, label, ...(aliases[id] || []), ...extraLabels) };
 }
 
-const frontLabels = {
-  DCS: ["LN"], DAC: ["FN"], DAD: ["Middle initial"], DBB: ["3 DOB"], DAQ: ["DL", "DLN", "4d DLN", "4d DL"],
-  DBA: ["EXP", "4b EXP"], DBD: ["ISS", "4a ISS"], DAG: ["Address"], DAI: [], DAJ: [], DAK: [],
-  DBC: ["15 Sex"], DAU: ["HGT", "HT"], DAY: ["Eyes"], DAW: ["WGT", "WT", "Weight"],
-  DCA: ["Class"], DCB: ["REST"], DCD: ["END"], DCF: ["DD"], DAH: [], DAZ: ["Hair"], DCU: ["Suffix"],
-};
+const frontFields = [
+  "DCS", "DAC", "DAD", "DBB", "DAQ", "DBA", "DBD", "DAG", "DAI", "DAJ", "DAK",
+  "DBC", "DAU", "DAY", "DAW", "DCA", "DCB", "DCD", "DCF", "DAH", "DAZ", "DCU",
+];
 
 export function licenseFrontFields(optical) {
   const fields = [];
-  for (const [id, labels] of Object.entries(frontLabels)) {
+  for (const id of frontFields) {
     const value = optical.get(id)?.trim();
-    if (value) fields.push(licenseField(id, value, labels));
+    if (value) fields.push(licenseField(id, value));
   }
   return fields;
 }

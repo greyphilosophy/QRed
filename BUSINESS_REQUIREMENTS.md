@@ -137,8 +137,9 @@ through a trusted channel. Answers affect neither authentication nor page review
 
 #### W3C barcodes
 
-Support [birth certificates](docs/ARCHITECTURE.md#birth-certificate-qr) in QR
-or PDF417 and [AAMVA licenses](docs/ARCHITECTURE.md#w3c-pdf417-barcodes) in
+Support [birth certificates](docs/ARCHITECTURE.md#birth-certificate-qr) and
+[other supported text credentials](docs/ARCHITECTURE.md#other-text-credentials) in QR or PDF417.
+Support [AAMVA licenses](docs/ARCHITECTURE.md#w3c-pdf417-barcodes) in
 PDF417. Keep these checks outside QRed seal collections and exact PDF verification.
 
 - Report signature, claimed issuer, independent authorization and status availability separately.
@@ -205,9 +206,11 @@ review. OCR and lossy images can miss alterations even when a seal verifies.
 3. For text, offer **No difference**, **Difference found** and **Can't tell**. For possible additions or uncertain lettering over artwork, ask whether they look original. Offer **Looks original**, **Looks added** and **Can't tell** in the same order and colors. Decisions never change authentication.
 4. Advance after each decision by default. Offer an option to stay. Support **Previous** and browser Back and Forward. Navigation alone must never record or clear decisions.
 
-Compare only covered, printable fields. Recognize equivalent printed labels.
-Send ambiguous readings to review. Agreement cannot establish issuer authority,
-individual status or whole-page authenticity.
+Compare only covered, printable fields. Match field keys, common printed
+labels and labels within recognized form sections. Keep templates local and
+data-driven. For unfamiliar forms, compare by key and known vocabulary.
+Preserve the signed values. Send ambiguous readings to review. Agreement
+cannot establish issuer authority, individual status or whole-page authenticity.
 
 - **Birth certificate.** After signature verification, read the visible page automatically. If every displayed field matches, open the summary with issuer authorization and credential status visible. Review changed, unclear and missing values individually. Locate and highlight a changed birth year on legible pages without manual cropping. Allow manual comparison for barcode-only or unreadable pages.
 - **mdoc with paper.** Compare disclosed printable fields with independent OCR. Review discrepancies and uncertainty. Retain decisions per page in memory for this check only. Reuse requires identical paper, page, signed fields, orientation, readings and word locations.

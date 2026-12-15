@@ -114,3 +114,59 @@ it("matches new license labels independently and flags an altered address digit"
   expect(compare("123").map(field => field.status)).toEqual(Array(fields.length).fill("match"));
   expect(compare("128")[0]).toMatchObject({ status: "different", value: "123 Main", observed: "128 Main" });
 });
+
+it("uses a custom field's literal or spaced key and vocabulary without rewriting the signed value", () => {
+  const fields = mdocPaperFields([
+    { namespace: "org.example", identifier: "permitIDCode", value: "A-123" },
+    { namespace: "org.example", identifier: "familyName", value: "Doe" },
+  ]);
+  for (const label of ["familyName", "FAMILYNAME", "Family Name", "family_name", "FAMILY-NAME", "Last Name", "Surname"]) {
+    expect(matchLabelledFields(fields, reading("Permit ID Code: A-123", label + ": Doe"))).toMatchObject([
+      { status: "match", observed: "A-123" }, { status: "match", observed: "Doe" },
+    ]);
+  }
+  expect(matchLabelledFields(fields, reading("permitIDCode:A123", "Surname: DOE", "Witness: Doe"))).toMatchObject([
+    { status: "different", observed: "A123" }, { status: "different", observed: "DOE" },
+  ]);
+});
+
+it("requires review for competing vocabulary, uncertain labels and a value without its label", () => {
+  const fields = mdocPaperFields(["familyName", "surname"].map(identifier =>
+    ({ namespace: "org.example", identifier, value: "Doe" })));
+  expect(matchLabelledFields(fields, reading("Surname: Doe")).map(f => f.status)).toEqual(["uncertain", "uncertain"]);
+  const page = reading("Family Name: Doe");
+  page.words[0].confidence = 35;
+  const single = fields.slice(0, 1);
+  expect(matchLabelledFields(single, page)[0].status).toBe("uncertain");
+  expect(matchLabelledFields(single, reading("Witness: Doe"))[0].status).toBe("uncertain");
+  expect(matchLabelledFields(single, reading("Surname: Poe", "Family Name: Doe"))[0]).toMatchObject({
+    status: "uncertain", observed: "Poe", alternatives: ["Doe"],
+  });
+});
+
+it("retains literal codes for signed license fields", () => {
+  expect(matchLabelledFields(license.fields, reading("DBB: 10052022"))).toMatchObject([
+    { id: "DBB", status: "different", observed: "10052022" },
+  ]);
+});
+
+it("scopes numbered labels to the selected document type and namespace", () => {
+  const paper = reading("1 LN: Doe", "3 DOB: 10052022");
+  const known = mdocPaperFields([surname], "org.iso.18013.5.1.mDL");
+  expect(matchLabelledFields(known, paper)[0].status).toBe("match");
+  expect(matchLabelledFields(license.fields, paper)[0]).toMatchObject({ status: "different", observed: "10052022" });
+  for (const [type, ns] of [["org.example.record", namespace], ["org.iso.18013.5.1.mDL", "org.example"]]) {
+    const other = mdocPaperFields([{ ...surname, namespace: ns }], type);
+    expect(matchLabelledFields(other, paper)[0].status).toBe("uncertain");
+    expect(matchLabelledFields(other, reading("Family Name: Doe"))[0].status).toBe("match");
+  }
+});
+
+it("weighs the full label and still checks each word in the value", () => {
+  const fields = mdocPaperFields([{ ...surname, value: "Van Doe" }]);
+  const paper = reading("Family Name : Van Doe");
+  paper.words[1].confidence = 82;
+  expect(matchLabelledFields(fields, paper)[0].status).toBe("match");
+  paper.words.at(-1).confidence = 82;
+  expect(matchLabelledFields(fields, paper)[0].status).toBe("uncertain");
+});
