@@ -81,6 +81,7 @@ async function workflow(vm, name, registry) {
     const privateKey = "QRed-" + name + "-private:" + encodeBase64Url(seed);
     signed = await withSession(vm, name, "imported", async () => {
       await rejects(() => generateSigningKeyPair(name), /Local cryptography unavailable/);
+      await rejects(() => generateSigningKeyPair(name, new Uint8Array(32)), /Local cryptography unavailable/);
       check(await deriveSigningPublicKey(privateKey) === publicKey, "derived public key");
       record = await createQRedSeals({ content, ...metadata, privateKey, publicKey });
       const payload = JSON.parse(record.payload_json);
@@ -98,6 +99,7 @@ async function workflow(vm, name, registry) {
   // the changed page, so the signature itself must reject the altered year.
   const verified = await withSession(vm, name, "verify", async () => {
     await rejects(() => generateSigningKeyPair(name), /Local cryptography unavailable/);
+    await rejects(() => generateSigningKeyPair(name, new Uint8Array(32)), /Local cryptography unavailable/);
     await rejects(() => deriveSigningPublicKey("QRed-" + name + "-private:" + encodeBase64Url(new Uint8Array(32))),
       /Local cryptography unavailable/);
     check(bytesEqual(await sha256(base), new Uint8Array(await crypto.subtle.digest("SHA-256", base))), "SHA-256");

@@ -11,7 +11,8 @@ const profiles = new Map([
 ]);
 export const mlDsaLengths = name => profiles.get(name);
 const unavailable = () => { throw serviceError(); };
-export { unavailable as keygenAsync, unavailable as generateMlDsaKeys, unavailable as getPublicKeyAsync,
+export { unavailable as keygenAsync, unavailable as generateMlDsaKeys, unavailable as requireMlDsaProvider,
+  unavailable as getPublicKeyAsync,
   unavailable as signAsync, unavailable as verifyAsync };
 
 let active;
