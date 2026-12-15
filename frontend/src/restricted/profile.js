@@ -1,12 +1,21 @@
-export const workerName = "qred-restricted";
+const setting = import.meta.env?.VITE_QRED_CRYPTO_PROFILE;
+const worker = typeof document === "undefined" ? globalThis.name : "";
+const verifyWorker = "qred-verify", restrictedWorker = "qred-restricted";
+
 export function selectProfile(setting, query, worker = false) {
   const values = new URLSearchParams(query).getAll("crypto");
-  if (setting !== undefined && setting !== "standard" && setting !== "restricted") return "blocked";
-  if (values.length && (values.length !== 1 || values[0] !== "restricted")) return "blocked";
-  return worker || setting === "restricted" || values.length ? "restricted" : "standard";
+  const request = values[0];
+  if (setting !== undefined && !["standard", "restricted", "verify"].includes(setting)) return "blocked";
+  if (values.length && (values.length !== 1 || !["restricted", "verify"].includes(request))) return "blocked";
+  const fromWorker = worker === verifyWorker ? "verify" : worker === true || worker === restrictedWorker ? "restricted" : null;
+  const lock = setting === "restricted" || setting === "verify" ? setting : null;
+  const choices = [lock, fromWorker, request].filter(Boolean);
+  if (new Set(choices).size > 1) return "blocked";
+  return choices[0] || "standard";
 }
 
-export const locked = import.meta.env?.VITE_QRED_CRYPTO_PROFILE === "restricted";
-export const profile = selectProfile(import.meta.env?.VITE_QRED_CRYPTO_PROFILE, globalThis.location?.search,
-  typeof document === "undefined" && globalThis.name === workerName);
+export const locked = setting === "restricted" || setting === "verify";
+export const profile = selectProfile(setting, globalThis.location?.search, worker);
+export const verificationOnly = profile === "verify";
+export const workerName = verificationOnly ? verifyWorker : restrictedWorker;
 export const restricted = profile !== "standard";

@@ -1,7 +1,7 @@
 // Local-only browser test bridge. All providers, identities, codes and keys are synthetic.
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { assets } from "../frontend/src/restricted/assets.js";
+import { assets, resources as moduleAssets } from "../frontend/src/restricted/assets.js";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -171,7 +171,9 @@ const restricted = await compile({ platform: "browser", plugins: [pins], stdin: 
   };
 ` } });
 const read = name => readFileSync(resolve(frontend, name));
+const verificationWasm = moduleAssets(true)[0];
 const resources = {
+  verify: gunzipSync(read("vendor/go/verify.wasm.gz")),
   wasm: gunzipSync(read("vendor/go/qred.wasm.gz")),
   worker: Buffer.concat([read("vendor/go/wasm_exec.js"), Buffer.from("\n"), read("scripts/level1/worker.js")]),
 };
@@ -197,6 +199,7 @@ async function respond(request) {
       headers: { "Content-Type": "text/html", "Cross-Origin-Opener-Policy": "same-origin" },
     });
   }
+  if (url.pathname === verificationWasm.path) return new Response(resources.verify);
   const asset = assets.find(item => item.path === url.pathname);
   if (asset) return new Response(resources[asset.kind]);
   if (url.pathname === "/restricted") return new Response('<!doctype html><script type="module" src="/restricted.js"></script>', { headers: { "Content-Type": "text/html" } });

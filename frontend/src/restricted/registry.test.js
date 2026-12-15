@@ -75,9 +75,12 @@ it("signs and authenticates independently, rejects substitutions and never eleva
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it.each(["valid", "invalid", "absent"])("isolates the %s restricted release from the online cache", async state => {
+const releases = ["valid", "invalid", "absent"].flatMap(state => ["restricted", "verify"].map(profile => [state, profile]));
+it.each(releases)("isolates the %s release in %s from the online cache", async (state, profile) => {
   const registry = await setup();
   const { pin, proof } = await registry.signRelease(body, encodeBase64Url(seed));
+  vi.resetModules();
+  vi.stubGlobal("location", { search: "?crypto=" + profile });
   vi.doMock("./registry-key.json", () => ({ default: state === "absent" ? { publicKey: null } : pin }));
   vi.doMock("./registry-signature.json", () => ({ default: state === "valid" ? proof : { signature: null } }));
   vi.doMock("./registry.js", () => ({ ...registry, releaseBody: body }));

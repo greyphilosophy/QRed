@@ -72,24 +72,27 @@ It cannot sign or check ML-DSA records or authenticate the standard ML-DSA issue
 
 Keep your key. Generating a new one cannot resolve that restriction.
 
-For a browser test, save your work and choose **About → Restricted
-cryptography → Start restricted session**. Check for the **Restricted**
-banner, then select **Prepare offline checking** while connected. Bookmark
-that tab’s address for offline use. A fresh app launch may use standard mode.
-Use **Module details** to see the version or leave the session. A dedicated
+To check existing Ed25519 QRed seals, save your work and choose **About →
+Restricted cryptography → Start verification only**. Confirm the
+**Verification only** banner. You can use **File** or **Camera** without
+creating a key or signing in. For a local seal, obtain the issuer’s Ed25519
+public key independently. Never select a private key. An unlabeled private
+seed can look like a public key. Account seals use the installed authority
+key automatically, even offline.
+
+Select **Prepare offline checking** while connected. Bookmark that tab’s
+address for offline use. A fresh app launch may use standard mode. Use
+**Module details** to see the version or leave the session. A dedicated
 installation can keep this mode on.
 
-Use only fictional data and disposable Ed25519 keys in this mode. Saved
-private keys are unencrypted. For a local seal, supply the issuer’s public key.
-Account seals use the installed QRed authority key automatically, even offline.
-This checks an existing signature. New account seals require standard mode
-and sign-in. For offline signing use **Private key (offline)** and distribute
-the matching public key independently.
+**Start restricted session** is a separate evaluation that also allows
+local signing. Use fictional data and disposable keys. Saved private keys
+are unencrypted. New account seals require standard mode and sign-in.
 
 **Module details** shows whether the installation includes a separately
 signed issuer list. **Deployment evidence → Save evidence report** saves
 a local JSON file. Review the file before sharing it. It contains release
-information, counts and checklist responses.
+information and counts. Only the signing evaluation includes checklist responses.
 If the module stops, reload a trusted copy. The interruption tells you
 nothing about the document. See the [evaluation limits](BROWSER_CRYPTO.md#restricted-session-in-the-app).
 

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { verificationOnly } from "./restricted/profile.js";
 
-const paths = { home: "/", check: "/check", camera: "/check/camera", seal: "/seal", about: "/about", example: "/example" };
+const paths = { home: "/", check: "/check", camera: "/check/camera", about: "/about",
+  ...(!verificationOnly && { seal: "/seal", example: "/example" }) };
 const routes = Object.fromEntries(Object.entries(paths).map(([name, path]) => [path, name]));
 export const routeFromHash = hash => routes[hash.replace(/^#/, "")] || "home";
 const currentRoute = () => routeFromHash(window.location.hash);

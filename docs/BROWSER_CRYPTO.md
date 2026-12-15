@@ -254,15 +254,33 @@ are independent of this evaluation.
 
 ### Restricted session in the app
 
-Open **About → Restricted cryptography → Start restricted session**. Save
-work before switching. The tab reloads with `?crypto=restricted`. Use
+Save work before switching. Open **About → Restricted cryptography**.
+
+| Choice | Tab URL | Go caller |
+| --- | --- | --- |
+| **Start verification only** | `?crypto=verify` | Ed25519 verification and SHA-256. No signing, key creation or derivation. |
+| **Start restricted session** | `?crypto=restricted` | Also permits local Ed25519 signing with disposable test keys. |
+
+The verification-only path uses the same checks on every device. It
+requires a secure context, WebAssembly, workers and Web Crypto. Service
+workers and cache storage support offline reloads. No device allowlist,
+browser fingerprint, hardware questionnaire or enrollment is required.
+The [verification build](../frontend/src/restricted/verification.json) uses
+the same Go module, runtime and worker as the signing evaluation. Its
+[caller](../frontend/scripts/level1/verifyonly.go) omits private operations.
+After the known-answer tests, the module rechecks both asset hashes.
+The session stops on missing evidence. Verifiers need no signing entropy
+source. The Go runtime may still require browser randomness during startup.
+
+Use
 **Module details** to inspect the version and release digest or leave the
 session. The ordinary app does not fetch the Go assets on startup.
 A newly opened tab or installed app can start in standard mode.
 
-For an installation dedicated to this evaluation, build with
-`VITE_QRED_CRYPTO_PROFILE=restricted npm --prefix frontend run build`.
-This fixes the profile at build time. For Pages, use the same environment
+For a verification-only installation, set
+`VITE_QRED_CRYPTO_PROFILE=verify` at build time. This excludes the
+signing-capable Wasm asset and blocks attempts to change modes. Use
+`VITE_QRED_CRYPTO_PROFILE=restricted` to lock the signing evaluation instead. For Pages, use the same environment
 setting with `npm --prefix frontend run build:pages`. The dedicated Pages
 build omits the account Worker and API route configuration. Confirm that
 the origin has no separate signing service. The legacy verifier redirects to the
@@ -277,8 +295,9 @@ startup. A URL choice alone cannot enforce a deployment policy.
    cached bytes and saves the restricted entry point. Bookmark the restricted
    URL. Repeat preparation after an update or cache eviction. A reload first
    attempts to retrieve the app shell, then uses its cached copy offline.
-3. Generate a disposable key or open a test seed. Use the corresponding
-   public key obtained independently. Private key files are plaintext.
+3. Use the issuer’s independently obtained public key. The verification
+   session rejects labeled private files before reading them. An unlabeled
+   32-byte value can only be processed as a public key.
    Check local and account Ed25519 records and their PDF receipts. Supply
    the public key for local seals. The app selects the bundled authority
    key for account seals. It recomputes the ordered document root using
@@ -291,8 +310,8 @@ startup. A URL choice alone cannot enforce a deployment policy.
 
 Browser Web Crypto checks the downloaded assets. JavaScript checks input
 encodings and screens invalid Ed25519 points. QRed delegates document
-hashes, key generation, public key derivation, signing and verification to
-the Go caller. It checks the version, enforced mode and service indicators
+hashes and signature verification to the Go caller. Only the signing
+evaluation delegates key generation, public key derivation and signing. It checks the version, enforced mode and service indicators
 on every response. These checks cannot authenticate an origin that replaces
 both the program and its pins. They cannot attest to device eligibility,
 browser entropy, imported key provenance, host memory or secure erasure.
@@ -300,7 +319,12 @@ The session does not implement the separate managed release approval process.
 
 #### Operating environment and evidence package
 
-Open **Module details → Deployment evidence**. Compare the installation
+Open **Module details → Deployment evidence**. The verification-only
+report records the actual services, asset checks and counters. It omits
+user agent screening and operator questions. The signing evaluation retains
+a separate optional checklist. Neither path infers deployment approval.
+
+For a FIPS claim, compare the installation
 with the security policy and independently authenticated inventory.
 The browser can screen a browser family, major version and OS family.
 It cannot distinguish Windows 10 from 11 via a reduced user agent, prove
@@ -315,7 +339,7 @@ a hardware model or attest to the actual installed build.
 Select **Save evidence report**. The unsigned JSON records the embedded
 revision when available, profile lock, pinned components, startup checks,
 main-tab approved request counts, service scope, issuer list status and
-operator responses. Counts include startup checks and invalid signatures
+operator responses when applicable. Counts include startup checks and invalid signatures
 successfully processed by an approved service. They exclude separate scanner
 workers. The export omits filenames, document fingerprints, account data,
 raw browser strings, private keys and document public keys.
@@ -354,18 +378,29 @@ npm --prefix frontend run build
 gzip -dc frontend/vendor/go/qred.wasm.gz | cmp - test-artifacts/level1-app/services.wasm
 cmp frontend/build/assets/qred-go-*.js test-artifacts/level1-app/worker.js
 cmp frontend/vendor/go/NOTICE.txt test-artifacts/level1-app/NOTICE.txt
+node frontend/scripts/level1/build.mjs --offline
+gzip -dc frontend/vendor/go/verify.wasm.gz | cmp - test-artifacts/level1-offline/services.wasm
 python frontend/scripts/level1/check.py --app
+VITE_QRED_CRYPTO_PROFILE=verify npm --prefix frontend run build:pages
+python frontend/scripts/level1/check.py --app --verify
 ```
+
+The first browser run creates a fictional signed PDF and public key for
+the dedicated build check. Keep both runs together. The second run writes
+`test-artifacts/level1-app/verification.json`. It tests the mode lock, absence
+of account routes, offline reload, original and altered files, wrong key,
+asset integrity, service indicators and rejection of private requests at
+the Wasm boundary. Rebuild without the flag for ordinary deployments.
 
 Retain `test-artifacts/level1-app/build.json` and
 `test-artifacts/level1-app/evidence.json` with the comparison results
 and browser log. The test hashes the sorted deployment file manifest and
-checks the embedded commit against `build-info.json`. For a dedicated build
+checks the embedded commit against `build-info.json`. For a dedicated signing evaluation build
 use `python frontend/scripts/level1/check.py --app --locked` and archive
 the output separately before testing another build.
 Run `python -m pytest -q tests/test_account_stateless.py`
 with synthetic providers for account coverage. The desktop cases verify
-each signed three-page collection and receipt in a separate offline Go tab.
+each signed three-page collection and receipt in separate offline Go tabs for both profiles.
 These tests exercise protocol records directly and skip optical capture. The test damages both assets independently, removes a
 service indicator, corrupts the integrity record, reloads offline, exercises
 the scanner and checks a generated, saved and reopened test key against

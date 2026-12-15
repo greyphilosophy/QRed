@@ -1,0 +1,9 @@
+{
+  "caller": {
+    "verifyonly.go": "e4fe3216f1dd5b0e7bad6db514923c3f12eb7d5497f562557e9491ac436e2810"
+  },
+  "wasm": {
+    "sha256": "c0925e550bb8cc563c96f3a6aae1770639875669616f51c6dcd556aff2565a36",
+    "bytes": 3048503
+  }
+}

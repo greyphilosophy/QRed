@@ -456,10 +456,10 @@
     import { createVerificationSession, collectionProgressMessage } from "./src/verifier/verificationSession.js";
     import { createPdfFileCheck } from "./src/verifier/pdfFileCheck.js";
 
-    import { restricted } from "./src/restricted/profile.js";
+    import { profile, restricted } from "./src/restricted/profile.js";
 
     if (restricted) {
-      location.replace("/?crypto=restricted#/check");
+      location.replace("/?crypto=" + profile + "#/check");
     } else {
     if (mlDsaRestriction) {
       const notice = document.createElement("p");

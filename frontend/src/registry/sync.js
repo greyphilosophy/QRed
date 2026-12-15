@@ -45,7 +45,7 @@ let restrictedList = null;
 let releaseStatus = Object.freeze({ state: "unprovisioned" });
 
 export async function loadRestrictedRegistry() {
-  if (profile !== "restricted") throw new Error("Restricted session required");
+  if (profile !== "restricted" && profile !== "verify") throw new Error("Restricted session required");
   if (registryKey.publicKey === null && proof.signature === null) return;
   try {
     const { list, payloadSHA256 } = await authenticateRelease(releaseBody, registryKey, proof.signature);

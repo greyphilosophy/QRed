@@ -1,4 +1,4 @@
-import { restricted } from "./restricted/profile.js";
+import { restricted, verificationOnly } from "./restricted/profile.js";
 import { useEffect, useRef, useState } from "react";
 import { mlDsaRestriction } from "./mlDsa.js";
 import { QrScanner } from "./QrScanner.jsx";
@@ -111,7 +111,7 @@ function App() {
           aria-describedby={route === "home" ? "qred-brand-purpose" : undefined} onClick={() => navigate("home")}>
           <QRedMark size={36} />
           <span className="qred-brand-type"><span className="qred-brand-name">QRed</span>
-            {route === "home" && <span id="qred-brand-purpose">Document sealing &amp; verification</span>}
+            {route === "home" && <span id="qred-brand-purpose">{verificationOnly ? "Document verification" : "Document sealing & verification"}</span>}
           </span>
         </button>
         <button type="button" className="qred-about-link" aria-label="About QRed" aria-current={route === "about" ? "page" : undefined}
@@ -119,7 +119,7 @@ function App() {
       </div>
     </header>
     <div className="qred-shell">
-      {restricted ? <p role="status" className="qred-crypto-banner">Restricted · Ed25519 and SHA-256 · Evaluation only
+      {restricted ? <p role="status" className="qred-crypto-banner">{verificationOnly ? "Verification only · Ed25519 and SHA-256 · Evaluation" : "Restricted · Ed25519 and SHA-256 · Evaluation only"}
         <button type="button" onClick={() => navigate("about")}>Module details</button></p> :
         mlDsaRestriction && <p role="status">{mlDsaRestriction}</p>}
       {route !== "home" && <button type="button" className="qred-back" onClick={back}><AppIcon name="back" />Back</button>}
@@ -135,13 +135,13 @@ function App() {
           {mobile && <p className="qred-mobile-security">Use airplane mode for extra security</p>}
           {hasCheck && <button type="button" className="qred-resume" onClick={() => navigate("check")}>Return to document check</button>}
         </section>
-        <section className="qred-seal-group" aria-labelledby="qred-secure-title">
+        {!verificationOnly && <section className="qred-seal-group" aria-labelledby="qred-secure-title">
           <h2 id="qred-secure-title">Secure document</h2>
           <button type="button" className="qred-seal-entry" onClick={() => navigate("seal")}><QRedMark size={20} />Seal PDF</button>
-        </section>
-        <button type="button" className="qred-example-entry" onClick={() => navigate("example")}>
+        </section>}
+        {!verificationOnly && <button type="button" className="qred-example-entry" onClick={() => navigate("example")}>
           <span className="qred-example-entry-label">What if a date changes?</span><span>Try an example <span aria-hidden="true">›</span></span>
-        </button>
+        </button>}
         {verification.notice === "Check cleared. Camera off." && <p className="qred-completion" role="status">{verification.notice}</p>}
         <footer className="qred-home-footer">
           <nav aria-label="Project information">
@@ -156,7 +156,7 @@ function App() {
         </footer>
       </section>
 
-      {route === "example" && <section data-qred-view="example" className="qred-example-view">
+      {!verificationOnly && route === "example" && <section data-qred-view="example" className="qred-example-view">
         <ExampleWalkthrough onSeal={() => navigate("seal")} onCheck={() => navigate("home")} />
       </section>}
 
@@ -179,7 +179,7 @@ function App() {
           onChooseMore={() => choosePhoto(true)} />
       </section>
 
-      {(visitedSeal || route === "seal") && <section data-qred-view="seal" hidden={route !== "seal"} className="pdf-stamp-tool" id="pdf-stamp-tool">
+      {!verificationOnly && (visitedSeal || route === "seal") && <section data-qred-view="seal" hidden={route !== "seal"} className="pdf-stamp-tool" id="pdf-stamp-tool">
         <PdfSealForm active={route === "seal"} onBusyChange={setSealingBusy} onUsePublicKey={verification.setPublicKey} onOpenAbout={() => navigate("about")} />
         <div className="qred-seal-session-actions"><button type="button" className="qred-secondary-action" onClick={finishSealing} disabled={sealingBusy}>Finish &amp; clear</button></div>
       </section>}

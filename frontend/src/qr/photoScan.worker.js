@@ -1,4 +1,4 @@
-import { restricted } from "../restricted/profile.js";
+import { restricted, verificationOnly } from "../restricted/profile.js";
 import { onModuleFailure } from "../restricted/failure.js";
 import { startModule } from "../restricted/module.js";
 import { qrFrameAction } from "./decodePhoto.js";
@@ -14,9 +14,9 @@ let scanQrFrame;
 const moduleFailed = () => self.postMessage({ moduleFailed: true, error: "Restricted scanner unavailable." });
 if (restricted) onModuleFailure(moduleFailed);
 const captureGate = createPageCaptureGate();
-self.onmessage = async ({ data: { restricted: requested = false, image, returnPayload, publicKey, live = false, requirePageQuality = false, captureOnly = false, sealOnly = false, frameTime, prepareReading = false } }) => {
+self.onmessage = async ({ data: { restricted: requested = false, verificationOnly: publicOnly = false, image, returnPayload, publicKey, live = false, requirePageQuality = false, captureOnly = false, sealOnly = false, frameTime, prepareReading = false } }) => {
   try {
-    if (requested !== restricted) return moduleFailed();
+    if (requested !== restricted || publicOnly !== verificationOnly) return moduleFailed();
     if (restricted && !prepareReading) await startModule();
     if (prepareReading) {
       const action = preparePhotoReadingPixels(image);

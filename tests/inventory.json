@@ -331,7 +331,7 @@
     {
       "path": "frontend/scripts/level1/check.py",
       "mode": "manual",
-      "purpose": "Offline signing, verification and fault injection with disposable keys in the isolated Go evaluation and the restricted app."
+      "purpose": "Offline signing, public verification and fault injection in the isolated evaluation, both app profiles and their locked builds."
     },
     {
       "path": "frontend/scripts/level1/distribution/check.py",
