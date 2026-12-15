@@ -20,6 +20,37 @@ The shell examples use this function from `frontend/`.
 issuer_registry() { node scripts/issuerRegistry.mjs "$@"; }
 ```
 
+## Restricted browser release
+
+This optional procedure adds an [Ed25519 proof](TRUSTED_ISSUERS.md#restricted-registry-authentication)
+for the same reviewed issuer list. The default restricted distribution
+has no registry signing authority. Leave both values null until a dedicated
+key and signed release are approved. Never reuse an account, document or
+release approval key.
+
+1. Verify the standard ML-DSA-65 release independently. Record its version,
+   the SHA-256 of the decoded payload bytes and its authorized issuers.
+   Place that exact compact JWS in `frontend/public/registry/issuers.jws`.
+2. Build a private evaluation copy with
+   `VITE_QRED_CRYPTO_PROFILE=restricted VITE_QRED_REGISTRY_OPERATOR=1 npm --prefix frontend run build`.
+   Use a controlled local origin. Prepare offline resources and disconnect.
+   Keep the operator build separate from the public installation.
+3. With a dedicated disposable key for testing, open **Module details →
+   Sign the issuer registry → Review registry payload**. Check the digest,
+   version, times and all entries. Selecting the private seed file signs the
+   displayed release immediately. The browser verifies the result locally.
+4. Choose **Save public pin** and **Save signature**. Compare the public key
+   against the separately approved key. Verify that the version floor has
+   advanced as required. Place only these reviewed files in
+   `frontend/src/restricted/registry-key.json` and
+   `frontend/src/restricted/registry-signature.json`. Keep private key files
+   outside the repository, build directory and server.
+5. Run `npm --prefix frontend test -- src/restricted/registry.test.js` to
+   compare the two proofs. Rebuild the verifier without the operator flag.
+   Confirm the version and digest offline in **Deployment evidence**.
+   Repeat on every registry change. Distribute through a reviewed release
+   with rollback protection. A new public key needs independent approval.
+
 ## Continue an existing registry
 
 **Do not repeat `keygen` or `init` to update the list.** Keep the journal,

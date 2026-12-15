@@ -30,6 +30,7 @@ function ensurePages(provider, pages) {
 }
 
 async function postJson(path, body, fetchImpl, signal, label) {
+  requireAccountSigning();
   const response = await fetchImpl(path, { method: "POST", credentials: "same-origin", signal,
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const result = await response.json();
@@ -81,6 +82,7 @@ export async function checkAccountSignInStatus(provider, session, { fetchImpl = 
 }
 
 export async function finishAccountSignIn(provider, session, { fetchImpl = apiFetch } = {}) {
+  requireAccountSigning();
   if (!session?.id || !session?.secret) return;
   await fetchImpl("/api/auth/" + provider + "/finish", {
     method: "POST", credentials: "same-origin", keepalive: true,

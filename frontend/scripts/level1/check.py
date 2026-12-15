@@ -14,7 +14,8 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "test-artifacts/browser-level1"
-APP = sys.argv[1:] == ["--app"]
+LOCKED = sys.argv[1:] == ["--app", "--locked"]
+APP = LOCKED or sys.argv[1:] == ["--app"]
 SITE = ROOT / "frontend/build" if APP else OUT / "site"
 sys.path.insert(0, str(ROOT / "tests"))
 from browser_helpers import (
@@ -50,7 +51,12 @@ def start(browser, url):
         context.route(entry, navigate)
         page.goto(entry, wait_until="networkidle")
         expect(page.get_by_role("button", name="Module details")).to_be_visible()
-        assert page.evaluate("counts.digest === 1 && counts.verify === 2")
+        provisioned = json.loads((ROOT / "frontend/src/restricted/registry-signature.json").read_text())["signature"]
+        if not provisioned:
+            assert page.evaluate("counts.digest === 1 && counts.verify === 2")
+        else:
+            assert page.evaluate("counts.digest === 2 && counts.verify === 3")
+        assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/registry/') || r.name.includes('/api/auth/'))")
         mark = page.get_by_role("button", name="QRed home").locator("img")
         expect(page.locator('link[rel="icon"]')).to_have_attribute("href", mark.get_attribute("src"))
     else:
@@ -65,13 +71,21 @@ def check_app_startup(browser, url):
     context = browser.new_context()
     page = context.new_page()
     page.goto(url, wait_until="networkidle")
-    assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('qred-go-'))")
-    page.get_by_role("button", name="About QRed").click()
-    page.get_by_text("Restricted cryptography", exact=True).click()
-    page.get_by_role("link", name="Start restricted session").click()
+    if not LOCKED:
+        assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('qred-go-'))")
+        page.get_by_role("button", name="About QRed").click()
+        page.get_by_text("Restricted cryptography", exact=True).click()
+        page.get_by_role("link", name="Start restricted session").click()
     expect(page.get_by_role("button", name="Module details")).to_be_visible()
     page.get_by_role("button", name="Module details").click()
-    expect(page.get_by_role("link", name="Return to standard QRed")).to_be_visible()
+    switch = page.get_by_role("link", name="Return to standard QRed")
+    if LOCKED:
+        assert not (SITE / "_worker.js").exists(), "The restricted distribution must exclude account issuance"
+        expect(switch).to_have_count(0)
+        page.goto(url + "/?crypto=standard")
+        expect(page.get_by_role("alert")).to_contain_text("Restricted session stopped")
+    else:
+        expect(switch).to_be_visible()
     context.close()
 
     for extension in ("js", "wasm"):
@@ -180,6 +194,27 @@ def offline(browser, url, tmp):
     changed[7] = ord("6") if changed[7] != ord("6") else ord("7")
     pdf.set_input_files({"name": "changed.pdf", "mimeType": "application/pdf", "buffer": bytes(changed)})
     expect(proof).to_have_attribute("data-status", "invalid", timeout=60000)
+    if APP:
+        page.get_by_role("button", name="Module details").click()
+        page.get_by_text("Deployment evidence", exact=True).click()
+        page.get_by_label("Review a user port", exact=False).check()
+        with page.expect_download() as report:
+            page.get_by_role("button", name="Save evidence report", exact=True).click()
+        raw = report.value.path().read_text()
+        evidence = json.loads(raw)
+        assert not evidence["validatedDeployment"] and not evidence["deploymentAuthorized"]
+        assert evidence["build"]["locked"] is LOCKED
+        assert evidence["build"]["commit"] == json.loads((SITE / "build-info.json").read_text())["commit"]
+        assert evidence["build"]["pins"] == json.loads((ROOT / "frontend/src/restricted/pins.json").read_text())
+        assert evidence["module"]["approvedRequestsIncludingStartup"] == page.evaluate("counts")
+        assert evidence["environment"]["basis"] == "user-port-review"
+        assert evidence["environment"]["candidate"] is None and not evidence["environment"]["checklistComplete"]
+        assert evidence["services"]["account"]["issuance"] == "blocked"
+        assert evidence["services"]["mlDsa"] == "blocked"
+        for forbidden in ("fictional.pdf", "changed.pdf", page.evaluate("navigator.userAgent"),
+                          (tmp / "private.txt").read_text().strip(), (tmp / "public.txt").read_text().strip(), *result["seals"]):
+            assert forbidden not in raw
+        (tmp / "session.json").write_text(raw)
     guard.assert_quiet()
     page.context.close()
     # Export just this fictional PDF, its public key and its actual printed seal transport.
@@ -189,17 +224,19 @@ def offline(browser, url, tmp):
 
 def main():
     if sys.argv[1:] and not APP:
-        raise SystemExit("Usage: check.py [--app]")
+        raise SystemExit("Usage: check.py [--app [--locked]]")
     if not __debug__:
         raise RuntimeError("Enable Python assertions")
+    target = ROOT / "test-artifacts/level1-app" if APP else OUT
+    target.mkdir(parents=True, exist_ok=True)
+    report = target / "evidence.json"
+    report.unlink(missing_ok=True)
+    manifest = hashlib.sha256()
+    for path in sorted((p for p in SITE.rglob("*") if p.is_file()), key=lambda p: p.as_posix()):
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest.update(f"{digest}  {path.relative_to(SITE).as_posix()}\n".encode())
     if not APP:
-        report = OUT / "evidence.json"
-        report.unlink(missing_ok=True)
         build = json.loads((OUT / "build.json").read_text())
-        manifest = hashlib.sha256()
-        for path in sorted((p for p in SITE.rglob("*") if p.is_file()), key=lambda p: p.as_posix()):
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            manifest.update(f"{digest}  {path.relative_to(SITE).as_posix()}\n".encode())
         assert build["hashes"]["site"] == manifest.hexdigest(), "Rebuild the evaluation before testing"
     handler = partial(SimpleHTTPRequestHandler, directory=str(SITE))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as playwright:
@@ -213,7 +250,14 @@ def main():
                 reject_fault(browser, url, fault)
             with TemporaryDirectory() as tmp:
                 counts, examples = offline(browser, url, Path(tmp))
+                if APP:
+                    session = json.loads((Path(tmp) / "session.json").read_text())
             if APP:
+                package = dict(session=session, siteSHA256=manifest.hexdigest(), browser=browser.version, os=platform.system(),
+                               architecture=platform.machine(), offline=True, observedNetworkAttempts=0,
+                               operationsThroughFirstMatch=counts,
+                               rejected=["missing indicator", "corrupt binary", "wrong key", "altered PDF"])
+                report.write_text(json.dumps(package, indent=2) + "\n")
                 print(f"Restricted app passed in Chromium {browser.version}. Operations through first match: {counts}")
                 return
             (OUT / "examples").mkdir(exist_ok=True)

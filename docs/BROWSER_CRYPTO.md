@@ -241,7 +241,9 @@ install an obsolete browser to match a table entry.
 | --- | --- | --- |
 | Ed25519 generation and importing a 32-byte seed | Check the indicator for generation or derivation. Keep the existing QRed key format. | Document entropy, key origin, handling and authorized import. Certificate 5247 gives no minimum strength assurance for generated or externally loaded keys. |
 | Page seals and final PDF receipts | Sign and immediately verify each new signature. Verify v3 records, including records carried in v5 bundles. Hash signed inputs, key references and final PDF bytes with SHA-256. | Confirm the build, service mapping, key entry and output, and actual operating environment. |
-| ML-DSA and issuer registry | Block ML-DSA and skip registry sync. Account signing and automatic default-key lookup are also off. | Obtain evidence for ML-DSA generation, import, signing and verification in a covered browser environment. Check registry authentication separately. |
+| Account verification | Check v4 page and receipt signatures offline with the installed authority pin. | [Account issuance](ACCOUNT_ATTESTATION.md#restricted-verification-and-signing-boundary) stays disabled. The original signer’s validation coverage is unestablished. |
+| Issuer registry | Verify a [separate Ed25519 proof](TRUSTED_ISSUERS.md#restricted-registry-authentication) for the same release bytes, without sync. | Provision an independently authorized pin and signature. Enforce release and version floors. |
+| ML-DSA | Keep ML-DSA-44 and ML-DSA-65 optional for standard signing. Block both in restricted sessions. | Obtain evidence for ML-DSA generation, import, signing and verification in a covered browser environment. |
 
 [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) defines ML-DSA.
 [Certificate 5581](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5581)
@@ -260,7 +262,10 @@ A newly opened tab or installed app can start in standard mode.
 
 For an installation dedicated to this evaluation, build with
 `VITE_QRED_CRYPTO_PROFILE=restricted npm --prefix frontend run build`.
-This fixes the profile at build time. The legacy verifier redirects to the
+This fixes the profile at build time. For Pages, use the same environment
+setting with `npm --prefix frontend run build:pages`. The dedicated Pages
+build omits the account Worker and API route configuration. Confirm that
+the origin has no separate signing service. The legacy verifier redirects to the
 restricted checker. Unknown settings and ambiguous crypto parameters stop
 startup. A URL choice alone cannot enforce a deployment policy.
 
@@ -274,9 +279,11 @@ startup. A URL choice alone cannot enforce a deployment policy.
    attempts to retrieve the app shell, then uses its cached copy offline.
 3. Generate a disposable key or open a test seed. Use the corresponding
    public key obtained independently. Private key files are plaintext.
-   Only local Ed25519 records and their PDF receipts are eligible. The
-   checker recomputes the ordered document root before matching a receipt.
-   Account sealing, ML-DSA, credential checks, registry sync, saved keys,
+   Check local and account Ed25519 records and their PDF receipts. Supply
+   the public key for local seals. The app selects the bundled authority
+   key for account seals. It recomputes the ordered document root using
+   the signed format, including the 128-bit prefix for multi-page v4.
+   Account issuance, ML-DSA, other credentials, registry sync, saved keys,
    issuer lookups and movement input are unavailable.
 4. Missing module evidence stops the session. Reload a verified installation
    before retrying. A wrong issuer key or altered signature is a document
@@ -290,6 +297,49 @@ on every response. These checks cannot authenticate an origin that replaces
 both the program and its pins. They cannot attest to device eligibility,
 browser entropy, imported key provenance, host memory or secure erasure.
 The session does not implement the separate managed release approval process.
+
+#### Operating environment and evidence package
+
+Open **Module details → Deployment evidence**. Compare the installation
+with the security policy and independently authenticated inventory.
+The browser can screen a browser family, major version and OS family.
+It cannot distinguish Windows 10 from 11 via a reduced user agent, prove
+a hardware model or attest to the actual installed build.
+
+| Review path | Evidence to retain |
+| --- | --- |
+| Security policy Table 3 | Match the precise browser, OS, Wasm engine, CPU and device to the table. Record full patched versions and installation controls. Confirm the active certificate and applicable caveats at deployment. |
+| Level 1 user port | Under [CMVP Management Manual §7.9.2](https://csrc.nist.gov/projects/cryptographic-module-validation-program/cmvp-fips-140-3-management-manual), document general-purpose hardware and a listed or compatible OS. Compare the engine, isolation and required services. Keep the module unchanged. Follow the exact recompilation instructions in policy §11.1 under footnote 5. Record the deploying user’s assessment and decision separately. CMVP gives no assurance for an unlisted environment or its generated keys. |
+| Unknown or unmanaged device | Leave the review incomplete. A successful test, a browser string or a completed checklist cannot extend the certificate to all visitors. |
+
+Select **Save evidence report**. The unsigned JSON records the embedded
+revision when available, profile lock, pinned components, startup checks,
+main-tab approved request counts, service scope, issuer list status and
+operator responses. Counts include startup checks and invalid signatures
+successfully processed by an approved service. They exclude separate scanner
+workers. The export omits filenames, document fingerprints, account data,
+raw browser strings, private keys and document public keys.
+
+Keep these additional records for each release and target environment.
+
+- Archive the clean source revision, lockfile, distribution manifest and
+  [reproduction results](#reproduce-the-app-provider). Compare the archive,
+  worker and Wasm with the policy and reviewed source. Authenticate the
+  origin or release separately, including the configured pins and minimum
+  release. Use a dedicated locked build and verify updates and offline reloads.
+- Map each permitted service to the policy, inputs, outputs and indicator.
+  Compare the report with independent observations. Verify rejection of
+  corrupt assets, incorrect indicators, wrong keys and altered documents.
+  Retain the account and registry test results separately.
+- Document who controls imported seeds, their provenance and protection,
+  access to plaintext input and downloads, backups, browser storage and
+  disposal. Browser memory clearing has limits. The OS and browser entropy
+  path needs independent evidence for key generation. User movement earns
+  zero credited bits. Keep secret material out of the evidence package.
+- Record exceptions, dates and the deployment owner's decision. Keep
+  remote account issuance and ML-DSA outside this scope. For a public-key
+  check, document trust in the issuer key and the origin of the signature
+  separately from the local verification service.
 
 #### Reproduce the app provider
 
@@ -307,8 +357,16 @@ cmp frontend/vendor/go/NOTICE.txt test-artifacts/level1-app/NOTICE.txt
 python frontend/scripts/level1/check.py --app
 ```
 
-Retain `test-artifacts/level1-app/build.json` with the comparison results
-and browser log. The test damages both assets independently, removes a
+Retain `test-artifacts/level1-app/build.json` and
+`test-artifacts/level1-app/evidence.json` with the comparison results
+and browser log. The test hashes the sorted deployment file manifest and
+checks the embedded commit against `build-info.json`. For a dedicated build
+use `python frontend/scripts/level1/check.py --app --locked` and archive
+the output separately before testing another build.
+Run `python -m pytest -q tests/test_account_stateless.py`
+with synthetic providers for account coverage. The desktop cases verify
+each signed three-page collection and receipt in a separate offline Go tab.
+These tests exercise protocol records directly and skip optical capture. The test damages both assets independently, removes a
 service indicator, corrupts the integrity record, reloads offline, exercises
 the scanner and checks a generated, saved and reopened test key against
 original and altered files. It also supplies a different issuer key.

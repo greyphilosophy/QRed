@@ -158,7 +158,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       <p className="verification-note">Obtain the key from the issuer through a trusted channel.{!restricted && " The default demo key is public test data and proves no issuer identity."}</p>
     </details>}
     <details className="verification-details" ref={fileDetails}><summary>Open a document file</summary>
-    <p className="verification-note">{restricted ? "Choose a PDF, photo or scan ZIP with local Ed25519 QRed seals." : "Choose a PDF, photo, scan ZIP, SMART Health Card (.smart-health-card), or ISO mdoc (.mdoc or .cbor). To compare paper with an mdoc, you can choose both files together."} Files stay in this browser.</p>
+    <p className="verification-note">{restricted ? "Choose a PDF, photo or scan ZIP with local or account Ed25519 QRed seals." : "Choose a PDF, photo, scan ZIP, SMART Health Card (.smart-health-card), or ISO mdoc (.mdoc or .cbor). To compare paper with an mdoc, you can choose both files together."} Files stay in this browser.</p>
     <details>
       <summary>Optional: use airplane mode</summary>
       <p>Load QRed, then enable airplane mode and turn Wi-Fi and Bluetooth off in your device settings to limit network access while you work. Keep this tab open.</p>

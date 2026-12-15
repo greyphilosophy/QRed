@@ -5,7 +5,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import { markUrl } from "./AppIcon.jsx";
-import { startRegistrySync } from "./registry/sync.js";
+import { loadRestrictedRegistry, startRegistrySync } from "./registry/sync.js";
 
 const root = createRoot(document.getElementById("root"));
 const showApp = () => root.render(React.createElement(App));
@@ -14,7 +14,7 @@ if (restricted) {
   const status = (role, text) => root.render(React.createElement("main", { role, className: "qred-crypto-start" }, text));
   status("status", "Checking the Go module before starting restricted QRed…");
   onModuleFailure(() => status("alert", "Restricted session stopped. Local cryptography unavailable. Check the installation and reload. No other provider will be used."));
-  startModule().then(showApp, () => {});
+  startModule().then(loadRestrictedRegistry).then(showApp, () => {});
 } else {
   startRegistrySync();
   void import("./vc/verify.js").catch(() => {});

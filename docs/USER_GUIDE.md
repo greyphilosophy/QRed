@@ -68,7 +68,7 @@ public key if the verifier is available.
 
 If you see **ML-DSA is unavailable**, this installation requires a
 [validated provider](COMPACT_SEALS_V3.md#require-a-validated-ml-dsa-provider).
-It cannot sign or check ML-DSA records or authenticate QRed’s issuer list.
+It cannot sign or check ML-DSA records or authenticate the standard ML-DSA issuer list.
 
 Keep your key. Generating a new one cannot resolve that restriction.
 
@@ -80,7 +80,16 @@ Use **Module details** to see the version or leave the session. A dedicated
 installation can keep this mode on.
 
 Use only fictional data and disposable Ed25519 keys in this mode. Saved
-private keys are unencrypted. Supply the issuer’s public key yourself.
+private keys are unencrypted. For a local seal, supply the issuer’s public key.
+Account seals use the installed QRed authority key automatically, even offline.
+This checks an existing signature. New account seals require standard mode
+and sign-in. For offline signing use **Private key (offline)** and distribute
+the matching public key independently.
+
+**Module details** shows whether the installation includes a separately
+signed issuer list. **Deployment evidence → Save evidence report** saves
+a local JSON file. Review the file before sharing it. It contains release
+information, counts and checklist responses.
 If the module stops, reload a trusted copy. The interruption tells you
 nothing about the document. See the [evaluation limits](BROWSER_CRYPTO.md#restricted-session-in-the-app).
 

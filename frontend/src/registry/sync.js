@@ -1,6 +1,11 @@
 import { decodeJwt } from "jose";
 import { bytesToHex, sha256, utf8 } from "../byteCodec.js";
 import { localEvaluation } from "../localCrypto.js";
+import { authenticateRelease, releaseBody } from "../restricted/registry.js";
+import { moduleFailed } from "../restricted/failure.js";
+import { profile } from "../restricted/profile.js";
+import registryKey from "../restricted/registry-key.json" with { type: "json" };
+import proof from "../restricted/registry-signature.json" with { type: "json" };
 import { registryConfig } from "./config.js";
 import { confirmPublication, HOUR, registryClock } from "./clock.js";
 import { authenticateRegistry, freshness, MAX_BYTES } from "./protocol.js";
@@ -36,8 +41,34 @@ function restoreCheck(list, hash) {
 
 let snapshot = null, published = null, pending = null;
 
+let restrictedList = null;
+let releaseStatus = Object.freeze({ state: "unprovisioned" });
+
+export async function loadRestrictedRegistry() {
+  if (profile !== "restricted") throw new Error("Restricted session required");
+  if (registryKey.publicKey === null && proof.signature === null) return;
+  try {
+    const { list, payloadSHA256 } = await authenticateRelease(releaseBody, registryKey, proof.signature);
+    restrictedList = freeze(list);
+    releaseStatus = Object.freeze({ state: "verified", version: list.version, issuedAt: list.issuedAt,
+      issuerCount: list.issuers.length, payloadSHA256, publicKey: registryKey.publicKey });
+  } catch (error) {
+    restrictedList = null;
+    releaseStatus = Object.freeze({ state: "rejected" });
+    if (moduleFailed()) throw error;
+  }
+}
+
 export function getRegistrySnapshot() {
+  if (localEvaluation) return restrictedList && !moduleFailed() &&
+    ["stale", "current"].includes(freshness(restrictedList)) ? restrictedList : null;
   return pending ? null : snapshot;
+}
+
+export function restrictedRegistryStatus() {
+  return releaseStatus.state === "verified"
+    ? { ...releaseStatus, freshness: freshness(restrictedList), available: !!getRegistrySnapshot() }
+    : releaseStatus;
 }
 
 export function subscribeRegistry(listener) {

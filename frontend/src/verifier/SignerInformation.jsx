@@ -50,6 +50,7 @@ function Account({ identity, issuer, provider, answer, onAnswer }) {
     <div className="signer-email"><bdi dir="ltr" id={addressId}>{identity.email}</bdi></div>
     <div>{identity.name_source === identity.provider ? "Profile name" : "Self-declared name"} · <bdi>{identity.name}</bdi></div>
     <p className="photo-note">Account authenticated through {provider}. People can choose their own display name.</p>
+    {restricted && <p className="photo-note">This browser verified the account signature. The original signing service is outside this evaluation.</p>}
     {identity.provider !== "google" && <p className="photo-note">QRed did not separately verify control of this mailbox.</p>}
     {issuer?.id === "https://qred.org" && identity.provider === "google" && identity.name_source === "google" &&
       <DomainContext email={identity.email} />}

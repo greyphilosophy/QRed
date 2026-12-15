@@ -86,9 +86,9 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
   if (candidate.status !== "candidate") return state.result;
   const fail = (status, reason) => Object.freeze({ status, reason, receiptPresent: true, fallbackFile: state.fallbackFile });
   const { fields, baseFile } = state;
-  if (restricted && fields.mode !== 3) return fail("unsupported", "Only local Ed25519 receipts are available in this session.");
+  if (restricted && fields.mode !== 3 && fields.mode !== 4) return fail("unsupported", "Only Ed25519 receipts are available in this session.");
   if (mlDsaRestriction && (fields.mode === 6 || fields.mode === 7)) return fail("unsupported", mlDsaRestriction);
-  const trustedKey = fields.mode === 4 ? authorities?.[fields.keyId] : publicKey;
+  const trustedKey = fields.mode === 4 ? (restricted ? trustedAuthorities : authorities)?.[fields.keyId] : publicKey;
   if (!trustedKey) return fail("untrusted", "No trusted key is available for this final PDF receipt");
   // Preserve the synchronous snapshot, but defer classifying failed page
   // authentication until the selected key itself is known to match this file.
@@ -114,9 +114,13 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
     if (!bytesEqual(await finalPdfRecordRoot(pages.signatures, fields.mode), fields.recordRoot)) {
       return fail("invalid", "The authenticated page records do not match this PDF receipt");
     }
-    if (restricted && (suppliedPages.some(page => !/^[0-9a-f]{64}$/.test(page.page_hash)) ||
-        await documentRootFromHashes(suppliedPages.map(page => page.page_hash)) !== suppliedPages[0].document_root)) {
-      return fail("invalid", "The ordered page hashes do not match the signed document root");
+    if (restricted) {
+      const hashes = suppliedPages.map(page => page.page_hash);
+      const length = fields.mode === 4 && hashes.length > 1 ? 32 : 64;
+      if (hashes.some(hash => typeof hash !== "string" || !/^[0-9a-f]{64}$/u.test(hash)) ||
+          (await documentRootFromHashes(hashes)).slice(0, length) !== suppliedPages[0].document_root) {
+        return fail("invalid", "The ordered page hashes do not match the signed document root");
+      }
     }
     if (await parsedPageCount(base) !== fields.finalPages) return fail("invalid", "The PDF page count does not match its final receipt");
     signal?.throwIfAborted();

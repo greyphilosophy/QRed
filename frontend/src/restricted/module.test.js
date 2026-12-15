@@ -1,5 +1,10 @@
 import { Buffer } from "node:buffer";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { execPath } from "node:process";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { afterEach, expect, it, vi } from "vitest";
 import { assets, checkBytes } from "./assets.js";
@@ -65,8 +70,32 @@ it("blocks unsupported services before requesting the module, including imported
     expect(() => decodeSigningKey("QRed-" + algorithm + "-private:" + "A".repeat(43), "private")).toThrow(/unavailable/);
     await expect(generateSigningKeyPair(algorithm)).rejects.toThrow(/unavailable/);
   }
-  for (const version of ["4", "6", "7"]) {
+  const { beginAccountSignIn, checkAccountSignInStatus, finishAccountSignIn, attestPagesWithAccount } = await import("../accountSealing.js");
+  const session = { id: "test", secret: "test", provider: "google" };
+  await expect(beginAccountSignIn("google", [{}])).rejects.toThrow(/unavailable/);
+  await expect(checkAccountSignInStatus("google", session)).rejects.toThrow(/unavailable/);
+  await expect(finishAccountSignIn("google", session)).rejects.toThrow(/unavailable/);
+  await expect(attestPagesWithAccount("google", [{}], { preparedSession: session })).rejects.toThrow(/unavailable/);
+  for (const version of ["6", "7"]) {
     await expect(verifySignature(new Uint8Array(), new Uint8Array(), "", version)).rejects.toThrow(/unavailable/);
   }
   expect(fetchResource).not.toHaveBeenCalled();
+});
+
+it("excludes authority routes from a locked Pages build, including settings read from the production env file", ({ onTestFinished }) => {
+  const cwd = mkdtempSync(join(tmpdir(), "qred-pages-"));
+  onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, "worker"));
+  writeFileSync(join(cwd, "worker/index.js"), "export default { fetch() {} };");
+  const script = fileURLToPath(new URL("../../scripts/buildPagesWorker.mjs", import.meta.url));
+  const build = env => execFileSync(execPath, [script], { cwd, env, stdio: "pipe" });
+  build({ VITE_QRED_CRYPTO_PROFILE: "standard" });
+  const worker = join(cwd, "build/_worker.js"), routes = join(cwd, "build/_routes.json");
+  expect(existsSync(worker)).toBe(true);
+  writeFileSync(routes, "{}");
+  writeFileSync(join(cwd, ".env.production"), "VITE_QRED_CRYPTO_PROFILE=restricted");
+  build({});
+  expect(existsSync(worker)).toBe(false);
+  expect(existsSync(routes)).toBe(false);
+  expect(() => build({ VITE_QRED_CRYPTO_PROFILE: "unknown" })).toThrow();
 });

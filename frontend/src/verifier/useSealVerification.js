@@ -21,7 +21,7 @@ export function useSealVerification() {
   const { publicKey, keyOrigin } = snapshot;
   const [defaultChecked, setDefaultChecked] = useState(false);
   const verifyPage = useCallback((seals, key) => {
-    if (restricted) return verifyQRedSeals(seals, key, {});
+    if (restricted) return verifyQRedSeals(seals, key);
     const { keyOrigin } = collection.getSnapshot();
     return verifyQRedSeals(seals, key, undefined, { rememberedKeyFor, defaultKey: keyOrigin !== "selected", demoKeyOnly: keyOrigin === "demo" });
   }, [collection]);
@@ -52,7 +52,7 @@ export function useSealVerification() {
   }, [clearCredential, clearMdoc, clearHealthCard, resetPageChecks]);
   const unsupported = useCallback(() => {
     beginNewDocument();
-    setNotice("This session checks only local Ed25519 QRed seals. Other credential formats are unavailable.");
+    setNotice("This session checks local and account Ed25519 QRed seals. Other credential formats are unavailable.");
   }, [beginNewDocument]);
   const acceptCredential = useCallback((text, frame) => {
     if (restricted) return unsupported();

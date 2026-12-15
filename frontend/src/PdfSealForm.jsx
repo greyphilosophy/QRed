@@ -332,6 +332,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           ? <p className="sealing-method-selected">Sealing method: {method === "private-key" ? "Private key (offline)" : provider.label + " login"}</p>
           : <fieldset className="sealing-methods">
             <legend>{localSigningOnly ? "Offline signing" : "Sign in to seal"}</legend>
+            {localSigningOnly && <p className="seal-auth-copy">Use a local Ed25519 key. Give recipients the public key through a trusted channel. This seal proves key possession and carries no account identity.</p>}
             {!localSigningOnly && <p className="seal-auth-copy">Account sealing sends page and finished-file fingerprints to QRed. Your account name and email are readable in the seals.</p>}
             {!localSigningOnly && !file && <p className="seal-auth-copy">Choose a PDF to enable sign-in, or use a private key offline.</p>}
             <div className="sealing-method-grid">
