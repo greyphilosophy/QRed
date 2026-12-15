@@ -505,7 +505,7 @@ Starting a wallet check clears your current document check.
 
 ### Read the issuer result
 
-For **W3C birth certificates and license barcodes**, check the signature
+For **W3C barcodes**, check the signature
 and the issuer separately. QRed withholds signed fields until the signature
 passes. For a missing key, you may be able to [look it up](#look-up-a-public-key).
 
@@ -543,6 +543,21 @@ For an unsigned barcode, **Document consistency** describes agreement
 between the two sides. **Issuer authenticity** stays **Unverified** even
 when all compared fields match. Both sides could have changed together.
 Neither check establishes current license validity.
+
+### Compare printed field names
+
+Capture the whole page. QRed reads the print on your device. It can match
+`familyName` to **Family Name**, **Surname** or **Last Name**. On a recognized
+birth certificate layout, QRed can use section headings to distinguish a
+child’s **Name** from each parent’s **Name**.
+
+On an unfamiliar layout, QRed still checks field names and common labels.
+If a value appears in several places, check the highlighted location. A
+witness may share a surname with the person named on the document.
+Use **Can't tell** when you cannot identify the right field.
+
+QRed can also read [some other signed text credentials](ARCHITECTURE.md#other-text-credentials).
+An unsupported barcode, signature or vocabulary may prevent comparison.
 
 ### Check a birth certificate QR
 

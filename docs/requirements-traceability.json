@@ -126,6 +126,7 @@
         "frontend/src/vc/BirthDateCheck.test.jsx",
         "frontend/src/vc/birthPageOcr.test.js",
         "frontend/src/vc/birthPageMatch.test.js",
+        "frontend/src/vc/verify.test.js",
         "frontend/src/vc/BirthPageReview.test.jsx",
         "frontend/src/verifier/sealingOcr.acceptance.test.js",
         "frontend/src/verifier/ocrBaselineComparison.test.js",

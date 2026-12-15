@@ -1,7 +1,9 @@
+import { genericAliases, templateLabels } from "../verifier/credentialLabels.js";
+import { paperTerm, VITAL } from "./paperTerms.js";
 import { isIssuerDid, isIssuerMethod } from "./issuerKey.js";
 
 function check(condition) {
-  if (!condition) throw new Error("Unsupported birth certificate profile");
+  if (!condition) throw new Error("Unsupported credential profile");
 }
 
 function record(value, required, optional = []) {
@@ -22,10 +24,10 @@ export function timestamp(value) {
   return ms;
 }
 
-export function readBirthProfile(credential) {
+export function readProfile(credential) {
   record(credential, ["@context", "type", "issuer", "credentialSubject", "validFrom", "proof"], ["validUntil"]);
   const { type, issuer, credentialSubject: subject, proof } = credential;
-  check(Array.isArray(type) && type.length === 2 && type[0] === "VerifiableCredential" && type[1] === "BirthCertificateCredential");
+  check(Array.isArray(type) && type.length === 2 && type[0] === "VerifiableCredential");
   if (!isIssuerDid(plain(issuer))) {
     const url = new URL(issuer);
     check(url.protocol === "https:" && !url.username && !url.password && !url.hash &&
@@ -41,6 +43,36 @@ export function readBirthProfile(credential) {
   const until = credential.validUntil === undefined ? Infinity : timestamp(credential.validUntil);
   check(from < until);
 
+  const context = credential["@context"][1];
+  if (context === VITAL) {
+    check(type[1] === "BirthCertificateCredential");
+    return { fields: birthFields(subject), credentialType: type[1], from, created, until };
+  }
+  const credentialType = Object.hasOwn(context, plain(type[1])) ? context[type[1]] : type[1];
+  check(paperTerm(credentialType));
+  return { fields: textFields(subject, context, credentialType), credentialType, generic: true, from, created, until };
+}
+
+function textFields(subject, context, credentialType) {
+  const fields = [];
+  function visit(node, path) {
+    check(node && Object.getPrototypeOf(node) === Object.prototype && Object.keys(node).length && path.length < 4);
+    for (const [name, value] of Object.entries(node)) {
+      check(Object.hasOwn(context, name) || name === "name" || name === "description");
+      const parts = [...path, name];
+      if (typeof value === "object") visit(value, parts);
+      else {
+        check(fields.length < 32);
+        fields.push({ id: JSON.stringify(parts), label: parts.join(" · "), value: plain(value),
+          aliases: genericAliases(name, templateLabels(credentialType, parts.join("."))) });
+      }
+    }
+  }
+  visit(subject, []);
+  return fields;
+}
+
+function birthFields(subject) {
   record(subject, ["type", "newborn"], ["certificationDate"]);
   check(subject.type === "BirthCertificate");
   if (subject.certificationDate !== undefined) timestamp(subject.certificationDate);
@@ -71,5 +103,5 @@ export function readBirthProfile(credential) {
       add("priorName" + i, parent.type + "’s name before marriage", parent.namePriorToMarriage);
     }
   }
-  return { fields, from, created, until };
+  return fields;
 }

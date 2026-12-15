@@ -1,4 +1,4 @@
-import { labelAliases, printedLabels } from "../verifier/credentialLabels.js";
+import { genericAliases, labelAliases, printedLabels, templateLabels } from "../verifier/credentialLabels.js";
 
 export const licenseNamespace = "org.iso.18013.5.1";
 export const licenseType = licenseNamespace + ".mDL";
@@ -40,7 +40,8 @@ const drivingLicenceLabels = new Map([
   ["age_over_18", ["Age 18 or older", "Age over 18"]],
 ]);
 
-export function mdocPaperFields(disclosed) {
+export function mdocPaperFields(disclosed, docType) {
+  const license = docType === undefined || docType === licenseType;
   const fields = disclosed.filter(field => field.comparable !== false);
   const identifiers = new Set(), repeated = new Set();
   for (const { identifier } of fields) {
@@ -49,8 +50,9 @@ export function mdocPaperFields(disclosed) {
   }
   return fields.map(({ namespace, identifier, value, typedValue }) => {
     const id = JSON.stringify([namespace, identifier]);
-    const names = namespace === licenseNamespace && drivingLicenceLabels.get(identifier);
-    const aliases = labelAliases(...(names || []), identifier);
+    const names = license && namespace === licenseNamespace && drivingLicenceLabels.get(identifier);
+    const extra = templateLabels(docType, identifier, namespace);
+    const aliases = names ? labelAliases(...names, identifier, ...extra) : genericAliases(identifier, extra);
     const label = names?.[0] || identifier.replaceAll("_", " ");
     return { id, label: repeated.has(identifier) ? label + " (" + namespace + ")" : label, aliases,
       value: typeof typedValue === "boolean" ? (typedValue ? "Yes" : "No") : value };

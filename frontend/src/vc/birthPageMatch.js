@@ -1,3 +1,4 @@
+import templates from "../verifier/credentialTemplates.json";
 import { compareField, observationText, splitLabel, valueRows } from "../verifier/credentialFieldMatch.js";
 import { labelKey, printedLabels } from "../verifier/credentialLabels.js";
 
@@ -21,7 +22,8 @@ const nameLabels = {
   name: /^(name( of (child|registrant|newborn))?|child's name|newborn name)$/,
   mother: /^(mother('s name)?|name of mother)$/,
   father: /^(father('s name)?|name of father)$/,
-  prior: /^(prior name|maiden name( of mother)?|mother's maiden name|name (prior to|before) marriage)$/,
+  prior: /^(prior name|maiden name|name (prior to|before) marriage)$/,
+  motherPrior: /^(maiden name of mother|mother's maiden name)$/,
 };
 
 const textOf = words => observationText(words).trim();
@@ -39,7 +41,7 @@ function birthLine(words) {
   if (row.role === "addressLocality" && !row.attached && row.words[0]?.text.endsWith(",")) return { words };
   if (row.role) return row;
   const suffix = labelOf(words.slice(-1));
-  if (suffix === "mother" || suffix === "father") return { role: suffix, words: words.slice(0, -1) };
+  if (suffix === "mother" || suffix === "father") return { role: suffix, label: words.slice(-1), words: words.slice(0, -1) };
   return row;
 }
 
@@ -83,7 +85,7 @@ function dates(field, rows) {
         if (!numericDate.test(observed)) continue;
         const context = precedingLabel(words, i) || (i === 0 ? row.role : undefined);
         if (context !== "otherDate") candidates.push({
-          words: span, observed, labelled: context === "birthDate", uncertain: !isoDate.test(raw),
+          words: span, observed, labelled: context === "birthDate", uncertain: row.uncertain || !isoDate.test(raw),
         });
         break;
       }
@@ -95,14 +97,27 @@ function dates(field, rows) {
   return candidates.map(c => ({ ...c, uncertain: true }));
 }
 
-function values(field, rows, reserved) {
+function fieldRoles(field, fields) {
   const role = fieldRole(field);
-  const labelled = rows.filter(row => row.role === role && row.words.length && row.words.length <= 24 && textOf(row.words).length <= 256);
-  if (labelled.length) return labelled.map(({ words }) => ({ words, observed: textOf(words).replace(/,$/, "") }));
+  if (role !== "prior") return [role];
+  const parent = fields.find(f => f.id === "parent" + field.id.slice("priorName".length));
+  return parent ? [role, fieldRole(parent) + "Prior"] : [role];
+}
+
+function values(field, rows, reserved, roles) {
+  const names = roles.get(field.id);
+  const applies = row => names.includes(row.role);
+  const labelled = rows.filter(row => applies(row) && row.words.length && row.words.length <= 24 && textOf(row.words).length <= 256);
+  if (labelled.length) return labelled.map(({ words, role: printed, uncertain }) => ({
+    words, observed: textOf(words).replace(/,$/, ""),
+    uncertain: uncertain || [...roles.values()].filter(group => group.includes(printed)).length > 1,
+  }));
   const value = key(field.value.normalize("NFC")), n = value.split(/\s+/).length;
   const matches = [], guesses = [];
-  const unreadLabel = rows.some(row => row.role === role);
-  const isName = ["mother", "father", "prior", "name"].includes(role);
+  const unreadLabel = rows.some(applies);
+  const nameRoles = ["mother", "father", "prior", "name"];
+  const isName = nameRoles.includes(names[0]);
+  const severalNames = isName && [...roles.values()].filter(group => nameRoles.includes(group[0])).length > 1;
   if (n > 24) return matches;
   for (const row of rows) {
     if (row.role) continue;
@@ -111,7 +126,7 @@ function values(field, rows, reserved) {
       if (words.some(word => reserved.has(word))) continue;
       const observed = textOf(words).replace(/,$/, "");
       const read = key(observed);
-      if (read === value) matches.push({ words, observed, uncertain: unreadLabel || (isName && row.words.length !== n) });
+      if (read === value) matches.push({ words, observed, uncertain: unreadLabel || severalNames || (isName && row.words.length !== n) });
       else if (value.length >= 5 && read.length === value.length) {
         let edits = 0;
         for (let j = 0; j < value.length && edits <= 1; j++) if (value[j] !== read[j]) edits++;
@@ -123,9 +138,11 @@ function values(field, rows, reserved) {
 }
 
 export function matchBirthFields(fields, page) {
-  const rows = valueRows(page, birthLine), reserved = new Set(), results = new Map();
+  const rows = valueRows(page, birthLine, templates.BirthCertificateCredential.sections);
+  const roles = new Map(fields.map(field => [field.id, fieldRoles(field, fields)]));
+  const reserved = new Set(), results = new Map();
   for (const field of [...fields].sort((a, b) => b.value.length - a.value.length)) {
-    const candidates = field.id === "birthDate" ? dates(field, rows) : values(field, rows, reserved);
+    const candidates = field.id === "birthDate" ? dates(field, rows) : values(field, rows, reserved, roles);
     if (candidates.length === 1 && !candidates[0].uncertain)
       candidates[0].words.forEach(word => reserved.add(word));
     results.set(field.id, compareField(field, candidates));

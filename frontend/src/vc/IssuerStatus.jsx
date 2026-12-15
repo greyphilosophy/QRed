@@ -60,7 +60,9 @@ export function IssuerStatus({ result, onKeys }) {
   const unavailable = result.proofValid !== true;
   const saved = reason === "listed" || reason === "historical";
   const license = result.credentialType === "AamvaDriversLicenseScannableInformation";
-  const outcome = license && reason === "authorized" ? "Authorized to issue driver’s license credentials." :
+  const outcome = result.generic && reason === "authorized" ? "Authorized for this credential type." :
+    result.generic && reason === "type" ? "This issuer is not authorized for this credential type." :
+    license && reason === "authorized" ? "Authorized to issue driver’s license credentials." :
     license && reason === "type" ? "This issuer is not authorized to issue driver’s license credentials." : outcomes[reason];
   const heading = issuerTrusted ? "Issuer recognized" :
     saved ? "Issuer recognized in saved list" : "Issuer authority unconfirmed";

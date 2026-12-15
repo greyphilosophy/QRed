@@ -125,3 +125,44 @@ it("rejects oversized observations as a whole instead of dropping later conflict
   expect(() => match([birth], Array(4001).fill(line(10, "2023-10-05")[0]))).toThrow(RangeError);
   expect(() => match([birth], line(10, "a".repeat(60001)))).toThrow(RangeError);
 });
+
+it("uses section headings to assign repeated labels by role even when parents are reordered", () => {
+  const fields = [person, { ...father, id: "parent0" }, { ...mother, id: "parent1" },
+    { id: "priorName0", value: "John West" }, { id: "priorName1", value: "Jane Smith" }];
+  const rows = [line(0, "CHILD INFORMATION"), line(25, "Full name: Tim Doe"),
+    line(100, "Mother information"), line(125, "Full name: Jane Doe"), line(150, "Previous name: Jane Smith"),
+    line(100, "Father information", 400), line(125, "Full name: John Doe", 400), line(150, "Previous name: John West", 400)];
+  expect(match(fields, ...rows).map(f => f.status)).toEqual(Array(5).fill("match"));
+  const changed = line(125, "Full name: John Doe");
+  rows[3] = changed;
+  expect(match(fields, ...rows, line(600, "Jane Doe"))[2]).toMatchObject({
+    status: "different", observed: "John Doe", boxes: changed.slice(-2).map(word => word.bbox),
+  });
+});
+
+it("falls back on unfamiliar layouts and keeps weak or repeated anchors for review", () => {
+  const rows = [line(5, "Child information"), line(30, "Name: Tim Doe"), line(150, "Name: Jane Doe")];
+  expect(match([person, mother], ...rows, line(125, "Mother information", 5, 40))[1].status).toBe("uncertain");
+  expect(match([person, mother], ...rows, line(110, "Mother information"), line(125, "Mother information"))[1].status)
+    .toBe("uncertain");
+  expect(match([person, mother], line(5, "Other form"), line(30, "Name: Tim Doe"),
+    line(90, "Name of mother: Jane Doe")).map(f => f.status)).toEqual(["match", "match"]);
+  expect(match([person, mother], ...rows)[0].status).toBe("uncertain");
+});
+
+it("requires labels for multiple people and reviews duplicate or ambiguous parent roles", () => {
+  expect(match([person, mother], line(0, "Tim Doe"))[0].status).toBe("uncertain");
+  const another = { ...mother, id: "parent1" };
+  const fields = [mother, another, { id: "priorName0", value: "Jane Smith" }, { id: "priorName1", value: "Jane Smith" }];
+  const result = match(fields, line(5, "Child information"), line(80, "Mother information"),
+    line(105, "Name: Jane Doe"), line(130, "Previous name: Jane Smith"));
+  expect(result.map(f => f.status)).toEqual(Array(4).fill("uncertain"));
+});
+
+it("keeps partial layouts uncertain and respects a more specific explicit label", () => {
+  const incomplete = match([person, mother], line(5, "Mother information"), line(30, "Name: Tim Doe"));
+  expect(incomplete[0].status).toBe("uncertain");
+  const complete = match([person, mother], line(5, "Child information"), line(30, "Name: Tim Doe"),
+    line(60, "Name of mother: Jane Doe"), line(150, "Father information"));
+  expect(complete.map(f => f.status)).toEqual(["match", "match"]);
+});

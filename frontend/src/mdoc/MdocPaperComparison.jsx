@@ -33,7 +33,7 @@ function PdfPaperReview({ file, ...review }) {
 }
 
 export function MdocPaperComparison({ check, active, onPaper, onFinish }) {
-  const fields = useMemo(() => mdocPaperFields(check.result.fields), [check.result]);
+  const fields = useMemo(() => mdocPaperFields(check.result.fields, check.result.docType), [check.result]);
   const skipped = check.result.fields.length - fields.length;
   const missing = check.result.notProvided?.length ?? 0;
   const coverage = check.nearby && <p className="photo-note">

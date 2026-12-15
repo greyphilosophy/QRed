@@ -508,3 +508,54 @@ def test_unsigned_pdf417_compares_front_pixels_without_authenticating_issuer(off
     reading.get_by_text("Difference found").click()
     expect(summary).to_contain_text("Document consistency · Differences found")
     expect(summary).to_contain_text("Issuer authenticity · Unverified")
+
+
+def _paper_with_qr(source, lines):
+    image = Image.new("RGB", (900, 1200), "white")
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype("DejaVuSans.ttf", 36)
+    for index, text in enumerate(lines):
+        draw.text((48, 40 + index * 85), text, font=font, fill="black")
+    with Image.open(source) as qr:
+        image.paste(qr, (900 - qr.width - 24, 1200 - qr.height - 24))
+    data = io.BytesIO()
+    image.save(data, format="PNG")
+    return {"name": "page.png", "mimeType": "image/png", "buffer": data.getvalue()}
+
+
+def test_new_credential_uses_generic_and_vocabulary_labels_offline(offline_page):
+    page = offline_page
+    qr = subprocess.run(["node", "--input-type=module", "-e", """
+        import QRCode from "qrcode";
+        import { paperBarcode } from "./src/vc/testSupport/barcode.js";
+        const code = [{ data: await paperBarcode(), mode: "alphanumeric" }];
+        process.stdout.write(await QRCode.toBuffer(code, { errorCorrectionLevel: "L", scale: 5 }));
+    """], cwd=ROOT / "frontend", stdout=subprocess.PIPE, check=True).stdout
+    for label, value in [("Family Name", "Doe"), ("Surname", "Poe")]:
+        paper = _paper_with_qr(io.BytesIO(qr), ["Permit Code: A123", f"{label}: {value}", "Witness: Doe"])
+        result = _signed_credential(page, paper)
+        expect(result).not_to_contain_text("birth certificate")
+        permit = result.locator(".birth-field").filter(has_text="permitCode")
+        expect(permit).to_have_attribute("data-status", "match", timeout=30000)
+        surname = result.locator(".birth-field").filter(has_text="familyName")
+        if value == "Doe":
+            expect(surname).to_have_attribute("data-status", "match")
+            result.get_by_role("button", name="Check another document").click()
+        else:
+            expect(surname).to_have_attribute("data-status", "different")
+            reading = result.locator(".review-reading")
+            expect(reading).to_contain_text("Doe")
+            expect(reading).to_contain_text("Poe")
+            expect(reading.get_by_role("img", name="Magnified photo difference")).to_be_visible()
+
+
+def test_repeated_names_follow_the_birth_certificate_sections_offline(offline_page):
+    page = offline_page
+    source = fixture_path("w3c-birth-certificate", "example-1-qr.gif")
+    paper = _paper_with_qr(source, [
+        "Child information", "Name: Tim Doe", "Mother information", "Name: Jane Doe",
+        "Father information", "Name: Jack Doe", "Witness: John Doe",
+    ])
+    result = _signed_credential(page, paper)
+    for field, status in [("name", "match"), ("parent0", "match"), ("parent1", "different")]:
+        expect(result.locator(f".birth-field[data-field={field}]")).to_have_attribute("data-status", status, timeout=30000)
