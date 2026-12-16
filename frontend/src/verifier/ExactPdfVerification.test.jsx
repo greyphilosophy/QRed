@@ -62,7 +62,8 @@ it("keeps navigation constant-size for a large authenticated page count", async 
   render(<ExactPdfVerification proof={proof(new Blob(["large PDF"]), 1_000_000)} renderPage={renderPage} />);
   await screen.findByAltText("Authenticated PDF page 1 of 1000000");
   expect(document.querySelectorAll("option")).toHaveLength(0);
-  expect(screen.getAllByRole("button")).toHaveLength(2);
+  expect(screen.getAllByRole("button")).toHaveLength(3);
+  expect(screen.getByRole("button", { name: "Download review report (JSON)" })).toBeTruthy();
   fireEvent.change(screen.getByRole("spinbutton", { name: "PDF page" }), { target: { value: "1000001" } });
   expect(renderPage).toHaveBeenCalledOnce();
 });

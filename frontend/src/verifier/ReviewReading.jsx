@@ -42,7 +42,7 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge, aut
     : "Does this look like part of the QRed marking?";
   else if (originality) question = "Does this look like part of the original document?";
   const parts = changedCharacters(d.expected, d.observed);
-  const passage = sealedPassage(d, page.page.content);
+  const passage = item.layer ? { before: "", after: "" } : sealedPassage(d, page.page.content);
   return <li className={`review-reading ${decision || "pending"}`}>
     <DifferenceCrop page={page} difference={d} decision={decision} onEnlarge={onEnlarge}>
       <div className="review-sealed-text">
@@ -55,10 +55,11 @@ export function ReviewReading({ page, item, decision, onDecision, onEnlarge, aut
             : <p className="photo-note">Check the highlighted area around the code for extra words or marks.</p>}
         </div>}
         {item.fieldLabel && <p className="review-reason">{item.fieldLabel}</p>}
-        {d.expected && (!item.inspection || item.showSignedText) && <div className="review-wording"><strong>{page.barcodeOnly ? "Barcode value" : item.fieldLabel ? "Signed value" : "Sealed text:"}</strong>{" "}
+        {d.expected && (!item.inspection || item.showSignedText) && <div className="review-wording"><strong>{item.layer ? "Embedded PDF text" : page.barcodeOnly ? "Barcode value" : item.fieldLabel ? "Signed value" : "Sealed text:"}</strong>{" "}
           <span className="review-reference">{passage.before}<ChangedText parts={parts.expected} />{passage.after}</span></div>}
-        {item.fieldLabel && d.observed && <div className="review-wording birth-observed"><strong>{page.barcodeOnly ? "Front reading" : "Page reading"}</strong>
+        {item.fieldLabel && d.observed && <div className="review-wording birth-observed"><strong>{item.layer ? "Visible page reading" : page.barcodeOnly ? "Front reading" : "Page reading"}</strong>
           <bdi><ChangedText parts={parts.observed} /></bdi></div>}
+        {item.layer && !d.observed && d.expected && <p>No visible reading at this location.</p>}
         {d.review === "missingObservation" && <div className="review-wording"><strong>Reading recorded at sealing</strong>
           <span>{d.sourceReading}</span></div>}
         {item.inspection && !item.marking && !extra && <><p className="review-reason">{item.reason}</p>
@@ -95,7 +96,7 @@ export function RecognitionDetails({ item, index, total }) {
   return <details className="review-context review-machine-reading"><summary>Text recognition details</summary>
     <h4>Reading {index + 1} of {total}</h4>
     <p className="review-reason">{item.reason}</p>
-    {d.expected && (!item.inspection || item.showSignedText) && <div className="review-wording"><strong>Flagged sealed text:</strong>{" "}
+    {d.expected && (!item.inspection || item.showSignedText) && <div className="review-wording"><strong>{item.layer ? "Embedded PDF text" : "Flagged sealed text:"}</strong>{" "}
       <ChangedText parts={parts.expected} /></div>}
     {d.observed !== undefined && <div className="review-wording"><strong>Photo reading:</strong>{" "}
       <ChangedText parts={parts.observed} empty="(not read — inspect for missing text)" /></div>}

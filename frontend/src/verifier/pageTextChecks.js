@@ -1,3 +1,4 @@
+import { comparePdfLayer } from "./pdfLayer.js";
 import { orientPhoto, photoBlob } from "./photoOrientation.js";
 import { createPhotoOcrReader, openPagePhoto } from "./photoOcr.js";
 import { comparePageReading } from "./photoReading.js";
@@ -112,6 +113,11 @@ export function createPageTextChecks({ reader = createPhotoOcrReader(), open = o
           ...(record.pdfPage ? { pdfPage: true } : {}) });
         if (!valid()) return;
         record.comparison = comparePageReading(record.page.content, words, canvas, record.page.evidence, { pageNumber: record.page.page_number });
+        const layer = comparePdfLayer(file, { width: canvas.width, height: canvas.height, words: words.words ?? words });
+        if (layer) {
+          record.comparison.pdfLayer = layer;
+          if (layer.items.length && record.comparison.status === "matches") record.comparison.status = "uncertain";
+        }
         record.state = record.comparison.status;
         record.progress = null;
       } catch (cause) {

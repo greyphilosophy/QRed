@@ -120,8 +120,8 @@ function groupReviewDifferences(source) {
   return differences.filter(d => !used.has(d)).flatMap(d => merged.get(d) || separateExtras(d, byIndex));
 }
 
-export function checksSealedData({ difference }) {
-  return Boolean(difference.expected) || difference.review === "missingObservation";
+export function checksSealedData({ difference, layer }) {
+  return !layer && (Boolean(difference.expected) || difference.review === "missingObservation");
 }
 
 export function createReviewItems(comparison) {
@@ -226,6 +226,16 @@ export function createReviewItems(comparison) {
   if (comparison.contrastAssisted) {
     items.push({ id: "page-contrast", reason: "Pale text and marks", inspection: true,
       difference: { boxes: [] }, notes: ["A contrast-assisted reading was needed. Inspect the whole original page for pale text or marks that it may have missed."] });
+  }
+  for (const finding of comparison.pdfLayer?.items ?? []) {
+    const { expected, observed, boxes } = finding.difference;
+    const same = expected && observed && items.find(({ difference: d, layer }) =>
+      !layer && d.expected === expected && d.observed === observed &&
+      d.boxes?.some(a => boxes.some(b => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1)));
+    if (same) {
+      same.pdfConflict = true;
+      same.notes.push("Possible hidden PDF text. The embedded text here also differs from the visible reading.");
+    } else items.push(finding);
   }
   if (!items.length && comparison.status === "uncertain") {
     items.push({ id: "page-inspection", reason: "Inspect the original page", inspection: true,

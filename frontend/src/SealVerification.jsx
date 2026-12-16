@@ -5,6 +5,7 @@ import { isLocalSealVersion } from "./signatureProfile.js";
 import { MdocResult } from "./mdoc/MdocResult.jsx";
 import { isMdocFile, isPaperFile, isPaperPdf, isHealthCardFile } from "./verifier/fileTypes.js";
 import { HealthCardResult } from "./shc/HealthCardResult.jsx";
+import { CredentialBatch } from "./verifier/CredentialBatch.jsx";
 import { BirthCredential } from "./vc/BirthCredential.jsx";
 import { readVerificationKeyFile } from "./signingKeys.js";
 import { collectionProgressMessage } from "./verifier/verificationSession.js";
@@ -25,10 +26,11 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
   const issuerKeyDetails = useRef(null);
   const photoProgressRegion = useRef(null);
   const { seals, publicKey, setPublicKey, results, notice, setNotice, busy, addSeal, credential, healthCard, mdoc } = verification;
-  const showingCredential = Boolean(credential || mdoc || healthCard);
+  const { batch } = verification;
+  const showingCredential = Boolean(batch || credential || mdoc || healthCard);
   const photoScan = useSelectedPhotoScan({
     session: verification.session, sourceEpoch: verification.sourceEpoch,
-    publicKey, addSeal, setNotice,
+    publicKey, addSeal, setNotice, onCredentials: verification.openPhotoCredentials,
   });
   useEffect(() => {
     // The real file picker scrolls to the input inside the lower disclosure.
@@ -42,8 +44,8 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
     return () => { keyRead.current += 1; };
   }, [verification.session, credential?.id, showingCredential]);
   useEffect(() => {
-    if ((credential?.state === "signed" || credential?.state === "no-credential" || mdoc || healthCard) && fileDetails.current) fileDetails.current.open = false;
-  }, [credential, mdoc, healthCard]);
+    if ((batch || credential?.state === "signed" || credential?.state === "no-credential" || mdoc || healthCard) && fileDetails.current) fileDetails.current.open = false;
+  }, [batch, credential, mdoc, healthCard]);
   const hasLocalSeals = seals.some(seal => isLocalSealVersion(decodeSeal(seal)?.version)) ||
     results.some(result => isLocalSealVersion(result.version));
   useEffect(() => {
@@ -132,7 +134,8 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
       {pdfState.busy && <button type="button" onClick={() => verification.pdfFileCheck.cancel()}>Stop reading PDF</button>}
     </div>}
     {notice && notice !== "Check cleared. Camera off." && <p role="status">{notice}</p>}
-    {healthCard ? <HealthCardResult key={verification.sourceEpoch} check={healthCard} active={active} onScanMore={onScanMore} onChooseMore={onChooseMore}
+    {batch ? <CredentialBatch key={batch.id} batch={batch} active={active} onFinish={onFinish || verification.clear} /> :
+      healthCard ? <HealthCardResult key={verification.sourceEpoch} check={healthCard} active={active} onScanMore={onScanMore} onChooseMore={onChooseMore}
       busy={photoScan.busy || pdfState.busy} /> :
     mdoc ? <MdocResult key={verification.sourceEpoch} check={mdoc} onConnect={verification.connectNearby} active={active} onPaper={verification.attachPaper} onFinish={onFinish || verification.clear} /> : credential ? <BirthCredential key={credential.id} active={active} credential={credential} onFinish={onFinish || verification.clear} /> :
     <PhotoTextVerification active={active} publicKey={publicKey} results={results} seals={seals} session={verification.session} checks={verification.textChecks}

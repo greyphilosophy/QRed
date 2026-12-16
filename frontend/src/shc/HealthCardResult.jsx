@@ -1,3 +1,4 @@
+import { ReportButton } from "../verifier/ReviewReport.jsx";
 import { useEffect, useRef, useState } from "react";
 import { MAX_HEALTH_CARD_FILE_BYTES } from "./limits.js";
 import "../external/externalLookup.css";
@@ -51,7 +52,7 @@ function SignedFields({ result }) {
   </details>;
 }
 
-export function HealthCardResult({ check, active, onScanMore, onChooseMore, busy }) {
+export function HealthCardResult({ check, source, active, onScanMore, onChooseMore, busy }) {
   const heading = useRef(null);
   const { state, result, code } = check;
   useEffect(() => {
@@ -70,10 +71,10 @@ export function HealthCardResult({ check, active, onScanMore, onChooseMore, busy
     {state === "collecting" && <>
       <p role="status">{check.received} of {check.total} QR codes collected.</p>
       <p>Scan the remaining codes from the same card in any order.</p>
-      <div className="photo-actions">
+      {onScanMore || onChooseMore ? <div className="photo-actions">
         <button type="button" onClick={onScanMore} disabled={busy}>Scan next code</button>
         <button type="button" onClick={onChooseMore} disabled={busy}>Choose next file</button>
-      </div>
+      </div> : <p>Scan all parts of this card separately with Camera.</p>}
     </>}
     {active && (state === "missing-key" || state === "looking-up") && <IssuerLookup check={check} busy={busy} />}
     {state === "error" && <p role="alert">{Object.hasOwn(messages, code) ? messages[code] : messages.format}</p>}
@@ -88,6 +89,9 @@ export function HealthCardResult({ check, active, onScanMore, onChooseMore, busy
       {!result.lookup && result.historical && <p role="status"><strong>Historical key.</strong> The directory retained an older copy of the issuer’s keys. Confirm the issuer independently.</p>}
       <p>Current revocation status and holder identity were not checked.</p>
       {active && <SignedFields result={result} />}
+      <ReportButton makeReport={() => ({ scope: "SMART Health Card", signature: "verified",
+        credential: source?.index, credentialCount: source?.count, sourcePdfPage: source?.number, directoryAt: result.snapshotTime,
+        invisibleText: source?.invisibleText, revocation: "unchecked", paper: "unchecked" })} />
     </>}
   </section>;
 }

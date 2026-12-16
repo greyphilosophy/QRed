@@ -1,3 +1,4 @@
+import { CredentialEvidence, ReportButton, TestWarning } from "../verifier/ReviewReport.jsx";
 import { useEffect, useRef, useState } from "react";
 import { MAX_MDOC_BYTES } from "./verify.js";
 import { MdocPaperComparison } from "./MdocPaperComparison.jsx";
@@ -123,6 +124,7 @@ export function MdocResult({ check, active, onPaper, onFinish, onConnect }) {
     {nearby && messages[state] && <p>Scan a fresh QR with Camera to try again.</p>}
     {state === "revoked" && <SignerRevocation list={check.revocation} />}
     {result && <>
+      <TestWarning test={result.testSigner} />
       {fromWallet && !nearby && <p><strong>Age 18 or older</strong> · {result.fields[0].typedValue ? "Yes" : "No"}</p>}
       <p>The disclosed fields match the issuer’s signed digests for <bdi>{result.docType}</bdi>.</p>
       <p><strong>{result.issuerTrusted ? "Recognized issuer" : "Issuer authority unknown"}</strong><br />
@@ -138,7 +140,12 @@ export function MdocResult({ check, active, onPaper, onFinish, onConnect }) {
       <p className="verification-note">Checked <time dateTime={checkedAt}>{new Date(checkedAt).toLocaleString()}</time>.
         {" "}Credential validity: <time dateTime={result.validFrom}>{new Date(result.validFrom).toLocaleString()}</time>
         {" to "}<time dateTime={result.validUntil}>{new Date(result.validUntil).toLocaleString()}</time>.</p>
-      <MdocPaperComparison check={check} active={active} onPaper={onPaper} onFinish={onFinish} />
+      <CredentialEvidence.Provider value={{ format: "ISO mdoc", signature: "verified", testMaterial: Boolean(result.testSigner),
+        issuerAtScan: result.testSigner ? "test" : result.issuerTrusted ? "recognized" : "unconfirmed",
+        deviceAuthenticated: Boolean(result.deviceAuthenticated), signerRevocation: result.revocation?.status ?? "unchecked" }}>
+        {!check.paper && <ReportButton makeReport={() => ({ scope: "ISO mdoc", paper: "unchecked" })} />}
+        <MdocPaperComparison check={check} active={active} onPaper={onPaper} onFinish={onFinish} />
+      </CredentialEvidence.Provider>
     </>}
   </section>;
 }

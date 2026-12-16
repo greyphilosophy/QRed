@@ -1,4 +1,4 @@
-import { PDFDocument, degrees } from "pdf-lib";
+import { PDFDocument, degrees, setTextRenderingMode, TextRenderingMode } from "pdf-lib";
 import { Buffer } from "node:buffer";
 import QRCode from "qrcode";
 import { describe, expect, it } from "vitest";
@@ -38,6 +38,18 @@ async function fixture({ includeOrdinary = true } = {}) {
 }
 
 describe("loading PDF seals locally", () => {
+  it("warns about invisible and transparent text separately from optical seal discovery", async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([200, 200]).drawText("Visible", { x: 20, y: 100 });
+    const hidden = pdf.addPage([200, 200]);
+    hidden.pushOperators(setTextRenderingMode(TextRenderingMode.Invisible));
+    hidden.drawText("Invisible", { x: 20, y: 100 });
+    pdf.addPage([200, 200]).drawText("Transparent", { x: 20, y: 100, opacity: 0 });
+    const summary = await scanPdfSeals(new Blob([await pdf.save()]));
+    expect(summary.hiddenTextPages).toEqual([2, 3]);
+    expect(summary.failedPages).toEqual([]);
+    expect(pdfScanSummary(summary)).toContain("Invisible text on PDF page(s) 2, 3");
+  });
   it("reads every visible QR part across pages, skips unrelated codes, deduplicates, and reports an unsealed page", async () => {
     const { file, groups } = await fixture();
     const seals = [], progress = [];
@@ -54,6 +66,7 @@ describe("loading PDF seals locally", () => {
     expect(progress).toEqual([1, 2, 3]);
     const results = await verifySealCollection(seals, publicKey);
     expect(results.map(result => [result.status, result.page_number])).toEqual([["VALID", 1], ["VALID", 2]]);
+    expect(results.every(page => page.testSigner)).toBe(true);
     expect(pdfScanSummary(summary)).toContain("No readable seal on PDF page(s): 3.");
   }, 90000);
 

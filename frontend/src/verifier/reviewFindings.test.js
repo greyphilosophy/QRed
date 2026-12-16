@@ -3,6 +3,18 @@ import { changedCharacters, createReviewItems, currentReview, reviewCounts, seal
 import { comparePhotoText } from "./photoTextComparison.js";
 import { comparePageReading } from "./photoReading.js";
 
+it("shares one decision only when the PDF layer and seal conflict with the same reading in the same place", () => {
+  const change = { expected: "2037", observed: "2032", boxes: [{ x0: 20, x1: 80, y0: 20, y1: 40 }] };
+  const items = createReviewItems({ words: [], differences: [change], pdfLayer: { items: [
+    { layer: true, difference: change },
+    { layer: true, difference: { ...change, expected: "2038" } },
+    { layer: true, difference: { ...change, boxes: [{ x0: 20, x1: 80, y0: 120, y1: 140 }] } },
+  ] } });
+  expect(items).toHaveLength(3);
+  expect(items.filter(item => item.pdfConflict)).toHaveLength(1);
+  expect(items[0].notes.join(" ")).toContain("Possible hidden PDF text");
+});
+
 const box = { x0: 10, y0: 20, x1: 80, y1: 40 };
 const comparison = overrides => ({ differences: [], words: [], ...overrides });
 

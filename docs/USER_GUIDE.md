@@ -270,6 +270,23 @@ Microsoft or Amazon mailbox control. If you answer **No** or **Not sure**,
 contact the signer through a known channel. The answer is optional and
 stays on this device for this check. You can change it in **Review summary**.
 
+**Test certificate or example key** means the signature matched known test
+material. Do not accept the document as genuine. QRed knows only some test
+keys. Always check the issuer independently.
+
+**Invisible text** can be a search aid on a scanned PDF. For **Possible
+hidden PDF text**, compare **Embedded PDF text** with the picture at the
+highlighted location. An overlay or an OCR error can explain the difference.
+If the check is incomplete, inspect the original and confirm important
+details with the issuer. Exact PDF verification still skips OCR.
+
+**Save a review.** Choose **Download review report (JSON)** in **Review summary**
+or on the exact PDF result. Save a separate report for each
+credential or paper page you review. The file records check results, time,
+counts and decisions, including any pending readings. It omits names,
+document text, keys and images. This unsigned record cannot prove authenticity.
+Keep it private. **Finish & clear** leaves downloaded files on your device.
+
 **Check the paper.** A valid seal can remain on altered paper. Choose
 **Continue to page review** when offered.
 
@@ -420,8 +437,12 @@ the document. An unlisted domain leaves the signature result unchanged.
 ## Check credentials
 
 Use [QRed's main app](https://qred.org/). For a barcode, choose **Camera**
-or **File** for a photo or single-page PDF. Capture one barcode at a time.
-Choose **Finish & clear** between credentials.
+or **File** for a photo or PDF. Frame one barcode per live camera scan.
+
+For a photo or PDF with several credentials, use **Next credential** and **Previous credential**. Check the PDF page number and review each result. A signature
+covers only its own credential. The same code on different pages gets a
+separate comparison. If an expected code is missing, scan it individually.
+QRed prioritizes its own seal and receipt when present. Choose **Finish & clear** when done.
 
 ### Check a SMART Health Card
 

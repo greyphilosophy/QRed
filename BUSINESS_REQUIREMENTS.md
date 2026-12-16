@@ -137,6 +137,10 @@ summary and on exact PDF results. Keep answers optional and editable for
 this check only. **No** or **Not sure** prompts independent confirmation
 through a trusted channel. Answers affect neither authentication nor page review.
 
+Flag verified signatures made with known example keys or test certificates.
+Match the signing material itself. A test match never adds trust. Absence
+of a warning cannot establish production use.
+
 #### W3C barcodes
 
 Support [birth certificates](docs/ARCHITECTURE.md#birth-certificate-qr) and
@@ -145,6 +149,7 @@ Support [AAMVA licenses](docs/ARCHITECTURE.md#w3c-pdf417-barcodes) in
 PDF417. Keep these checks outside QRed seal collections and exact PDF verification.
 
 - Report signature, claimed issuer, independent authorization and status availability separately.
+- For a photo or PDF with independent supported credentials, keep each credential, page comparison and review separate. Keep numbered parts of one code together. Preserve QRed seal and receipt handling.
 - For supported [W3C status references](docs/TRUSTED_ISSUERS.md#w3c-credential-status), authenticate both signatures and check the index locally. Report revocation and suspension as reasons to withhold acceptance. Report refresh as a newer version. Never infer clearance from missing or stale evidence. Never use a scan to request a list or publish an index.
 - For California DMV cards, require a production ZCE proof for issue dates from September 29, 2025. Check signed expiration, revocation and signature separately. Keep card information local.
 - For New York, Virginia and North Carolina printed cards, identify a matching independently recovered key and disclose that the issuer has not confirmed it. Keep individual license status separate.
@@ -226,6 +231,16 @@ review. OCR and lossy images can miss alterations even when a seal verifies.
 2. Separate distant additions into individual close-ups and decisions when word positions are reliable. Label unconfirmed QRed markings separately. Distinguish the standard caption from signed text.
 3. For text, offer **No difference**, **Difference found** and **Can't tell**. For possible additions or uncertain lettering over artwork, ask whether they look original. Offer **Looks original**, **Looks added** and **Can't tell** in the same order and colors. Decisions never change authentication.
 4. Advance after each decision by default. Offer an option to stay. Support **Previous** and browser Back and Forward. Navigation alone must never record or clear decisions.
+
+Flag explicitly invisible PDF text. On pages undergoing OCR, compare
+embedded text with the independent reading at its location. Show possible
+discrepancies and incomplete checks separately from signature results.
+A searchable scan or reading error can also explain a discrepancy.
+
+Offer an optional local JSON report at review completion. Keep signature
+results, test warnings, comparison and reviewer decisions distinct. Identify
+unfinished reviews. Exclude names, identifiers, document contents, images,
+keys and raw readings. Clearing the check cannot delete downloaded files.
 
 Compare only covered, printable fields. Match field keys, common printed
 labels and labels within recognized form sections. Keep templates local and

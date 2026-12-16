@@ -113,6 +113,7 @@ def test_import_and_clear_iso_mdoc_offline(browser):
 
         open_file(example)
         expect(result.get_by_role("heading", name="Issuer signature verified")).to_be_visible()
+        expect(result).to_contain_text("Test certificate or example key")
         expect(result).to_contain_text("Issuer authority unknown")
         expect(result).not_to_contain_text("Universal Verify")
         result.locator("summary").filter(has_text="Disclosed fields").click()

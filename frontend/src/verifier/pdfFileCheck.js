@@ -1,19 +1,20 @@
+import { groupCredentials } from "./credentialBatch.js";
 import { nativeVerificationKey } from "../external/nativeKey.js";
-import { MAX_HEALTH_CARD_CHUNKS } from "../shc/limits.js";
 import { isHealthCardScan } from "../qr/qrPayload.js";
 import { inspectFinalPdfReceipt, verifyFinalPdfReceipt } from "../pdf/finalPdfReceipt.js";
 import { decodeSeal, verifyQRedSeals } from "../qredVerifier.js";
 import { verifySealCollection } from "../sealCollection.js";
-import { pdfScanSummary, scanPdfSeals } from "./scanPdf.js";
+import { pdfScanSummary, pdfTextWarning, scanPdfSeals } from "./scanPdf.js";
 import { withPdfPageCanvas } from "./pdfPagePhoto.js";
 
+const MAX_PDF_CODES = 256;
 const idle = () => ({ busy: false, status: "", receiptStatus: null, proof: null, uploadId: null });
 
 // Owns one immutable PDF upload. QR discovery is required to authenticate the
 // ordered page records; none of its captures reach the OCR queue before the
 // file proof has settled. The callers own their ordinary photo collection.
 export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = () => null, verifyPage = verifyQRedSeals,
-  onBegin = () => {}, onReverify = () => {}, onCancel = () => {}, onComplete = () => {}, onCredential, scan = scanPdfSeals,
+  onBegin = () => {}, onReverify = () => {}, onCancel = () => {}, onComplete = () => {}, onCredential, onCredentials, scan = scanPdfSeals,
   inspect = inspectFinalPdfReceipt, verifyReceipt = verifyFinalPdfReceipt } = {}) {
   const listeners = new Set();
   let state = idle(), source = null, generation = 0, disposed = false;
@@ -45,10 +46,13 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
       const key = results[0]?.[nativeVerificationKey];
       const savedKey = key?.remembered && results.every(page => page[nativeVerificationKey]?.publicKey === key.publicKey)
         ? key.publicKey : null;
-      const proof = await verifyReceipt(item.candidate, { publicKey: externalKey?.publicKey || savedKey || getPublicKey(), verifiedPages: results,
+      const verified = await verifyReceipt(item.candidate, { publicKey: externalKey?.publicKey || savedKey || getPublicKey(), verifiedPages: results,
         signal: checking.signal });
       if (!valid()) return;
-      const matched = proof.status === "matched";
+      const matched = verified.status === "matched";
+      const { hiddenTextPages, uncheckedTextPages } = item.summary;
+      const proof = matched && (hiddenTextPages || uncheckedTextPages)
+        ? { ...verified, hiddenTextPages, uncheckedTextPages } : verified;
       // onComplete publishes an already-verified record set atomically. The
       // matched branch never publishes an image to text recognition.
       onComplete({ uploadId: item.id, seals, results, proof,
@@ -98,7 +102,8 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
           }
           item.abort.signal.throwIfAborted();
         }
-        const credentials = new Set();
+        const byPage = new Map();
+        let count = 0;
         let credentialImage;
         item.summary = await scan(item.candidate.fallbackFile, {
           signal: item.abort.signal,
@@ -106,14 +111,37 @@ export function createPdfFileCheck({ getPublicKey = () => "", getExternalKey = (
             if (current(item)) publish({ status: `Reading seals on PDF page ${pageNumber} of ${pageCount}…` });
           },
           onSeal: keep,
-          onCredential: onCredential && !item.candidate.receiptPresent ? (text, image) => {
-            if (credentials.size <= MAX_HEALTH_CARD_CHUNKS) credentials.add(text);
-            credentialImage ??= image;
+          onCredential: (onCredentials || onCredential) && !item.candidate.receiptPresent ? (text, image, number = 1) => {
+            if (count > MAX_PDF_CODES) return;
+            if (!byPage.has(number)) byPage.set(number, new Set());
+            const codes = byPage.get(number);
+            if (!codes.has(text)) count++;
+            codes.add(text);
+            if (!onCredentials) credentialImage ??= image;
           } : undefined,
           onOriginalPage: (seal, image, options) => keep(seal, image, { ...options, originalPage: true }),
         });
         if (!current(item)) return;
-        if (credentials.size && !item.seals.size && item.summary.pageCount === 1 && !item.summary.failedPages.length) {
+        const { pageCount, failedPages } = item.summary;
+        const eligible = count && !item.seals.size && !failedPages.length;
+        const credentials = byPage.get(1);
+        if (eligible && onCredentials) {
+          const entries = groupCredentials(byPage);
+          const file = item.candidate.fallbackFile;
+          const single = onCredential && pageCount === 1 && count === 1;
+          release();
+          if (count > MAX_PDF_CODES || !entries && !single) {
+            publish({ ...idle(), status: "Cannot separate these codes safely. Choose a smaller PDF or scan one code at a time." });
+            return;
+          }
+          publish({ ...idle(), status: pdfTextWarning(item.summary).trim() });
+          if (onCredential && pageCount === 1 && (!entries || entries.length === 1 && isHealthCardScan(entries[0].text))) {
+            return onCredential(count === 1 ? credentials.values().next().value : [...credentials], null);
+          }
+          return onCredentials({ entries, file, pageCount, id: item.id,
+            hiddenTextPages: item.summary.hiddenTextPages, uncheckedTextPages: item.summary.uncheckedTextPages });
+        }
+        if (eligible && credentials && pageCount === 1) {
           const credential = credentials.size === 1 ? credentials.values().next().value : [...credentials];
           if (isHealthCardScan(credential)) {
             release();

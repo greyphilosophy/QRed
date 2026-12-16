@@ -1,4 +1,5 @@
 import { pdf417Credentials } from "./pdf417.js";
+import { MAX_PHOTO_PAYLOAD_CHARACTERS } from "./photoScanActions.js";
 import { PHOTO_SCAN_BUDGET_MS } from "./photoScanBudget.js";
 import { scanQrImage, scanWatermarkPreview } from "./scanQrImage.js";
 import { createPageAlignedScanner } from "./pageAlignedScan.js";
@@ -22,10 +23,13 @@ export function qrScanAction(data, width, height, code, { returnPayload = false 
   return text && !isQRedEntryLink(text) ? { status: "found", text } : { status: "continue" };
 }
 
-function credentialAction(credentials) {
+function credentialAction(credentials, allowCredentialBatch) {
   if (credentials.size > 1) {
     const texts = [...credentials];
     if (isHealthCardScan(texts)) return { status: "found-multiple", texts };
+    if (allowCredentialBatch && texts.reduce((size, text) => size + text.length, 0) <= MAX_PHOTO_PAYLOAD_CHARACTERS) {
+      return { status: "credentials", texts };
+    }
     return { status: "feedback", message: "Multiple credentials found. Frame one barcode at a time." };
   }
   return credentials.size ? { status: "found", text: credentials.values().next().value } : null;
@@ -38,7 +42,7 @@ function qrOnlyFrameAction(image, code, options) {
       .filter(action => action.status === "found").map(action => action.text);
     if (options.returnPayload && texts.some(isCredentialQrText)) {
       const seals = texts.filter(text => decodeSeal(text));
-      return seals.length ? { status: "found-multiple", texts: seals } : credentialAction(new Set(texts.filter(isCredentialQrText)));
+      return seals.length ? { status: "found-multiple", texts: seals } : credentialAction(new Set(texts.filter(isCredentialQrText)), options.allowCredentialBatch);
     }
     return texts.length ? { status: "found-multiple", texts } : { status: "continue" };
   }
@@ -51,7 +55,7 @@ export function qrFrameAction(image, code, options = {}) {
       (action.texts || [action.text]).some(text => decodeSeal(text))) return action;
   const credentials = new Set(pdf417Credentials(image, options.shouldContinue));
   for (const text of action.texts || [action.text]) if (isCredentialQrText(text)) credentials.add(text);
-  return credentialAction(credentials) || action;
+  return credentialAction(credentials, options.allowCredentialBatch) || action;
 }
 
 function hasPhotoContrast(data, shouldContinue) {
@@ -73,7 +77,7 @@ function missedPhoto(image, sealOnly, mapping) {
 
 // The same decoder serves a chosen photo and a manually captured camera frame.
 // Browser callers run this synchronous work in photoScan.worker.js.
-export function* createPhotoScan(image, { returnPayload = false, maxDurationMs = PHOTO_SCAN_BUDGET_MS,
+export function* createPhotoScan(image, { returnPayload = false, allowCredentialBatch = false, maxDurationMs = PHOTO_SCAN_BUDGET_MS,
   onProgress, onStage, onDecision, sealOnly = false } = {}) {
   const { data, width, height } = image;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0
@@ -174,13 +178,13 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
     // A close-up QR needs no page corners, watermark alignment or OCR image.
     const code = attempt("ordinary-qr", () => scanQrImage(data, width, height,
       { tryWatermark: false, shouldContinue }));
-    const action = qrFrameAction(image, code, { returnPayload, shouldContinue });
+    const action = qrFrameAction(image, code, { returnPayload, shouldContinue, allowCredentialBatch });
     return action.status !== "continue" ? action : missedPhoto(image, sealOnly);
   }
   if (returnPayload) {
     const credentials = new Set();
     const onCredential = text => credentials.add(text);
-    const credentialOnly = () => !partials.size && !rejected.size && credentialAction(credentials);
+    const credentialOnly = () => !partials.size && !rejected.size && credentialAction(credentials, allowCredentialBatch);
     const sheetDeadline = started + Math.min(3000, maxDurationMs / 8);
     const sheetContinue = () => performance.now() < sheetDeadline;
     const regions = footerQrRegions(image, { shouldContinue: sheetContinue, maxAreaFraction: .8 });
@@ -411,7 +415,7 @@ export function* createPhotoScan(image, { returnPayload = false, maxDurationMs =
   }
   const code = shouldContinue() ? attempt("general-qr", () => scanQrImage(data, width, height,
     { shouldContinue, ...(onStage ? { onStage: reportStage } : {}) })) : null;
-  if (code?.codes) return qrFrameAction(image, code, { returnPayload });
+  if (code?.codes) return qrFrameAction(image, code, { returnPayload, allowCredentialBatch });
   if (!code) return missedPhoto(image, sealOnly, straightMapping);
   const text = qredTextFromScanResult(code);
   if (isQRedEntryLink(text)) {

@@ -1,3 +1,4 @@
+import { attachPdfLayer } from "./pdfLayer.js";
 import { loadPdfTools } from "../pdf/loadPdfTools.js";
 import { snapshotScanPhoto } from "./scanPhotos.js";
 import { pdfOcrViewport } from "../pdf/pdfOcrViewport.js";
@@ -19,8 +20,12 @@ export async function renderPdfPagePhoto(file, pageNumber, signal, onPageCount) 
     signal?.throwIfAborted();
     onPageCount?.(pdf.numPages);
     const page = await pdf.getPage(pageNumber);
-    const image = await renderPdfPage(pdf, pageNumber, pdfOcrViewport(page).scale, { reference: true });
+    const viewport = pdfOcrViewport(page);
+    const image = await renderPdfPage(pdf, pageNumber, viewport.scale, { reference: true });
     signal?.throwIfAborted();
-    return withPdfPageCanvas(image, snapshotScanPhoto);
+    const blob = await withPdfPageCanvas(image, snapshotScanPhoto);
+    await attachPdfLayer(blob, page, viewport);
+    signal?.throwIfAborted();
+    return blob;
   });
 }

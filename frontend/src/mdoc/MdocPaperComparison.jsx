@@ -46,10 +46,10 @@ export function MdocPaperComparison({ check, active, onPaper, onFinish }) {
     skipped={skipped} active={active} onPaper={onPaper} onFinish={onFinish} />;
 }
 
-export function CredentialPaperComparison({ fields, paper, paperRevision, skipped = 0, coverage, active, onPaper, onFinish, barcodeOnly = false, licenseFront = false }) {
+export function CredentialPaperComparison({ fields, source, selected, paper, paperRevision, skipped = 0, coverage, active, onPaper, onFinish, barcodeOnly = false, licenseFront = false }) {
   const [camera, setCamera] = useState(false);
   const input = useRef(null);
-  const review = { fields, coverage, active, onFinish, barcodeOnly, matchFields: barcodeOnly || licenseFront ? matchLicenseFront : matchLabelledFields };
+  const review = { fields, selected, coverage, active, onFinish, barcodeOnly, matchFields: barcodeOnly || licenseFront ? matchLicenseFront : matchLabelledFields };
   useEffect(() => { if (!active) setCamera(false); }, [active]);
   const title = barcodeOnly ? "Compare with front of card" : "Compare with paper";
   return <section className="birth-credential" aria-label={title}>
@@ -59,7 +59,7 @@ export function CredentialPaperComparison({ fields, paper, paperRevision, skippe
       : <p>{skipped} disclosed {skipped === 1 ? "field has" : "fields have"} no printed text value to compare.</p>)}
     {fields.length > 0 && <>
       {barcodeOnly ? !paper && <p>Photograph the front or choose a file to compare {fields.length} barcode {fields.length === 1 ? "field" : "fields"} on this device.</p>
-        : <p>{paper ? "Compare the corresponding fields on this page. Agreement alone cannot identify the record or authenticate the paper." :
+        : <p>{paper || source ? "Compare the corresponding fields on this page. Agreement alone cannot identify the record or authenticate the paper." :
         "Printed fields have not been checked. Add the page whose fields you want to compare."}</p>}
       <div className="photo-actions">
         {barcodeOnly && <button type="button" onClick={() => setCamera(true)}>{paper ? "Retake front" : title}</button>}
@@ -73,6 +73,7 @@ export function CredentialPaperComparison({ fields, paper, paperRevision, skippe
           if (file) onPaper(file);
         }} />
       {active && camera && <PageCameraCapture pageLabel="page" separateOriginal cardFront={barcodeOnly} onCapture={onPaper} onClose={() => setCamera(false)} />}
+      {source && !paper && <CredentialPageReview {...review} source={source} />}
       {paper && (!isPaperFile(paper) ? <p role="alert">Choose a JPEG, PNG, WebP or PDF.</p> :
         isPaperPdf(paper) ? paper.size > MAX_FINAL_PDF_BYTES ? <p role="alert">Choose a PDF up to 128 MiB.</p> :
           <PdfPaperReview key={paperRevision} file={paper} {...review} /> :

@@ -1,3 +1,4 @@
+import { TestWarning } from "./ReviewReport.jsx";
 import { useId, useMemo, useState } from "react";
 import { CheqdEvidence } from "../external/CheqdSources.jsx";
 import { ExternalLookup } from "../external/ExternalLookup.jsx";
@@ -24,7 +25,7 @@ function signerInformation(results) {
     groups.get(scope).pages.push(result.page_number);
     pageCount++;
   }
-  return { groups: [...groups.values()], scope: JSON.stringify([...groups.keys()].sort()), pageCount };
+  return { testSigner: results.some(r => r.testSigner && r.status === "VALID"), groups: [...groups.values()], scope: JSON.stringify([...groups.keys()].sort()), pageCount };
 }
 
 export function useSignerReview(results, onExternalKeys) {
@@ -103,6 +104,7 @@ export function SignerInformation({ info, headingRef, onContinue }) {
   if (!info.pageCount) return null;
   return <section className="signer-information" aria-label="Signer information" data-page-count={info.pageCount}>
     <h3 ref={headingRef} tabIndex={-1}>Signer information</h3>
+    <TestWarning test={info.testSigner} />
     {onContinue && !info.groups.some(group => group.identity) && <p>Check who sealed the document before reviewing {info.pageCount} authenticated page{info.pageCount === 1 ? "" : "s"}.</p>}
     {info.groups.map(group => <Signer key={group.scope} group={group} multiple={info.groups.length > 1}
       answer={info.answers.get(group.scope)} onAnswer={value => info.answer(group.scope, value)} />)}

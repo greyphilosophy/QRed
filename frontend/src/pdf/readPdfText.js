@@ -1,3 +1,4 @@
+import { textBounds } from "./textBounds.js";
 import { AnnotationMode, AnnotationType, getDocument, GlobalWorkerOptions, OPS, version } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { renderPdfPage } from "./renderPage.js";
@@ -133,17 +134,7 @@ export async function readPdfPagesWithEvidence(file, consume, { signal, onProgre
           if (typeof item.str !== "string") continue;
           text += item.str; lineText += item.str;
           if (item.str.trim()) {
-            // PDF text transforms map baseline coordinates. Include ascent and
-            // descent conservatively; these are locations, not exact glyph masks.
-            const [a, b, c, d, x, y] = item.transform;
-            const scaleX = Math.hypot(a, b) || 1, scaleY = Math.hypot(c, d) || 1;
-            const corners = [];
-            for (const along of [0, item.width]) for (const up of [-0.25 * item.height, item.height]) {
-              corners.push(viewport.convertToViewportPoint(x + a / scaleX * along + c / scaleY * up,
-                y + b / scaleX * along + d / scaleY * up));
-            }
-            const box = { left: Math.min(...corners.map(p => p[0])), top: Math.min(...corners.map(p => p[1])),
-              right: Math.max(...corners.map(p => p[0])), bottom: Math.max(...corners.map(p => p[1])) };
+            const box = textBounds(item, viewport);
             bounds = bounds ? { left: Math.min(bounds.left, box.left), top: Math.min(bounds.top, box.top),
               right: Math.max(bounds.right, box.right), bottom: Math.max(bounds.bottom, box.bottom) } : box;
           }

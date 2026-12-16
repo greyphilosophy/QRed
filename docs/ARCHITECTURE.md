@@ -142,10 +142,30 @@ For an operator-configured list the following rules apply.
 - `vc/authorization.js` checks issuer, key, document type, state and dates.
   `vc/IssuerStatus.jsx` updates the result when the list or time changes.
 
+### PDF text checks and review reports
+
+`pdf/hiddenText.js` inspects PDF drawing commands for unpainted glyphs
+and zero opacity. This warning is independent of exact-file verification.
+Where OCR runs, `verifier/pdfLayer.js` compares each embedded text run
+against overlapping words on the rendered page after orientation. It sends
+no text to the recognizer. Covered text, a search layer and OCR errors
+can produce similar findings. These checks cannot detect every overlay.
+Processing stops at 4,096 runs, 128,000 characters, two million run and
+word comparisons or 48 findings. A finding displays up to 240 characters per reading. Truncated checks require review.
+
+`verifier/testSigners.js` matches known QRed and W3C example keys and
+SHA-256 digests of ISO Annex D and AAMVA fixture certificates. Only verified
+signatures get this warning. It confers no authority or status.
+`verifier/ReviewReport.jsx` builds an unsigned local JSON snapshot from
+selected result metadata and numbered decisions when the reviewer asks.
+It excludes page contents, credentials, identities, key material and file
+names. Status at verification can differ from a later registry check.
+The report is neither a signed receipt nor bound to a particular file.
+
 ### W3C PDF417 barcodes
 
 The main app runs ZXing locally on a bounded luminance copy in both
-orientations for camera, photo and single-page PDF inputs. If local thresholding
+orientations for camera, photo and PDF inputs. If local thresholding
 finds no credential in an orientation, the reader retries that view with a
 single threshold from the image histogram, within the same deadline. After
 ordinary QR and footer checks, a single license can finish before deep page
@@ -247,10 +267,16 @@ No agreement or review decision confers issuer trust. See the
 The main app recognizes the [30 November 2026 W3C barcode draft, Example 1](https://www.w3.org/TR/2026/WD-vc-barcodes-1.0-20261130/#birth-certificate-0).
 This is a read-only implementation of a narrow profile. The standalone
 `verifier.html` continues to check QRed seals. The main camera and selected
-photo paths route intact QR text through `vc/useBirthCredential.js`. The PDF path
-can hand off one distinct credential from a single-page file without a QRed
-receipt, recovered QRed seals or failed pages. Frame one code at a time.
-A scan cannot guarantee discovery of every adjacent symbol.
+photo paths route intact QR text through `vc/useBirthCredential.js`. For selected
+photos, the worker can return independent credentials within the existing
+65,536-character budget. Live camera scans keep a single target. The PDF path
+groups up to 256 distinct page and payload pairs when the scan finishes
+without a QRed receipt, recovered QRed seals or failed pages. Numbered
+SMART Health Card chunks stay together per page. Mixed wallet engagements
+require a separate scan. A scan can miss adjacent symbols.
+`verifier/CredentialBatch.jsx` verifies each selected entry independently.
+It renders the corresponding page on demand and retains decisions only
+while the source, signed fields, orientation and reading still match.
 
 - `vc/credentialBarcode.js` decodes up to 4,296 characters of `VC1-R` Base45
   with spaces preserved. It accepts CBOR-LD 1.0 registry 1, requires one

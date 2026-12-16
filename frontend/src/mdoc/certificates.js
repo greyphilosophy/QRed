@@ -1,3 +1,4 @@
+import { annexDSigner } from "../verifier/testSigners.js";
 import { fromBER } from "asn1js";
 import { BasicConstraints, Certificate, CertificateChainValidationEngine } from "pkijs";
 import { bytesToHex, decodeBase64Url, encodeBase64Url, sha256 } from "../byteCodec.js";
@@ -140,7 +141,8 @@ export async function checkDocumentSigner(chain, { docType, namespaces, signed, 
   const match = matches.length === 1 ? matches[0] : null;
   const revocation = match ? await signerRevocation(match, leaf.serialNumber.valueBlock.valueHexView, now) : undefined;
   const trusted = Boolean(match) && revocation?.status !== "revoked";
-  return { publicKey, trusted, country: subjectAttribute(leaf, COUNTRY), province: subjectAttribute(leaf, PROVINCE),
+  const testSigner = bytesToHex(await sha256(chain[0])) === annexDSigner;
+  return { publicKey, trusted, testSigner, country: subjectAttribute(leaf, COUNTRY), province: subjectAttribute(leaf, PROVINCE),
     issuer: trusted ? match.issuer : null, issuerSource: trusted ? match.issuerSource : undefined,
     revocation };
 }

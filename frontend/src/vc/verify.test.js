@@ -7,6 +7,7 @@ import { scanQrImage } from "../qr/scanQrImage.js";
 import { readFixture } from "../testSupport/fixtureFiles.js";
 import { digest } from "../verifier/testSupport/sealingOcrTrace.js";
 import { barcodeBytes, decodeBarcode, documentLoader } from "./credentialBarcode.js";
+import { isExampleCredential } from "../verifier/testSigners.js";
 import { verifyBirthCredential } from "./verify.js";
 import { credentialPlan, publishedKey } from "./issuerKey.js";
 import { validateSnapshot } from "../registry/protocol.js";
@@ -29,6 +30,9 @@ it("validates the published QR itself offline, without trusting the fictional ho
   const result = await verifyBirthCredential(example);
   expect(result).toMatchObject({ proofValid: true, issuerTrusted: false, status: "unavailable",
     issuer: "https://hospital.example/issuer", keyId: "did:key:zDnaecXrk39P2eHA5XS373bZ4uDdKmahSmfckK2UnCx7dsYZR" });
+  expect(isExampleCredential(result)).toBe(true);
+  expect(isExampleCredential({ ...result, proofValid: false })).toBe(false);
+  expect(isExampleCredential({ ...result, publicKeyMultibase: result.publicKeyMultibase.slice(0, -1) })).toBe(false);
   expect(Object.fromEntries(result.fields.map(field => [field.id, field.value]))).toEqual({
     name: "Tim Doe", birthDate: "2023-10-05", gender: "Male", streetAddress: "123 Hospital Rd",
     addressLocality: "Utopia Town", addressRegion: "Utopolis", postalCode: "12345", addressCountry: "Utopia",

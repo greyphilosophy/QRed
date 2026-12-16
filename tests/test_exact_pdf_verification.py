@@ -147,6 +147,12 @@ def test_exact_pdf_skips_ocr_and_replacement_cannot_inherit_success(browser, tmp
         expect(page.locator(".photo-differences")).to_have_count(0)
         expect(page.locator(".page-check-status.queued, .page-check-status.reading")).to_have_count(0)
         expect(page.get_by_text(re.compile(r"\b(?:Now photograph the|Photograph original page)\b"))).to_have_count(0)
+        with page.expect_download() as download:
+            exact.get_by_role("button", name="Download review report (JSON)").click()
+        report = json.loads(download.value.path().read_text())
+        assert report["exactFile"] and report["review"] == "exact-file"
+        assert report["signatureChecksPassed"] == 1 and "pages" not in report
+        assert data["result"]["key_id"] not in json.dumps(report)
         observations["unchangedOcrActions"] = page.evaluate("window.__exactPdfOcrActions")
         assert observations["unchangedOcrActions"] == []
         page.screenshot(path=str(artifacts / "exact.png"), full_page=True)
@@ -178,6 +184,7 @@ def test_exact_pdf_skips_ocr_and_replacement_cannot_inherit_success(browser, tmp
                       and any(text.startswith("Photo reading:") and year["observed"] in text
                               for text in card["wording"])]
         assert candidates, "The edited file needs the actual 2037→2032 finding"
+        assert any("Possible hidden PDF text" in card["text"] for card in candidates), cards
         assert any(_at_year(box, data["fixture"]) for card in candidates for box in card["locations"])
         observations["alteredOcrActions"] = page.evaluate("window.__exactPdfOcrActions")
         assert observations["alteredOcrActions"], "Observer must see real recognition on the fallback path"

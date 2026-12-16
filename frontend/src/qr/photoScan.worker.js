@@ -14,7 +14,7 @@ let scanQrFrame;
 const moduleFailed = () => self.postMessage({ moduleFailed: true, error: restricted ? "Restricted scanner unavailable." : unavailableMessage });
 onModuleFailure(moduleFailed);
 const captureGate = createPageCaptureGate();
-self.onmessage = async ({ data: { restricted: requested = false, verificationOnly: publicOnly = false, image, returnPayload, publicKey, live = false, requirePageQuality = false, captureOnly = false, sealOnly = false, frameTime, prepareReading = false } }) => {
+self.onmessage = async ({ data: { restricted: requested = false, verificationOnly: publicOnly = false, image, returnPayload, publicKey, allowCredentialBatch, live = false, requirePageQuality = false, captureOnly = false, sealOnly = false, frameTime, prepareReading = false } }) => {
   try {
     if (requested !== restricted || publicOnly !== verificationOnly) return moduleFailed();
     if (restricted && !prepareReading) await startModule();
@@ -33,7 +33,7 @@ self.onmessage = async ({ data: { restricted: requested = false, verificationOnl
     }
     if (quality?.ready) self.postMessage({ captured: true, quality });
     let action = quality && !quality.ready ? { status: "continue" } : quality?.ready || !live
-      ? await decodePhotoWithRecovery(image, { returnPayload, publicKey, ...(sealOnly ? { sealOnly } : {}),
+      ? await decodePhotoWithRecovery(image, { returnPayload, publicKey, ...(allowCredentialBatch ? { allowCredentialBatch } : {}), ...(sealOnly ? { sealOnly } : {}),
         onProgress: action => self.postMessage({ progress: action }),
         onRejectedCandidate: action => self.postMessage({ rejectedCandidate: action }),
         onStage: value => {
