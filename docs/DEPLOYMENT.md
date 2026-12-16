@@ -10,8 +10,14 @@ The build outputs static assets to `frontend/build/` and bundles the Worker into
 
 ## Trusted issuer list
 
-Both builds copy the signed snapshot to `/registry/issuers.jws`. The verifier
-bundles QRed's public ML-DSA-65 pin independently. After deployment, check
+QRed.org ships with `registryConfig = null`. The public builds omit the
+archived issuer list. They ignore earlier cached lists and the Worker
+returns HTTP 410 for the former freshness endpoint. Optional cheqd checks
+use the public resolver directly and need no QRed service or signing key.
+
+For an independent deployment, configure an authority and stage its signed
+snapshot using the [administrator guide](REGISTRY_ADMIN.md#publish-and-maintain-the-list).
+Both builds copy the supplied file to `/registry/issuers.jws`. After deployment, check
 that an anonymous GET returns the exact exported bytes with status 200,
 `Content-Type: application/jose` and `Cache-Control: no-store`. Check that a
 fresh browser caches the authenticated version at startup. Existing
@@ -28,8 +34,7 @@ independent regions after each deployment. A static-only mirror still
 supports historical lookup. A missing or mismatched check cannot establish
 current authority. Never roll back the file during a code rollback.
 
-For another authority, replace the public pin, authority ID, version floor
-and signed file together using the [administrator guide](REGISTRY_ADMIN.md).
+When changing authority, replace the pin, authority ID, version floor and signed file together.
 Keep the journal and private signing keys off the host and out of CI.
 The separate [account entry](TRUSTED_ISSUERS.md#bundled-account-issuers)
 is available at `/registry/account-issuers.json`.

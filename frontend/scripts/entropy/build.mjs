@@ -16,7 +16,7 @@ const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8"
 const hashes = {
   provider: digest(join(process.argv[2], "fips.so")),
   guest: digest(join(out, "guest.tar")),
-  registry: digest(join(frontend, "public/registry/issuers.jws")),
+  registry: digest(join(frontend, "src/registry/archived-issuers.jws")),
   lock: digest(join(frontend, "package-lock.json")),
 };
 if (x64) {
@@ -56,7 +56,7 @@ for (const file of ["localCrypto.js", "mlDsa.js"]) assert(!modules.includes(join
 mkdirSync(join(site, "_chunks"), { recursive: true });
 for (const file of Object.keys(runtime)) copyFileSync(join(process.env.UNKERNEL_DIST, file), join(site, file));
 copyFileSync(join(out, "guest.tar"), join(site, "guest.tar"));
-copyFileSync(join(frontend, "public/registry/issuers.jws"), join(site, "issuers.jws"));
+copyFileSync(join(frontend, "src/registry/archived-issuers.jws"), join(site, "issuers.jws"));
 writeFileSync(join(site, "index.html"), '<!doctype html><meta charset="utf-8"><title>QRed test</title>Evaluation only. Synthetic inputs. No FIPS validation.<script src="exercise.js"></script>');
 hashes.exercise = digest(join(site, "exercise.js"));
 hashes.index = digest(join(site, "index.html"));

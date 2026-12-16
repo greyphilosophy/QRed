@@ -77,10 +77,18 @@ function active(record) {
     (record.validFrom === undefined || Date.parse(record.validFrom) <= Date.now());
 }
 
-export async function assertionKeys({ did, keyId }, document) {
+export function assertionKeys(plan, document) {
+  return relationshipKeys(plan, document, "assertionMethod");
+}
+
+export function accreditationKeys(plan, document) {
+  return relationshipKeys(plan, document, "authentication");
+}
+
+async function relationshipKeys({ did, keyId }, document, relationship) {
   check(document?.id === did && active(document));
-  const { verificationMethod = [], assertionMethod = [] } = document;
-  check([verificationMethod, assertionMethod].every(list => Array.isArray(list) && list.length <= MAX_METHODS));
+  const { verificationMethod = [], [relationship]: permitted = [] } = document;
+  check([verificationMethod, permitted].every(list => Array.isArray(list) && list.length <= MAX_METHODS));
   const methods = new Map(), asserted = new Set();
 
   function absolute(id) {
@@ -98,7 +106,7 @@ export async function assertionKeys({ did, keyId }, document) {
   }
 
   verificationMethod.forEach(define);
-  for (const entry of assertionMethod) {
+  for (const entry of permitted) {
     const id = typeof entry === "string" ? absolute(entry) : define(entry);
     check(!asserted.has(id));
     asserted.add(id);

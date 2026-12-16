@@ -315,7 +315,8 @@ alone answers neither question.
 | Site's default key | Requested at startup, checked locally | Confirm who controls a configured key. The demo key proves no issuer identity. |
 | [QRed account attestation](ACCOUNT_ATTESTATION.md#what-a-seal-attests) | Offline, with QRed's built-in key | QRed authenticated a Google, Microsoft or Amazon account. Check the full email address. |
 | [Key in a W3C barcode](#read-the-issuer-result) | Offline, with a supported `did:key` | The signature covers the indicated fields. Anyone can supply a key. |
-| [QRed signed issuer list](#read-the-issuer-result) | Saved copy with scheduled online updates | Checks issuer, key, credential type and dates. A saved match may describe past authority. |
+| [cheqd accreditation](#add-a-cheqd-accreditation) | Select online, reuse offline | A named source signed a statement about an issuer identifier and scope. Current authority remains unconfirmed. |
+| [Independent deployment’s signed list](#read-the-issuer-result) | Only when configured by the operator | Checks issuer, key, credential type and dates. A saved match may describe past authority. |
 | [`did:web` or cheqd](#look-up-a-public-key) | Online with approval | The domain or mainnet resolver published a matching key for a QRed seal or supported W3C credential. |
 | [GitHub or GitLab](#look-up-a-public-key) | Online with approval, Ed25519 seals only | The account lists the key. Keys can be copied and usernames reassigned. |
 | [VCI Directory](#check-a-smart-health-card) | Offline, signed directory | The issuer address and key match the snapshot. Several issuers can share a key. |
@@ -331,7 +332,7 @@ alone answers neither question.
 Open **About → Offline sources** for dates, file fingerprints and links.
 A [daily job](TRUSTED_ISSUERS.md#public-directories-in-the-verifier-release)
 checks for changes. Reviewed directories and certificates arrive with app
-releases. The signed W3C issuer list updates separately.
+releases. QRed.org has no W3C issuer list of its own.
 
 ### Look up a public key
 
@@ -355,6 +356,28 @@ directly. If a key already verifies the signature, open
 
 The [lookup guide](EXTERNAL_KEYS.md#address-rules) lists destinations
 and supported identifiers. A lookup lasts for this check only.
+
+### Add a cheqd accreditation
+
+Obtain the accreditor’s mainnet identifier (DID) or accreditation address
+and key fingerprint from a source you trust. Anyone can publish on cheqd.
+
+1. Open **About QRed → cheqd accreditations**. Enter the DID and choose
+   **Find accreditations**, then select a record. You can also paste its
+   [resource address](EXTERNAL_KEYS.md#cheqd-accreditations) directly.
+2. Choose **Check accreditation**. The resolver sees the accreditor ID,
+   resource address, your IP address and request time. Compare the fingerprint,
+   issuer, document types and dates with what you expected.
+3. Give the accreditor a local label. Choose **Save with issuer keys** to
+   send the issuer ID to the resolver and save its public keys and the signed
+   record on this device. Anyone sharing the profile can read or edit stored data.
+4. On a matching document, choose **Use saved cheqd key offline**. Check
+   the signature result and what the accreditor actually listed. Confirm
+   current authorization separately. A saved record may be out of date.
+
+**Finish & clear** keeps these records. Return to **cheqd accreditations**
+to **Check again** or **Forget source**. For a changed accreditor key,
+verify the new fingerprint independently before removing the old copy.
 
 ### Remember a signing key
 
@@ -511,7 +534,7 @@ passes. For a missing key, you may be able to [look it up](#look-up-a-public-key
 
 | Result | Meaning and next step |
 | --- | --- |
-| **Issuer recognized** | QRed's signed list confirms the issuer and key for this document type. Check individual document status separately. |
+| **Issuer recognized** | The deployment’s signed list confirms the issuer and key for this document type. Check individual document status separately. |
 | **Issuer recognized in saved list** | The listed key verified the signature. The claimed signing date falls within its authorization period. Reconnect and reopen QRed to check current authority. |
 | **Issuer authority unconfirmed** | Read the reason. An issuer may be absent, suspended or revoked, or the key or document type may be outside its authorization. Confirm with the issuing office. |
 | **Revocation status unavailable** | QRed cannot tell whether this individual credential was revoked. Ask the issuing office. |
@@ -519,9 +542,9 @@ passes. For a missing key, you may be able to [look it up](#look-up-a-public-key
 A claimed date cannot establish when a signature was made. Contact the
 issuer if the list excludes the key for every date, even if the signature passes.
 
-QRed checks the [signed list](TRUSTED_ISSUERS.md#synchronization-and-decisions)
-at startup and hourly while online, independently of scans. Its first version
-has no approved issuers. **Issuer list updated** is the list's signing time.
+QRed.org reports issuer authority as unconfirmed for W3C barcodes.
+An independent deployment may check its own [signed list](TRUSTED_ISSUERS.md#synchronization-and-decisions)
+at startup and hourly while online. **Issuer list updated** is the list's signing time.
 **List checked** is the last successful check for that copy, when known.
 A missed refresh leaves the signature intact. A stale, expired or unavailable
 list cannot confirm current authority.

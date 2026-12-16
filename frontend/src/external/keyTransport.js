@@ -14,7 +14,11 @@ export function lookupHost(url) {
   return host;
 }
 
-export async function readKeyDocument(url, signal, select) {
+export function readKeyDocument(url, signal, select) {
+  return readPublicRecord(url, signal, (bytes, headers) => select(parseJson(bytes), headers));
+}
+
+export async function readPublicRecord(url, signal, select) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (signal?.aborted) throw Error("Lookup cancelled");
@@ -25,7 +29,7 @@ export async function readKeyDocument(url, signal, select) {
       mode: "cors", credentials: "omit", referrerPolicy: "no-referrer",
       cache: "no-store", redirect: "error", signal: controller.signal,
     });
-    const body = parseJson(await readBounded(response, MAX_BYTES));
+    const body = await readBounded(response, MAX_BYTES);
     const keys = await select(body, response.headers);
     if (controller.signal.aborted) throw Error("Lookup cancelled");
     return keys;

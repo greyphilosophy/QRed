@@ -1,3 +1,4 @@
+import { CheqdSources } from "./external/CheqdSources.jsx";
 import { RestrictedMode } from "./restricted/RestrictedMode.jsx";
 import { restricted } from "./restricted/profile.js";
 import { RememberedKeys } from "./personal/RememberedKeys.jsx";
@@ -17,6 +18,7 @@ export function AboutQRed({ onPrepareOffline, onRequestWallet, hasCheck }) {
     </section>
     <div className="qred-about-details">
       {restricted && <RestrictedMode />}
+      <CheqdSources />
       <details><summary>Understanding the result</summary>
         <p>An exact sealed PDF result means the file matches the version issued with a trusted signing key. No text review is needed for that file.</p>
         <p>QRed may ask you to review differences because reading text from a photograph is not always accurate.</p>

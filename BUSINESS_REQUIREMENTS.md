@@ -163,9 +163,16 @@ PDF417. Keep these checks outside QRed seal collections and exact PDF verificati
 
 #### Issuer authority and status
 
-Maintain the [signed W3C registry](docs/TRUSTED_ISSUERS.md) outside the
-verifier. Support independent administration, review, rotation and historical
-audit. Start with no approved birth certificate issuers.
+The public app has no QRed-operated W3C issuer list. Do not publish, fetch
+or restore the former list. Keep account attestation pins separate.
+
+- Let reviewers choose a [cheqd accreditation](docs/EXTERNAL_KEYS.md#cheqd-accreditations). Disclose each lookup before sending identifiers. Never send a document or follow links from a record.
+- Verify the accreditor’s signature and the document signature separately. Attribute only signed claims to the accreditor and identify local labels. Distinguish listed types, dates, current authority and revocation.
+- Save public sources only with consent. Support offline checks, manual refresh and deletion. A lookup failure must leave saved evidence intact.
+
+Independent deployments can configure a [signed W3C registry](docs/TRUSTED_ISSUERS.md)
+for their own issuer policy, administration, review, rotation and historical
+audit. For those deployments apply these rules.
 
 - Sign each changed snapshot. New authorities use ML-DSA-65. Pin the algorithm and authority keys independently. Authenticate complete snapshots, resist rollback, preserve version history across migration and retain the last authenticated copy offline. Refresh independently of scans.
 - Publish only the identifier, public material and authorization dates per new key. Equal start and end dates exclude every signing date.

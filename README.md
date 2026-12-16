@@ -69,7 +69,7 @@ and the [physical benchmark](docs/PHYSICAL_PRINT_BENCHMARK.md).
 ### Deploy to Cloudflare
 
 [Deploy the app](docs/DEPLOYMENT.md) · [Configure accounts](docs/ACCOUNT_ATTESTATION.md) ·
-[Operate a registry](docs/REGISTRY_ADMIN.md) · [Check the live site](docs/LIVE_DEPLOYMENT_CHECKS.md)
+[Independent registry deployments](docs/REGISTRY_ADMIN.md) · [Check the live site](docs/LIVE_DEPLOYMENT_CHECKS.md)
 
 ## Status
 

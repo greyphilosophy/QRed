@@ -1,8 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DomainContext } from "../registry/DomainContext.jsx";
+import { registryConfig } from "../registry/config.js";
 import { registryClock } from "../registry/clock.js";
 import { freshness } from "../registry/protocol.js";
 import { getLastRegistryCheck, getRegistrySnapshot, subscribeRegistry } from "../registry/sync.js";
+import { CheqdEvidence } from "../external/CheqdSources.jsx";
 import { ExternalLookup } from "../external/ExternalLookup.jsx";
 import { credentialPlan } from "./issuerKey.js";
 import { assessIssuer } from "./authorization.js";
@@ -70,18 +72,21 @@ export function IssuerStatus({ result, onKeys }) {
   return <>
     <div className="birth-issuer" data-recognized={issuerTrusted || saved} data-current={issuerTrusted}>
       <strong role="status">{heading}</strong>
-      {organization && <p>Listed organization · <bdi>{organization}</bdi></p>}
+      {organization && <p>According to <bdi>{snapshot.authority}</bdi> · Listed organization · <bdi>{organization}</bdi></p>}
       <p>Claimed issuer <bdi>{result.issuer}</bdi></p>
       {unavailable ? <p role="alert">Signature unchecked. The signing key was unavailable at scan time.</p>
+        : result.source?.savedAt ? <p>Signature matches a saved cheqd key from {new Date(result.source.savedAt).toLocaleString()}. Current publication is unknown.</p>
         : result.source ? <p>Signature matches a key published via {result.source.provider} at <bdi>{result.source.host}</bdi>.
           {!issuerTrusted && " This lookup does not verify the issuer’s identity or authority."}</p>
         : <p>{result.keyId?.startsWith("did:web:") ? "Signature matched the issuer-list key used at scan time." :
           "Signature matches the key in this barcode."}</p>}
       {!unavailable && <DomainContext source={result.source} listedMethod={issuerTrusted || saved ? result.keyId : null} />}
-      <p className="issuer-outcome" aria-live="polite">
+      {!unavailable && result.source?.id?.split("#")[0] === result.issuer &&
+        <CheqdEvidence source={result.source} credentialType={result.credentialType} created={result.created} now={now} />}
+      {(snapshot || registryConfig) && <p className="issuer-outcome" aria-live="polite">
         {state === "stale" && !saved && reason !== "excluded" && "Saved list · "}
         {outcome}
-      </p>
+      </p>}
       {(state === "expired" || reason === "excluded") && ["revoked", "suspended"].includes(issuerState) &&
         <p>Last listed authorization was {issuerState}.</p>}
       <p>Individual credential · <span>Revocation status unavailable</span></p>

@@ -4,10 +4,10 @@ import { generateSigningKeyPair, deriveSigningPublicKey, withLocalSigner } from 
 import { createQRedSeals, createSignedRecord } from "./qredSealer.js";
 import { verifyQRedSeals } from "./qredVerifier.js";
 import { decodeBase64Url } from "./byteCodec.js";
-import { registryConfig } from "./registry/config.js";
+import { registryConfig } from "./registry/archive.js";
 import { authenticateRegistry } from "./registry/protocol.js";
 
-const registry = readFileSync(new URL("../public/registry/issuers.jws", import.meta.url), "utf8").trim();
+const registry = readFileSync(new URL("./registry/archived-issuers.jws", import.meta.url), "utf8").trim();
 const content = "Fictional birth year 2017";
 const algorithms = ["ML-DSA-44", "ML-DSA-65"];
 

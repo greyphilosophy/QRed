@@ -3,21 +3,18 @@
 For a comparison of the signed registry, bundled directories and optional
 online key lookups, see the [trust sources table](USER_GUIDE.md#trust-sources).
 
-The [authority workstation](REGISTRY_ADMIN.md) approves issuers and signs
-a complete, public list. The website distributes one static file. An
-independent operator can run both roles or give an app host the signed bytes
-without giving it a signing key. Anyone can retrieve the same file without
-identifying a document, signer or verifier account. The new schema separates
-the offline signature from the online check for changes. No verification
-database or account signing key is involved.
+QRed.org has no W3C registry authority. Its [configuration](../frontend/src/registry/config.js)
+disables list synchronization, cache restore and the freshness endpoint.
+The [original pin](../frontend/src/registry/registry-public-pin.json) and
+[empty signed snapshot](../frontend/src/registry/archived-issuers.jws)
+are archived for regression tests. They grant no issuer authority.
+Reviewers can choose [independent cheqd accreditations](EXTERNAL_KEYS.md#cheqd-accreditations).
 
-The verifier pins the [public key](../frontend/src/registry/registry-public-pin.json)
-of registry authority `qred` in the release. The initial
-[signed snapshot](../frontend/public/registry/issuers.jws) is version 1
-with zero approved credential issuers. QRed's authority to sign registry
-updates is separate from its authority to sign account attestations.
-Neither grants authority to issue birth certificates or driver's licenses. See the
-[NAPHSIS assessment](NAPHSIS.md).
+The signed list protocol below is for **independent deployments**. An
+[authority workstation](REGISTRY_ADMIN.md) approves issuers and signs a
+complete list. A host can distribute the public file without access to
+the authority's private keys or individual scans. Each deployment pins its
+authority separately from account signers. See the [NAPHSIS assessment](NAPHSIS.md).
 
 ## Bundled account issuers
 
@@ -166,7 +163,7 @@ can check a missing key only after approval. It never changes the snapshot.
 ## mdoc authority certificates
 
 ISO mdocs use a certificate trust store distributed in the verifier release.
-The signed issuer registry supplies W3C verification keys. Its DID keys and
+An operator’s signed issuer registry can supply W3C verification keys. Its DID keys and
 the QRed account attestation entry grant no mdoc authority.
 
 ### Public mobile license list
@@ -436,7 +433,7 @@ identifiers. JSON-LD contexts are local and individual status is unchecked.
 
 ## Synchronization and decisions
 
-[Sync](../frontend/src/registry/sync.js) starts with the main app and
+When an independent operator configures a list, [sync](../frontend/src/registry/sync.js) starts with the main app and
 schedules hourly checks while open. It reauthenticates the last signed
 local copy on startup and other tabs' storage updates. Online fetches
 omit credentials and referrer, bypass HTTP and service worker caches, and

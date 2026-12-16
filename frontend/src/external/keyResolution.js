@@ -47,6 +47,7 @@ export async function selectPublishedKey(reference, keys, approved, snapshot) {
     if (reference.fingerprint !== null && !await matchesFingerprint(reference, key.publicKey, sha256)) continue;
     if (match || knownKey(snapshot, key.id, key.publicKey)) return;
     const source = { id: key.id, provider: plan.provider, host: plan.host };
+    if (plan.provider === "cheqd" && key.savedAt) source.savedAt = key.savedAt;
     if (plan.accountId) source.account = plan.username;
     match = { publicKey: key.publicKey, source };
   }

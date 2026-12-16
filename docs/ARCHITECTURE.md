@@ -109,6 +109,15 @@ the cache. Documents and review state stay in memory.
 
 Supported W3C barcode profiles share these checks. Individual credential status remains unknown.
 
+The public build sets `registryConfig` to `null`. No QRed list is distributed
+or restored. [cheqd accreditations](EXTERNAL_KEYS.md#cheqd-accreditations)
+use separate public records. `external/accreditation.js` verifies the signed
+grant. `external/savedAccreditations.js` restores the reviewer’s local choices.
+Both online and saved keys go through the same key selection and signature
+checks. Only a verified result can display the associated issuer claims.
+
+For an operator-configured list the following rules apply.
+
 - `registry/sync.js` [updates the signed list](TRUSTED_ISSUERS.md#synchronization-and-decisions)
   independently of scans, rechecks cached lists and prevents rollback.
   `registry/protocol.js` checks the schema and [signature](TRUSTED_ISSUERS.md#distribution-and-signature)
@@ -237,7 +246,7 @@ A failed birth or license check cannot enter this path.
   QRed checks the map before CBOR-LD expansion. It rejects directives,
   remapped reserved terms, remote contexts and nested contexts.
 - The second credential type must resolve to a supported HTTPS identifier.
-  QRed retains the full identifier. The current issuer list uses short type
+  QRed retains the full identifier. The optional issuer list uses short type
   tokens, so it cannot authorize these additional types.
 - QRed imposes no separate count limit on text fields, vocabulary terms
   or entries in subject objects. The entire barcode must fit within 4,296

@@ -8,6 +8,7 @@
       "tests": [
         "frontend/src/publicPolicies.test.js",
         "frontend/src/external/keyResolution.test.js",
+        "frontend/src/external/accreditation.test.js",
         "frontend/src/external/lookup.test.js",
         "tests/test_external_lookup.py",
         "tests/test_iso_mdoc.py",
@@ -55,6 +56,7 @@
         "frontend/src/App.test.jsx",
         "frontend/src/pdfClientSeal.receipt.test.js",
         "frontend/src/external/keyResolution.test.js",
+        "frontend/src/external/accreditation.test.js",
         "frontend/src/external/lookup.test.js",
         "tests/test_external_lookup.py",
         "frontend/src/SealPageRecovery.test.jsx",

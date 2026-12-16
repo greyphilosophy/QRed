@@ -1,6 +1,6 @@
 import { PDFDocument } from "pdf-lib";
 import { authenticateRegistry } from "../../src/registry/protocol.js";
-import { registryConfig } from "../../src/registry/config.js";
+import { registryConfig } from "../../src/registry/archive.js";
 import { createQRedSeals, createSignedRecord } from "../../src/qredSealer.js";
 import { sealSignatureMessage } from "../../src/sealSignature.js";
 import { verifySealCollection } from "../../src/sealCollection.js";

@@ -52,10 +52,13 @@ describe("public QRed policy and security pages", () => {
     expect(html).toMatch(/decrypts the response (?:in your browser|locally)/i);
   });
 
-  it.each(["privacy", "security"])("%s distinguishes a voluntary key request from the public list refresh", slug => {
+  it.each(["privacy", "security"])("%s explains opt-in public key and accreditation requests", slug => {
     const html = readProjectFile("../public/" + slug + ".html");
     expect(html).toContain("did:web");
     expect(html).toContain("resolver.cheqd.net");
+    expect(html).toContain("cheqd accreditations");
+    expect(html).toContain("Forget source");
+    expect(html).not.toMatch(/at startup and hourly|registry\/issuers\.jws/i);
     expect(html).toContain("/.well-known/jwks.json");
     expect(html).toContain("api.github.com");
     expect(html).toContain("gitlab.com");
@@ -110,6 +113,8 @@ describe("public QRed policy and security pages", () => {
   it.each(["privacy", "data-deletion"])("%s explains persistent local keys and removal", slug => {
     const html = readProjectFile("../public/" + slug + ".html");
     expect(html).toContain("Remembered signing keys");
+    expect(html).toContain("cheqd accreditations");
+    expect(html).toContain("Forget source");
     expect(html).toContain("Forget");
     expect(html).toContain("Finish &amp; clear");
   });

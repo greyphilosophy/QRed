@@ -1,12 +1,14 @@
 # NAPHSIS Digital Issuance Framework compatibility
 
-**Assessment date 12 December 2026.** On a prepared device, QRed can check
+**Assessment date 15 December 2026.** On a prepared device, QRed can check
 a W3C birth certificate QR and the issuer-signed contents of an ISO mdoc.
 Operators can distribute W3C issuer authorizations in a signed registry and
 install mdoc issuing-authority certificates in the verifier release.
 The included Universal Verify mobile license authorities grant no vital records authority.
 QRed's bundled account attestation entry grants no vital records authority.
-QRed signs its own registry. Its first snapshot authorizes zero credential issuers.
+QRed.org does not administer issuer enrollment or publish a W3C trust list.
+A reviewer can consult an [external cheqd accreditation](EXTERNAL_KEYS.md#cheqd-accreditations).
+Its signed claims cannot establish current authority to issue vital records.
 An independent NAPHSIS deployment would install its own authority key. This assessment
 establishes no NAPHSIS endorsement, certification, service commitment or
 production readiness.
@@ -133,10 +135,10 @@ asks what leaves the verifier.
 
 | Data | Destination, purpose and retention |
 | --- | --- |
-| Documents, camera frames, QR contents, OCR, signed fields and review decisions | The birth reader processes these on device in the active session. It sends no scan report. Automatic registry updates are independent of scans. Finish & clear releases session state. Users control original files and any saved copies. Browser or OS copies may remain. |
-| Optional public key lookup | With consent, the displayed did:web host or cheqd resolver sees the requested identifier or path, IP address and time. A unique path may identify the document. QRed retains results only for this check. Evaluate the destination’s logging policy before use. |
-| Public app resources and signed registry | Offline resources and the public snapshot can persist in browser storage. Clearing site data removes cached trust and local version history. Reprepare before relying on offline checks. |
-| Ordinary connection metadata | App delivery and scheduled registry GETs can expose IP, timing and requested public paths to infrastructure operators. Hosts must specify retention, access and deletion policies. The freshness request carries a new random challenge. Neither registry request contains credential identifiers or a status index. |
+| Documents, camera frames, QR contents, OCR, signed fields and review decisions | The birth reader processes these on device in the active session. It sends no scan report. Operator-configured list updates are independent of scans. Finish & clear releases session state. Users control original files and any saved copies. Browser or OS copies may remain. |
+| Optional public key lookup | With consent, the displayed did:web host or cheqd resolver sees the requested identifier or path, IP address and time. A unique path may identify the document. Ordinary lookup results last for one check. Saving a cheqd accreditation separately keeps the public record, keys, dates and local label in this browser until removed. Evaluate the destination’s logging policy before use. |
+| Public app resources and signed registry | Offline resources and an operator-configured snapshot can persist in browser storage. Clearing site data removes cached trust and local version history. Reprepare before relying on offline checks. |
+| Ordinary connection metadata | App delivery and operator-configured registry GETs can expose IP, timing and requested public paths to infrastructure operators. Hosts must specify retention, access and deletion policies. The freshness request carries a new random challenge. Neither registry request contains credential identifiers or a status index. |
 
 Paper can be checked without handing over a holder's device. A reusable QR
 still exposes its full contents and can be correlated across verifiers.

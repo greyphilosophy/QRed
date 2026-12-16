@@ -1,3 +1,4 @@
+import { registryConfig } from "../src/registry/config.js";
 import { CHECK_PATH, fingerprint, LIST_PATH, MAX_BYTES, NONCE_HEADER, readBounded } from "../src/registry/transport.js";
 import { handleAccountAuth } from "./accountAuth.js";
 
@@ -83,7 +84,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    if (url.pathname === CHECK_PATH) {
+    if (url.pathname === CHECK_PATH && registryConfig) {
       const nonce = request.headers.get(NONCE_HEADER);
       if (request.method !== "GET" || url.search || !/^[a-f0-9]{64}$/.test(nonce)) {
         return json({ error: "Invalid registry challenge" }, 400);

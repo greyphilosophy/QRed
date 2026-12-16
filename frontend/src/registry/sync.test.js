@@ -1,7 +1,6 @@
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { CompactSign } from "jose";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import worker from "../../worker/index.js";
 import { freshness, MAX_BYTES } from "./protocol.js";
 
 const authority = "example", key = "qred.registry.v1." + authority;
@@ -300,6 +299,7 @@ function serve(token, respond) {
   fetch.mockResolvedValueOnce(new Response(token)).mockImplementationOnce(async (path, options) => {
     const request = new Request(new URL(path, "https://example.org"), options);
     if (respond) return respond(request.headers.get("X-QRed-Nonce"));
+    const { default: worker } = await import("../../worker/index.js");
     return worker.fetch(request, { ASSETS: { fetch: async () => new Response(token) } });
   });
 }

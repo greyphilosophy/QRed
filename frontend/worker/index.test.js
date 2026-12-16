@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index.js";
 
 const assetFetch = vi.fn(() => Promise.resolve(new Response("asset")));
@@ -72,7 +72,24 @@ describe("frontend worker public-key API", () => {
   });
 });
 
+it("retires the public registry endpoint without reading an asset", async () => {
+  const fetch = vi.fn();
+  const req = new Request("https://qred.org/api/registry/freshness", { headers: { "X-QRed-Nonce": "ab".repeat(32) } });
+  expect((await worker.fetch(req, env({ ASSETS: { fetch } }))).status).toBe(410);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 describe("registry freshness", () => {
+  let operator;
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.doMock("../src/registry/config.js", () => ({ registryConfig: { authority: "example" } }));
+    operator = (await import("./index.js")).default;
+  });
+  afterEach(() => {
+    vi.doUnmock("../src/registry/config.js");
+    vi.resetModules();
+  });
   const url = "https://qred.org/api/registry/freshness";
   const nonce = "ab".repeat(32);
   const headers = { "X-QRed-Nonce": nonce };
@@ -80,7 +97,7 @@ describe("registry freshness", () => {
   it("binds the challenge to the deployment's fixed public asset and ignores caller metadata", async () => {
     const fetch = vi.fn(async () => new Response("abc"));
     const start = Date.now();
-    const response = await worker.fetch(new Request(url, {
+    const response = await operator.fetch(new Request(url, {
       headers: { ...headers, Cookie: "example", Authorization: "example", Range: "bytes=1-2" },
     }), env({ ASSETS: { fetch } }));
     expect(response.headers.get("Cache-Control")).toBe("no-store");
@@ -99,9 +116,9 @@ describe("registry freshness", () => {
     for (const request of [new Request(url), new Request(url + "?path=other", { headers }),
       new Request(url, { method: "POST", headers, body: "input" }),
       new Request(url, { headers: { "X-QRed-Nonce": nonce + "1" } })]) {
-      expect((await worker.fetch(request, env({ ASSETS: { fetch } }))).status).toBe(400);
+      expect((await operator.fetch(request, env({ ASSETS: { fetch } }))).status).toBe(400);
     }
     expect(fetch).not.toHaveBeenCalled();
-    expect((await worker.fetch(new Request(url, { headers }), env({ ASSETS: { fetch } }))).status).toBe(503);
+    expect((await operator.fetch(new Request(url, { headers }), env({ ASSETS: { fetch } }))).status).toBe(503);
   });
 });
