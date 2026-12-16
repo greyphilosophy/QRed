@@ -20,7 +20,7 @@ function requireCertificate(condition) {
   if (!condition) throw new Error("Unsupported or invalid mdoc certificate");
 }
 
-function parseCertificate(bytes) {
+export function parseCertificate(bytes) {
   requireCertificate(ArrayBuffer.isView(bytes) && bytes.BYTES_PER_ELEMENT === 1
     && bytes.byteLength > 0 && bytes.byteLength <= MAX_CERTIFICATE_BYTES);
   const asn = fromBER(bytes, { encodingRules: "DER", maxDepth: 24, maxNodes: 1024 });
@@ -37,7 +37,7 @@ function parseCertificate(bytes) {
   return { cert, extensions };
 }
 
-function hasUsage(extensions, expected) {
+export function hasUsage(extensions, expected) {
   const usage = extensions.get(KEY_USAGE);
   const bytes = usage?.parsedValue?.valueBlock?.valueHexView;
   return usage?.critical && bytes?.length === 1 && bytes[0] === expected;
@@ -53,7 +53,7 @@ function validAt(cert, time) {
   return cert.notBefore.value.getTime() <= time && time <= cert.notAfter.value.getTime();
 }
 
-function subjectAttribute(cert, oid) {
+export function subjectAttribute(cert, oid) {
   const attributes = cert.subject.typesAndValues.filter(attribute => attribute.type === oid);
   requireCertificate(attributes.length <= 1);
   return attributes[0]?.value.valueBlock.value;
@@ -80,7 +80,7 @@ export async function parseAuthorityCertificate(bytes, publishedDigest) {
   return root;
 }
 
-async function qualifies({ cert }, leaf, { signed, now }) {
+export async function qualifies({ cert }, leaf, { signed, now }) {
   if (!leaf.issuer.isEqual(cert.subject) || !validAt(cert, signed)
       || !validAt(cert, now) || !validAt(leaf, now)) return false;
   const country = subjectAttribute(cert, COUNTRY);

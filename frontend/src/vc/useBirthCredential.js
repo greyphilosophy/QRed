@@ -42,6 +42,28 @@ export function useBirthCredential() {
         setCredential({ id, state: "no-credential", barcodeFields: result.barcodeFields });
         return;
       }
+      if (result.recoveredMismatch || result.signerMismatch || result.revokedSigner) {
+        setCredential({ id, state: result.revokedSigner ? "revoked-signer" : "unmatched-key" });
+        return;
+      }
+      if (result.printed) {
+        const review = checked => setCredential({ id, state: "signed", result: checked });
+        if (result.proofValid) return review(result);
+        let checking = false;
+        async function onCertificates(files) {
+          if (checking || revision.current !== id) return;
+          checking = true;
+          setCredential(current => ({ ...current, busy: true, error: false }));
+          const checked = await result.checkCertificates(files).catch(() => null);
+          checking = false;
+          if (revision.current !== id) return;
+          if (checked?.revokedSigner) setCredential({ id, state: "revoked-signer" });
+          else if (checked?.proofValid) review(checked);
+          else setCredential(current => ({ ...current, busy: false, error: true }));
+        }
+        setCredential({ id, state: "missing-key", result, onCertificates });
+        return;
+      }
       async function onKeys(keys, plan, signal) {
         const snapshot = getRegistrySnapshot();
         const current = () => id === revision.current && !signal.aborted && getRegistrySnapshot()?.version === snapshot?.version;

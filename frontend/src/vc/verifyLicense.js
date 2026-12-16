@@ -7,7 +7,8 @@ import { sha256, utf8 } from "../byteCodec.js";
 import { isIssuerDid, isIssuerMethod, issuerKey } from "./issuerKey.js";
 import { getRegistrySnapshot } from "../registry/sync.js";
 import { assessIssuer } from "./authorization.js";
-import { credentialBytes, licenseCoverage, licenseFrontFields, licenseSubfiles, requireLicense } from "./aamva.js";
+import { credentialBytes, licenseCoverage, licenseDirectory, licenseFrontFields, opticalCredential, requireLicense } from "./aamva.js";
+import { printedSignature } from "./printedSignature.js";
 import { decodeCompressed } from "./credentialBarcode.js";
 import { checkProof } from "./checkProof.js";
 import { record, timestamp } from "./profile.js";
@@ -40,7 +41,10 @@ function checkContexts(arr, expected) {
 }
 
 export async function verifyLicenseCredential(text, snapshot = getRegistrySnapshot(), externalKeys) {
-  const { optical, encoded, california, missingSignature } = licenseSubfiles(text);
+  const card = licenseDirectory(text);
+  const printed = printedSignature(text, card);
+  if (printed) return printed;
+  const { optical, encoded, california, missingSignature } = opticalCredential(text, card);
   if (missingSignature) return { missingSignature };
   if (encoded === undefined) return { noCredential: true, barcodeFields: licenseFrontFields(optical) };
   const credential = await decodeCompressed(credentialBytes(encoded), california ? {

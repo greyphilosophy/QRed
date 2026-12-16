@@ -20,6 +20,8 @@ import { createQRedSeals } from "../qredSealer.js";
 import { readFixture, paddedDemoKeys } from "../testSupport/fixtureFiles.js";
 import { SealVerification, useSealVerification } from "../SealVerification.jsx";
 import * as verifier from "./verify.js";
+import * as printedKeys from "./barcodeKeys.js";
+import { legacyCard } from "./testSupport/printedLicense.js";
 
 let text, gif;
 beforeAll(async () => {
@@ -389,5 +391,23 @@ it("never offers front comparison when a California card lacks a required signat
   fireEvent.click(screen.getByText("Check barcode"));
   expect((await screen.findByRole("alert")).textContent).toContain("California DMV signature missing");
   expect(document.body.textContent).not.toMatch(/SAMPLE|Compare with front of card/);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("keeps a recovered state signature distinct from DMV confirmation and stops review on a mismatch", async () => {
+  const profile = printedKeys.recoveredKeys["636001"];
+  const { text: card, point } = legacyCard("636001", profile);
+  const view = render(<Check barcode={card} />);
+  fireEvent.click(screen.getByText("Check barcode"));
+  expect(await screen.findByText(/does not match the saved barcode key/)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/F987654321|Compare with paper/);
+  vi.spyOn(printedKeys, "recoveredKeys", "get").mockReturnValue({ "636001": { ...profile, point } });
+  view.rerender(<Check barcode={card} />);
+  fireEvent.click(screen.getByText("Check barcode"));
+  expect(await screen.findByText(/independently recovered New York/)).toBeTruthy();
+  expect(screen.getByText("Issuer authority unconfirmed")).toBeTruthy();
+  expect(screen.getByText("F987654321")).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Compare with paper" })).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/Issuer recognized|License status valid/);
   expect(fetch).not.toHaveBeenCalled();
 });

@@ -180,6 +180,41 @@ card number. Compare expiration with the Pacific calendar date. Check the
 [California revocation partition](TRUSTED_ISSUERS.md#w3c-credential-status)
 separately. An unsigned issue date cannot prove when a card was issued.
 
+### Printed license signatures
+
+[The verifier](../frontend/src/vc/printedSignature.js) checks one signature
+format per card. It preserves the directory, field order, delimiters and
+spacing. Duplicate elements, mixed proofs and invalid signatures stop review.
+
+| State | Issuer number | Signature element |
+| --- | --- | --- |
+| New York | 636001 | ZN/ZNB |
+| Virginia | 636000 | ZV/ZVA |
+| North Carolina | 636004 | ZN/ZND |
+
+Select the key by issuer number and element. DAJ describes the cardholder’s
+address. All three profiles use P-256 with SHA-256. Decode
+the Ascii85 value as a DER integer pair. Hash the original barcode bytes
+with that value replaced by the same number of ASCII zeros. Only this
+signed path accepts a two-entry directory with both offsets ten bytes
+short. A two-digit Virginia court restriction code can also occupy ZVA.
+
+For [AAMVA 2026](https://aamva.org/getmedia/feab821e-baa5-4524-b865-3eb172b51acd/2026-DLID-Card-Design-Standard.pdf)
+version 12, follow B.6.2.1–2. Require the 80-character SIG in DL or ID.
+Decode Ascii85 as two 32-byte unsigned integers. The longer DER example
+in D.13 conflicts with the fixed-width rule and is unsupported. Replace
+SIG's value with 80 ASCII zeros and encode the resulting string as UTF-8
+for P-256/SHA-256 verification.
+
+Without SCV, include every element. With SCV, require a complete,
+nonoverlapping declaration for all other fields across every subfile.
+Always cover SIG and SCV. Omit each excluded element and its following
+delimiter from the signed input. Preserve subfile headers and directory
+lengths. Show excluded values separately after verification. Only signed
+front fields enter OCR review. See [barcode keys and certificates](TRUSTED_ISSUERS.md#printed-license-signatures).
+
+### Unsigned license comparison
+
 For a well-formed DL or ID without a signature or a signature requirement, [the parser](../frontend/src/vc/aamva.js)
 selects nonempty fields commonly printed on the front. The session holds them
 as untrusted barcode values. Supplying a separate front starts the same local

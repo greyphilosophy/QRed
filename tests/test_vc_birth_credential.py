@@ -666,3 +666,53 @@ def test_status_lists_restore_offline_without_a_request_for_the_scanned_credenti
         guard.assert_quiet()
     finally:
         context.close()
+
+
+def test_aamva_signed_barcode_uses_local_certificates_and_reviews_only_signed_front_fields(offline_page):
+    page = offline_page
+    page.clock.set_fixed_time(datetime(2026, 12, 15, tzinfo=timezone.utc))
+    fixture = json.loads(fixture_path("w3c-pdf417", "aamva12.json").read_text())
+    certs = [{"name": name + ".der", "mimeType": "application/pkix-cert",
+              "buffer": base64.b64decode(fixture[name])} for name in ("root", "signer")]
+
+    def check(symbol):
+        result = _open_file(page, {"name": "test.png", "mimeType": "image/png",
+                                   "buffer": base64.b64decode(fixture[symbol])})
+        expect(result).to_contain_text("AAMVA signature unchecked", timeout=20000)
+        expect(result).not_to_contain_text("JOHN")
+        result.get_by_label("Check with two public certificates").set_input_files(certs)
+        return result
+
+    altered = check("altered")
+    expect(altered).to_contain_text("Certificate or signature check failed")
+    expect(altered).not_to_contain_text("SMYTH")
+    expect(altered.get_by_label("Paper document to compare")).to_have_count(0)
+    _finish(page)
+    result = check("original")
+    expect(result).to_contain_text("Issuer authority unconfirmed")
+    expect(result).to_contain_text("You supplied the root and signer")
+    expect(result).to_contain_text("Individual license revocation status unavailable")
+    expect(result).to_contain_text("4 of 5 license fields are signed")
+    result.get_by_text("Outside signature coverage (1)").click()
+    expect(result).to_contain_text("Document discriminator (DCF)")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    def compare(number):
+        front = Image.new("RGB", (850, 480), "white")
+        draw = ImageDraw.Draw(front)
+        font = ImageFont.truetype("DejaVuSans.ttf", 32)
+        for index, line in enumerate(["Given name: JOHN", "Family name: SMITH",
+                                      "Licence number: " + number, "Document discriminator: EDIT"]):
+            draw.text((40, 30 + index * 100), line, fill="black", font=font)
+        image = io.BytesIO()
+        front.save(image, format="PNG")
+        result.get_by_label("Paper document to compare").set_input_files({
+            "name": "front.png", "mimeType": "image/png", "buffer": image.getvalue()})
+
+    compare("F987654321")
+    expect(result.locator(".birth-progress")).to_contain_text("3 of 3 fields matched by OCR", timeout=30000)
+    compare("F987654322")
+    expect(result.locator(".review-reading mark")).to_have_text(["1", "2"], timeout=30000)
+    _finish(page)
+    assert not page.evaluate("""() => Object.values(localStorage).some(value =>
+        value.includes('F987654321') || value.includes('US-XX'))""")
