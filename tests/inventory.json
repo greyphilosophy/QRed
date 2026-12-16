@@ -478,7 +478,7 @@
     "docs/PHYSICAL_PRINT_BENCHMARK.md": {"features":["camera","ocr","qr","verification","watermark"],"levels":["acceptance","physical"],"resources":["physical-equipment"]},
     "frontend/scripts/contentAwareWatermark/probe.mjs": {"features":["pdf","performance","qr","verification","watermark"],"levels":["integration","performance"],"resources":["node","pdf-raster"]},
     "frontend/scripts/createAttestationKey.test.js": {"features":["authentication","tooling"],"levels":["unit"],"resources":["node"]},
-    "frontend/scripts/offlineRelease.test.js": {"features":["deployment","offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
+    "frontend/scripts/offlineRelease.test.js": {"features":["deployment","offline","security","tooling","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/updateCrl.test.js": {"features":["offline","security","tooling","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/updateDotGov.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/updateFdic.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},

@@ -4,6 +4,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inventoryBuild } from "../../tools/ci/build-asset-inventory.mjs";
+import { registryConfig } from "../src/registry/config.js";
+import { authenticateRegistry } from "../src/registry/protocol.js";
+import { LIST_PATH } from "../src/registry/transport.js";
 import { publicRegistryPaths, registryIndex } from "./publicRegistries.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -20,7 +23,7 @@ export function verifyIndex(build, commit, sourceRoot) {
   return index;
 }
 
-export async function packageOfflineRelease(build, destination, commit) {
+export async function packageOfflineRelease(build, destination, commit, config = registryConfig) {
   const index = verifyIndex(build, commit);
   const { files } = await inventoryBuild(build);
   const pages = files.map(file => file.path).filter(path => !["_worker.js", "_routes.json", "_redirects", "_headers"].includes(path));
@@ -29,6 +32,12 @@ export async function packageOfflineRelease(build, destination, commit) {
   }
   const registry = [indexPath, ...publicRegistryPaths, "security.html", "legal.css"];
   const allowed = new Set([...registry, "registry/account-issuers.json"]);
+  if (config !== null) {
+    const issuerList = LIST_PATH.slice(1);
+    assert(pages.includes(issuerList), "Missing configured issuer list");
+    await authenticateRegistry(read(build, issuerList), config);
+    allowed.add(issuerList);
+  }
   assert(pages.every(path => !path.startsWith("registry/") || allowed.has(path)), "Unexpected registry file");
   mkdirSync(destination, { recursive: true });
   writeFileSync(join(destination, "qred-registry.json"), index);

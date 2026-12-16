@@ -76,7 +76,13 @@ use the public resolver directly and need no QRed service or signing key.
 
 For an independent deployment, configure an authority and stage its signed
 snapshot using the [administrator guide](REGISTRY_ADMIN.md#publish-and-maintain-the-list).
-Both builds copy the supplied file to `/registry/issuers.jws`. After deployment, check
+Both builds copy the supplied file to `/registry/issuers.jws`. With a configured
+authority, the offline packager requires this file and checks its signature,
+authority and minimum version against the deployment configuration. Only
+the app archive includes the signed list. The shared registry index and
+source archive stay the same. The public configuration rejects the file.
+
+After deployment, check
 that an anonymous GET returns the exact exported bytes with status 200,
 `Content-Type: application/jose` and `Cache-Control: no-store`. Check that a
 fresh browser caches the authenticated version at startup. Existing
