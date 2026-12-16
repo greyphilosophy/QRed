@@ -44,7 +44,7 @@ function RevocationLists() {
     <p>These lists cover document signer certificates only. They cannot establish whether an individual license is valid.</p>
     <p>QRed blocks listed certificates even after an update is due. Otherwise, a missing or out-of-date list leaves revocation status unknown.</p>
     {lists.map(list => <p className="qred-directory-dates" key={list.issuerSha256}>
-      <strong><bdi>{list.issuer}</bdi></strong><br />
+      <strong><bdi>{list.issuer}</bdi></strong> · {list.province}<br />
       Root SHA-256 <code>{list.issuerSha256.slice(0, 12)}…</code> · List {list.number}<br />
       Published <UtcDate value={list.thisUpdate} /><br />
       Next update due <UtcDate value={list.nextUpdate} /><br />

@@ -21,12 +21,16 @@ const publications = new Map([
     "https://ws.drives.ga.gov/WebServices/NA/GSP/certificate/revocation/revocations.crl"],
   ["df00a6e5292b5bd0975f6b08026f94e8399be13bb302a21255071b6127711209",
     "https://ws.drives.ga.gov/WebServices/NA/GSp/crl/crl/revocations/91c5e8d55ef74536901c66f95d73e107.crl"],
+  ["25bd462a463b6fe838fbcb1a214c74081e6e858f06cd18f4a8cff93605315234",
+    "http://d175gcg0zc28ti.cloudfront.net/crl/9d5172ff-fa06-42b3-8f74-26938f7dab4c.crl"],
   ["d0f9f9ac7ec847c245b5d7ba106c31dd727b31c8c5e658a153bde83af5c347cf",
     "https://cars.dojmt.gov/gwpub/MobileCredential/Certificates/Revocations/32596dd2d20f483c974a38ca107d543e.crl"],
   ["c7878ed308233358da7055768a0c20a9dafeda0856eb88c330d2b6658460bce3",
     "https://services.mvd.newmexico.gov/services/external/crl/getList/dae1a7ad12ff4b4ab00880244876d90f.crl"],
   ["0d3985a06928690e240320838ea1d3b8bac183888254cc9fe25671c8f9ab4760",
     "https://mdlcrl.dps.ohio.gov/crl/5fcbfff2-7ac0-48c0-ac96-ff2775ed2b44.crl"],
+  ["ded9020bea46090c7540724a69fbb50e814d5ea45333dfe1a78a3cd2a7f27270",
+    "http://mdl-iaca-colwr.s3.us-gov-east-1.amazonaws.com/crl/028e1db0-61ad-4c87-8592-a45144d58398.crl"],
 ]);
 
 function check(ok, reason) {
@@ -45,14 +49,17 @@ function authorities() {
   const additions = parseJson(read("../state-mdl/authorities.json")).filter(row => row.certificate)
     .map(row => Buffer.from(row.certificate, "base64"));
   const roots = [...originals, ...additions].map(data => new X509Certificate(data));
-  return Array.from(publications, ([issuerSha256, source]) => {
+  return Array.from(publications, ([issuerSha256, publication]) => {
     const root = roots.find(candidate => sha256(candidate.raw) === issuerSha256);
     check(root?.ca && root.checkIssued(root) && root.verify(root.publicKey), "missing pinned authority");
     const cert = parse(root.raw, Certificate);
     const extension = oid => cert.extensions.find(ext => ext.extnID === oid)?.parsedValue;
     const points = extension("2.5.29.31").distributionPoints;
-    check(points.length === 1 && points[0].distributionPoint[0].value === source &&
+    check(points.length === 1 && points[0].distributionPoint.length === 1 &&
+      points[0].distributionPoint[0].type === 6 && points[0].distributionPoint[0].value === publication &&
       (extension("2.5.29.15").valueBlock.valueHexView[0] & 2), "authority scope");
+    const source = publication.replace(/^http:/, "https:");
+    check(source.startsWith("https://"), "HTTPS distribution");
     const key = extension("2.5.29.14").valueBlock.valueHexView;
     const issuerId = "x509_aki:" + Buffer.from(key).toString("base64url");
     const subject = oid => cert.subject.typesAndValues.find(field => field.type === oid)?.value.valueBlock.value;

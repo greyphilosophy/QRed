@@ -158,11 +158,14 @@ it("blocks a revoked signer even when its saved CRL is expired", async () => {
 });
 
 it("pins the independently published public keys to the intended issuer and field", () => {
-  for (const [iin, state, field, hash] of [
+  const reviewed = [
     ["636000", "VA", "ZVA", "0022a57ed45e11986181133e390ffad1c709b184a35f47ef6aeefcec6b74c73c"],
     ["636001", "NY", "ZNB", "d9c002e341d5a8b68544c35634763ed70567c533080ee7936438ad5b7379d459"],
     ["636004", "NC", "ZND", "88370ec6e02e2f398b84c0ed622ba73910de81341ffb4062c362eb831a54d333"],
-  ]) {
+  ];
+  // A locally recovered point must never silently expand the published verifier set.
+  expect(Object.keys(published.recoveredKeys).sort()).toEqual(reviewed.map(([iin]) => iin));
+  for (const [iin, state, field, hash] of reviewed) {
     const key = published.recoveredKeys[iin];
     expect(key).toMatchObject({ state, field });
     expect(createHash("sha256").update(Buffer.from(key.point, "hex")).digest("hex")).toBe(hash);

@@ -23,9 +23,25 @@ it("reconstructs every stored index from signed bytes using only the reviewed CA
   try {
     const verified = await checkSnapshot(snapshot);
     expect(verified).toEqual(rows);
-    expect(verified.map(row => row.province)).toEqual(["US-CA", "US-CO", "US-GA", "US-GA", "US-MT", "US-NM", "US-OH"]);
+    expect(verified.map(row => row.province)).toEqual(["US-CA", "US-CO", "US-GA", "US-GA", "US-HI", "US-MT", "US-NM", "US-OH", "US-PR"]);
     expect(new Set(verified.map(row => row.issuerSha256)).size).toBe(rows.length);
   } finally { vi.useRealTimers(); }
+});
+
+it.each(["US-HI", "US-PR"])("pins %s to the exact published path over HTTPS and checks the signed bytes", async province => {
+  const row = rows.find(item => item.province === province);
+  const pem = originals.find(item => item.issuer_id === row.issuerId).certificates[0].data;
+  const root = new X509Certificate(pem);
+  const certificate = Certificate.fromBER(root.raw);
+  const point = certificate.extensions.find(ext => ext.extnID === "2.5.29.31").parsedValue.distributionPoints[0];
+  const original = point.distributionPoint[0].value;
+  expect(original).toMatch(/^http:\/\//);
+  expect(row.source).toBe(original.replace(/^http:/, "https:"));
+  expect(row.issuerSha256).toBe(createHash("sha256").update(root.raw).digest("hex"));
+  const bad = decode(row);
+  bad[bad.length - 1] ^= 1;
+  await expect(checkSnapshot(copy(rows.map(item => item === row ? { ...item, der: bad.toString("base64") } : item))))
+    .rejects.toThrow(/signature/);
 });
 
 it("rejects edited serials, substituted sources and tampering even with a recomputed digest", async () => {

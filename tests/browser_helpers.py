@@ -163,8 +163,8 @@ class OfflineNetworkGuard:
         self.context.set_offline(offline)
 
     def allow_resources(self):
-        self.context.set_offline(False)
         self.preparing = True
+        self.context.set_offline(False)
 
     def assert_quiet(self):
         assert self.attempts == [], "Unexpected network traffic: " + repr(self.attempts)
