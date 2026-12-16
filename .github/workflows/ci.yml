@@ -147,8 +147,16 @@ jobs:
           status=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:4177/$key")
           case "$status" in 403|404) ;; *) echo "Canary not blocked: $status"; exit 1 ;; esac
 
-      - name: Package the public verifier and external registries
+      - name: Package the public verifier and registries and validate the CycloneDX SBOM
         run: node frontend/scripts/offlineRelease.mjs
+      - name: Retain the unsigned SBOM for review
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned-sbom
+          path: test-artifacts/offline-release/qred-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Pass release files to the isolated signing job
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'greyphilosophy/QRed'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -517,7 +525,18 @@ jobs:
         with:
           name: unsigned-offline-build
           path: release
-      - name: Sign only the three expected files from this run
+      - name: Check the SBOM against the downloaded archive and release commit
+        working-directory: release
+        run: |
+          set -euo pipefail
+          digest=$(sha256sum qred-offline.tar.gz | cut -d ' ' -f 1)
+          jq -e --arg sha "$GITHUB_SHA" --arg digest "$digest" '
+            .bomFormat == "CycloneDX" and .specVersion == "1.5" and
+            .metadata.component.version == $sha and
+            .metadata.component.hashes == [{"alg":"SHA-256","content":$digest}] and
+            (.components | length > 0)
+          ' qred-sbom.cdx.json
+      - name: Sign only the four expected files from this run
         id: sign
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
@@ -525,6 +544,7 @@ jobs:
             release/qred-offline.tar.gz
             release/qred-registries.tar.gz
             release/qred-registry.json
+            release/qred-sbom.cdx.json
           create-storage-record: false
       - name: Check the detached signature against the release commit and reject changed bytes
         env:
@@ -540,15 +560,17 @@ jobs:
               --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners \
               --bundle release/qred.sigstore.json --custom-trusted-root "$RUNNER_TEMP/trusted_root.jsonl"
           }
-          for file in qred-offline.tar.gz qred-registries.tar.gz qred-registry.json; do
+          for file in qred-offline.tar.gz qred-registries.tar.gz qred-registry.json qred-sbom.cdx.json; do
             verify_release_file "release/$file"
           done
-          cp release/qred-registry.json "$RUNNER_TEMP/qred-registry.json"
-          printf ' ' >> "$RUNNER_TEMP/qred-registry.json"
-          if verify_release_file "$RUNNER_TEMP/qred-registry.json"; then
-            echo "Changed index passed verification"
-            exit 1
-          fi
+          for file in qred-registry.json qred-sbom.cdx.json; do
+            cp "release/$file" "$RUNNER_TEMP/$file"
+            printf ' ' >> "$RUNNER_TEMP/$file"
+            if verify_release_file "$RUNNER_TEMP/$file"; then
+              echo "Changed $file passed verification"
+              exit 1
+            fi
+          done
       - name: Keep the offline files and detached signature together
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -557,6 +579,7 @@ jobs:
             release/qred-offline.tar.gz
             release/qred-registries.tar.gz
             release/qred-registry.json
+            release/qred-sbom.cdx.json
             release/qred.sigstore.json
           if-no-files-found: error
           compression-level: 0

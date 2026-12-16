@@ -13,19 +13,22 @@ The build outputs static assets to `frontend/build/` and bundles the Worker into
 The [CI workflow](../.github/workflows/ci.yml) builds the static verifier and
 [offline registry index](TRUSTED_ISSUERS.md#offline-registry-index) from the
 same checkout. On successful pushes to the original repository’s `main`,
-a separate GitHub-hosted job signs three files using
+a separate GitHub-hosted job signs four files using
 [GitHub artifact attestations](https://github.com/actions/attest).
 That job runs no repository code and holds no long-lived QRed secret.
-It verifies each subject and rejects a deliberately changed index before
-publishing the **signed-offline-release** Actions artifact. The unsigned
-intermediate artifact and local builds have no release signature.
+It checks the software bill of materials (SBOM) against the commit and archive
+digest, verifies each signature subject and rejects altered copies of the index
+and SBOM before publishing the **signed-offline-release** Actions artifact.
+Pull requests and manual CI runs provide **unsigned-sbom** for review.
+The intermediate artifact and local builds have no release signature.
 
 | File | Purpose |
 | --- | --- |
 | `qred-registry.json` | Index identical to **Save registry index** in this build |
 | `qred-registries.tar.gz` | Source files, metadata, index and attribution |
 | `qred-offline.tar.gz` | Static app including the service worker, sources and notices. No account backend or Cloudflare Worker. |
-| `qred.sigstore.json` | Detached signature bundle covering all three files |
+| `qred-sbom.cdx.json` | [CycloneDX inventory](#release-sbom) of the offline verifier and its dependencies |
+| `qred.sigstore.json` | Detached signature bundle covering all four files |
 
 1. On an independently trusted system, select an approved full commit ID
    and retain it separately. Download the matching CI artifact. Extract the
@@ -36,7 +39,7 @@ intermediate artifact and local builds have no release signature.
    Run `gh attestation trusted-root > trusted_root.jsonl` in a protected
    location. Keep the trusted CLI, roots and approved revision outside the
    downloaded package.
-3. Run this Bash check in the directory with the four files. Set
+3. Run this Bash check in the directory with the five files. Set
    `APPROVED_COMMIT` and `TRUSTED_ROOT` from the trusted record. Stop on
    any failure. To check the copy in an installed app, replace the local
    `qred-registry.json` in this test with the saved index from that copy.
@@ -44,7 +47,7 @@ intermediate artifact and local builds have no release signature.
 ```bash
 set -euo pipefail
 [[ "${APPROVED_COMMIT:?}" =~ ^[a-f0-9]{40}$ ]]
-for file in qred-registry.json qred-registries.tar.gz qred-offline.tar.gz; do
+for file in qred-registry.json qred-registries.tar.gz qred-offline.tar.gz qred-sbom.cdx.json; do
   gh attestation verify "$file" --repo greyphilosophy/QRed \
     --signer-workflow greyphilosophy/QRed/.github/workflows/ci.yml \
     --source-ref refs/heads/main --source-digest "$APPROVED_COMMIT" \
@@ -66,6 +69,37 @@ browser on a compromised device. For higher assurance, check the files from
 an independent trusted device and install onto administrator-controlled
 read-only storage. Keep the browser and operating system under separate
 integrity controls.
+
+### Release SBOM
+
+CI generates a [CycloneDX 1.5 JSON](https://cyclonedx.org/docs/1.5/json/)
+inventory after packaging. The application version is the full commit ID.
+Its SHA-256 identifies the exact `qred-offline.tar.gz`. Import the verified
+JSON into a CycloneDX reader to inspect components and dependency relationships.
+
+The generator matches browser and web worker build reports to the frontend
+lockfile. It adds [reviewed copied assets and embedded OCR packages](THIRD_PARTY_NOTICES.md)
+and checks the Go WebAssembly and JavaScript files against their pinned hashes.
+Package hashes identify upstream npm archives where available. Separate
+`qred:patch-sha256` properties identify QRed patches. The SBOM marks coverage
+as incomplete because prebuilt components can contain unidentified code.
+It excludes the server-side Worker and build-only tools. The registry index
+accounts for public data. A valid SBOM does not establish vulnerability
+or license status.
+
+To reproduce the unsigned files from a clean checkout, use the repository's
+Node version and GNU tar. Run these commands at the repository root.
+
+```bash
+export GITHUB_SHA="$(git rev-parse HEAD)"
+(cd frontend && npm ci && QRED_BUNDLE_EVIDENCE=1 npm run build)
+node frontend/scripts/offlineRelease.mjs
+```
+
+Find the files in `test-artifacts/offline-release/`. Each SBOM has a fresh
+timestamp and serial number. If the schema, build evidence or dependency
+graph check fails, rebuild from the same revision and review component changes
+before signing.
 
 ## W3C status mirrors
 

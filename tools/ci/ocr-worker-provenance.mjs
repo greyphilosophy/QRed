@@ -154,6 +154,20 @@ async function verifyArchivedNotices(archive, integrity, label, notice, source) 
   return files.length;
 }
 
+export function verifyWorkerDependencies(modules, notice, workerDependencies) {
+  const names = new Set(modules.map(row => row.package).filter(Boolean));
+  names.add("webpack");
+  assert.deepEqual(new Set(Object.keys(workerDependencies)), names, "Review OCR worker SBOM entries");
+  for (const [name, version] of Object.entries(workerDependencies)) {
+    if (name === "regenerator-runtime") {
+      assert(modules.some(row => row.package === name && row.exactInstalledMatches.some(m => m.version === version)),
+        "Review worker version: " + name);
+    } else {
+      assert(notice.includes("========== " + name + " " + version + " =========="), "Review worker version: " + name);
+    }
+  }
+}
+
 export async function verifyObservedWorkerNotices(frontend, report, archiveDir) {
   assert.equal(report.npmArchiveVerified, true);
   assertReviewedWorkerModules(report.modules);
@@ -180,6 +194,9 @@ export async function verifyObservedWorkerNotices(frontend, report, archiveDir) 
     "webpack 5.98.0", notice);
   checked.push({ name: "idb-keyval", version: "6.2.1", rootNoticeFiles: idb, sourceMatched: true },
     { name: "webpack", version: "5.98.0", rootNoticeFiles: webpack, versionBasis: "upstream release lock" });
+  const manifest = JSON.parse(await readFile(join(frontend, "scripts/reviewedComponentNotices.json"), "utf8"));
+  const { workerDependencies } = manifest.packages.find(p => p.name === "tesseract.js");
+  verifyWorkerDependencies(report.modules, notice, workerDependencies);
   return checked;
 }
 

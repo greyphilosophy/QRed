@@ -142,7 +142,9 @@ notices, correction and deletion procedures, equitable paper access and
 lawful limits on remote recall require further work by issuers and relying parties.
 
 [Attachment B, Policies rows 2–12](https://edge.growthzonecms.com/sites/2304/2026/12/Attachment-B_Security-Requirements-Copy.xlsx)
-covers issuance platform controls. The following remain deployment gaps.
+covers issuance platform controls. Each signed offline verifier release
+includes an automatically generated [CycloneDX SBOM](DEPLOYMENT.md#release-sbom).
+Its scope is the downloadable app. The following remain deployment gaps.
 
 - Define identity proofing under jurisdiction policy. Integrate non-exportable
   keys in FIPS 140-3 Level 3 hardware and hardware-backed administrator login.
@@ -150,7 +152,8 @@ covers issuance platform controls. The following remain deployment gaps.
 - Retain encrypted, immutable, non-linkable audit metadata. Restrict SIEM
   inputs in line with relying-party policy. Preserve the absence of private
   verification telemetry. Establish breach reporting deadlines and escalation.
-- Supply complete SBOMs, recurring vulnerability scans, cloud configuration
+- Complete coverage of embedded code and inventory the deployed infrastructure.
+  Provide recurring vulnerability scans, cloud configuration
   monitoring, immutable backups, annual adversarial exercises and independent
   penetration tests. Plan a versioned post-quantum transition with measured
   QR capacity, device costs and downgrade protections. Current P-256

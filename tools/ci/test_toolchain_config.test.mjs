@@ -67,6 +67,23 @@ test("repository runtimes are pinned and normal CI uses those same files", () =>
   assert.equal(new Set(requirements.map(line => line.split("==")[0].toLowerCase())).size, requirements.length);
 });
 
+test("offline signing, verification, downloads and recipient instructions cover the same files", () => {
+  const workflow = read(".github/workflows/ci.yml");
+  const [build, signing] = workflow.split("\n  sign-offline-release:\n");
+  assert.match(build, /run: node frontend\/scripts\/offlineRelease\.mjs/);
+  assert.match(build, /path: test-artifacts\/offline-release\/qred-sbom\.cdx\.json/);
+  assert.doesNotMatch(signing, /actions\/checkout|npm (?:ci|run)/);
+  const expected = ["qred-offline.tar.gz", "qred-registries.tar.gz", "qred-registry.json", "qred-sbom.cdx.json"];
+  const paths = block => [...block.matchAll(/^ +release\/(\S+)$/gm)].map(m => m[1]).sort();
+  const [attest, upload] = signing.split("name: signed-offline-release");
+  assert.deepEqual(paths(attest), expected);
+  assert.deepEqual(paths(upload), [...expected, "qred.sigstore.json"]);
+  const subjects = text => text.match(/for file in ([^;]+); do/)[1].split(" ").sort();
+  assert.deepEqual(subjects(attest), expected);
+  assert.deepEqual(subjects(read("docs/DEPLOYMENT.md")), expected);
+  assert.match(attest, /for file in qred-registry\.json qred-sbom\.cdx\.json; do/);
+});
+
 test("advisory and license workflows cover relevant changes on PRs and main", () => {
   const expected = {
     "dependency-audit.yml": ["package.json", "package-lock.json", "frontend/package.json", "frontend/package-lock.json", "frontend/vite.config.js", "tools/ci/npm-audit-report.mjs", ".node-version"],
