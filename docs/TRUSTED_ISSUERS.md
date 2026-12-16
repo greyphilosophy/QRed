@@ -552,10 +552,56 @@ and review time, the exact credential type, and a currently valid credential.
 A retired key can verify a historical signature. The proof time comes
 from the signer and provides no independent timestamp. Suspension, key
 revocation and issuer revocation all withhold current authorization.
-**Individual credential status remains unavailable**, even for an
-authorized issuer. A verified signature still opens independent printed
+Check [individual status](#w3c-credential-status) separately. A verified signature still opens independent printed
 field comparison, including possible differences and uncertain OCR readings.
 The issuer list has no effect on QRed-native seals or account trust.
+
+## W3C credential status
+
+The main app checks a subset of [Bitstring Status List v1.0](https://www.w3.org/TR/vc-bitstring-status-list/).
+[Save a list](USER_GUIDE.md#check-individual-credential-status) before scanning.
+A signed list states what the signing key reported at a given time. It
+cannot establish the issuer’s identity, legal authority or a live result.
+
+- Birth certificates and generic text credentials accept one
+  `BitstringStatusListEntry` or an array with one entry per supported purpose.
+  Use one-bit entries, exact HTTPS list identifiers, decimal string indexes
+  and `revocation`, `suspension` or `refresh`. Unsupported shapes stop review.
+- The W3C license reader also supports the barcode draft's
+  [terse entry](https://www.w3.org/TR/vc-barcodes/). For each purpose it uses
+  `base/purpose/floor(index / 131072)` and the remainder within a 131,072-bit
+  list. Other partition sizes need a separate agreement.
+- Supply a JSON `BitstringStatusListCredential` with only the Credentials v2
+  context in an array, a list `id`, string issuer, one `BitstringStatusList`
+  subject and one P-256 `ecdsa-rdfc-2019` assertion. Use UTC dates.
+  A `did:key` verification method carries its key. For a supported web or
+  cheqd DID method, use the mirror's pinned key or import a JSON object
+  with `credential` (the signed list) and `publicKeyMultibase` (its public key).
+  This key can check the list only. It never supplies a missing document key.
+- Authenticate the list on import and restore. Match the **same full public
+  key and issuer** as the independently verified document, list ID and purpose.
+  Delegated list signers and rotated keys require a separate policy.
+  Decode unpadded multibase base64url and one bounded gzip stream. Require
+  16 KiB through 1 MiB expanded and count from the most significant bit.
+  An out-of-range index cannot produce a clear result.
+- Order versions by signed proof creation time, or `validFrom` if absent.
+  Observe both validity boundaries. QRed limits offline evidence to 24 hours
+  from the signed version time or a shorter signed `ttl` in milliseconds.
+  Reimport cannot extend this window. A list older than the credential proof
+  cannot establish its status. Check the device clock.
+- Updates preserve length and purpose. Reject rollback, conflicting versions
+  and clearing any revocation or refresh bit. Suspension can be lifted.
+  If a newer authenticated version exceeds available space, reserve a small
+  checkpoint to withhold the superseded copy until that version or later fits.
+  Clearing browser data or forgetting a list removes local rollback history.
+  Local tampering or an incorrect clock can defeat freshness checks.
+
+The standard app uses Web Locks and `qred.w3c.status.v1` in local storage.
+Allow at most 32 signed lists, 256 KiB per input and 2,097,152 characters total
+including metadata. These public copies stay outside the shared registry
+archive. Restricted sessions do not use them. [Configured mirrors](DEPLOYMENT.md#w3c-status-mirrors)
+update independently of presentations. The verifier never follows a URL
+from a credential or a list and never stores scan indexes.
 
 ## Threat model and residual risks
 

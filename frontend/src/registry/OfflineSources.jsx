@@ -1,3 +1,4 @@
+import { StatusSources } from "./StatusSources.jsx";
 import { downloadJson } from "../restricted/download.js";
 import { MobileTrustInfo } from "../mdoc/MobileTrustInfo.jsx";
 import { stateAuthorities, trustRelease } from "../mdoc/mobileTrustData.js";
@@ -74,6 +75,7 @@ export function OfflineSources() {
     <p>These checks use the copy in this app. Dates are in UTC. The linked files may be newer than your offline copy.</p>
     <div className="qred-about-details">
       <RegistryIndex />
+      <StatusSources />
       <Source title="Offline issuer list for mobile licenses" links={[
         ["/registry/universal-verify/trust-list.json", "Issuer list (JSON)"],
         ["/registry/universal-verify/release.json", "Release and digest"],

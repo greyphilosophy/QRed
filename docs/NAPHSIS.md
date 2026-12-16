@@ -64,7 +64,9 @@ flowchart TD
   Paper["Optional separate page"] --> OCR
   Mdoc -->|Disclosed printable fields| Compare
   Mdoc --> Review
-  Status["Future cached status lists"] -.-> Review
+  Status["Signed status lists"] --> Check["Check signed index locally"]
+  Proof --> Check
+  Check --> Review
 ```
 
 ## Credential interoperability
@@ -79,14 +81,7 @@ describe the target profile and operational recommendations.
 | Data and transport (C pp. 1–5, D pp. 1–4) | The [reader](ARCHITECTURE.md#birth-certificate-qr) checks VC Data Model v2 contexts and a pinned vital-records vocabulary subset using VC1-R, Base45 and CBOR-LD registry 1. It reads that signed payload from QR or PDF417 using the camera, images and single-page PDFs. Support for the [W3C license PDF417 profile](ARCHITECTURE.md#w3c-pdf417-barcodes) is separate. Remaining gaps include biometric payloads, the full 24-field model and deceased/amended indicators. NAPHSIS would need to host its vocabulary, downloadable verifier and issuance barcode software. D recommends a `.us` verifier site, distinct from jurisdictional `.gov` identifiers. |
 | Proof and disclosure (C pp. 5–8) | The reader checks one P-256 `ecdsa-rdfc-2019` assertion. The registry authority signs snapshots separately using ML-DSA-65 or legacy ES256. Neither implements selective disclosure. C p. 6 names `ecdsa-sd-2023` and SD-JWT, while its p. 8 table says `ecdsa-rdfc-2023`. Resolve this discrepancy with NAPHSIS before selecting a profile. [W3C §3.6](https://www.w3.org/TR/vc-di-ecdsa/#ecdsa-sd-2023) describes `ecdsa-sd-2023`. |
 | Lifecycle and wallets (C pp. 2–5, D p. 1) | No wallet is required to read paper. VCALM, OAuth-protected lifecycle APIs, OpenID4VCI, general OpenID4VP requests, multi-wallet interoperability testing and system-to-system verification APIs remain outside the reader. |
-| Recalls (C p. 7, D pp. 1–2) | Individual status is unavailable. The profile rejects unsupported `credentialStatus` extensions. Suspending an issuer cannot establish that an individual record was voided or amended. QRed cannot implement D's three outcomes, including notice of a newer version, without authenticated jurisdictional evidence. |
-
-A future [W3C Bitstring Status List](https://www.w3.org/TR/vc-bitstring-status-list/)
-adapter should synchronize approved, shared lists independently of presentations.
-Authenticate each list's issuer, purpose, validity and version, bound decompression
-and check the index locally. Missing or stale evidence must remain explicit.
-Jurisdictions would need a separate agreed signal for amendments and recalls.
-A credential-supplied URL must never select a status list destination.
+| Recalls (C p. 7, D pp. 1–2) | [Cached W3C lists](TRUSTED_ISSUERS.md#w3c-credential-status) support individual revocation, suspension and notice of a newer version. The jurisdiction must publish compatible signed lists and agree how its amendments and recalls map to each purpose. Missing or stale evidence leaves status unknown. A refresh alone does not revoke the original. |
 
 ### Can the printed barcode include a biometric image?
 

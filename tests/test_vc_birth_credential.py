@@ -586,3 +586,73 @@ def test_repeated_names_follow_the_birth_certificate_sections_offline(offline_pa
     result = _signed_credential(page, paper)
     for field, status in [("name", "match"), ("parent0", "match"), ("parent1", "different")]:
         expect(result.locator(f".birth-field[data-field={field}]")).to_have_attribute("data-status", status, timeout=30000)
+
+
+def test_status_lists_restore_offline_without_a_request_for_the_scanned_credential(browser):
+    fixture = json.loads(subprocess.run(["node", "--input-type=module", "-e", """
+        import QRCode from "qrcode";
+        import { barcode, disposableKey } from "./src/vc/testSupport/barcode.js";
+        import { certificate, signedList, statusEntry } from "./src/vc/testSupport/status.js";
+        const signer = disposableKey(), purposes = ["revocation", "suspension", "refresh"];
+        const bytes = new Uint8Array(16384);
+        bytes[1] = 128;
+        const lists = await Promise.all(purposes.map(p => signedList(signer, p, { bytes })));
+        const signed = await certificate(signer, purposes.map(p => statusEntry(p)));
+        const png = async () => (await QRCode.toBuffer([{ data: await barcode(signed), mode: "alphanumeric" }],
+          { errorCorrectionLevel: "L", scale: 5 })).toString("base64");
+        const original = await png();
+        signed.credentialStatus[0].statusListIndex = "9";
+        console.log(JSON.stringify({ lists, original, altered: await png() }));
+    """], cwd=ROOT / "frontend", stdout=subprocess.PIPE, check=True).stdout)
+    context = browser.new_context(service_workers="allow", viewport={"width": 390, "height": 844}, is_mobile=True)
+    try:
+        guard = OfflineNetworkGuard(context)
+        page = context.new_page()
+        page.goto(BASE_URL, wait_until="networkidle")
+        prepare_text_for_offline(page)
+        wait_for_offline_resources(page, photo=True)
+        page.get_by_role("button", name="QRed home").click()
+        guard.block()
+        page.get_by_role("button", name="About QRed").click()
+        sources = page.locator("details").filter(has_text="W3C credential status lists")
+        sources.locator("summary").click()
+        for i, item in enumerate(fixture["lists"], 1):
+            sources.get_by_label("Save a signed status list").set_input_files({
+                "name": "status.json", "mimeType": "application/json", "buffer": json.dumps(item).encode()})
+            expect(sources.get_by_role("button", name="Forget list")).to_have_count(i, timeout=10000)
+        guard.assert_quiet()
+        guard.allow_resources()
+        context.set_offline(True)
+        page.goto(BASE_URL, wait_until="networkidle")
+        guard.block()
+
+        def scan(key):
+            return _open_file(page, {"name": "test.png", "mimeType": "image/png",
+                                    "buffer": base64.b64decode(fixture[key])})
+
+        result = scan("original")
+        expect(result).to_contain_text("Credential revoked.", timeout=20000)
+        expect(result).to_contain_text("Credential suspended.")
+        expect(result).to_contain_text("Newer version issued.")
+        expect(result).to_contain_text("Issuer authority unconfirmed")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        expiry = datetime.fromisoformat(fixture["lists"][-1]["validUntil"])
+        page.clock.set_fixed_time(expiry)
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(result).to_contain_text("Revocation list out of date.")
+        expect(result).to_contain_text("Suspension list out of date.")
+        expect(result).to_contain_text("Update list out of date.")
+        expect(result).not_to_contain_text("Newer version issued.")
+        _finish(page)
+        result = scan("altered")
+        expect(result).to_contain_text("Signature check failed", timeout=20000)
+        expect(result).not_to_contain_text("Credential revoked.")
+        expect(result).not_to_contain_text("Avery Example")
+        _finish(page)
+        page.get_by_role("button", name="About QRed").click()
+        sources.locator("summary").click()
+        sources.get_by_role("button", name="Forget list").first.click()
+        expect(sources.get_by_role("button", name="Forget list")).to_have_count(2)
+        guard.assert_quiet()
+    finally:
+        context.close()

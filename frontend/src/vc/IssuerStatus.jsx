@@ -1,3 +1,4 @@
+import { CredentialStatus } from "./CredentialStatus.jsx";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DomainContext } from "../registry/DomainContext.jsx";
 import { registryConfig } from "../registry/config.js";
@@ -89,7 +90,7 @@ export function IssuerStatus({ result, onKeys }) {
       </p>}
       {(state === "expired" || reason === "excluded") && ["revoked", "suspended"].includes(issuerState) &&
         <p>Last listed authorization was {issuerState}.</p>}
-      <p>Individual credential · <span>Revocation status unavailable</span></p>
+      <CredentialStatus result={result} />
       {snapshot && <p className="issuer-update">Issuer list updated <time dateTime={snapshot.issuedAt}>
         {new Date(snapshot.issuedAt).toLocaleString()}</time> · {state === "stale" ? "saved copy" : state}</p>}
       {lastCheck != null && <p className="issuer-update">List checked <time dateTime={new Date(lastCheck).toISOString()}>
