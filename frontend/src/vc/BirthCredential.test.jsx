@@ -6,6 +6,10 @@ import { encode as base58 } from "base58-universal";
 import { contexts } from "@digitalbazaar/credentials-context";
 import { createCryptosuite } from "@digitalbazaar/ecdsa-xi-2023-cryptosuite";
 import barcodeContext from "./barcodesContext.json";
+import { CheqdEvidence } from "../external/CheqdSources.jsx";
+import { readAccreditation } from "../external/accreditation.js";
+import { lookupKeys, planLookup } from "../external/lookup.js";
+import { saveAccreditation, useAccreditations } from "../external/savedAccreditations.js";
 import { BirthCredential } from "./BirthCredential.jsx";
 import { useBirthCredential } from "./useBirthCredential.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
@@ -306,4 +310,74 @@ it("keeps a missing key unchecked offline and cancels its lookup when a new scan
   await act(async () => pending.resolve(Response.json(keys)));
   expect(document.body.textContent).not.toContain("AVERY");
   expect(screen.getByText("Issuer authority unconfirmed")).toBeTruthy();
+});
+
+it("rechecks the saved cheqd grant, P-256 issuer key and signed license locally before showing any attribution", async () => {
+  const { barcode, keys } = await signedLicense(cheqdId);
+  const iss = "did:cheqd:mainnet:55dbc8bf-fba3-4117-855c-1e0dc1d3bb47";
+  const address = iss + "/resources/71cc8d61-d769-44ca-a492-4128648b5058";
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const authentication = [{ id: iss + "#one", type: "JsonWebKey2020", controller: iss,
+    publicKeyJwk: publicKey.export({ format: "jwk" }) }];
+  const vc = { type: ["VerifiableCredential", "VerifiableAccreditationToAttest"], credentialSubject: {
+    name: "Example Clerk", accreditedFor: [{ schemaId: "https://example.org/birth", types: ["BirthCertificate"] }],
+  } };
+  const part = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const input = part({ alg: "EdDSA" }) + "." + part({ iss, vc, sub: cheqdId, nbf: 1700000000 });
+  const jwt = input + "." + sign(null, Buffer.from(input), privateKey).toString("base64url");
+  fetch.mockResolvedValueOnce(Response.json({ didDocument: { id: iss, authentication } }))
+    .mockResolvedValueOnce(new Response(jwt)).mockResolvedValueOnce(Response.json({ didDocument: keys }));
+  const grant = await readAccreditation(address);
+  const assertions = await lookupKeys(planLookup(cheqdId));
+  const storage = "qred.cheqd.accreditations.v1";
+  try {
+    await saveAccreditation(null, grant, "Example Registrar", assertions, new AbortController().signal);
+    fetch.mockClear();
+    const view = render(<Check barcode={barcode} />);
+    const check = async () => {
+      fireEvent.click(screen.getByText("Check barcode"));
+      fireEvent.click(await screen.findByText("Use saved cheqd key offline"));
+    };
+    await check();
+    await screen.findByText("AVERY");
+    await screen.findByText("Example Clerk");
+    expect(screen.getByText("Example Registrar")).toBeTruthy();
+    expect(screen.getByText(/This credential type is not listed/)).toBeTruthy();
+    expect(screen.getByText("Issuer authority unconfirmed")).toBeTruthy();
+    expect(screen.getByText(/matches a saved cheqd key/)).toBeTruthy();
+    view.rerender(<Check barcode={barcode.replace("AVERY", "AVERI")} />);
+    await check();
+    await screen.findByText(/Signature check failed/);
+    expect(document.body.textContent).not.toMatch(/AVERI|AVERY|Example Clerk|Example Registrar/);
+    view.unmount();
+    const scope = { source: { id: cheqdId + "#one", provider: "cheqd" }, credentialType: "BirthCertificate", now: Date.now() };
+    const evidence = render(<CheqdEvidence {...scope} created={grant.from} />);
+    await screen.findByText(/credential type and claimed signing date match/);
+    expect(screen.getByText(/Current authority and revocation status are unconfirmed/)).toBeTruthy();
+    evidence.rerender(<CheqdEvidence {...scope} created={grant.from - 1} />);
+    expect(screen.getByText(/signing date falls outside/)).toBeTruthy();
+    evidence.rerender(<CheqdEvidence {...scope} created={scope.now + 1000} />);
+    expect(screen.getByText(/signing date is in the future/)).toBeTruthy();
+    evidence.rerender(<CheqdEvidence {...scope} source={{ id: iss + "#one", provider: "cheqd" }} />);
+    expect(screen.queryByText("Example Clerk")).toBeNull();
+    evidence.unmount();
+    const raw = localStorage.getItem(storage);
+    expect(raw).not.toMatch(/AVERY|AVERI/);
+    const other = await signedLicense(cheqdId);
+    fetch.mockResolvedValueOnce(Response.json({ didDocument: other.keys }));
+    const [replacement] = await lookupKeys(planLookup(cheqdId));
+    fetch.mockClear();
+    localStorage.setItem(storage, raw.replace(assertions[0].publicKey, replacement.publicKey));
+    const corrupt = renderHook(useAccreditations);
+    await waitFor(() => expect(corrupt.result.current.damaged).toBe(true));
+    expect(corrupt.result.current.grants).toEqual([]);
+    corrupt.unmount();
+    localStorage.setItem(storage, raw.replace(jwt, jwt.slice(0, -2) + (jwt.endsWith("AA") ? "AQ" : "AA")));
+    const { result } = renderHook(useAccreditations);
+    await waitFor(() => expect(result.current.damaged).toBe(true));
+    expect(result.current.grants).toEqual([]);
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    localStorage.removeItem(storage);
+  }
 });

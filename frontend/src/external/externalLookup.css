@@ -17,7 +17,7 @@
 .external-lookup .lookup-source { color: #475569; font-size: .9rem; }
 .external-lookup .lookup-source strong { display: block; font-size: 1.05rem; color: #172033; }
 .external-lookup label { display: block; font-weight: 600; }
-.external-lookup input { width: 100%; min-height: 44px; padding: .5rem; box-sizing: border-box; border-radius: .45rem; border: 1px solid #94a3b8; font: inherit; font-size: 1rem; }
+.external-lookup input, .cheqd-manager select { width: 100%; min-height: 44px; padding: .5rem; box-sizing: border-box; border-radius: .45rem; border: 1px solid #94a3b8; font: inherit; font-size: 1rem; }
 .external-lookup .lookup-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .75rem; }
 .external-lookup .lookup-actions button, .external-lookup.declined button {
   margin: 0;
@@ -35,3 +35,8 @@
 .external-lookup .lookup-actions button:first-child { background: #1e4cbd; border-color: #1e4cbd; color: white; }
 .external-lookup .lookup-actions button:disabled { opacity: .55; cursor: default; }
 .external-lookup [role=alert] { color: #991b1b; font-weight: 600; }
+.cheqd-entry { margin: .85rem 0; padding-top: .7rem; border-top: 1px solid #b5c4d6; overflow-wrap: anywhere; }
+.cheqd-entry summary { cursor: pointer; color: #1e4778; }
+.cheqd-scope { margin: .6rem 0; font-size: .9rem; }
+.cheqd-manager .lookup-actions button { flex: 1 1 9rem; }
+.cheqd-manager h3 { margin-top: 1rem; }

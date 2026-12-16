@@ -98,16 +98,36 @@ with its reader, OCR adapter and renderer. Open tabs can reuse that code across
 deployments. Workers, fonts and models load separately. OCR starts on demand.
 
 [`frontend/vite.config.js`](../frontend/vite.config.js) lists each verifier’s scripts and styles in its HTML.
-`frontend/scripts/cacheVerifier.mjs` embeds their hashes and those of the public
-workers, signature module, OCR and PDF resources in `sw.js`. On installation
-or update the service worker reuses matching files, downloads missing or changed
-files and saves the launch pages together last. Ordinary launches skip this work.
+`frontend/scripts/cacheVerifier.mjs` adds subresource integrity to entry scripts,
+module preloads and style sheets before hashing launch HTML. It embeds hashes
+for the launch pages, manifest, dependencies, workers, signature module, OCR and
+PDF resources in `sw.js`. Updates reuse matching files, download missing or
+changed dependencies and save launch pages together last.
+
+The installed worker hashes each requested release file before returning a
+cached response. It rejects a mismatch with HTTP 503 and evicts that copy.
+A missing dependency uses a same-origin integrity-checked fetch. Launches are
+network-first to allow upgrades. They bypass the browser HTTP cache so an
+offline launch always checks the installed digest.
+An online launch can repair a missing launch page only with matching bytes.
+The worker never crawls the full cache on ordinary startup. The first page,
+service worker and browser remain trust assumptions. For a separate check
+see [offline release verification](DEPLOYMENT.md#verify-an-offline-release).
 The optional `verifier/prepareOfflineChecking.js` check can confirm or repair
 the cache. Documents and review state stay in memory.
 
 ### W3C issuer authorization
 
 Supported W3C barcode profiles share these checks. Individual credential status remains unknown.
+
+The public build sets `registryConfig` to `null`. No QRed list is distributed
+or restored. [cheqd accreditations](EXTERNAL_KEYS.md#cheqd-accreditations)
+use separate public records. `external/accreditation.js` verifies the signed
+grant. `external/savedAccreditations.js` restores the reviewer’s local choices.
+Both online and saved keys go through the same key selection and signature
+checks. Only a verified result can display the associated issuer claims.
+
+For an operator-configured list the following rules apply.
 
 - `registry/sync.js` [updates the signed list](TRUSTED_ISSUERS.md#synchronization-and-decisions)
   independently of scans, rechecks cached lists and prevents rollback.
@@ -237,7 +257,7 @@ A failed birth or license check cannot enter this path.
   QRed checks the map before CBOR-LD expansion. It rejects directives,
   remapped reserved terms, remote contexts and nested contexts.
 - The second credential type must resolve to a supported HTTPS identifier.
-  QRed retains the full identifier. The current issuer list uses short type
+  QRed retains the full identifier. The optional issuer list uses short type
   tokens, so it cannot authorize these additional types.
 - QRed imposes no separate count limit on text fields, vocabulary terms
   or entries in subject objects. The entire barcode must fit within 4,296

@@ -131,28 +131,31 @@ def _finish(page):
     expect(page.locator(".review-reading")).to_have_count(0)
 
 
-def test_release_sync_shows_an_unlisted_issuer_offline(browser):
-    # Exercise the shipped pin and public file. The fictional deployment overrides both.
-    token = (ROOT / "frontend/public/registry/issuers.jws").read_bytes()
+def test_public_build_ignores_previously_signed_qred_list_offline(browser):
+    # Even a genuine, unexpired cached QRed release must not become a trust source after upgrade.
+    assert not (ROOT / "frontend/build/registry/issuers.jws").exists()
+    token = (ROOT / "frontend/src/registry/archived-issuers.jws").read_bytes()
     payload = json.loads(base64.urlsafe_b64decode(token.split(b".")[1] + b"=="))
     context = browser.new_context(service_workers="allow")
     try:
         guard = OfflineNetworkGuard(context)
         page = context.new_page()
         page.clock.set_fixed_time(datetime.fromisoformat(payload["issuedAt"].replace("Z", "+00:00")))
-        with page.expect_response("**/registry/issuers.jws") as sync:
-            page.goto(BASE_URL, wait_until="networkidle")
-        assert sync.value.ok and sync.value.body() == token
-        page.wait_for_function("() => localStorage.getItem('qred.registry.v1.qred') !== null")
+        cached = dict(version=payload["version"], issuedAt=payload["issuedAt"], token=token.decode().strip())
+        page.add_init_script(f"localStorage.setItem('qred.registry.v1.qred', {json.dumps(json.dumps(cached))})")
+        paths = []
+        context.on("request", lambda req: paths.append(req.url))
+        page.goto(BASE_URL, wait_until="networkidle")
+        assert page.evaluate("localStorage.getItem('qred.registry.v1.qred')") == json.dumps(cached)
         prepare_text_for_offline(page)
         wait_for_offline_resources(page, photo=True)
         page.get_by_role("button", name="QRed home").click()
         guard.block()
         result = _signed_credential(page, fixture_path("w3c-birth-certificate", "example-1-qr.gif"))
-        expect(result.get_by_text("This issuer is not on the list.")).to_be_visible()
-        updated = result.get_by_text("Issuer list updated")
-        expect(updated).to_contain_text("current")
-        expect(updated.locator("time")).to_have_attribute("datetime", payload["issuedAt"])
+        expect(result.locator(".birth-issuer")).to_have_attribute("data-current", "false")
+        expect(result).not_to_contain_text("Issuer list updated")
+        expect(result).not_to_contain_text("This issuer is not on the list.")
+        assert not any("/registry/issuers.jws" in url or "/api/registry/freshness" in url for url in paths)
         page.wait_for_load_state("networkidle")
         guard.assert_quiet()
     finally:

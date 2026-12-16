@@ -24,11 +24,12 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
-  for (const path of ["./module.js", "./registry-key.json", "./registry-signature.json", "./registry.js"]) vi.doUnmock(path);
+  for (const path of ["../registry/config.js", "./module.js", "./registry-key.json", "./registry-signature.json", "./registry.js"]) vi.doUnmock(path);
   vi.resetModules();
 });
 
-async function setup() {
+async function setup(pins = { authority: "qred", minimumVersion: 1 }) {
+  vi.doMock("../registry/config.js", () => ({ registryConfig: pins }));
   vi.resetModules();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(time);
@@ -40,13 +41,19 @@ async function setup() {
 }
 
 it("builds the detached proof over the exact payload of the authenticated standard release", async () => {
+  expect(Object.keys(key)).toEqual(["publicKey", "minimumVersion"]);
+  expect(Object.keys(proof)).toEqual(["signature"]);
+  if (!registryConfig) {
+    expect(releaseBody).toBeNull();
+    expect(key.publicKey).toBeNull();
+    expect(proof.signature).toBeNull();
+    return;
+  }
   const token = readFileSync(new URL("../../public/registry/issuers.jws", import.meta.url), "utf8");
   expect(releaseBody).toBe(token.split(".")[1]);
   const standard = await authenticateRegistry(token, registryConfig, Date.parse("9999-12-31"));
-  expect(Object.keys(key)).toEqual(["publicKey", "minimumVersion"]);
-  expect(Object.keys(proof)).toEqual(["signature"]);
   if (key.publicKey === null && proof.signature === null) return;
-  const { authenticateRelease } = await setup();
+  const { authenticateRelease } = await setup(registryConfig);
   const result = await authenticateRelease(releaseBody, key, proof.signature, Date.parse(standard.issuedAt));
   expect(result.list).toEqual(standard);
 });

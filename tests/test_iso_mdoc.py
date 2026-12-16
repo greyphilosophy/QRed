@@ -42,6 +42,12 @@ def test_mobile_issuer_list_provenance_is_available_offline(browser):
             expect(details.locator(f'a[href="/registry/universal-verify/{name}"]')).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         registry = metadata.parents[1]
+        page.get_by_text("Offline registry index", exact=True).click()
+        with page.expect_download() as saved:
+            page.get_by_role("button", name="Save registry index", exact=True).click()
+        assert saved.value.suggested_filename == "qred-registry.json"
+        assert saved.value.path().read_bytes() == (registry / "qred-registry.json").read_bytes()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         for label, folder, files in (
             ("SMART Health Card issuers", "vci", ["vci_snapshot.json", "vci_snapshot.sig", "vci_snapshot.crt", "release.json"]),
             ("US bank websites", "fdic", ["domains.json", "release.json"]),

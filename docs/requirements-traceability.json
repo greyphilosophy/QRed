@@ -8,6 +8,7 @@
       "tests": [
         "frontend/src/publicPolicies.test.js",
         "frontend/src/external/keyResolution.test.js",
+        "frontend/src/external/accreditation.test.js",
         "frontend/src/external/lookup.test.js",
         "tests/test_external_lookup.py",
         "tests/test_iso_mdoc.py",
@@ -20,6 +21,7 @@
         "frontend/src/verifier/prepareOfflineChecking.test.js",
         "tests/test_photo_offline.py",
         "tests/test_exact_pdf_verification.py",
+        "frontend/scripts/offlineRelease.test.js",
         "frontend/src/serviceWorkerOffline.test.js"
       ]
     },
@@ -55,6 +57,7 @@
         "frontend/src/App.test.jsx",
         "frontend/src/pdfClientSeal.receipt.test.js",
         "frontend/src/external/keyResolution.test.js",
+        "frontend/src/external/accreditation.test.js",
         "frontend/src/external/lookup.test.js",
         "tests/test_external_lookup.py",
         "frontend/src/SealPageRecovery.test.jsx",

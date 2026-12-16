@@ -131,3 +131,54 @@ def test_first_visit_installation_survives_offline_reload(browser, path):
             prepare_text_for_offline(page)
     finally:
         context.close()
+
+
+def test_tampered_offline_launch_and_directory_are_rejected_and_recover(browser):
+    base = os.environ.get("QRED_BASE_URL", "http://localhost:3000")
+    with browser.new_context(service_workers="allow") as context:
+        page = context.new_page()
+        page.goto(base, wait_until="networkidle")
+        wait_for_offline_resources(page)
+        path = page.evaluate("""async () => {
+            const cache = await caches.open((await caches.keys()).find(name => /^qred-v[0-9]+$/.test(name)));
+            const url = (await cache.keys()).find(r => r.url.includes("/assets/ror-")).url;
+            const put = (path, value, type) => cache.put(path, new Response(value, {headers: {"Content-Type": type}}));
+            await put(url, "/* changed directory */", "application/javascript");
+            await put("/verify.htm", "<title>Changed verifier</title>", "text/html");
+            return url;
+        }""")
+        context.set_offline(True)
+        directory = page.evaluate("""async url => {
+            const response = await fetch(url);
+            return [response.status, await response.text()];
+        }""", path)
+        assert directory[0] == 503 and "failed its integrity check" in directory[1]
+        assert "changed directory" not in directory[1]
+        damaged = page.goto(base + "/verify.htm", wait_until="load")
+        assert damaged.status == 503 and "failed its integrity check" in page.locator("body").inner_text()
+        assert "Changed verifier" not in page.content()
+        assert page.evaluate("async url => !(await caches.match(url)) && !(await caches.match('/verify.htm'))", path)
+        context.set_offline(False)
+        page.reload(wait_until="networkidle")
+        expect(page.get_by_role("button", name="Browse files", exact=True)).to_be_visible()
+        assert page.evaluate("async url => !!(await caches.match(url)) && !!(await caches.match('/verify.htm'))", path)
+        context.set_offline(True)
+        page.reload(wait_until="networkidle")
+        expect(page.get_by_role("button", name="Browse files", exact=True)).to_be_visible()
+
+
+def test_first_load_refuses_changed_entry_code_without_a_service_worker(browser):
+    base = os.environ.get("QRED_BASE_URL", "http://localhost:3000")
+    with browser.new_context(service_workers="block") as context:
+        page = context.new_page()
+        intercepted = []
+
+        def changed(route):
+            intercepted.append(route.request.url)
+            route.fulfill(content_type="application/javascript", body="window.entryCanary = true;")
+
+        page.route("**/assets/main-*.js", changed)
+        page.goto(base, wait_until="networkidle")
+        assert len(intercepted) == 1
+        assert page.evaluate("window.entryCanary === undefined")
+        assert page.locator('script[type="module"][integrity^="sha256-"]').count() == 1

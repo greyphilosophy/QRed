@@ -8,10 +8,81 @@ npm run build:pages
 The build outputs static assets to `frontend/build/` and bundles the Worker into `frontend/build/_worker.js`. This is the Pages-compatible build; it does not deploy anything. See the Workers and Pages options below.
 
 
+## Verify an offline release
+
+The [CI workflow](../.github/workflows/ci.yml) builds the static verifier and
+[offline registry index](TRUSTED_ISSUERS.md#offline-registry-index) from the
+same checkout. On successful pushes to the original repository’s `main`,
+a separate GitHub-hosted job signs three files using
+[GitHub artifact attestations](https://github.com/actions/attest).
+That job runs no repository code and holds no long-lived QRed secret.
+It verifies each subject and rejects a deliberately changed index before
+publishing the **signed-offline-release** Actions artifact. The unsigned
+intermediate artifact and local builds have no release signature.
+
+| File | Purpose |
+| --- | --- |
+| `qred-registry.json` | Index identical to **Save registry index** in this build |
+| `qred-registries.tar.gz` | Source files, metadata, index and attribution |
+| `qred-offline.tar.gz` | Static app including the service worker, sources and notices. No account backend or Cloudflare Worker. |
+| `qred.sigstore.json` | Detached signature bundle covering all three files |
+
+1. On an independently trusted system, select an approved full commit ID
+   and retain it separately. Download the matching CI artifact. Extract the
+   outer Actions ZIP into an empty directory. Keep the inner archives closed.
+2. Before disconnecting, install a current trusted GitHub CLI. Follow
+   [GitHub’s offline instructions](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/verify-attestations-offline)
+   to provision and periodically refresh the trust roots independently.
+   Run `gh attestation trusted-root > trusted_root.jsonl` in a protected
+   location. Keep the trusted CLI, roots and approved revision outside the
+   downloaded package.
+3. Run this Bash check in the directory with the four files. Set
+   `APPROVED_COMMIT` and `TRUSTED_ROOT` from the trusted record. Stop on
+   any failure. To check the copy in an installed app, replace the local
+   `qred-registry.json` in this test with the saved index from that copy.
+
+```bash
+set -euo pipefail
+[[ "${APPROVED_COMMIT:?}" =~ ^[a-f0-9]{40}$ ]]
+for file in qred-registry.json qred-registries.tar.gz qred-offline.tar.gz; do
+  gh attestation verify "$file" --repo greyphilosophy/QRed \
+    --signer-workflow greyphilosophy/QRed/.github/workflows/ci.yml \
+    --source-ref refs/heads/main --source-digest "$APPROVED_COMMIT" \
+    --deny-self-hosted-runners --bundle qred.sigstore.json \
+    --custom-trusted-root "${TRUSTED_ROOT:?}"
+done
+```
+
+Extract verified archives into separate empty directories. Serve the static
+app from a trusted HTTPS origin or a loopback web server. Use a clean browser
+profile to avoid an older service worker. The archive requires no network
+connection for local verification with available keys. Account signing
+requires a configured service. Retain the signed set beyond Actions retention
+if needed. Check the expected commit every time to reject older valid builds.
+
+The signature identifies the workflow and exact bytes. It cannot prove the
+build was safe, authenticate a separately delivered site, or protect a running
+browser on a compromised device. For higher assurance, check the files from
+an independent trusted device and install onto administrator-controlled
+read-only storage. Keep the browser and operating system under separate
+integrity controls.
+
 ## Trusted issuer list
 
-Both builds copy the signed snapshot to `/registry/issuers.jws`. The verifier
-bundles QRed's public ML-DSA-65 pin independently. After deployment, check
+QRed.org ships with `registryConfig = null`. The public builds omit the
+archived issuer list. They ignore earlier cached lists and the Worker
+returns HTTP 410 for the former freshness endpoint. Optional cheqd checks
+use the public resolver directly and need no QRed service or signing key.
+
+For an independent deployment, configure an authority and stage its signed
+snapshot using the [administrator guide](REGISTRY_ADMIN.md#publish-and-maintain-the-list).
+Both builds copy the supplied file to `/registry/issuers.jws`. With a configured
+authority, the offline packager requires this file and checks its signature,
+authority and minimum version against the deployment configuration. Only
+the app archive includes the signed list. The shared registry index and
+source archive stay the same. The public configuration rejects the file.
+
+After deployment, check
 that an anonymous GET returns the exact exported bytes with status 200,
 `Content-Type: application/jose` and `Cache-Control: no-store`. Check that a
 fresh browser caches the authenticated version at startup. Existing
@@ -28,8 +99,7 @@ independent regions after each deployment. A static-only mirror still
 supports historical lookup. A missing or mismatched check cannot establish
 current authority. Never roll back the file during a code rollback.
 
-For another authority, replace the public pin, authority ID, version floor
-and signed file together using the [administrator guide](REGISTRY_ADMIN.md).
+When changing authority, replace the pin, authority ID, version floor and signed file together.
 Keep the journal and private signing keys off the host and out of CI.
 The separate [account entry](TRUSTED_ISSUERS.md#bundled-account-issuers)
 is available at `/registry/account-issuers.json`.

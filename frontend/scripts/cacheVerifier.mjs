@@ -6,6 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { loadEnv } from "vite";
 import pdfjs from "pdfjs-dist/package.json" with { type: "json" };
 import { OCR_ASSET_PATH } from "../src/ocrEngine.js";
+import { pinLaunchAssets } from "./launchIntegrity.mjs";
 import { resources } from "../src/restricted/assets.js";
 
 const read = path => readFileSync("build" + path);
@@ -15,6 +16,10 @@ function digest(path) {
   // Servers deliver the OCR model as a gzip file or decode it via Content-Encoding.
   return path.endsWith(".gz") ? hash(bytes) + " " + hash(gunzipSync(bytes)) : hash(bytes);
 }
+for (const path of ["/index.html", "/app/index.html", "/verifier.html", "/verify.htm"]) {
+  writeFileSync("build" + path, pinLaunchAssets(read(path).toString(), digest));
+}
+
 const entries = {};
 const assets = new Set();
 for (const [url, path] of [["/", "/index.html"], ["/app/", "/app/index.html"], ["/verify.htm", "/verify.htm"]]) {

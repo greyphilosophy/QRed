@@ -5,9 +5,9 @@ a reader where to find a public key. Confirm the identifier through an
 independent channel. Anyone can publish a key and print a matching seal.
 
 The [user guide](USER_GUIDE.md#look-up-a-public-key) explains the consent
-prompt. [Signed issuer lists](TRUSTED_ISSUERS.md) remain the independent
-source of W3C issuer authorization. An online lookup never changes those
-lists, account pins or mdoc trust anchors.
+prompt. The public app uses third-party sources for issuer information.
+An online lookup never changes [operator-configured lists](TRUSTED_ISSUERS.md),
+account pins or mdoc trust anchors.
 
 ## Publish a did:web key
 
@@ -189,9 +189,49 @@ The [cheqd resolver](https://docs.cheqd.io/product/advanced/did-resolver)
 takes an explicit mainnet DID with a lowercase UUID or Base58 identifier
 encoding 16 bytes. QRed reads the returned `didDocument` and rejects resolver
 errors and deactivated records. The browser relies on the HTTPS response
-and does not independently validate ledger consensus or accreditations.
+and does not independently validate ledger consensus.
 QRed needs no subscription or API key for these reads. Providers can
 limit or refuse requests.
+
+### cheqd accreditations
+
+[Choose a source](USER_GUIDE.md#add-a-cheqd-accreditation) independently of
+the document. Requests go only to `https://resolver.cheqd.net/1.0/identifiers/`.
+Each read uses the [lookup limits](#address-rules) and requires browser CORS access.
+
+- **Find accreditations** requests the mainnet DID. QRed offers that DID’s
+  [linked resources](https://docs.cheqd.io/product/studio/did-linked-resources/understanding-dlrs/technical-composition)
+  of type `VerifiableAccreditationToAttest` without a listed successor.
+  Names and version metadata are resolver hints. Selecting one makes no request.
+- **Check accreditation** requests the accreditor DID and one resource.
+  Use `did:cheqd:mainnet:<id>/resources/<uuid>` or
+  `did:cheqd:mainnet:<id>?resourceName=<name>&resourceType=VerifiableAccreditationToAttest`.
+  A UUID identifies a specific version. A name uses 1–128 ASCII letters,
+  digits or `._~-`. A resolver URL with the exact prefix above also works.
+- QRed verifies a direct [accreditation to attest](https://docs.cheqd.io/product/studio/trust-registries/set-up/issue-accreditation).
+  It accepts a compact EdDSA JWT, a JSON string, a `jwt` field or a
+  `JwtProof2020` wrapper. Only signed claims count. The issuer must match
+  the resource owner. Select one Ed25519 authentication method controlled
+  by that DID per the [cheqd trust model](https://docs.cheqd.io/product/studio/trust-registries/dtc/tao-to-ti), using the full `kid` when present. Require a different mainnet
+  subject, a start time, an unexpired grant and nonempty `accreditedFor`
+  entries with `schemaId` and `types`. Show any signed subject name and
+  jurisdiction limit. Do not resolve schemas, status links or parent records.
+- **Save with issuer keys** requests the subject DID separately. The resolver
+  supplies the issuer’s public assertion methods. The accreditor signs the
+  subject identifier and scope. The local label, key lookup and save time
+  are separate evidence. Replacing a saved copy requires the same accreditor
+  key and subject and cannot roll back the signed start time.
+- Storage is local to the browser profile. It holds up to 64 records and
+  1,048,576 JSON code units. Each JWT is at most 65,536 characters. QRed
+  rechecks the signed record against its saved key and validates key formats
+  before offline use. A checksum detects accidental edits. Local storage
+  can be changed by someone with profile access. Confirm the fingerprint independently. Only use a trusted device.
+
+A document must verify against a matching key. QRed can compare an exact
+credential type and claimed signing date to the grant. A native QRed seal
+has no W3C grant scope. The verifier cannot establish a current trust chain,
+schema compliance, jurisdiction, revocation status or the legal identity
+of the signer from this evidence. Check again manually for changes.
 
 ### Key and proof checks
 
@@ -205,7 +245,7 @@ Never follow pagination links. Only standard `ssh-ed25519` keys qualify. Compare
 key ID locally and require exactly one eligible match. Verify the QRed
 signature using the full Ed25519 public key.
 
-For DIDs, require an active document with the requested DID and an active method
+For document signatures, require an active DID document with the requested DID and an active method
 controlled by the same DID. Accept a method embedded in
 [`assertionMethod`](https://www.w3.org/TR/did-core/#assertion) or referenced
 there by full ID or local fragment. A key listed only for authentication

@@ -6,10 +6,10 @@ import { withLocalSigner } from "../signingKeys.js";
 import authorities from "../trustedAuthorities.json" with { type: "json" };
 import { sha256, verifyAsync } from "./module.js";
 
-export const releaseBody = import.meta.env?.QRED_REGISTRY_PAYLOAD;
+export const releaseBody = registryConfig ? import.meta.env?.QRED_REGISTRY_PAYLOAD : null;
 
 function snapshot(body, minimumVersion, now) {
-  if (typeof body !== "string" || !body.length || body.length > MAX_BYTES ||
+  if (!registryConfig || typeof body !== "string" || !body.length || body.length > MAX_BYTES ||
       !Number.isSafeInteger(minimumVersion) || minimumVersion < registryConfig.minimumVersion) {
     throw new Error("Invalid registry release");
   }

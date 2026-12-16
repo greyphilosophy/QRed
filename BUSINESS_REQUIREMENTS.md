@@ -12,6 +12,7 @@ signed evidence and compare it with the document as separate tasks.
 ### BR-01 — Local processing
 
 - Seal one PDF at a time in the browser. Keep original files, pixels, recognized text and local private keys on the device.
+- Check release hashes before serving installed verifier resources. Reject altered bytes. A signed release must let recipients check the offline app and registry bundle independently of the installed app.
 - Support offline sealing with a local key and offline checking once resources and trust keys are available. Cache public verification resources automatically on service worker installation and updates. Both verifiers must reopen offline while those files remain cached. Reloading clears the review.
 - Before each [external key lookup](docs/EXTERNAL_KEYS.md), show the identifier and destination, explain what the request reveals and get consent. Keep local checking available. Never send seals, signatures, key files, page images or text to a key service.
 - Discard lookup responses when the check ends. Saving a verified public key requires separate approval.
@@ -163,9 +164,21 @@ PDF417. Keep these checks outside QRed seal collections and exact PDF verificati
 
 #### Issuer authority and status
 
-Maintain the [signed W3C registry](docs/TRUSTED_ISSUERS.md) outside the
-verifier. Support independent administration, review, rotation and historical
-audit. Start with no approved birth certificate issuers.
+The public app has no QRed-operated W3C issuer list. Do not publish, fetch
+or restore the former list. Keep account attestation pins separate.
+
+- Let reviewers choose a [cheqd accreditation](docs/EXTERNAL_KEYS.md#cheqd-accreditations). Disclose each lookup before sending identifiers. Never send a document or follow links from a record.
+- Verify the accreditor’s signature and the document signature separately. Attribute only signed claims to the accreditor and identify local labels. Distinguish listed types, dates, current authority and revocation.
+- Save public sources only with consent. Support offline checks, manual refresh and deletion. A lookup failure must leave saved evidence intact.
+
+Package public sources as one offline [registry index](docs/TRUSTED_ISSUERS.md#offline-registry-index).
+Keep publisher, scope and upstream evidence separate. Bind file digests, lengths,
+paths and the source revision to the release. Exclude local records and scanned
+identifiers. A release signature cannot authorize an issuer.
+
+Independent deployments can configure a [signed W3C registry](docs/TRUSTED_ISSUERS.md)
+for their own issuer policy, administration, review, rotation and historical
+audit. For those deployments apply these rules.
 
 - Sign each changed snapshot. New authorities use ML-DSA-65. Pin the algorithm and authority keys independently. Authenticate complete snapshots, resist rollback, preserve version history across migration and retain the last authenticated copy offline. Refresh independently of scans.
 - Publish only the identifier, public material and authorization dates per new key. Equal start and end dates exclude every signing date.

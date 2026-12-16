@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -169,3 +170,78 @@ def test_gitlab_account_supplied_after_scan_requires_signing_permission(page):
     show_seal_details(page)
     expect(page.locator("#resultStatus")).to_have_text("Seal authenticated")
     expect(page.locator("#resultContent")).to_contain_text("Approved total: $123.45")
+
+
+def test_independent_cheqd_accreditation_and_saved_key_offline(page, tmp_path):
+    base = "https://resolver.cheqd.net/1.0/identifiers/"
+    did = "did:cheqd:mainnet:55dbc8bf-fba3-4117-855c-1e0dc1d3bb47"
+    authority = "did:cheqd:mainnet:e1fe20a2-2cb2-421e-a700-9f1a78bf00f2"
+    address = authority + "/resources/71cc8d61-d769-44ca-a492-4128648b5058"
+    guard = OfflineNetworkGuard(page.context)
+    page.set_viewport_size({"width": 390, "height": 844})
+    public, sealed, key_id = issue_pdf(page, tmp_path, did + "#one")
+    signature = subprocess.run(["node", "--input-type=module", "-e", """
+        import {generateKeyPairSync, sign} from "node:crypto";
+        const [iss, sub] = process.argv.slice(1);
+        const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+        const encode = v => Buffer.from(JSON.stringify(v)).toString("base64url");
+        const vc = { type: ["VerifiableCredential", "VerifiableAccreditationToAttest"],
+          credentialSubject: { name: "Example Town Clerk", accreditedFor: [
+            {schemaId: "https://example.org/birth", types: ["BirthCertificate"]}] } };
+        const input = encode({alg: "EdDSA", kid: iss + "#key"}) + "." + encode({iss, sub, nbf: 1700000000, vc});
+        const jwt = input + "." + sign(null, Buffer.from(input), privateKey).toString("base64url");
+        console.log(JSON.stringify({jwt, jwk: publicKey.export({format: "jwk"})}));
+    """, authority, did], check=True, capture_output=True, text=True)
+    proof = json.loads(signature.stdout)
+    owner = {"id": authority, "authentication": [{
+        "id": authority + "#key", "controller": authority, "type": "JsonWebKey2020", "publicKeyJwk": proof["jwk"]}]}
+    issuer = {"id": did, "assertionMethod": [{
+        "id": did + "#one", "controller": did, "type": "JsonWebKey2020",
+        "publicKeyJwk": {"kty": "OKP", "crv": "Ed25519", "x": public}}]}
+    requests = [record_lookups(page, base + target, body) for target, body in [
+        (authority, {"didDocument": owner, "didDocumentMetadata": {"linkedResourceMetadata": [{
+            "resourceName": "Public birth records", "resourceType": "VerifiableAccreditationToAttest",
+            "resourceURI": address, "nextVersionId": None}]}}),
+        (address, {"jwt": proof["jwt"]}), (did, {"didDocument": issuer})]]
+    page.goto(BASE_URL, wait_until="networkidle")
+    about = page.get_by_role("button", name="About QRed", exact=True)
+    about.click()
+    page.get_by_text("cheqd accreditations", exact=True).click()
+    manager = page.locator(".cheqd-manager")
+    manager.get_by_label("cheqd accreditation address").fill(authority)
+    assert not any(requests)
+    manager.get_by_role("button", name="Find accreditations").click()
+    manager.get_by_role("combobox").select_option(address)
+    assert [len(r) for r in requests] == [1, 0, 0]
+    manager.get_by_role("button", name="Check accreditation").click()
+    expect(manager).to_contain_text("Example Town Clerk")
+    assert [len(r) for r in requests] == [2, 1, 0]
+    manager.get_by_label("Your label for the accreditor").fill("Example Registrar")
+    manager.get_by_role("button", name="Save with issuer keys").click()
+    expect(manager).to_contain_text("saved for offline checks")
+    assert [len(r) for r in requests] == [2, 1, 1]
+    for calls, target in zip(requests, [authority, address, did]):
+        check_requests(calls, base + target, key_id)
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+    page.goto("about:blank")
+    page.goto(BASE_URL, wait_until="networkidle")
+    guard.block()
+    open_file(page, sealed)
+    exact = page.get_by_role("region", name="PDF file verification", exact=True)
+    expect(exact).to_have_attribute("data-status", "untrusted", timeout=60000)
+    page.get_by_role("button", name="Use saved cheqd key offline").click()
+    expect(exact).to_have_attribute("data-status", "matched", timeout=30000)
+    signer = exact.get_by_role("region", name="Signer information", exact=True)
+    for text in [key_id, "saved cheqd key", "According to Example Registrar", "Example Town Clerk",
+                 "This accreditation does not cover QRed seals.", "Signer identity unconfirmed."]:
+        expect(signer).to_contain_text(text)
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.get_by_role("button", name="Finish & clear", exact=True).click()
+    about.click()
+    page.get_by_text("cheqd accreditations", exact=True).click()
+    manager.get_by_role("button", name="Forget source").click()
+    expect(manager).not_to_contain_text("Example Registrar")
+    assert page.evaluate("localStorage.getItem('qred.cheqd.accreditations.v1')") is None
+    assert [len(r) for r in requests] == [2, 1, 1]
+    guard.assert_quiet()

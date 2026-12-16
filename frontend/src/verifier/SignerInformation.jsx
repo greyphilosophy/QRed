@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from "react";
+import { CheqdEvidence } from "../external/CheqdSources.jsx";
 import { ExternalLookup } from "../external/ExternalLookup.jsx";
 import { lookupTarget, nativeVerificationKey } from "../external/nativeKey.js";
 import { restricted } from "../restricted/profile.js";
@@ -80,9 +81,11 @@ function Signer({ group: { identity, issuer, source, key, timestamp, algorithm, 
           <p>Signature matches a key listed by <strong>{source.provider} <bdi dir="ltr">@{source.account}</bdi></strong>.</p>
           <div className="photo-note">Key source · <bdi>{source.host}</bdi></div>
         </> : <>
-          <p>Signature matches a key from <strong>{source.provider} · <bdi>{source.host}</bdi></strong>.</p>
+          {source.savedAt ? <p>Signature matches a saved cheqd key from {new Date(source.savedAt).toLocaleString()}. Current publication is unknown.</p>
+            : <p>Signature matches a key from <strong>{source.provider} · <bdi>{source.host}</bdi></strong>.</p>}
           <div className="photo-note"><bdi>{source.id}</bdi></div>
           <DomainContext source={source} />
+          <CheqdEvidence source={source} />
         </>}
         <p className="signer-warning"><strong>Signer identity unconfirmed.</strong>{" "}
           {source.account

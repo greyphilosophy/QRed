@@ -18,6 +18,9 @@
   Cache-Control: no-store
   Content-Type: application/jose
 
+/registry/qred-registry.json
+  Cache-Control: no-cache
+
 /registry/universal-verify/*
   Cache-Control: no-cache
 

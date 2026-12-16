@@ -1,5 +1,9 @@
 # Operating a QRed issuer registry
 
+This guide is for independent deployments. QRed.org does not enroll issuers,
+publish snapshots or confirm their freshness. To review an external source
+in the public app, [add a cheqd accreditation](USER_GUIDE.md#add-a-cheqd-accreditation).
+
 - **Existing registry** — [Continue with the current journal](#continue-an-existing-registry). Skip the setup example.
 - **New authority** — [Set up an isolated workstation](#set-up-an-isolated-authority).
 - **Lost or compromised authority key** — Stop publishing. Follow [recovery](#loss-or-compromise).
@@ -8,7 +12,7 @@ The authority sets issuer policy and controls signing keys. Run the
 [CLI](../frontend/scripts/issuerRegistry.mjs) on its workstation. Send
 only public snapshots to the host.
 
-QRed pins authority `qred`, key `qred-registry-2026-01`, minimum version 1.
+The archived release pinned authority `qred`, key `qred-registry-2026-01`, minimum version 1.
 The original [pin file](../frontend/src/registry/registry-public-pin.json)
 with CRLF line endings has SHA-256
 `fe0d282bcf31250c73f9e1e9257ba6348ee1a917f9106b97acc61fbd2fa614df`.
