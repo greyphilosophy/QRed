@@ -103,7 +103,24 @@ before signing.
 
 ## W3C status mirrors
 
-QRed.org configures no automatic sources. For an independent deployment,
+QRed.org does not mirror California list contents. The [DMV
+policy](https://www.dmv.ca.gov/portal/conditions-of-use/) describes general
+reuse. The [live list](https://api.credentials.dmv.ca.gov/status/dlid/1/status-lists/revocation/39)
+advertises public, time-limited caching. We have no specific grant for
+permanent redistribution of API data. The [SDK license](https://github.com/stateofca/cadmv-dlid-verifier-sdk)
+covers the software. Keep API responses out of source control and build artifacts.
+
+The [scheduled check](../.github/workflows/california-status.yml) runs at
+4:20 a.m. Pacific and on manual dispatch from main. It verifies DMV’s
+published assertion key and the signature, size, dates and caching policy
+of each [configured source](../frontend/src/registry/californiaStatus.js).
+Run `node scripts/checkCaliforniaStatus.mjs` in `frontend` to repeat it.
+Review any key or source change before updating pins. Each [opted-in
+browser](USER_GUIDE.md#check-individual-credential-status) refreshes directly
+from DMV on its own daily schedule. CI cannot update a closed browser.
+An expired copy stays stale until a fresh signed version arrives.
+
+For an independent deployment,
 mirror public [signed W3C lists](TRUSTED_ISSUERS.md#w3c-credential-status)
 as static JSON on your own origin. Before building, add one object per list to
 [`statusMirrors.json`](../frontend/src/registry/statusMirrors.json).

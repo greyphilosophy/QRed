@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { forgetStatusList, listLimit, readStatusCache, saveStatusList, subscribeStatus, verifiedStatusCache } from "./statusCache.js";
+import { californiaPreference, refreshCalifornia, setCaliforniaUpdates, subscribeCalifornia } from "./californiaStatus.js";
 import mirrors from "./statusMirrors.json" with { type: "json" };
 
 const disabled = () => null;
@@ -14,6 +15,29 @@ export function useStatusLists(enabled) {
     return () => { active = false; };
   }, [raw]);
   return raw !== null && cache?.raw === raw ? cache : { lists: [], loading: raw !== null };
+}
+
+function CaliforniaUpdates() {
+  const preference = useSyncExternalStore(subscribeCalifornia, californiaPreference);
+  const [error, setError] = useState(false);
+  function toggle() {
+    try { setCaliforniaUpdates(!preference); setError(false); }
+    catch { setError(true); }
+  }
+  return <div>
+    <p><strong>California DMV revocation lists</strong></p>
+    <p>Allow this browser to contact api.credentials.dmv.ca.gov now and daily at 4:20 a.m. Pacific
+      or when QRed next opens online. DMV sees the app origin, your IP address and request time. No card data or scan index is sent.
+      Automatic coverage includes series 1, list 39 only. Removed lists can return while updates are on.</p>
+    <label><input type="checkbox" checked={Boolean(preference)} onChange={toggle} /> Update California DMV lists daily</label>
+    {preference && <>
+      <button type="button" onClick={() => refreshCalifornia(true).catch(() => setError(true))}>Refresh California lists</button>
+      <p aria-live="polite">{preference.endsWith(" saved") ? "Last California download succeeded. Check the signed dates below."
+        : preference.endsWith(" failed") ? "California update incomplete. Check the saved dates and retry."
+          : "Waiting for a California update."}</p>
+    </>}
+    {error && <p role="alert">Check browser storage and Web Locks support.</p>}
+  </div>;
 }
 
 export function StatusSources() {
@@ -50,6 +74,7 @@ export function StatusSources() {
     <p>Save a signed public list from the issuer to check for revocation, suspension or a newer version.
       Choose a list only. Keep personal documents and private keys out of this file.</p>
     <p>Lists stay in this browser until removed. Import a newer copy to update it. A scan never requests a list.</p>
+    <CaliforniaUpdates />
     {mirrors.length > 0 && <p>This deployment also checks configured lists at startup and hourly. Removed lists may return.</p>}
     <label>Save a signed status list (JSON, up to 256 KiB)
       <input type="file" accept=".json,.jsonld,application/json,application/vc+ld+json" onChange={save} disabled={busy || damaged} />

@@ -1,3 +1,4 @@
+import { caDate } from "./california.js";
 import { decodeBase64Url, encodeBase64Url } from "../byteCodec.js";
 import { isLicenseBarcode } from "../qr/qrPayload.js";
 import { labelAliases, printedLabels, templateLabels } from "../verifier/credentialLabels.js";
@@ -60,6 +61,15 @@ export function licenseSubfiles(text) {
   }
   requireLicense(offset === text.length && files.has("DL") !== files.has("ID"));
   const optical = readFields(files.get("DL") ?? files.get("ID"));
+  const california = text.slice(9, 15) === "636014";
+  const zc = files.get("ZC");
+  if (california || optical.get("DAJ") === "CA" || zc?.split("\n").some(row => row.startsWith("ZCE"))) {
+    requireLicense(california && optical.get("DAJ") === "CA" && !files.has("ZZ"));
+    const issued = caDate(optical.get("DBD"));
+    const encoded = zc === undefined ? undefined : readFields(zc).get("ZCE");
+    if (encoded === undefined && issued >= "2025-09-29") return { missingSignature: true };
+    return { optical, encoded, california };
+  }
   const encoded = files.has("ZZ") ? readFields(files.get("ZZ")).get("ZZA") : undefined;
   requireLicense(!files.has("ZZ") || encoded !== undefined);
   return { optical, encoded };

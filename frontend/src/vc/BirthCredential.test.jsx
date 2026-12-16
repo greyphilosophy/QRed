@@ -381,3 +381,13 @@ it("rechecks the saved cheqd grant, P-256 issuer key and signed license locally 
     localStorage.removeItem(storage);
   }
 });
+
+it("never offers front comparison when a California card lacks a required signature", async () => {
+  const dl = "DLDAJCA\nDACSAMPLE\nDBD09292025\r";
+  const barcode = "@\n\x1e\rANSI 636014100101DL0031" + String(dl.length).padStart(4, "0") + dl;
+  render(<Check barcode={barcode} />);
+  fireEvent.click(screen.getByText("Check barcode"));
+  expect((await screen.findByRole("alert")).textContent).toContain("California DMV signature missing");
+  expect(document.body.textContent).not.toMatch(/SAMPLE|Compare with front of card/);
+  expect(fetch).not.toHaveBeenCalled();
+});

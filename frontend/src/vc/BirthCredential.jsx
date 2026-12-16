@@ -8,6 +8,7 @@ import "./birthCredential.css";
 const errors = {
   unavailable: "The credential checker could not load. Prepare offline checking while connected and try again.",
   unsupported: "This barcode is damaged or uses an unsupported credential format.",
+  "missing-signature": "Required California DMV signature missing. Do not rely on this card.",
   invalid: "Signature check failed. Do not rely on this credential.",
 };
 
