@@ -18,6 +18,7 @@ const result = {
   issuerTrusted: false, issuerName: null, deviceAuthenticated: false,
 };
 const issuerSource = {
+  certificateSha256: "ab".repeat(32),
   provider: "Universal Verify", version: "0.0.1", source: "https://issuer.example.test",
   publishedAt: "2025-01-02T00:03:00Z", checkedAt: "2025-02-03T23:59:00Z",
 };
@@ -81,6 +82,7 @@ it("reports the offline list used for a recognized issuer separately from the cr
   expect(check.textContent).toContain("Holder binding was not checked");
   expect(check.textContent).toContain("Signer certificate revocation and individual credential status were not checked");
   expect(check.textContent).toContain(issuerSource.source);
+  expect(check.textContent).toContain(issuerSource.certificateSha256);
   expect(check.querySelector(`a[href="${issuerSource.source}"]`)).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(requests);
 });

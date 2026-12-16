@@ -44,6 +44,9 @@ it("authenticates the QR and every list independently without sending a request 
   const text = await barcode(signed);
   for (const purpose of purposes) await save(purpose, { bytes: marked() });
   const raw = readStatusCache();
+  expect((await verifiedStatusCache(raw)).lists.every(list => list.savedAt === now)).toBe(true);
+  const legacy = JSON.stringify(JSON.parse(raw).map(({ credential, publicKeyMultibase }) => ({ credential, publicKeyMultibase })));
+  expect((await verifiedStatusCache(legacy)).lists.map(list => list.savedAt)).toEqual([undefined, undefined, undefined]);
   const result = await verifyBirthCredential(text, null);
   expect(result).toMatchObject({ proofValid: true, issuerTrusted: false, fields: [{ value: "Avery Example" }, { value: "2023-10-05" }] });
   expect(result.status.map(item => [item.purpose, item.state])).toEqual(purposes.map(p => [p, "set"]));

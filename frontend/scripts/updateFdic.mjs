@@ -9,7 +9,7 @@ import { MAX_BYTES, readBounded } from "../src/registry/transport.js";
 const directory = join(import.meta.dirname, "../src/registry/fdic");
 const fields = "NAME,CERT,WEBADDR";
 const limit = 10000;
-const source = "https://api.fdic.gov/banks/institutions?filters=ACTIVE%3A1&fields=" +
+export const source = "https://api.fdic.gov/banks/institutions?filters=ACTIVE%3A1&fields=" +
   encodeURIComponent(fields) + "&limit=" + limit + "&format=json";
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 

@@ -39,6 +39,43 @@ It cannot establish that a source is current or that a publisher signed
 an otherwise unsigned directory. Independently check the source-specific
 evidence below.
 
+### Audit one entry
+
+[Find the entry offline](USER_GUIDE.md#audit-a-source-offline). The
+[build audit](../frontend/scripts/registryAudit.mjs) adds `audit.records`
+and `audit.directories` to the index. The first describes individual roots,
+revocation lists and the separate account, status and printed-card keys.
+The second supplies common evidence for the large directories. The
+[entry reader](../frontend/src/registry/auditEntries.js) joins those details
+with the installed issuer and key or domain row on demand. It preserves
+shared keys, historical entries and issuers without a key.
+
+A saved record is an unsigned extract. Obtain the named source independently.
+Match its scope and identifier before comparing hashes. Confirm the publisher
+through a separate channel if the release itself is in doubt. `retrievedAt`
+records a known retrieval, including VCI's own issuer lookup. `checkedAt`
+records QRed's inclusion check. Where only the latter is available, the
+original retrieval time is unknown. A new build never resets either date.
+
+| Evidence | Reproduce the SHA-256 |
+| --- | --- |
+| Mobile license authority | Extract the indicated certificate from the publication. Run `openssl x509 -in root.pem -outform DER \| openssl dgst -sha256` or hash DER directly. Compare a ZIP or PEM download separately with `downloadSha256`. |
+| Signer revocations | Hash the DER list, verify its signature with the identified authority and match its update window. The root and the list have separate hashes. |
+| SMART Health Card | Check the [snapshot signature](#smart-health-card-directory). For the exact issuer URL, hash compact UTF-8 JSON containing only `crv`, `kty`, `x`, `y` in that order. The base64url digest is the key ID. The record also gives hex. |
+| Government, research and bank directories | Locate the host in the referenced release. Hash UTF-8 `JSON.stringify([host, value])` without a newline. The value is the name for CISA or `[name, recordId]` for ROR and FDIC. Compare the original and reduced file digests separately. |
+| Printed card or status mirror | Hash the 33-byte compressed P-256 point. Decode printed hex directly. For a Multikey, remove the leading `z`, decode base58btc and strip the two-byte P-256 prefix `80 24`. |
+| Account service | Decode the original published Ed25519 public key from base64url and hash the 32 bytes. This pin covers QRed accounts only. |
+
+Only an official publication, an official fingerprint matching the actual
+key or a named authenticated public registry can support issuer attribution.
+For a new Universal Verify release, match the exact npm file against a public
+repository revision before updating the review digest, source and date in
+the build audit. The original list includes an email-only Iowa record and
+out-of-scope certificates. They remain excluded. The three published
+recovered points are for comparison only. No barcode signer pair or local
+mdoc override ships in QRed.org. A deployment that adds its own anchors
+must document its own evidence.
+
 ## Bundled account issuers
 
 [Account issuers](../frontend/src/registry/account-issuers.json) names the
@@ -661,7 +698,10 @@ cannot establish the issuer’s identity, legal authority or a live result.
 The standard app uses Web Locks and `qred.w3c.status.v1` in local storage.
 Allow at most 32 signed lists, 256 KiB per input and 2,097,152 characters total
 including metadata. These public copies stay outside the shared registry
-archive. Restricted sessions do not use them. [Configured mirrors](DEPLOYMENT.md#w3c-status-mirrors)
+archive. The on-device list view shows the public key, SHA-256 of the
+signed credential serialized with `JSON.stringify` in stored key order and
+the local save time when available. This unsigned device timestamp has no
+effect on freshness. Restricted sessions do not use them. [Configured mirrors](DEPLOYMENT.md#w3c-status-mirrors)
 update independently of presentations. For automatic publications, both
 CI and the browser require the pinned list ID, issuer, assertion method,
 full key and purpose. CI rechecks the issuer's published key. The browser

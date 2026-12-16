@@ -1,7 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseJson } from "../src/parseJson.js";
-import { isWebMethod } from "../src/registry/identifiers.js";
-import { checkSource, listLimit, mirrorKey, mirrorOrigin, publishAudience, validPath } from "../src/registry/statusSources.js";
+import { checkSource, listLimit, mirrorKey, mirrorOrigin, publishAudience, validatePublication } from "../src/registry/statusSources.js";
 import mirrors from "../src/registry/statusMirrors.json" with { type: "json" };
 import { fingerprint, readBounded } from "../src/registry/transport.js";
 import { listId } from "../src/vc/statusEntries.js";
@@ -35,11 +34,7 @@ async function verifyBytes(bytes, source) {
 
 export async function downloadList(source) {
   const { verificationMethod, didDocument } = source.publish;
-  if (!validPath(source.path) || !isWebMethod(verificationMethod) ||
-      verificationMethod.split("#")[0] !== source.issuer) throw Error();
-  const parts = source.issuer.slice(8).split(":");
-  if (parts.length === 1) parts.push(".well-known");
-  if (didDocument !== "https://" + parts.join("/") + "/did.json") throw Error();
+  validatePublication(source);
   const settings = { ...options, signal: AbortSignal.timeout(60000) };
   const did = parseJson(await readBounded(await fetch(didDocument, settings), 65536));
   const methods = did.verificationMethod.filter(method => method.id === verificationMethod);

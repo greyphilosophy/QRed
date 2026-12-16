@@ -1,3 +1,4 @@
+import { registryAudit } from "./registryAudit.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
@@ -22,6 +23,7 @@ export const publicRegistryPaths = sources.flatMap(([id, , , files]) => files.ma
 export function registryIndex(commit, root = join(frontend, "src")) {
   return {
     schema: 1, commit: commit ?? "unknown",
+    audit: registryAudit(),
     sources: sources.map(([id, publisher, scope, names]) => ({
       id, publisher, scope,
       files: names.map(name => {

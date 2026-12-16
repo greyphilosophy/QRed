@@ -74,6 +74,7 @@
         "frontend/scripts/updateStateMdl.test.js",
         "frontend/scripts/updateVci.test.js",
         "frontend/src/registry/DomainContext.test.jsx",
+        "frontend/src/registry/auditEntries.test.js",
         "frontend/src/shc/HealthCardResult.test.jsx",
         "frontend/src/shc/verify.test.js",
         "tests/test_smart_health_card.py",

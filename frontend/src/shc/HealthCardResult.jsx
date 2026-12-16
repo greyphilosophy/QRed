@@ -85,6 +85,7 @@ export function HealthCardResult({ check, source, active, onScanMore, onChooseMo
           The VCI Directory lists this issuer. Its {showDate(result.snapshotTime)} entry did not include this key.</p>
         : <p className="photo-note">VCI Directory · Offline snapshot {showDate(result.snapshotTime)}<br />
           Issuer keys last retrieved {showDate(result.lastRetrieved)}</p>}
+      <p className="photo-note">JWK SHA-256 (base64url)<br /><code>{result.keyId}</code></p>
       {result.sharedKey && <p>Several issuer addresses use this key. The signed card names the issuer shown here.</p>}
       {!result.lookup && result.historical && <p role="status"><strong>Historical key.</strong> The directory retained an older copy of the issuer’s keys. Confirm the issuer independently.</p>}
       <p>Current revocation status and holder identity were not checked.</p>

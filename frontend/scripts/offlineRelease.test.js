@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CompactSign } from "jose";
 import { afterEach, expect, it } from "vitest";
+import { trustRelease } from "../src/mdoc/mobileTrustData.js";
+import mirrors from "../src/registry/statusMirrors.json" with { type: "json" };
 import { pinLaunchAssets } from "./launchIntegrity.mjs";
 import { publicRegistryPaths, registryIndex } from "./publicRegistries.mjs";
 import { packageOfflineRelease, verifyIndex } from "./offlineRelease.mjs";
@@ -38,6 +40,12 @@ it("covers the seven independent directories and their exact source metadata, si
   }
   expect(JSON.parse(verifyIndex(build, commit))).toEqual(index);
   expect(() => verifyIndex(build, "b".repeat(40))).toThrow();
+  const changed = structuredClone(index);
+  changed.audit.records[0].source = "https://example.org/changed";
+  const indexPath = join(build, "registry/qred-registry.json");
+  writeFileSync(indexPath, JSON.stringify(changed, null, 2) + "\n");
+  expect(() => verifyIndex(build, commit)).toThrow(/Unexpected registry index/);
+  writeFileSync(indexPath, JSON.stringify(index, null, 2) + "\n");
   const path = join(build, "registry/fdic/domains.json");
   writeFileSync(path, "{}");
   expect(() => verifyIndex(build, commit)).toThrow(/differs/);
@@ -46,6 +54,23 @@ it("covers the seven independent directories and their exact source metadata, si
   expect(() => verifyIndex(build, commit)).toThrow(/Unexpected registry index/);
   rmSync(path);
   expect(() => registryIndex(commit, build)).toThrow();
+});
+
+it("requires public evidence before publishing a changed issuer list or mirror", () => {
+  const hash = trustRelease.sha256;
+  const mirror = mirrors[0];
+  try {
+    trustRelease.sha256 = "0".repeat(64);
+    expect(() => registryIndex(commit)).toThrow(/Review the new Universal Verify/);
+    trustRelease.sha256 = hash;
+    mirrors[0] = { ...mirror, publish: { ...mirror.publish, didDocument: "mailto:issuer@example.org" } };
+    expect(() => registryIndex(commit)).toThrow(/HTTPS evidence/);
+    mirrors[0] = { ...mirror, keyCheckedAt: undefined };
+    expect(() => registryIndex(commit)).toThrow(/Missing public evidence/);
+  } finally {
+    trustRelease.sha256 = hash;
+    mirrors[0] = mirror;
+  }
 });
 
 function stageApp() {

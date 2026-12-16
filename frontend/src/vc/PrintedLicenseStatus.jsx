@@ -1,3 +1,4 @@
+import { recoverySource } from "./barcodeKeys.js";
 import { useEffect, useState } from "react";
 
 function CertificateCheck({ iin, onCertificates, busy, error }) {
@@ -50,7 +51,8 @@ export function PrintedLicenseStatus({ credential, active }) {
     <p>Individual license revocation status unavailable. Check the expiration date and photo separately.
       A copied barcode can still pass.</p>
     <details><summary>Signature evidence</summary>
-      {result.printed === "recovered" && <p>Source · Ryan Fahey, Keys Not Included</p>}
+      {result.printed === "recovered" && <p>Source · Ryan Fahey, Keys Not Included<br />
+        <bdi>{recoverySource}</bdi></p>}
       <p>{result.printed === "recovered" ? "Public key" : "Signer certificate"} SHA-256 · <code>{result.keyId}</code></p>
       {result.rootDigest && <p>Root certificate SHA-256 · <code>{result.rootDigest}</code></p>}
     </details>

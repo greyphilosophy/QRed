@@ -1,9 +1,19 @@
+import { isWebMethod } from "./identifiers.js";
 import { fingerprint } from "./transport.js";
 import { utf8 } from "../byteCodec.js";
 
 export const listLimit = 256 * 1024;
 export const mirrorOrigin = "https://qred.org";
 export const validPath = path => /^\/registry\/status\/[A-Za-z0-9_-]+\.json$/.test(path);
+
+export function validatePublication(source) {
+  const { verificationMethod, didDocument } = source.publish;
+  if (!validPath(source.path) || !isWebMethod(verificationMethod) ||
+      verificationMethod.split("#")[0] !== source.issuer) throw Error("Invalid status verification method");
+  const parts = source.issuer.slice(8).split(":");
+  if (parts.length === 1) parts.push(".well-known");
+  if (didDocument !== "https://" + parts.join("/") + "/did.json") throw Error("Expected issuer HTTPS evidence");
+}
 
 export function checkSource(list, source) {
   if (list.issuer !== source.issuer || list.id !== source.id ||

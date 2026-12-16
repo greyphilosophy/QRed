@@ -37,10 +37,11 @@ async function restore(raw) {
   if (!Array.isArray(data) || data.length > 32) throw Error();
   const { authenticateStatusList } = await import("../vc/statusList.js");
   const lists = [];
-  for (const { credential, publicKeyMultibase, withheldAt } of data) {
+  for (const { credential, publicKeyMultibase, savedAt, withheldAt } of data) {
     if (utf8.encode(JSON.stringify(credential)).length > listLimit) throw Error();
     const list = await authenticateStatusList(credential, publicKeyMultibase);
     if (lists.some(other => other.identity === list.identity)) throw Error();
+    if (Number.isSafeInteger(savedAt) && savedAt > 0 && savedAt <= 8640000000000000) list.savedAt = savedAt;
     if (withheldAt !== undefined) {
       if (!Number.isSafeInteger(withheldAt) || withheldAt <= list.issued) throw Error();
       list.withheldAt = withheldAt;
@@ -63,8 +64,8 @@ export function verifiedStatusCache(raw = readStatusCache()) {
 function write(lists) {
   if (!lists.length) localStorage.removeItem(storage);
   else {
-    const json = JSON.stringify(lists.map(({ credential, publicKeyMultibase, withheldAt }) =>
-      ({ credential, publicKeyMultibase, withheldAt })));
+    const json = JSON.stringify(lists.map(({ credential, publicKeyMultibase, savedAt, withheldAt }) =>
+      ({ credential, publicKeyMultibase, savedAt, withheldAt })));
     const reserve = 48 * lists.filter(list => !list.withheldAt).length;
     if (json.length + reserve > cacheLimit || lists.length > 32) throw Error();
     localStorage.setItem(storage, json + " ".repeat(reserve));
@@ -95,7 +96,8 @@ export async function saveStatusList(bytes, mirror, signal) {
     signal?.throwIfAborted();
     if (damaged) throw Error();
     const previous = lists.find(other => other.identity === list.identity);
-    checkUpdate(previous, list, Date.now());
+    list.savedAt = Date.now();
+    checkUpdate(previous, list, list.savedAt);
     if (previous?.issued === list.issued) return;
     try {
       write([list, ...lists.filter(other => other !== previous)]);

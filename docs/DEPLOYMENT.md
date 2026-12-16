@@ -134,6 +134,8 @@ rerun the workflow from main.
    Use a unique `/registry/status/NAME.json` path with letters, digits, hyphens
    or underscores. Set a public `label` and pin the exact signed HTTPS `id`,
    `issuer`, `publicKeyMultibase` and `purpose` (join sorted purposes with commas).
+   Record the public key review date in `keyCheckedAt` (UTC, YYYY-MM-DD).
+   Static mirrors also need `keySource`, the public HTTPS key publication.
 3. For automatic publication, set `publish.didDocument` to the issuer's
    did:web document URL and `publish.verificationMethod` to its Multikey
    assertion method. Review pins independently before deployment. For a
