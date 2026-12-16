@@ -100,6 +100,7 @@
         "frontend/src/vc/textFields.test.js",
         "frontend/src/vc/verify.test.js",
         "frontend/src/vc/BirthCredential.test.jsx",
+        "frontend/src/vc/printedSignature.test.js",
         "frontend/src/external/sshKeys.test.js",
         "frontend/src/mlDsa.test.js",
         "frontend/scripts/level1/environment/review.test.js",

@@ -25,17 +25,18 @@ export function requireLicense(condition) {
   if (!condition) throw Error("Unsupported license barcode");
 }
 
-function readFields(contents) {
+export function readFields(contents, latin1 = false) {
+  const printable = latin1 ? /^[\x20-\x7e\xa0-\xff]*$/ : /^[\x20-\x7e]*$/;
   const fields = new Map();
   for (const row of contents.split("\n")) {
     const id = row.slice(0, 3), value = row.slice(3);
-    requireLicense(/^[A-Z]{3}$/.test(id) && /^[\x20-\x7e]*$/.test(value) && !fields.has(id));
+    requireLicense(/^[A-Z]{3}$/.test(id) && printable.test(value) && !fields.has(id));
     fields.set(id, value);
   }
   return fields;
 }
 
-export function licenseSubfiles(text) {
+export function licenseDirectory(text) {
   requireLicense(isLicenseBarcode(text) && /^\d{12}$/.test(text.slice(9, 21)));
   const count = Number(text.slice(19, 21));
   requireLicense(count > 0 && count <= 32);
@@ -49,7 +50,10 @@ export function licenseSubfiles(text) {
   entries.sort((a, b) => a.start - b.start);
   const files = new Map();
   let offset = 21 + count * 10;
-  for (const { type, start, length } of entries) {
+  const shifted = count === 2 && entries[0].start === offset - 10;
+  for (const entry of entries) {
+    const { type, length } = entry;
+    const start = entry.start + (shifted ? 10 : 0);
     requireLicense(start === offset && length >= 3 && !files.has(type) && text.slice(start, start + 2) === type);
     let end = start + length;
     // The published registry-100 example retained the older ZZ length after its Base64 encoding grew by four.
@@ -60,7 +64,13 @@ export function licenseSubfiles(text) {
     offset = end;
   }
   requireLicense(offset === text.length && files.has("DL") !== files.has("ID"));
-  const optical = readFields(files.get("DL") ?? files.get("ID"));
+  const contents = files.get("DL") ?? files.get("ID");
+  const optical = readFields(contents.startsWith("\n") ? contents.slice(1) : contents, true);
+  return { files, optical, shifted };
+}
+
+export function opticalCredential(text, { files, optical, shifted }) {
+  requireLicense(!shifted && [...optical.values()].every(value => /^[\x20-\x7e]*$/.test(value)));
   const california = text.slice(9, 15) === "636014";
   const zc = files.get("ZC");
   if (california || optical.get("DAJ") === "CA" || zc?.split("\n").some(row => row.startsWith("ZCE"))) {
@@ -85,7 +95,7 @@ export function credentialBytes(text) {
   return bytes;
 }
 
-function licenseField(id, value) {
+export function licenseField(id, value) {
   const extraLabels = templateLabels("AamvaDriversLicenseScannableInformation", id);
   const label = mandatory[id] || optional[id] || id;
   return { id, label, value, aliases: labelAliases(id, label, ...(aliases[id] || []), ...extraLabels) };

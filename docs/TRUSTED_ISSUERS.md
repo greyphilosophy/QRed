@@ -556,6 +556,39 @@ Check [individual status](#w3c-credential-status) separately. A verified signatu
 field comparison, including possible differences and uncertain OCR readings.
 The issuer list has no effect on QRed-native seals or account trust.
 
+## Printed license signatures
+
+The [three state keys](../frontend/src/vc/barcodeKeys.js) come from Ryan
+Fahey’s [published public points](https://github.com/Ryan5453/Ryan5453/blob/282254f6b754a1129a106915881f71609edbe3e6/src/lib/verifyId.ts).
+A match under a recovered key leaves issuer authority unconfirmed. A mismatch
+can reflect changes to the data or a different signing key. Fingerprints
+identify the exact compressed point used for the check.
+
+[AAMVA v12](ARCHITECTURE.md#printed-license-signatures) omits the signer
+certificate and key ID. The [deployment list](../frontend/src/vc/barcodeAuthorities.json)
+starts empty. To add a reviewed signer, confirm its origin, permitted use
+and issuer scope independently. Add one object per pair and rebuild the app.
+
+| Property | Required value |
+| --- | --- |
+| `iin` | Six-digit issuer number as text |
+| `issuer` | Verified issuer name |
+| `jurisdiction` | Certificate subdivision code such as `US-VA` |
+| `root`, `signer` | Base64 DER IACA root and barcode document signer certificates |
+
+The [checker](../frontend/src/vc/barcodeCertificates.js) tries up to 64
+pairs per number. It requires one matching current chain, matching regions,
+key identifiers, a P-256 signer and the barcode signing purpose
+`1.3.6.1.4.1.66845.3`. SHA-1 is used only for the certificate key identifier.
+A known signer revocation blocks review. Missing or stale revocation
+evidence cannot confirm current status. QRed never follows certificate URLs.
+Mobile license trust alone grants no barcode authority.
+
+If no pair is configured for the number, a reviewer can supply both public
+certificates for this check. The app keeps issuer authority unconfirmed and
+does not store the files. Neither profile establishes individual license
+status, current driving privileges, physical card originality or holder identity.
+
 ## W3C credential status
 
 The main app checks a subset of [Bitstring Status List v1.0](https://www.w3.org/TR/vc-bitstring-status-list/).

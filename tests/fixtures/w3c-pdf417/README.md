@@ -12,3 +12,18 @@ background and this JavaScript string as the payload.
 ```js
 "@\n\x1e\rANSI 999999100001DL00310050DLDCSSMITH\nDACJOHN\nDBB04191988\nDAQF987654321\nDDEN\r"
 ```
+
+## AAMVA version 12
+
+`aamva12.json` contains a fictional card, two public DER certificates
+and two PDF417 PNGs in Base64. The issuer is 999999 in fictional US-XX.
+Python cryptography generated disposable P-256 keys and signed the UTF-8
+barcode with SHA-256, zeroing SIG and omitting the unsigned DCF row and
+following line feed. Python's `base64.a85encode` encoded the raw 64-byte
+signature. No private keys are included. The browser clock is fixed at
+December 15, 2026 within both certificates' validity periods.
+
+Both PNGs use bwip-js 4.11.4, PDF417, 10 columns, scale 3, padding 10
+and a white background. The second changes SMITH to SMYTH without
+re-signing. The browser test generates separate matching and altered
+fronts and checks OCR without a network connection.

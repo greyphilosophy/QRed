@@ -597,6 +597,18 @@ Check the expiration date and [revocation result](#check-individual-credential-s
 even when the signature matches the saved DMV key. A card check cannot
 establish current driving privileges.
 
+On supported New York, Virginia and North Carolina cards, **Issuer authority
+unconfirmed** means the signature matches a publicly recovered key. The DMV
+has not confirmed that key to QRed. Open **Signature evidence** for its
+source and fingerprint. A copied barcode can still pass.
+
+For **AAMVA signature unchecked**, no signer is configured for this issuer
+number. If you have the issuing authority’s public root and barcode signer
+certificates, use **Check with two public certificates**. Select both PEM or
+DER files together. Keep private keys out of the selection. The check runs
+locally and leaves issuer authority unconfirmed. If the check fails or the
+files are unavailable, confirm the card directly with the issuer.
+
 | Result | Next step |
 | --- | --- |
 | **License barcode read** with no supported signature | Select **Compare with front of card** to take a picture, or **Choose front photo or PDF**. QRed compares supported barcode fields on your device. |

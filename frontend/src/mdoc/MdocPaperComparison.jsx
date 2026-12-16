@@ -46,10 +46,10 @@ export function MdocPaperComparison({ check, active, onPaper, onFinish }) {
     skipped={skipped} active={active} onPaper={onPaper} onFinish={onFinish} />;
 }
 
-export function CredentialPaperComparison({ fields, paper, paperRevision, skipped = 0, coverage, active, onPaper, onFinish, barcodeOnly = false }) {
+export function CredentialPaperComparison({ fields, paper, paperRevision, skipped = 0, coverage, active, onPaper, onFinish, barcodeOnly = false, licenseFront = false }) {
   const [camera, setCamera] = useState(false);
   const input = useRef(null);
-  const review = { fields, coverage, active, onFinish, barcodeOnly, matchFields: barcodeOnly ? matchLicenseFront : matchLabelledFields };
+  const review = { fields, coverage, active, onFinish, barcodeOnly, matchFields: barcodeOnly || licenseFront ? matchLicenseFront : matchLabelledFields };
   useEffect(() => { if (!active) setCamera(false); }, [active]);
   const title = barcodeOnly ? "Compare with front of card" : "Compare with paper";
   return <section className="birth-credential" aria-label={title}>
