@@ -774,3 +774,33 @@ def test_printed_key_check_is_offline_and_never_enrolls_a_candidate(offline_page
     expect(result).to_contain_text("does not match the saved barcode key", timeout=20000)
     expect(result).not_to_contain_text("DEMO000")
     _finish(page)
+
+
+def test_status_mirror_request_during_reconnect_respects_network_guard(browser, monkeypatch):
+    with browser.new_context() as context:
+        page = context.new_page()
+        guard = OfflineNetworkGuard(page.context)
+        page.goto(BASE_URL + "/privacy.html", wait_until="networkidle")
+        mirrors = json.loads((ROOT / "frontend/src/registry/statusMirrors.json").read_text())
+        path = mirrors[0]["path"]
+
+        def request(url):
+            return page.evaluate("url => fetch(url).then(() => true, () => false)", url)
+
+        guard.block()
+        set_offline = page.context.set_offline
+
+        # An online event can start a mirror refresh before Playwright returns from set_offline.
+        def reconnect(offline):
+            set_offline(offline)
+            assert request(path)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(page.context, "set_offline", reconnect)
+            guard.allow_resources()
+        guard.assert_quiet()
+        guard.block(offline=False)
+        assert not request(path)
+        guard.allow_resources()
+        assert not request(path + "?probe=unexpected")
+        assert guard.attempts == ["GET " + BASE_URL + path + suffix for suffix in ("", "?probe=unexpected")]
