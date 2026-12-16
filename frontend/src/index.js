@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import { markUrl } from "./AppIcon.jsx";
 import { loadRestrictedRegistry, startRegistrySync } from "./registry/sync.js";
+import { startStatusSync } from "./registry/statusCache.js";
 
 const root = createRoot(document.getElementById("root"));
 const showApp = () => root.render(React.createElement(App));
@@ -17,6 +18,7 @@ if (restricted) {
   startModule().then(loadRestrictedRegistry).then(showApp, () => {});
 } else {
   startRegistrySync();
+  startStatusSync();
   void import("./vc/verify.js").catch(() => {});
   showApp();
 }

@@ -1,3 +1,5 @@
+import { withStatus } from "./verifiedStatus.js";
+import { statusEntries } from "./statusEntries.js";
 import { createCryptosuite } from "@digitalbazaar/ecdsa-xi-2023-cryptosuite";
 import { contexts } from "@digitalbazaar/credentials-context";
 import { sha256, utf8 } from "../byteCodec.js";
@@ -7,7 +9,7 @@ import { assessIssuer } from "./authorization.js";
 import { credentialBytes, licenseCoverage, licenseFrontFields, licenseSubfiles, requireLicense } from "./aamva.js";
 import { decodeCompressed } from "./credentialBarcode.js";
 import { checkProof } from "./checkProof.js";
-import { timestamp } from "./birthProfile.js";
+import { record, timestamp } from "./profile.js";
 import barcodeContext from "./barcodesContext.json";
 import utopiaContext from "./utopiaContext.json";
 
@@ -31,11 +33,6 @@ function checkContexts(arr, expected) {
   requireLicense(Array.isArray(arr) && [2, 3].includes(arr.length) && arr.every((v, i) => v === expected[i]));
 }
 
-function knownProperties(obj, required, optional = []) {
-  requireLicense(obj && Object.getPrototypeOf(obj) === Object.prototype &&
-    required.every(key => Object.hasOwn(obj, key)) && Object.keys(obj).every(key => required.includes(key) || optional.includes(key)));
-}
-
 export async function verifyLicenseCredential(text, snapshot = getRegistrySnapshot(), externalKeys) {
   const { optical, encoded } = licenseSubfiles(text);
   if (encoded === undefined) return { noCredential: true, barcodeFields: licenseFrontFields(optical) };
@@ -45,19 +42,14 @@ export async function verifyLicenseCredential(text, snapshot = getRegistrySnapsh
     compressedContexts: arr => checkContexts(arr, [32768, 32769, 32770]),
     validateContexts: arr => checkContexts(arr, names),
   });
-  knownProperties(credential, ["@context", "type", "issuer", "credentialSubject", "proof"],
+  record(credential, ["@context", "type", "issuer", "credentialSubject", "proof"],
     ["credentialStatus", "validFrom", "validUntil"]);
   const { type, issuer, proof, credentialSubject: subject } = credential;
   requireLicense(Array.isArray(type) && type.length === 2 && type[0] === "VerifiableCredential" && type[1] === "OpticalBarcodeCredential");
-  knownProperties(subject, ["type", "protectedComponentIndex"]);
+  record(subject, ["type", "protectedComponentIndex"]);
   requireLicense(subject.type === credentialType);
-  if (credential.credentialStatus !== undefined) {
-    const status = credential.credentialStatus;
-    knownProperties(status, ["type", "terseStatusListBaseUrl", "terseStatusListIndex"]);
-    requireLicense(status.type === "TerseBitstringStatusListEntry" && typeof status.terseStatusListBaseUrl === "string" &&
-      status.terseStatusListBaseUrl.startsWith("https://") && Number.isSafeInteger(status.terseStatusListIndex) && status.terseStatusListIndex >= 0);
-  }
-  knownProperties(proof, ["type", "cryptosuite", "proofPurpose", "verificationMethod", "proofValue"], ["created"]);
+  const entries = statusEntries(credential.credentialStatus, true);
+  record(proof, ["type", "cryptosuite", "proofPurpose", "verificationMethod", "proofValue"], ["created"]);
   requireLicense(proof.type === "DataIntegrityProof" && proof.cryptosuite === "ecdsa-xi-2023" &&
     proof.proofPurpose === "assertionMethod" && typeof proof.proofValue === "string" && /^z[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(proof.proofValue));
   const keyId = proof.verificationMethod;
@@ -75,7 +67,9 @@ export async function verifyLicenseCredential(text, snapshot = getRegistrySnapsh
   if (!publicKeyMultibase) return { proofValid: null, ...info };
   const { fields, unsigned, canonical } = licenseCoverage(optical, subject.protectedComponentIndex);
   const extraInformation = await sha256(utf8.encode(canonical));
-  if (!await checkProof(credential, publicKeyMultibase, createCryptosuite({ extraInformation }), documentLoader)) return { proofValid: false };
-  const result = { ...info, proofValid: true, publicKeyMultibase, fields, unsigned, status: "unavailable" };
-  return { ...result, ...assessIssuer(result, snapshot) };
+  if (!await checkProof(credential, publicKeyMultibase, {
+    suite: createCryptosuite({ extraInformation }), loader: documentLoader,
+  })) return { proofValid: false };
+  const result = { ...info, proofValid: true, publicKeyMultibase, fields, unsigned };
+  return withStatus({ ...result, ...assessIssuer(result, snapshot) }, entries);
 }

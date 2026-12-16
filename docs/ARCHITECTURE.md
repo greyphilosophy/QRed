@@ -118,7 +118,11 @@ the cache. Documents and review state stay in memory.
 
 ### W3C issuer authorization
 
-Supported W3C barcode profiles share these checks. Individual credential status remains unknown.
+Supported W3C barcode profiles share these checks. After the document proof
+passes, `vc/statusEntries.js` checks each signed reference against
+[authenticated status lists](TRUSTED_ISSUERS.md#w3c-credential-status).
+`vc/CredentialStatus.jsx` updates the review when saved lists change or expire.
+These results are independent of issuer authorization and paper comparison.
 
 The public build sets `registryConfig` to `null`. No QRed list is distributed
 or restored. [cheqd accreditations](EXTERNAL_KEYS.md#cheqd-accreditations)
@@ -198,7 +202,7 @@ A scan cannot guarantee discovery of every adjacent symbol.
   The tests pin both parsed mappings. The loader never fetches remote contexts.
 - `vc/birthProfile.js` accepts the short-form BirthCertificateCredential
   with an HTTPS, constrained web DID or supported cheqd mainnet DID issuer, UTC timestamps, one newborn, optional postal address
-  and up to two parents. Unknown fields, status extensions and additional
+  and up to two parents. Unknown fields, unsupported status extensions and additional
   proofs are unsupported. `vc/verify.js` verifies one `ecdsa-rdfc-2019`
   assertion using a P-256 key (embedded `did:key`, listed `did:web` or eligible
   [external assertion key](EXTERNAL_KEYS.md#key-and-proof-checks)), Digital Bazaar's

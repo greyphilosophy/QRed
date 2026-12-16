@@ -315,6 +315,7 @@ alone answers neither question.
 | Site's default key | Requested at startup, checked locally | Confirm who controls a configured key. The demo key proves no issuer identity. |
 | [QRed account attestation](ACCOUNT_ATTESTATION.md#what-a-seal-attests) | Offline, with QRed's built-in key | QRed authenticated a Google, Microsoft or Amazon account. Check the full email address. |
 | [Key in a W3C barcode](#read-the-issuer-result) | Offline, with a supported `did:key` | The signature covers the indicated fields. Anyone can supply a key. |
+| [W3C credential status](#check-individual-credential-status) | Offline, signed public lists | The same issuer key reported revocation, suspension or an update as of the listed time. |
 | [cheqd accreditation](#add-a-cheqd-accreditation) | Select online, reuse offline | A named source signed a statement about an issuer identifier and scope. Current authority remains unconfirmed. |
 | [Independent deployment’s signed list](#read-the-issuer-result) | Only when configured by the operator | Checks issuer, key, credential type and dates. A saved match may describe past authority. |
 | [`did:web` or cheqd](#look-up-a-public-key) | Online with approval | The domain or mainnet resolver published a matching key for a QRed seal or supported W3C credential. |
@@ -553,6 +554,28 @@ at startup and hourly while online. **Issuer list updated** is the list's signin
 **List checked** is the last successful check for that copy, when known.
 A missed refresh leaves the signature intact. A stale, expired or unavailable
 list cannot confirm current authority.
+
+### Check individual credential status
+
+1. Obtain the issuer's current [signed public status list](TRUSTED_ISSUERS.md#w3c-credential-status).
+   In **About QRed → Offline sources → W3C credential status lists**, choose
+   **Save a signed status list**. Select the JSON list only. Keep private keys
+   and personal documents out of this file.
+2. Check the issuer, list and update date. Repeat for each list you need.
+   Import newer copies before going offline. QRed.org has no automatic feeds.
+3. Scan a supported W3C barcode. Read **Individual credential** alongside
+   the signature and issuer. A scan never sends a status request.
+
+Do not accept a revoked or suspended credential. **Newer version issued**
+means the issuer reports an update. The older copy may still be valid.
+An unset bit describes only that list at the time shown. If a list is
+missing, too old or cannot be checked, confirm status with the issuer.
+Printed text can still differ from the signed information.
+
+**Finish & clear** keeps signed lists. Choose **Forget list** to remove a
+copy and its update history. Use **Remove damaged status data** only if you
+can replace all saved lists. Independent deployments can refresh configured
+lists automatically.
 
 ### Check a PDF417 license barcode
 

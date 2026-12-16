@@ -161,6 +161,10 @@ it("verifies exactly the license fields selected by the W3C index", async () => 
   const result = await verifyLicenseCredential(text);
   expect(result.proofValid).toBe(true);
   expect(result.issuerTrusted).toBe(false);
+  expect(result.statusEntries.map(({ purpose, index }) => [purpose, index])).toEqual([
+    ["revocation", 8321], ["suspension", 8321], ["refresh", 8321],
+  ]);
+  expect(result.status.map(item => item.state)).toEqual(["unavailable", "unavailable", "unavailable"]);
   expect(result.fields.map(f => f.id).sort()).toEqual(["DAC", "DAQ", "DCS"]);
   expect(result.unsigned).toContainEqual(expect.objectContaining({ id: "DBB", value: "04191988" }));
   for (const [from, to] of [["DACJOHN", "DACJANE"], ["DCSSMITH", "DCSJONES"], ["DAQF987654321", "DAQF987654322"]]) {

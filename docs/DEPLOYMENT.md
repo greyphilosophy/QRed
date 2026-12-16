@@ -67,6 +67,24 @@ an independent trusted device and install onto administrator-controlled
 read-only storage. Keep the browser and operating system under separate
 integrity controls.
 
+## W3C status mirrors
+
+QRed.org configures no automatic sources. For an independent deployment,
+mirror public [signed W3C lists](TRUSTED_ISSUERS.md#w3c-credential-status)
+as static JSON on your own origin. Before building, add one object per list to
+[`statusMirrors.json`](../frontend/src/registry/statusMirrors.json).
+Set `path` to `/registry/status/NAME.json` using letters, digits, hyphens
+or underscores. Pin the exact signed `id`, `issuer`, `publicKeyMultibase`
+and `purpose` (for shared purposes, join sorted names with commas).
+Distribute pin changes through a reviewed verifier release. Keep list data
+separate from versioned app files and publish updates at the same path.
+
+The standard app requests these files at startup and hourly when online
+with a shared 12-second deadline. It omits credentials and referrers, rejects
+redirects and bypasses the HTTP and service worker caches. The host sees
+public paths, IP and timing. Confirm offline reuse after the first sync and
+allow for browser storage loss or updates missed during disconnection.
+
 ## Trusted issuer list
 
 QRed.org ships with `registryConfig = null`. The public builds omit the

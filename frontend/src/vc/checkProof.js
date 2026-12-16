@@ -2,7 +2,9 @@ import { cryptosuite } from "@digitalbazaar/ecdsa-rdfc-2019-cryptosuite";
 import { decode as fromBase58 } from "base58-universal";
 import { documentLoader, requireContexts } from "./credentialBarcode.js";
 
-export async function checkProof({ proof, ...document }, publicKeyMultibase, suite = cryptosuite, loader = documentLoader) {
+export async function checkProof({ proof, ...document }, publicKeyMultibase, {
+  suite = cryptosuite, loader = documentLoader, ensureSuiteContext = requireContexts,
+} = {}) {
   const id = proof.verificationMethod;
   const key = fromBase58(publicKeyMultibase.slice(1));
   const signature = fromBase58(proof.proofValue.slice(1));
@@ -12,7 +14,7 @@ export async function checkProof({ proof, ...document }, publicKeyMultibase, sui
   const verifier = await suite.createVerifier({ verificationMethod });
   const data = await suite.createVerifyData({
     cryptosuite: suite, verificationMethod, document, proof, documentLoader: loader,
-    dataIntegrityProof: { ensureSuiteContext: requireContexts },
+    dataIntegrityProof: { ensureSuiteContext },
   });
   return verifier.verify({ data, signature });
 }

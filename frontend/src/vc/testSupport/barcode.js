@@ -34,14 +34,18 @@ export function disposableKey(id) {
   return { privateKey, key: { id: id ?? "did:key:" + publicKeyMultibase, publicKeyMultibase, ...dates, state: "active" } };
 }
 
-export async function signDocument({ key, privateKey }, document, proof) {
+export async function signCredential({ key, privateKey }, document, proof) {
   proof.verificationMethod = key.id;
   const config = { "@context": document["@context"], ...proof };
   delete config.proofValue;
   const hash = async value => digest(await cryptosuite.canonize(value, { documentLoader }));
   const message = Buffer.from(await hash(config) + await hash(document), "hex");
   proof.proofValue = "z" + base58(sign("sha256", message, { key: privateKey, dsaEncoding: "ieee-p1363" }));
-  return barcode({ ...document, proof });
+  return { ...document, proof };
+}
+
+export async function signDocument(signer, document, proof) {
+  return barcode(await signCredential(signer, document, proof));
 }
 
 const permitTerms = { familyName: "https://schema.org/familyName", permitCode: "https://example.org/permitCode",
