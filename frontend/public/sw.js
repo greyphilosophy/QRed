@@ -40,7 +40,7 @@ async function checkedCopy(cache, request, integrity) {
 async function launchPage(request, entry) {
   const integrity = RELEASE.entries[entry];
   let online;
-  try { online = await fetch(request); } catch { /* Use the installed release offline. */ }
+  try { online = await fetch(request, { cache: "no-store" }); } catch { /* Use the installed release offline. */ }
   if (online?.ok) {
     try {
       if (!new URL(request.url).search && await matchesRelease(online.clone(), integrity)) {

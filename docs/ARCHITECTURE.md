@@ -107,7 +107,8 @@ changed dependencies and save launch pages together last.
 The installed worker hashes each requested release file before returning a
 cached response. It rejects a mismatch with HTTP 503 and evicts that copy.
 A missing dependency uses a same-origin integrity-checked fetch. Launches are
-network-first to allow upgrades. Offline fallback checks the installed digest.
+network-first to allow upgrades. They bypass the browser HTTP cache so an
+offline launch always checks the installed digest.
 An online launch can repair a missing launch page only with matching bytes.
 The worker never crawls the full cache on ordinary startup. The first page,
 service worker and browser remain trust assumptions. For a separate check

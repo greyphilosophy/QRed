@@ -76,6 +76,8 @@ it("uses the network for navigation without overwriting the installed page or pr
   const cached = new Response("verifier");
   const { request, cache, fetch, response } = setup({ release, cached });
   await expect(request("/verify.htm")).resolves.toBe(response);
+  // A fresh HTTP cache response would bypass the integrity check on an offline launch.
+  expect(fetch).toHaveBeenCalledWith(expect.any(Request), { cache: "no-store" });
   expect(cache.put).not.toHaveBeenCalled();
   expect(cache.match).not.toHaveBeenCalled();
   expect(cache.add).not.toHaveBeenCalled();
