@@ -27,3 +27,17 @@ Both PNGs use bwip-js 4.11.4, PDF417, 10 columns, scale 3, padding 10
 and a white background. The second changes SMITH to SMYTH without
 re-signing. The browser test generates separate matching and altered
 fronts and checks OCR without a network connection.
+
+## Local public key check
+
+`key-check.json` contains three synthetic PDF417 PNGs, a disposable
+compressed public point and its SHA-256 fingerprint. These fictional cards
+claim issuer number 636001 to test that the real New York key remains in
+effect. No issuer signed these samples.
+
+Python cryptography signed three different license numbers with one
+disposable P-256 key and SHA-256. Each ZNB placeholder contained as many
+ASCII zeros as the intended Ascii85 value. The DER signatures were
+resampled until Python's `base64.a85encode` produced 88, 89 and 90
+characters respectively. The PNGs use the same bwip-js settings as the
+version 12 fixture. No private key was retained.

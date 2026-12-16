@@ -213,6 +213,24 @@ delimiter from the signed input. Preserve subfile headers and directory
 lengths. Show excluded values separately after verification. Only signed
 front fields enter OCR review. See [barcode keys and certificates](TRUSTED_ISSUERS.md#printed-license-signatures).
 
+### Offline printed key recovery
+
+The standard app offers a separate [key check](../frontend/src/vc/printedKeyRecovery.js)
+under About. It reuses the PDF417 photo worker, directory checks and
+jurisdiction-specific signed bytes. It excludes California, ZZ credentials,
+AAMVA SIG and SCV. Require one compatible signature field, the same issuer
+number and field on all three samples, distinct license numbers and distinct
+ECDSA r values. Address state does not select the issuer.
+
+For each of the first two cards, recover possible P-256 points from the
+SHA-256 digest and DER signature using SEC 1 §4.1.6. Check candidates with
+Web Crypto. Only a unique intersection proceeds. Verify the third signature
+directly with that point. A supplied SHA-256 fingerprint must match before
+display. The check retains only transient comparison data between scans,
+including salted license number hashes. Clearing the check, closing it or
+leaving About discards the session. It has no enrollment or upload path.
+See [key review](TRUSTED_ISSUERS.md#review-a-printed-license-key).
+
 ### Unsigned license comparison
 
 For a well-formed DL or ID without a signature or a signature requirement, [the parser](../frontend/src/vc/aamva.js)

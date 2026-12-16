@@ -276,14 +276,17 @@ any other page still fails the job. The monitor never advances a review date.
 The [offline lists](../frontend/src/registry/crl/lists.json) include each signed
 list in base64 DER and a reproducible index of document signer certificate
 serials. See the [release digest](../frontend/src/registry/crl/release.json).
-The initial sources cover California, Colorado, two Georgia authorities,
-Montana, New Mexico and Ohio. See About QRed for each source, publication,
+The sources cover California, Colorado, two Georgia authorities, Hawaii,
+Montana, New Mexico, Ohio and Puerto Rico. See About QRed for each source, publication,
 next scheduled update and inclusion dates.
 
 After installing frontend dependencies, run
 `node frontend/scripts/updateCrl.mjs --update`. Each HTTPS endpoint and
 authority digest is reviewed in [the updater](../frontend/scripts/updateCrl.mjs).
-Only complete, direct lists for that authority qualify. The updater checks
+The Hawaii and Puerto Rico certificates encode HTTP distribution points.
+The updater matches each full address against its pin, then uses HTTPS
+on the same host and path. Redirects are disabled. Only complete, direct
+lists for that authority qualify. The updater checks
 authority identifiers, distribution point, signature, validity, number and
 serials. It rejects rollbacks. Failed sources retain their last reviewed
 copies while other sources can advance. If no source succeeds the job fails.
@@ -588,6 +591,26 @@ If no pair is configured for the number, a reviewer can supply both public
 certificates for this check. The app keeps issuer authority unconfirmed and
 does not store the files. Neither profile establishes individual license
 status, current driving privileges, physical card originality or holder identity.
+
+### Review a printed license key
+
+[Local recovery](USER_GUIDE.md#check-a-printed-license-signing-key) can
+identify a key common to three barcodes. Someone who controls a different
+key can sign three plausible samples. A typed fingerprint only records a
+comparison against the value supplied by the reviewer.
+
+Before adding a new key to the verifier, obtain its fingerprint or public
+point through an independently authenticated issuing authority channel.
+Check the six-digit issuer number, signature field and signing scope against
+that source. Compute SHA-256 over the 33-byte compressed P-256 point and
+compare it with the independently obtained value. If provenance is missing
+or the values differ, leave the key out.
+
+Record the public source, scope and digest for review in the pull request.
+Update the [exact set of reviewed fingerprints](../frontend/src/vc/printedSignature.test.js)
+and test a positive sample and a changed signed field with fictional data.
+Never include real cards, barcode data or card identifiers in the review.
+The three existing recovered keys remain explicitly unconfirmed.
 
 ## W3C credential status
 

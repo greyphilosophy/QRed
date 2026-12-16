@@ -623,6 +623,23 @@ between the two sides. **Issuer authenticity** stays **Unverified** even
 when all compared fields match. Both sides could have changed together.
 Neither check establishes current license validity.
 
+### Check a printed license signing key
+
+For a local check of a compatible older signed barcode, open **About QRed**
+and expand **Check a printed license signing key**. Use three different
+cards with separate license numbers from the same issuer, with permission.
+
+1. If you have the issuer’s independently verified SHA-256 fingerprint of
+   the compressed P-256 public key, enter it before selecting any photos.
+2. Choose one clear barcode photo per card in order. The first two find a
+   possible key. The third checks it. A conflicting fingerprint or an
+   inconsistent set discards the candidate.
+3. Compare the issuer number, signature field and fingerprint with the
+   issuer’s records. Three matching signatures alone leave issuer authority
+   unconfirmed. The result cannot change how QRed verifies a card.
+4. Select **Clear key check** or close the panel to discard the result.
+   Your original photos remain on your device.
+
 ### Compare printed field names
 
 Capture the whole page. QRed reads the print on your device. It can match

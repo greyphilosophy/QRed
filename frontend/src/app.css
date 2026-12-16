@@ -110,6 +110,8 @@
 .qred-about-content a[href^="mailto:"] { color: var(--qred-action); }
 .qred-about-content .qred-directory-dates { overflow-wrap: anywhere; }
 .qred-about-content .qred-directory-dates time { white-space: nowrap; }
+.qred-card-key label, .qred-card-key code { display: block; overflow-wrap: anywhere; }
+.qred-card-key input { display: block; width: 100%; margin: 6px 0 14px; min-height: 44px; }
 .qred-about-details + section { margin-top: 24px; }
 .qred-about-details { margin-top: 24px; border-top: 1px solid var(--qred-line); }
 .qred-about-details details { border-bottom: 1px solid var(--qred-line); }

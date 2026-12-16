@@ -38,7 +38,7 @@ function canonicalPayload(text, files, signature, unsigned) {
   return signature === "SIG" ? utf8.encode(raw) : Uint8Array.from(raw, c => c.charCodeAt(0));
 }
 
-function signedData(text, card, signature) {
+function signedPayload(text, card, signature) {
   const { files, optical } = card;
   const values = new Map();
   for (const [type, contents] of files) {
@@ -57,8 +57,20 @@ function signedData(text, card, signature) {
   const excluded = coverage(optical.get("SCV"), new Set(values.keys()));
   const message = canonicalPayload(text, files, signature, excluded);
   const sig = signatureBytes(encoded, standard);
+  return { message, sig, values, excluded };
+}
+
+export function recoveryPayload(text, card, field) {
+  check(/^Z[A-Z]{2}$/.test(field) && !card.optical.has("SIG") && !card.optical.has("SCV"));
+  check(!card.files.has("ZZ") && !card.files.get("ZC")?.split("\n").some(row => row.startsWith("ZCE")));
+  const { message, sig } = signedPayload(text, card, field);
+  return { message, sig };
+}
+
+function signedData(text, card, signature) {
+  const { message, sig, values, excluded } = signedPayload(text, card, signature);
   const fields = [], unsigned = [];
-  const review = licenseFrontFields(optical).filter(field => !excluded.has(field.id));
+  const review = licenseFrontFields(card.optical).filter(field => !excluded.has(field.id));
   for (const [id, value] of values) {
     (excluded.has(id) ? unsigned : fields).push(licenseField(id, value));
   }

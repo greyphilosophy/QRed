@@ -716,3 +716,61 @@ def test_aamva_signed_barcode_uses_local_certificates_and_reviews_only_signed_fr
     _finish(page)
     assert not page.evaluate("""() => Object.values(localStorage).some(value =>
         value.includes('F987654321') || value.includes('US-XX'))""")
+
+
+def test_printed_key_check_is_offline_and_never_enrolls_a_candidate(offline_page):
+    page = offline_page
+    fixture = json.loads(fixture_path("w3c-pdf417", "key-check.json").read_text())
+    cards = [{"name": "sample.png", "mimeType": "image/png",
+              "buffer": base64.b64decode(data)} for data in fixture["cards"]]
+    panel = page.locator("details").filter(has_text="Check a printed license signing key")
+
+    def open_check():
+        page.get_by_role("button", name="About QRed").click()
+        panel.locator("summary").click()
+        expect(panel).to_contain_text("0 of 3 cards checked")
+
+    def submit(index):
+        panel.get_by_label(f"Choose card {index + 1} barcode photo").set_input_files(cards[index])
+        if index < 2:
+            expect(panel).to_contain_text(f"{index + 1} of 3 cards checked", timeout=20000)
+            expect(panel).not_to_contain_text(fixture["point"])
+        expect(panel).not_to_contain_text("DEMO000")
+        expect(panel).not_to_contain_text("FICTIONAL")
+
+    open_check()
+    submit(0)
+    panel.get_by_label("Choose card 2 barcode photo").set_input_files(cards[0])
+    expect(panel).to_contain_text("Could not confirm one key", timeout=20000)
+    expect(panel).to_contain_text("0 of 3 cards checked")
+    panel.get_by_label("Independent SHA-256 fingerprint").fill("00" * 32)
+    for i in range(3):
+        submit(i)
+    expect(panel).to_contain_text("fingerprint did not match", timeout=20000)
+    expect(panel).not_to_contain_text(fixture["point"])
+    panel.get_by_label("Independent SHA-256 fingerprint").fill(fixture["digest"])
+    for i in range(3):
+        submit(i)
+    expect(panel).to_contain_text("Three signatures match one key. Issuer authority unconfirmed.", timeout=20000)
+    expect(panel).to_contain_text("fingerprint matches the value you supplied")
+    expect(panel).to_contain_text(fixture["point"])
+    expect(panel).to_contain_text(fixture["digest"])
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not page.evaluate("""args => [...Object.values(localStorage), ...Object.values(sessionStorage)]
+        .some(value => args.some(term => value.includes(term)))""", ["DEMO000", fixture["point"], fixture["digest"]])
+    page.get_by_role("button", name="QRed home").click()
+    open_check()
+    expect(panel).not_to_contain_text(fixture["point"])
+    submit(0)
+    panel.locator("summary").click()
+    expect(panel.get_by_label("Choose card 2 barcode photo")).to_have_count(0)
+    panel.locator("summary").click()
+    expect(panel).to_contain_text("0 of 3 cards checked")
+    submit(0)
+    panel.get_by_role("button", name="Clear key check").click()
+    expect(panel).to_contain_text("0 of 3 cards checked")
+    page.get_by_role("button", name="QRed home").click()
+    result = _open_file(page, cards[0])
+    expect(result).to_contain_text("does not match the saved barcode key", timeout=20000)
+    expect(result).not_to_contain_text("DEMO000")
+    _finish(page)

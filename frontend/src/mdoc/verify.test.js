@@ -325,6 +325,10 @@ it("links every packaged signer list to its own issuer, including rotated roots"
     const serial = crl.revokedCertificates?.[0]?.userCertificate.valueBlock.valueHexView;
     const check = await signerRevocation(authority, serial ?? Uint8Array.of(1), Date.parse(list.thisUpdate));
     expect(check).toMatchObject({ source: list.source, status: serial ? "revoked" : "unlisted" });
+    const expired = await signerRevocation(authority, serial ?? Uint8Array.of(1), Date.parse(list.nextUpdate));
+    expect(expired.status).toBe(serial ? "revoked" : "stale");
+    expect(await signerRevocation({ ...authority, issuerId: "wrong" }, Uint8Array.of(1), Date.parse(list.thisUpdate)))
+      .toBeUndefined();
   }
 });
 

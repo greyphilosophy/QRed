@@ -1,10 +1,11 @@
+import { PrintedKeyCheck } from "./vc/PrintedKeyCheck.jsx";
 import { CheqdSources } from "./external/CheqdSources.jsx";
 import { RestrictedMode } from "./restricted/RestrictedMode.jsx";
 import { restricted } from "./restricted/profile.js";
 import { RememberedKeys } from "./personal/RememberedKeys.jsx";
 import { OfflineSources } from "./registry/OfflineSources.jsx";
 
-export function AboutQRed({ onPrepareOffline, onRequestWallet, hasCheck }) {
+export function AboutQRed({ active, onPrepareOffline, onRequestWallet, hasCheck }) {
   return <article className="qred-about-content">
     <h1>What is QRed?</h1>
     <p className="qred-intro">QRed helps you spot changes to a document’s text—even after it’s printed.</p>
@@ -19,6 +20,7 @@ export function AboutQRed({ onPrepareOffline, onRequestWallet, hasCheck }) {
     <div className="qred-about-details">
       {restricted && <RestrictedMode />}
       <CheqdSources />
+      {active && !restricted && <PrintedKeyCheck />}
       <details><summary>Understanding the result</summary>
         <p>An exact sealed PDF result means the file matches the version issued with a trusted signing key. No text review is needed for that file.</p>
         <p>QRed may ask you to review differences because reading text from a photograph is not always accurate.</p>

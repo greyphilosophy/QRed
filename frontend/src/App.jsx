@@ -188,7 +188,7 @@ function App() {
       </section>}
 
       <section data-qred-view="about" hidden={route !== "about"}>
-        <AboutQRed onPrepareOffline={prepareOffline} hasCheck={hasCheck}
+        <AboutQRed active={route === "about"} onPrepareOffline={prepareOffline} hasCheck={hasCheck}
           onRequestWallet={!restricted && supportsMdocWallet() ? requestWallet : undefined} />
       </section>
     </div>
