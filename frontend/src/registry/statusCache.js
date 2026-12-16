@@ -150,20 +150,26 @@ export function startStatusSync(sources = mirrors) {
   const updated = new Map();
   const controller = new AbortController();
   let syncing = false;
+  let missed = false;
   async function sync() {
     if (syncing) return;
+    missed = navigator.onLine === false;
+    if (missed) return;
     syncing = true;
     try {
       const today = statusDay(Date.now());
       await refreshStatusLists(sources.filter(source => updated.get(source) !== today), controller.signal, updated);
     } finally { syncing = false; }
   }
+  function reconnect() {
+    if (missed) void sync();
+  }
   void sync();
   const interval = setInterval(sync, HOUR);
-  window.addEventListener("online", sync);
+  window.addEventListener("online", reconnect);
   return () => {
     clearInterval(interval);
-    window.removeEventListener("online", sync);
+    window.removeEventListener("online", reconnect);
     controller.abort();
   };
 }

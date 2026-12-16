@@ -140,8 +140,8 @@ rerun the workflow from main.
    separately managed same-origin static mirror, omit `publish` and serve
    the signed JSON at the configured path.
 4. Run the read-only check and test offline reuse. The standard app checks
-   configured paths on startup and reconnect. An hourly timer picks up
-   missed updates while open. After a successful daily publication the app
+   configured paths at startup. An hourly timer picks up updates while open.
+   Reconnecting runs a check missed while offline. After a successful daily publication the app
    skips that source until the next Pacific day starts at 4:20 a.m. Static
    mirrors retain their hourly schedule. Each request has a 12-second limit,
    omits credentials and referrers, bypasses caches and rejects redirects.

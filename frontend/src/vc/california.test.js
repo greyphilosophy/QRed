@@ -199,3 +199,22 @@ it("publishes original bytes for another jurisdiction and saves its signed suspe
   await expect(publishList(other, env)).rejects.toThrow();
   expect(fetch).toHaveBeenCalledTimes(3);
 });
+
+it("does not repeat a completed mirror check on a brief reconnect while checking another credential", async () => {
+  fetch.mockResolvedValue(new Response(null, { status: 204 }));
+  const tick = vi.fn(() => 1);
+  vi.stubGlobal("setInterval", tick);
+  const stop = startStatusSync([source]);
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    window.dispatchEvent(new Event("online"));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    navigator.onLine = false;
+    vi.setSystemTime(date + 3600000);
+    await tick.mock.calls[0][0]();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    navigator.onLine = true;
+    window.dispatchEvent(new Event("online"));
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally { stop(); }
+});
