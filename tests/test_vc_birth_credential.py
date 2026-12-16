@@ -608,7 +608,14 @@ def test_status_lists_restore_offline_without_a_request_for_the_scanned_credenti
     try:
         guard = OfflineNetworkGuard(context)
         page = context.new_page()
+        requests = []
+        page.on("request", lambda request: requests.append(request) if "/registry/status/" in request.url else None)
         page.goto(BASE_URL, wait_until="networkidle")
+        mirrors = json.loads((ROOT / "frontend/src/registry/statusMirrors.json").read_text())
+        assert [item.url for item in requests] == [BASE_URL.rstrip("/") + item["path"] for item in mirrors]
+        for request in requests:
+            assert request.method == "GET" and request.post_data is None
+            assert not {"referer", "cookie", "authorization"}.intersection(request.all_headers())
         prepare_text_for_offline(page)
         wait_for_offline_resources(page, photo=True)
         page.get_by_role("button", name="QRed home").click()
@@ -616,6 +623,9 @@ def test_status_lists_restore_offline_without_a_request_for_the_scanned_credenti
         page.get_by_role("button", name="About QRed").click()
         sources = page.locator("details").filter(has_text="W3C credential status lists")
         sources.locator("summary").click()
+        expect(sources.get_by_role("checkbox")).to_have_count(0)
+        expect(sources.get_by_role("button", name="Refresh status lists")).to_be_visible()
+        expect(sources).to_contain_text("California DMV · series 1, list 39")
         for i, item in enumerate(fixture["lists"], 1):
             sources.get_by_label("Save a signed status list").set_input_files({
                 "name": "status.json", "mimeType": "application/json", "buffer": json.dumps(item).encode()})

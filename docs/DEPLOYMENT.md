@@ -103,38 +103,49 @@ before signing.
 
 ## W3C status mirrors
 
-QRed.org does not mirror California list contents. The [DMV
-policy](https://www.dmv.ca.gov/portal/conditions-of-use/) describes general
-reuse. The [live list](https://api.credentials.dmv.ca.gov/status/dlid/1/status-lists/revocation/39)
-advertises public, time-limited caching. We have no specific grant for
-permanent redistribution of API data. The [SDK license](https://github.com/stateofca/cadmv-dlid-verifier-sdk)
-covers the software. Keep API responses out of source control and build artifacts.
+The [publisher](../.github/workflows/status-lists.yml) checks all configured
+public sources at 4:20 a.m. Pacific daily, on manual dispatch from main and
+when the source configuration or workflow lands on main. Run
+`node scripts/publishStatusLists.mjs` from `frontend` to verify without publishing.
+A failed check leaves the previous copy on its original deadline.
 
-The [scheduled check](../.github/workflows/california-status.yml) runs at
-4:20 a.m. Pacific and on manual dispatch from main. It verifies DMV’s
-published assertion key and the signature, size, dates and caching policy
-of each [configured source](../frontend/src/registry/californiaStatus.js).
-Run `node scripts/checkCaliforniaStatus.mjs` in `frontend` to repeat it.
-Review any key or source change before updating pins. Each [opted-in
-browser](USER_GUIDE.md#check-individual-credential-status) refreshes directly
-from DMV on its own daily schedule. CI cannot update a closed browser.
-An expired copy stays stale until a fresh signed version arrives.
+QRed.org caches the [California DMV series 1 list 39](https://api.credentials.dmv.ca.gov/status/dlid/1/status-lists/revocation/39)
+under its public HTTP caching directives. The [DMV conditions](https://www.dmv.ca.gov/portal/conditions-of-use/)
+describe general reuse. Keep response bodies out of Git, logs and release artifacts.
+The publisher checks the DID assertion key and signed W3C list. It limits
+reuse to the earliest signed deadline, 24 hours from issuance and remaining
+public cache lifetime. The list may expire before the next job.
 
-For an independent deployment,
-mirror public [signed W3C lists](TRUSTED_ISSUERS.md#w3c-credential-status)
-as static JSON on your own origin. Before building, add one object per list to
-[`statusMirrors.json`](../frontend/src/registry/statusMirrors.json).
-Set `path` to `/registry/status/NAME.json` using letters, digits, hyphens
-or underscores. Pin the exact signed `id`, `issuer`, `publicKeyMultibase`
-and `purpose` (for shared purposes, join sorted names with commas).
-Distribute pin changes through a reviewed verifier release. Keep list data
-separate from versioned app files and publish updates at the same path.
+The Worker accepts original bytes only from this repository's main-branch
+publication workflow. A short-lived GitHub Actions identity token binds the
+source pins, SHA-256 digest and times to the upload. Wrangler provisions the
+`STATUS_LISTS` KV binding for Workers. For Pages, bind it separately.
+KV writes may take time to propagate. The Worker checks expiry on every
+read and returns HTTP 204 if no current copy is available. Inspect the
+workflow run and deployed binding on errors. After correcting a failure,
+rerun the workflow from main.
 
-The standard app requests these files at startup and hourly when online
-with a shared 12-second deadline. It omits credentials and referrers, rejects
-redirects and bypasses the HTTP and service worker caches. The host sees
-public paths, IP and timing. Confirm offline reuse after the first sync and
-allow for browser storage loss or updates missed during disconnection.
+### Add a jurisdiction
+
+1. Confirm the issuer permits shared caching. Check that the list fits
+   [the supported W3C profile](TRUSTED_ISSUERS.md#w3c-credential-status).
+   New proof formats and barcode mappings need separate verification work.
+2. Add one object per list to [statusMirrors.json](../frontend/src/registry/statusMirrors.json).
+   Use a unique `/registry/status/NAME.json` path with letters, digits, hyphens
+   or underscores. Set a public `label` and pin the exact signed HTTPS `id`,
+   `issuer`, `publicKeyMultibase` and `purpose` (join sorted purposes with commas).
+3. For automatic publication, set `publish.didDocument` to the issuer's
+   did:web document URL and `publish.verificationMethod` to its Multikey
+   assertion method. Review pins independently before deployment. For a
+   separately managed same-origin static mirror, omit `publish` and serve
+   the signed JSON at the configured path.
+4. Run the read-only check and test offline reuse. The standard app checks
+   configured paths at startup. An hourly timer picks up updates while open.
+   Reconnecting runs a check missed while offline. After a successful daily publication the app
+   skips that source until the next Pacific day starts at 4:20 a.m. Static
+   mirrors retain their hourly schedule. Each request has a 12-second limit,
+   omits credentials and referrers, bypasses caches and rejects redirects.
+   The site sees the fixed paths, IP and time. No scan triggers a download.
 
 ## Trusted issuer list
 
@@ -186,7 +197,7 @@ Use the Wrangler configuration matching the configured project root; paths are r
 | Repository root | `wrangler.jsonc` | `./frontend/worker/index.js` | `./frontend/build` | `npm run build:worker` (root shim installs frontend dependencies and builds Workers static assets without `_worker.js`) |
 | `frontend` | `frontend/wrangler.jsonc` | `./worker/index.js` | `./build` | `npm ci && npm run build:worker` (Wrangler also defines the build command) |
 
-The Worker configuration supplies the `ASSETS` binding, sends `/api/*` to the Worker first, and uses `404-page` handling for missing assets. The root config does not declare `pages_build_output_dir`. Both root npm commands only build; neither deploys. Do not use the Pages-oriented `npm run build` with the Workers configuration: it emits `_worker.js` into the asset directory, which current Wrangler rejects to prevent public exposure of server-side code. CI exercises both builds separately and keeps that protection enabled. Confirm the actual project root, build settings, deploy command, custom domain and production branch in the Cloudflare dashboard before changing them. Do not switch deployment types or manually publish merely to follow this guide.
+The Worker configuration supplies the `ASSETS` binding, sends `/api/*` and `/registry/status/*` to the Worker first, and uses `404-page` handling for missing assets. The root config does not declare `pages_build_output_dir`. Both root npm commands only build; neither deploys. Do not use the Pages-oriented `npm run build` with the Workers configuration: it emits `_worker.js` into the asset directory, which current Wrangler rejects to prevent public exposure of server-side code. CI exercises both builds separately and keeps that protection enabled. Confirm the actual project root, build settings, deploy command, custom domain and production branch in the Cloudflare dashboard before changing them. Do not switch deployment types or manually publish merely to follow this guide.
 
 ### Alternative: Cloudflare Pages
 

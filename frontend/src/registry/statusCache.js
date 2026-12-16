@@ -4,8 +4,9 @@ import { restricted } from "../restricted/profile.js";
 import { HOUR } from "./clock.js";
 import { readBounded } from "./transport.js";
 import mirrors from "./statusMirrors.json" with { type: "json" };
+import { checkSource, listLimit, validPath } from "./statusSources.js";
 
-export const listLimit = 256 * 1024;
+export { listLimit };
 const cacheLimit = 2 * 1024 * 1024;
 const storage = "qred.w3c.status.v1";
 const changed = "qred-status-lists-changed";
@@ -89,8 +90,7 @@ export async function saveStatusList(bytes, mirror, signal) {
   const wrapped = !mirror && Object.hasOwn(data, "credential");
   const list = await authenticateStatusList(wrapped ? data.credential : data,
     wrapped ? data.publicKeyMultibase : mirror?.publicKeyMultibase);
-  if (mirror && (list.issuer !== mirror.issuer || list.id !== mirror.id ||
-      list.publicKeyMultibase !== mirror.publicKeyMultibase || list.purposes.join() !== mirror.purpose)) throw Error();
+  if (mirror) checkSource(list, mirror);
   await update(({ lists, damaged }) => {
     signal?.throwIfAborted();
     if (damaged) throw Error();
@@ -110,32 +110,66 @@ export function forgetStatusList(identity) {
   return update(({ lists }) => write(identity ? lists.filter(list => list.identity !== identity) : []));
 }
 
+const pacific = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric",
+  month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+export function statusDay(now) {
+  const { year, month, day, hour, minute } = Object.fromEntries(pacific.formatToParts(now).map(p => [p.type, Number(p.value)]));
+  return new Date(Date.UTC(year, month - 1, day, hour - 4, minute - 20)).toISOString().slice(0, 10);
+}
+
+export async function refreshStatusLists(sources = mirrors, signal, updated = new Map()) {
+  if (restricted || !navigator.locks || navigator.onLine === false) return 0;
+  let saved = 0;
+  for (const source of sources) {
+    if (signal?.aborted) break;
+    if (!validPath(source.path)) continue;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    const timer = setTimeout(cancel, 12000);
+    signal?.addEventListener("abort", cancel);
+    try {
+      const response = await fetch(source.path, { mode: "same-origin", cache: "no-store", redirect: "error",
+        credentials: "omit", referrerPolicy: "no-referrer", signal: controller.signal });
+      const bytes = await readBounded(response, listLimit);
+      await saveStatusList(bytes, source, controller.signal);
+      saved++;
+      const published = Number(response.headers.get("X-QRed-Updated"));
+      if (source.publish && published > 0 && published <= Date.now()) updated.set(source, statusDay(published));
+    } catch { /* Keep the previous signed snapshot and its original deadline. */ }
+    finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+    }
+  }
+  return saved;
+}
+
 export function startStatusSync(sources = mirrors) {
   if (restricted || !sources.length) return () => {};
-  let controller;
+  const updated = new Map();
+  const controller = new AbortController();
+  let syncing = false;
+  let missed = false;
   async function sync() {
-    if (controller || !navigator.locks || navigator.onLine === false) return;
-    controller = new AbortController();
-    const { signal } = controller;
-    const timer = setTimeout(() => controller.abort(), 12000);
+    if (syncing) return;
+    missed = navigator.onLine === false;
+    if (missed) return;
+    syncing = true;
     try {
-      for (const source of sources) {
-        if (signal.aborted) break;
-        if (!/^\/registry\/status\/[A-Za-z0-9_-]+\.json$/.test(source.path)) continue;
-        try {
-          const response = await fetch(source.path, { mode: "same-origin", cache: "no-store", redirect: "error",
-            credentials: "omit", referrerPolicy: "no-referrer", signal });
-          const bytes = await readBounded(response, listLimit);
-          signal.throwIfAborted();
-          await saveStatusList(bytes, source);
-        } catch { /* Keep the previous signed snapshot and its original deadline. */ }
-      }
-    } finally {
-      clearTimeout(timer);
-      controller = null;
-    }
+      const today = statusDay(Date.now());
+      await refreshStatusLists(sources.filter(source => updated.get(source) !== today), controller.signal, updated);
+    } finally { syncing = false; }
+  }
+  function reconnect() {
+    if (missed) void sync();
   }
   void sync();
   const interval = setInterval(sync, HOUR);
-  return () => { clearInterval(interval); controller?.abort(); };
+  window.addEventListener("online", reconnect);
+  return () => {
+    clearInterval(interval);
+    window.removeEventListener("online", reconnect);
+    controller.abort();
+  };
 }

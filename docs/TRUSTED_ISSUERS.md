@@ -606,7 +606,11 @@ The standard app uses Web Locks and `qred.w3c.status.v1` in local storage.
 Allow at most 32 signed lists, 256 KiB per input and 2,097,152 characters total
 including metadata. These public copies stay outside the shared registry
 archive. Restricted sessions do not use them. [Configured mirrors](DEPLOYMENT.md#w3c-status-mirrors)
-update independently of presentations. The verifier never follows a URL
+update independently of presentations. For automatic publications, both
+CI and the browser require the pinned list ID, issuer, assertion method,
+full key and purpose. CI rechecks the issuer's published key. The browser
+checks the issuer signature even when the site serves the list from its
+temporary cache. The verifier never follows a URL
 from a credential or a list and never stores scan indexes.
 
 ## Threat model and residual risks

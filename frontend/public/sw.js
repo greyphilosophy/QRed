@@ -112,7 +112,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
 
   // API calls: bypass SW entirely — verifier fetches /api/keys/* fresh
-  if (isApiRequest(url) || url.pathname === "/registry/issuers.jws") return;
+  if (isApiRequest(url) || url.pathname === "/registry/issuers.jws" || url.pathname.startsWith("/registry/status/")) return;
 
   if (!STATIC_ORIGINS.has(url.origin)) return;
   const entry = ENTRY_ALIASES.get(url.pathname) ?? url.pathname;

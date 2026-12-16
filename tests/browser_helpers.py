@@ -1,5 +1,6 @@
 """Production browser workflows shared by the synthetic regression tests."""
 import hashlib
+import json
 import os
 import re
 from pathlib import Path
@@ -137,6 +138,10 @@ class OfflineNetworkGuard:
         assert (build / "index.html").is_file(), "Build the production frontend before this test"
         self.public_paths = {"/" + path.relative_to(build).as_posix() for path in build.rglob("*") if path.is_file()}
         self.public_paths.update({"/", "/api/keys/default"})
+        mirrors = Path(__file__).resolve().parents[1] / "frontend/src/registry/statusMirrors.json"
+        for source in json.loads(mirrors.read_text()):
+            assert re.fullmatch(r"/registry/status/[A-Za-z0-9_-]+\.json", source["path"])
+            self.public_paths.add(source["path"])
         if "/app/index.html" in self.public_paths:
             self.public_paths.add("/app/")
         context.route(re.compile(r"^https?://"), self._http)
