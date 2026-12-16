@@ -27,9 +27,9 @@ export function CredentialBatch({ batch: { entries, file, photo, pageCount, hidd
   const multiple = entries.length > 1;
   const number = entries[index].number;
   return <>
-    {(multiple || pageCount > 1) && <nav className="photo-actions" aria-label="Independent credentials">
-      {multiple && <button type="button" disabled={!index} onClick={() => setIndex(index - 1)}>Previous credential</button>}
+    {(multiple || pageCount > 1) && <nav className="credential-navigation" aria-label="Independent credentials">
       <strong aria-live="polite">Credential {index + 1} of {entries.length}{file && ` · PDF page ${number} of ${pageCount}`}</strong>
+      {multiple && <button type="button" disabled={!index} onClick={() => setIndex(index - 1)}>Previous credential</button>}
       {multiple && <button type="button" disabled={index === entries.length - 1} onClick={() => setIndex(index + 1)}>Next credential</button>}
     </nav>}
     {(multiple || pageCount > 1) && <p className="photo-note">Each result covers one credential. Other pages and codes are checked separately.</p>}
@@ -37,6 +37,10 @@ export function CredentialBatch({ batch: { entries, file, photo, pageCount, hidd
       source={{ file, photo, number: entry.number, index: i + 1, count: entries.length, pageCount,
         invisibleText: file && !uncheckedTextPages?.includes(entry.number) ? Boolean(hiddenTextPages?.includes(entry.number)) : undefined }}
       onFinish={multiple ? undefined : onFinish} />)}
-    {multiple && <button type="button" className="photo-overview-link" onClick={onFinish}>Check another document</button>}
+    {multiple && <div className="verification-actions">
+      {index + 1 < entries.length
+        ? <button type="button" onClick={() => setIndex(index + 1)}>Continue to credential {index + 2} of {entries.length}</button>
+        : <button type="button" onClick={onFinish}>Check another document</button>}
+    </div>}
   </>;
 }

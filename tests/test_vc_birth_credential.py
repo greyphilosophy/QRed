@@ -319,11 +319,15 @@ def test_independent_pdf_reviews_and_private_reports_offline(offline_page):
             text.textOut("2022-10-05")
             pdf.drawText(text)
         pdf.showPage()
+    # A broken signature cannot inherit a prior verified result or download.
+    changed = _certificate(io.BytesIO(_altered_birth_year(source)), 2023, pdf=False)["buffer"]
+    pdf.drawImage(ImageReader(io.BytesIO(changed)), 0, 0, width=450, height=600)
+    pdf.showPage()
     pdf.save()
     result = _signed_credential(page, {"name": "private.pdf", "mimeType": "application/pdf",
                                       "buffer": output.getvalue()}, timeout=60000)
     nav = page.get_by_role("navigation", name="Independent credentials")
-    expect(nav).to_contain_text("Credential 1 of 2")
+    expect(nav).to_contain_text("Credential 1 of 3")
     expect(result).to_contain_text("Test certificate or example key")
 
     def report(number):
@@ -333,18 +337,22 @@ def test_independent_pdf_reviews_and_private_reports_offline(offline_page):
             button.click()
         assert download.value.suggested_filename == "qred-review.json"
         raw = download.value.path().read_text()
-        for private in ["2022-10-05", "2023-10-05", "Tim", "Doe", "private.pdf", "12345", "data:image"]:
+        for private in ["2022-10-05", "2023-10-05", "Tim", "Doe", "private.pdf", '"12345"', "data:image"]:
             assert private not in raw
         data = json.loads(raw)
         assert data["schema"] == "qred-review-v1" and data["testMaterial"]
         assert data["signature"] == "verified" and data["issuerAtScan"] == "test"
         assert data["credential"] == data["sourcePdfPage"] == number
-        assert data["credentialCount"] == 2 and data["fieldsMatchedByOcr"] == 11
+        assert data["credentialCount"] == 3 and data["fieldsMatchedByOcr"] == 11
         return data
 
     first = report(1)
     assert first["pdfText"] == "no-text" and first["readings"] == []
-    nav.get_by_role("button", name="Next credential").click()
+    advance = page.get_by_role("button", name="Continue to credential 2 of 3")
+    expect(advance).to_be_in_viewport(ratio=1)
+    assert advance.bounding_box()["height"] >= 44
+    assert nav.get_by_role("button", name="Next credential").bounding_box()["height"] >= 44
+    advance.click()
     reading = result.locator(".review-reading")
     expect(reading).to_contain_text("Embedded PDF text", timeout=30000)
     expect(reading).to_contain_text("2022-10-05")
@@ -357,6 +365,12 @@ def test_independent_pdf_reviews_and_private_reports_offline(offline_page):
     assert report(1)["readings"] == []
     nav.get_by_role("button", name="Next credential").click()
     assert report(2)["readings"] == second["readings"]
+    nav.get_by_role("button", name="Next credential").click()
+    expect(result).to_contain_text("Signature check failed")
+    expect(result).not_to_contain_text("Tim Doe")
+    expect(result).not_to_contain_text("Test certificate or example key")
+    expect(result.get_by_role("button", name="Download review report (JSON)")).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 @pytest.fixture(params=[1, 2, 3], ids=["signed-lifetime", "change-driven", "key-dates"])
