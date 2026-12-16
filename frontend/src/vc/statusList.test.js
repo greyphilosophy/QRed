@@ -243,3 +243,13 @@ it("never dereferences contexts or accepts untrusted proof types, future lists, 
   expect(fetch).not.toHaveBeenCalled();
   expect(readStatusCache()).toBeNull();
 });
+
+it("rejects entries that share an RDF subject even when the signature verifies", async () => {
+  // A shared identifier merges separate purpose and index statements in the signed RDF graph.
+  const entries = ["revocation", "suspension"].map((purpose, index) =>
+    ({ ...statusEntry(purpose, String(index)), id: "https://hospital.example/entries/shared" }));
+  const text = await barcode(await certificate(signer, entries));
+  await expect(verifyBirthCredential(text, null)).rejects.toThrow();
+  entries[1].id = "https://hospital.example/entries/distinct";
+  expect((await verify(entries)).proofValid).toBe(true);
+});

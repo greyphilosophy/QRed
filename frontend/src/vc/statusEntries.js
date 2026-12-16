@@ -32,6 +32,8 @@ export function statusEntries(value, allowTerse = false) {
   check(values.length > 0 && values.length <= purposes.length);
   const entries = values.map(entry);
   check(new Set(entries.map(e => e.purpose)).size === entries.length);
+  const ids = values.map(item => item.id).filter(id => id !== undefined);
+  check(new Set(ids).size === ids.length);
   return entries;
 }
 

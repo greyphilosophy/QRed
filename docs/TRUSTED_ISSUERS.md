@@ -565,7 +565,7 @@ cannot establish the issuer’s identity, legal authority or a live result.
 
 - Birth certificates and generic text credentials accept one
   `BitstringStatusListEntry` or an array with one entry per supported purpose.
-  Use one-bit entries, exact HTTPS list identifiers, decimal string indexes
+  Use distinct entry IDs if supplied, one-bit entries, exact HTTPS list identifiers, decimal string indexes
   and `revocation`, `suspension` or `refresh`. Unsupported shapes stop review.
 - The W3C license reader also supports the barcode draft's
   [terse entry](https://www.w3.org/TR/vc-barcodes/). For each purpose it uses
