@@ -135,7 +135,10 @@ export async function checkDocumentSigner(chain, { docType, namespaces, signed, 
     const candidates = await publicMdlCandidates({ docType, namespaces,
       country: subjectAttribute(leaf, COUNTRY), province: subjectAttribute(leaf, PROVINCE) });
     for (const candidate of candidates) {
-      if (await matchesRegistryRoot(candidate, leaf, { signed, now })) matches.push(candidate);
+      if (await matchesRegistryRoot(candidate, leaf, { signed, now })) {
+        const certificateSha256 = bytesToHex(await sha256(decodeBase64Url(candidate.certificate)));
+        matches.push({ ...candidate, issuerSource: { ...candidate.issuerSource, certificateSha256 } });
+      }
     }
   }
   const match = matches.length === 1 ? matches[0] : null;

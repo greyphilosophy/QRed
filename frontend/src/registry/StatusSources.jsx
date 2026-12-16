@@ -1,5 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { forgetStatusList, listLimit, readStatusCache, refreshStatusLists, saveStatusList, subscribeStatus, verifiedStatusCache } from "./statusCache.js";
+import { utf8 } from "../byteCodec.js";
+import { fingerprint } from "./transport.js";
 import mirrors from "./statusMirrors.json" with { type: "json" };
 
 const disabled = () => null;
@@ -14,6 +16,22 @@ export function useStatusLists(enabled) {
     return () => { active = false; };
   }, [raw]);
   return raw !== null && cache?.raw === raw ? cache : { lists: [], loading: raw !== null };
+}
+
+function SavedEvidence({ list }) {
+  const [digest, setDigest] = useState();
+  useEffect(() => {
+    let active = true;
+    fingerprint(utf8.encode(JSON.stringify(list.credential))).then(value => {
+      if (active) setDigest(value);
+    }, () => { if (active) setDigest("Unavailable"); });
+    return () => { active = false; };
+  }, [list]);
+  return <p className="qred-directory-dates">
+    Saved on this device · {list.savedAt ? new Date(list.savedAt).toLocaleString() : "Date unavailable"}<br />
+    Verified with <bdi>{list.publicKeyMultibase}</bdi><br />
+    Signed list SHA-256 (compact JSON)<br /><code>{digest}</code>
+  </p>;
 }
 
 export function StatusSources() {
@@ -73,11 +91,12 @@ export function StatusSources() {
       <p role="alert">Saved lists could not be verified. Remove them and import current copies.</p>
       <button type="button" disabled={busy} onClick={() => forget()}>Remove damaged status data</button>
     </>}
-    {lists.map(list => <div key={list.identity}>
+    {lists.map(list => <div className="qred-directory-dates" key={list.identity + list.issued}>
       <p><strong>{list.purposes.join(", ")}</strong> · <bdi>{list.issuer}</bdi><br />
         <bdi>{list.id}</bdi><br />Signed version {new Date(list.issued).toLocaleString()}<br />
         {list.withheldAt ? "Update could not be saved. Free storage and retry." :
           "Update by " + new Date(list.deadline).toLocaleString()}</p>
+      <SavedEvidence list={list} />
       <button type="button" disabled={busy} onClick={() => forget(list.identity)}>Forget list</button>
     </div>)}
   </details>;

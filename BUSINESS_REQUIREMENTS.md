@@ -188,6 +188,13 @@ Keep publisher, scope and upstream evidence separate. Bind file digests, lengths
 paths and the source revision to the release. Exclude local records and scanned
 identifiers. A release signature cannot authorize an issuer.
 
+Make each bundled public record searchable and exportable offline. Identify
+the public source, scope, retrieval or inclusion date, verification method and
+SHA-256 input. Require an issuer publication, issuer-published fingerprint or
+attributed authenticated public registry for issuer recognition. Email-only
+or recovered material without independent ownership evidence grants no
+issuer authority. Keep unsigned domain directories informational.
+
 Independent deployments can configure a [signed W3C registry](docs/TRUSTED_ISSUERS.md)
 for their own issuer policy, administration, review, rotation and historical
 audit. For those deployments apply these rules.

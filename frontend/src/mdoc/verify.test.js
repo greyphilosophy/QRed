@@ -98,7 +98,7 @@ async function enrolledExample(state = "US-AZ", { serial, usage, purpose } = {})
 }
 
 it("attributes only one verified state IACA chain to its bundled release offline", async () => {
-  const { envelope, auth, entry } = await enrolledExample();
+  const { envelope, auth, entry, certificate } = await enrolledExample();
   const network = vi.fn(() => { throw Error("Unexpected request"); });
   vi.stubGlobal("fetch", network);
   const list = vi.spyOn(mobileTrustData, "trustList", "get").mockReturnValue([entry]);
@@ -106,7 +106,8 @@ it("attributes only one verified state IACA chain to its bundled release offline
   const bytes = encode(envelope);
   await expect(verifyMdoc(bytes, { now })).resolves.toMatchObject({
     issuerTrusted: true, issuerName: entry.name,
-    issuerSource: { provider: "Universal Verify", version, publishedAt, checkedAt, source: entry.certificates[0].source },
+    issuerSource: { provider: "Universal Verify", version, publishedAt, checkedAt, source: entry.certificates[0].source,
+      certificateSha256: createHash("sha256").update(Buffer.from(certificate, "base64")).digest("hex") },
   });
   const unknown = { issuerTrusted: false, issuerName: null };
   await expect(verifyMdoc(bytes, { now, trustAnchors: [] })).resolves.toMatchObject(unknown);

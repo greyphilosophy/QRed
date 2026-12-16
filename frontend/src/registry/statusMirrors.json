@@ -1,5 +1,6 @@
 [
   {
+    "keyCheckedAt": "2026-12-16",
     "label": "California DMV · series 1, list 39",
     "path": "/registry/status/us-ca-dmv-1-39.json",
     "id": "https://api.credentials.dmv.ca.gov/status/dlid/1/status-lists/revocation/39",

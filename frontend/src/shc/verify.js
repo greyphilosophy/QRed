@@ -99,7 +99,7 @@ async function verifyJws(jws, { snapshot = directory, now } = {}) {
     checkDates(claims, now);
     checkRevocation(row, key, claims);
     return {
-      issuerName: row.issuer.name, issuerUrl: iss,
+      issuerName: row.issuer.name, issuerUrl: iss, keyId: kid,
       sharedKey: snapshot.issuerInfo.some(other => other.issuer.iss !== iss &&
         other.keys.some(({ x, y }) => x === key.x && y === key.y)),
       snapshotTime: snapshot.time, lastRetrieved: row.lastRetrieved, historical: row.lastRetrieved !== snapshot.time,

@@ -44,7 +44,7 @@ it("checks a signed single QR, unordered chunks and a single-JWS file offline, e
   const network = vi.fn();
   vi.stubGlobal("fetch", network);
   const result = await verifySmartHealthCard([qr(proof)], options);
-  expect(result).toMatchObject({ issuerUrl: iss, issuerName: row.issuer.name, validFrom: "2026-08-31T23:00:00.000Z",
+  expect(result).toMatchObject({ issuerUrl: iss, issuerName: row.issuer.name, keyId: kid, validFrom: "2026-08-31T23:00:00.000Z",
     validUntil: null, snapshotTime: time, lastRetrieved: time, historical: false, sharedKey: false });
   expect(result.fields.map(f => f.value)).toEqual(expect.arrayContaining(["June", "Sample", "1980-03-05", "2021-05-05", "207"]));
   expect(result).not.toHaveProperty("vc");

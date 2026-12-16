@@ -87,6 +87,26 @@ def test_mobile_issuer_list_provenance_is_available_offline(browser):
                     for key in ("thisUpdate", "nextUpdate", "checkedAt"):
                         expect(details.locator(f'time[datetime="{entry[key]}"]').first).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.get_by_text("Audit individual entries", exact=True).click()
+        search = page.get_by_label("Search by name, domain or identifier")
+        search.fill("US-IA")
+        page.get_by_role("button", name="IowaDOT", exact=False).click()
+        expect(page.get_by_text("Email-only source.", exact=False)).to_be_visible()
+        group = page.get_by_label("Source group")
+        group.select_option("printed")
+        page.get_by_role("button", name="New York", exact=False).click()
+        with page.expect_download() as record:
+            page.get_by_role("button", name="Save audit record").click()
+        evidence = json.loads(record.value.path().read_bytes())
+        assert evidence["commit"] == json.loads(saved.value.path().read_bytes())["commit"]
+        assert evidence["sha256"] == "d9c002e341d5a8b68544c35634763ed70567c533080ee7936438ad5b7379d459"
+        assert "unconfirmed" in evidence["use"]
+        assert evidence["source"].endswith("/src/lib/verifyId.ts")
+        group.select_option("dotgov")
+        search.fill("wa.gov")
+        page.locator(".audit-row button").first.click()
+        expect(page.get_by_text("UTF-8 compact JSON", exact=False)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         guard.assert_quiet()
     finally:
         context.close()

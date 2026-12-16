@@ -416,7 +416,10 @@ The local configuration starts empty. The verifier also bundles a reviewed
 Its [selection rules](../frontend/src/mdoc/universalVerify.js) and
 [direct state records](../frontend/src/mdoc/stateMdl.js) only admit eligible
 US mobile license authorities. Duplicate roots count once. Downloads for
-audit never supply runtime trust. An unrecognized signer can still produce
+audit never supply runtime trust. The [entry audit](TRUSTED_ISSUERS.md#audit-one-entry)
+uses the same candidate rules at build time. A recognized chain reports its
+specific root certificate digest, including when several roots share a
+publisher. An unrecognized signer can still produce
 a valid signature. Trust requires a certificate path to an authority
 scoped to the document type and all disclosed namespaces. See
 [operator configuration](TRUSTED_ISSUERS.md#mdoc-authority-certificates).

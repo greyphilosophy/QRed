@@ -211,3 +211,37 @@
 .credential-sources { overflow-wrap: anywhere; }
 .credential-sources input { display: block; max-width: 100%; padding: .75rem 0; }
 .credential-sources button { min-height: 44px; margin-bottom: .75rem; }
+
+.registry-audit { overflow-wrap: anywhere; }
+.registry-audit input, .registry-audit select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin: 4px 0 14px;
+  padding: 8px;
+  border: 1px solid var(--qred-line);
+  border-radius: 8px;
+  font: inherit;
+}
+.registry-audit button { min-height: 44px; margin-bottom: 12px; }
+.registry-audit .audit-row > button:first-child {
+  display: block;
+  width: 100%;
+  background: transparent;
+  color: var(--qred-action);
+  cursor: pointer;
+  line-height: 1.45;
+  border: 1px solid var(--qred-line);
+  border-radius: 10px;
+  padding: 10px;
+  font-size: .9rem;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.registry-audit .audit-row > button[aria-expanded="true"] { border-color: var(--qred-action); }
+.registry-audit dt { color: var(--qred-muted); }
+.registry-audit dd { margin: 0 0 8px; }
+.registry-audit a { color: var(--qred-action); }
+.audit-pages button:disabled { opacity: .5; }
+.audit-pages { display: flex; flex-wrap: wrap; gap: 10px; }

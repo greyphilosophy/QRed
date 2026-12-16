@@ -1,3 +1,4 @@
+import { RegistryAudit } from "./RegistryAudit.jsx";
 import { StatusSources } from "./StatusSources.jsx";
 import { downloadJson } from "../restricted/download.js";
 import { MobileTrustInfo } from "../mdoc/MobileTrustInfo.jsx";
@@ -45,7 +46,7 @@ function RevocationLists() {
     <p>QRed blocks listed certificates even after an update is due. Otherwise, a missing or out-of-date list leaves revocation status unknown.</p>
     {lists.map(list => <p className="qred-directory-dates" key={list.issuerSha256}>
       <strong><bdi>{list.issuer}</bdi></strong> · {list.province}<br />
-      Root SHA-256 <code>{list.issuerSha256.slice(0, 12)}…</code> · List {list.number}<br />
+      Root SHA-256 <code>{list.issuerSha256}</code> · List {list.number}<br />
       Published <UtcDate value={list.thisUpdate} /><br />
       Next update due <UtcDate value={list.nextUpdate} /><br />
       Checked <UtcDate value={list.checkedAt} /><br />
@@ -55,8 +56,9 @@ function RevocationLists() {
   </Source>;
 }
 
+const index = JSON.parse(import.meta.env.QRED_REGISTRY_INDEX);
+
 function RegistryIndex() {
-  const index = JSON.parse(import.meta.env.QRED_REGISTRY_INDEX);
   return <details>
     <summary>Offline registry index</summary>
     <p>The index lists the {index.sources.length} sources in this copy, what each covers and the SHA-256 of each file.
@@ -74,6 +76,7 @@ export function OfflineSources() {
     <h2>Offline sources</h2>
     <p>These checks use the copy in this app. Dates are in UTC. The linked files may be newer than your offline copy.</p>
     <div className="qred-about-details">
+      <RegistryAudit index={index} />
       <RegistryIndex />
       <StatusSources />
       <Source title="Offline issuer list for mobile licenses" links={[

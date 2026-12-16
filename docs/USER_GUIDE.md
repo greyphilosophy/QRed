@@ -347,7 +347,23 @@ alone answers neither question.
 | [Research Organization Registry](#organization-and-government-domains) | Offline, exact domain | Names a single active organization. Confirm employment separately. |
 | [FDIC BankFind](#organization-and-government-domains) | Offline, exact website host | Names the bank that reported the host. It cannot confirm an account or payment. |
 
-Open **About → Offline sources** for dates, file fingerprints and links.
+### Audit a source offline
+
+Open **About QRed → Offline sources → Audit individual entries**. Choose
+a source group. Search by issuer, host or identifier. For a mobile license
+with several roots, match the full certificate SHA-256 in the result.
+For a health card, match the issuer URL and key ID together.
+
+Expand the entry to see who published it, what QRed uses it for, the
+available dates and how to reproduce its fingerprint. **Save audit record**
+exports that public entry and build revision as JSON. It excludes your
+search, documents and local records.
+
+Opening a publisher link contacts that site. Compare its copy using the
+[entry audit procedure](TRUSTED_ISSUERS.md#audit-one-entry). If the source
+changed or is unavailable, confirm the original publication before relying
+on it. An excluded record or recovered key cannot confirm an issuer.
+
 Choose **Offline registry index → Save registry index** to export the source
 list for this copy, even offline. [Check its signature independently](DEPLOYMENT.md#verify-an-offline-release)
 against the matching release. Keep the expected commit in a trusted place.

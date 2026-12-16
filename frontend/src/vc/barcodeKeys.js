@@ -1,4 +1,4 @@
-// Public points from Ryan Fahey, Keys Not Included, verifyId.ts at 282254f6b754a1129a106915881f71609edbe3e6.
+export const recoverySource = "https://github.com/Ryan5453/Ryan5453/blob/282254f6b754a1129a106915881f71609edbe3e6/src/lib/verifyId.ts";
 export const recoveredKeys = {
   "636001": { name: "New York", state: "NY", field: "ZNB",
     point: "02851d63a281796be0ca11189f03028abf80e032838f83215889b9e708eac16482" },
