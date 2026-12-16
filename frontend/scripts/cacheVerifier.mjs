@@ -31,6 +31,13 @@ for (const [url, path] of [["/", "/index.html"], ["/app/", "/app/index.html"], [
     assets.add(file);
   }
 }
+const profile = loadEnv("production", process.cwd()).VITE_QRED_CRYPTO_PROFILE;
+if (profile === "verify") {
+  const manifest = JSON.parse(read("/manifest.json"));
+  manifest.name = "QRed — Verify Documents";
+  manifest.description = "Check Ed25519 QRed seals and PDF receipts in this browser.";
+  writeFileSync("build/manifest.json", JSON.stringify(manifest, null, 2) + "\n");
+}
 entries["/manifest.json"] = digest("/manifest.json");
 
 const output = readdirSync("build/assets").sort();
@@ -39,7 +46,6 @@ for (const prefix of ["photoScan.worker-", "pdf.worker.min-", "inkDiscovery.work
   assert.equal(workers.length, 1, prefix);
   assets.add("/assets/" + workers[0]);
 }
-const profile = loadEnv("production", process.cwd()).VITE_QRED_CRYPTO_PROFILE;
 for (const pin of resources(profile !== "restricted")) assets.add(pin.path);
 for (const name of ["worker.min.js", "eng.traineddata.gz", "tesseract-core-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js"]) {
   assets.add(OCR_ASSET_PATH + "/" + name);

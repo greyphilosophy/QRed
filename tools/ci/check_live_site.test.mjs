@@ -289,3 +289,22 @@ test("overall probe cancellation stops further HTTP requests and cannot report s
   assert.equal(report.ok, false);
   assert.ok(report.failures.every(error => error.includes("Overall probe deadline exceeded or cancelled")));
 });
+
+test("the clean-checkout deployment probe can check every registry file without npm packages", async () => {
+  // The scheduled smoke job intentionally has no frontend install. Running this test
+  // only after npm ci would otherwise hide accidental imports of the audit builder.
+  const probe = new URL("./check_live_site.mjs", import.meta.url).href;
+  const output = execFileSync(process.execPath, ["--input-type=module", "--eval", `
+    import { registerHooks } from "node:module";
+    registerHooks({
+      resolve(specifier, context, next) {
+        const result = next(specifier, context);
+        if (result.url.includes("/node_modules/")) throw Error("Unexpected package " + specifier);
+        return result;
+      },
+    });
+    const { reviewedNoticeExpectations } = await import(${JSON.stringify(probe)});
+    console.log(JSON.stringify(await reviewedNoticeExpectations()));
+  `], { encoding: "utf8", stdio: "pipe" });
+  assert.deepEqual(JSON.parse(output), await reviewedNoticeExpectations());
+});

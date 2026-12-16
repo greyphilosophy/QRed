@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
-import { publicRegistryPaths } from "../../frontend/scripts/publicRegistries.mjs";
+import { publicRegistryPaths } from "../../frontend/scripts/registryFiles.mjs";
 
 const redirects = new Set([301, 302, 303, 307, 308]);
 const sitePages = [

@@ -7,6 +7,7 @@ A separate [deployed-site workflow](../.github/workflows/deployed-site-smoke.yml
 runs daily and on request. It makes public HTTPS GET requests without
 submitting a document. To verify a specific deployment, run these commands
 from the root of a clean checkout of the commit you expect to be live.
+The probe and its tests need only the repository’s pinned Node version.
 
 ```sh
 node --test tools/ci/check_live_site.test.mjs
@@ -14,7 +15,7 @@ node tools/ci/check_live_site.mjs --site https://qred.org --check-notices --expe
 ```
 
 `--check-notices` compares the SHA-256 digests of the deployed notices and
-[public registry files](../frontend/scripts/publicRegistries.mjs) with the
+[public registry files](../frontend/scripts/registryFiles.mjs) with the
 reviewed hashes and registry bytes in your checkout. It also checks the
 build revision before and after those downloads. If the revision changes,
 rerun after the rollout finishes. Omitting `--expected-sha` skips the
