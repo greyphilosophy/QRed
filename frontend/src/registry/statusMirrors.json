@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "label": "California DMV · series 1, list 39",
+    "path": "/registry/status/us-ca-dmv-1-39.json",
+    "id": "https://api.credentials.dmv.ca.gov/status/dlid/1/status-lists/revocation/39",
+    "issuer": "did:web:credentials.dmv.ca.gov",
+    "publicKeyMultibase": "zDnaeskmyLDwiAmeewyrsaG5SaM3Nz3oSRsw1D17i7USTks9J",
+    "purpose": "revocation",
+    "publish": {
+      "didDocument": "https://credentials.dmv.ca.gov/.well-known/did.json",
+      "verificationMethod": "did:web:credentials.dmv.ca.gov#vm-vcb-1"
+    }
+  }
+]

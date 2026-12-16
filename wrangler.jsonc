@@ -3,11 +3,13 @@
   "name": "qred",
   "compatibility_date": "2026-06-22",
   "main": "./frontend/worker/index.js",
+  "kv_namespaces": [{ "binding": "STATUS_LISTS" }],
   "assets": {
     "directory": "./frontend/build",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/*"
+      "/api/*",
+      "/registry/status/*"
     ],
     "not_found_handling": "404-page"
   },

@@ -1,3 +1,4 @@
+import { statusMirror } from "./statusMirror.js";
 import { registryConfig } from "../src/registry/config.js";
 import { CHECK_PATH, fingerprint, LIST_PATH, MAX_BYTES, NONCE_HEADER, readBounded } from "../src/registry/transport.js";
 import { handleAccountAuth } from "./accountAuth.js";
@@ -83,6 +84,10 @@ async function defaultPublicKey(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname.startsWith("/registry/status/")) {
+      return statusMirror(request, env);
+    }
 
     if (url.pathname === CHECK_PATH && registryConfig) {
       const nonce = request.headers.get(NONCE_HEADER);

@@ -557,13 +557,16 @@ list cannot confirm current authority.
 
 ### Check individual credential status
 
-For California driver’s licenses and ID cards, open **About QRed → Offline
-sources → W3C credential status lists**. Turn on **Update California DMV lists
-daily**. This contacts `api.credentials.dmv.ca.gov` immediately and daily
-at 4:20 a.m. Pacific, or when QRed next runs online. DMV sees your IP address,
-the app origin, time and fixed list path. No scan is required. **Refresh
-California lists** retries the download. Turn off updates before forgetting
-the list. Coverage currently includes only DMV series 1, revocation list 39.
+When you open QRed online, it automatically saves the configured public
+lists from this site. A scan never contacts the issuer. QRed.org currently
+covers **California DMV series 1, revocation list 39**. Other partitions
+may show status unavailable even when the card signature checks out.
+
+Open **About QRed → Offline sources → W3C credential status lists** to
+check saved dates before going offline. **Refresh status lists** checks
+this site again. QRed.org requests updates at 4:20 a.m. Pacific daily.
+A list may expire before the next update. A closed app catches up when
+you next open it online.
 
 To import a signed list yourself, follow these steps.
 
@@ -584,8 +587,7 @@ Printed text can still differ from the signed information.
 
 **Finish & clear** keeps signed lists. Choose **Forget list** to remove a
 copy and its update history. Use **Remove damaged status data** only if you
-can replace all saved lists. Independent deployments can refresh configured
-lists automatically.
+can replace all saved lists. Configured lists can return on the next sync.
 
 ### Check a PDF417 license barcode
 

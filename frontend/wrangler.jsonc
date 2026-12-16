@@ -6,11 +6,13 @@
   "build": {
     "command": "npm run build:worker"
   },
+  "kv_namespaces": [{ "binding": "STATUS_LISTS" }],
   "assets": {
     "directory": "./build",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/*"
+      "/api/*",
+      "/registry/status/*"
     ],
     "not_found_handling": "404-page"
   },
