@@ -272,8 +272,91 @@ def test_automatic_birth_year_review_uses_visible_pixels_offline(offline_page):
         assert x < 124 < x + width and y < 190 < y + height and width < 300 and height < 65
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         reading.get_by_role("button", name="Difference found", exact=True).click()
+        if pdf:
+            expect(reading).to_contain_text("Embedded PDF text")
+            expect(reading).to_contain_text("2023-10-05")
+            reading.get_by_role("button", name="Can't tell", exact=True).click()
         expect(result.locator(".review-summary")).to_contain_text("1 different")
         _finish(page)
+
+
+def test_two_independent_pdf417_credentials_in_one_photo(offline_page):
+    page = offline_page
+    photo = Image.new("RGB", (1000, 760), "white")
+    for name, y in (("license", 10), ("birth", 405)):
+        with Image.open(fixture_path("w3c-pdf417", name + ".png")) as symbol:
+            photo.paste(symbol, (10, y))
+    data = io.BytesIO()
+    photo.save(data, format="PNG")
+    result = _open_file(page, {"name": "two.png", "mimeType": "image/png", "buffer": data.getvalue()})
+    nav = page.get_by_role("navigation", name="Independent credentials")
+    expect(nav).to_contain_text("Credential 1 of 2", timeout=30000)
+    titles = set()
+    for index in range(2):
+        expect(result).to_contain_text("Test certificate or example key", timeout=15000)
+        titles.add(result.locator("h2").inner_text())
+        if not index:
+            nav.get_by_role("button", name="Next credential").click()
+    assert titles == {"Driver’s license credential", "Birth certificate credential"}
+    _finish(page)
+    expect(nav).to_have_count(0)
+    expect(page.locator("body")).not_to_contain_text("Tim Doe")
+
+
+def test_independent_pdf_reviews_and_private_reports_offline(offline_page):
+    page = offline_page
+    source = fixture_path("w3c-birth-certificate", "example-1-qr.gif")
+    pixels = _certificate(source, 2023, pdf=False)["buffer"]
+    output = io.BytesIO()
+    pdf = Canvas(output, pagesize=(450, 600), invariant=True)
+    # Repeating a credential on a different page must not reuse its visual check.
+    for number in (1, 2):
+        pdf.drawImage(ImageReader(io.BytesIO(pixels)), 0, 0, width=450, height=600)
+        if number == 2:
+            text = pdf.beginText(24, 498)
+            text.setTextRenderMode(3)
+            text.setFont("Helvetica", 17)
+            text.textOut("2022-10-05")
+            pdf.drawText(text)
+        pdf.showPage()
+    pdf.save()
+    result = _signed_credential(page, {"name": "private.pdf", "mimeType": "application/pdf",
+                                      "buffer": output.getvalue()}, timeout=60000)
+    nav = page.get_by_role("navigation", name="Independent credentials")
+    expect(nav).to_contain_text("Credential 1 of 2")
+    expect(result).to_contain_text("Test certificate or example key")
+
+    def report(number):
+        button = result.get_by_role("button", name="Download review report (JSON)")
+        expect(button).to_be_visible(timeout=30000)
+        with page.expect_download() as download:
+            button.click()
+        assert download.value.suggested_filename == "qred-review.json"
+        raw = download.value.path().read_text()
+        for private in ["2022-10-05", "2023-10-05", "Tim", "Doe", "private.pdf", "12345", "data:image"]:
+            assert private not in raw
+        data = json.loads(raw)
+        assert data["schema"] == "qred-review-v1" and data["testMaterial"]
+        assert data["signature"] == "verified" and data["issuerAtScan"] == "test"
+        assert data["credential"] == data["sourcePdfPage"] == number
+        assert data["credentialCount"] == 2 and data["fieldsMatchedByOcr"] == 11
+        return data
+
+    first = report(1)
+    assert first["pdfText"] == "no-text" and first["readings"] == []
+    nav.get_by_role("button", name="Next credential").click()
+    reading = result.locator(".review-reading")
+    expect(reading).to_contain_text("Embedded PDF text", timeout=30000)
+    expect(reading).to_contain_text("2022-10-05")
+    expect(reading).not_to_contain_text("Signed value")
+    reading.get_by_role("button", name="Difference found").click()
+    second = report(2)
+    assert second["pdfText"] == "review" and second["invisibleText"]
+    assert second["readings"] == [{"reading": 1, "kind": "pdf-text", "answer": "differs"}]
+    nav.get_by_role("button", name="Previous credential").click()
+    assert report(1)["readings"] == []
+    nav.get_by_role("button", name="Next credential").click()
+    assert report(2)["readings"] == second["readings"]
 
 
 @pytest.fixture(params=[1, 2, 3], ids=["signed-lifetime", "change-driven", "key-dates"])
@@ -691,6 +774,7 @@ def test_aamva_signed_barcode_uses_local_certificates_and_reviews_only_signed_fr
     result = check("original")
     expect(result).to_contain_text("Issuer authority unconfirmed")
     expect(result).to_contain_text("You supplied the root and signer")
+    expect(result).to_contain_text("Test certificate or example key")
     expect(result).to_contain_text("Individual license revocation status unavailable")
     expect(result).to_contain_text("4 of 5 license fields are signed")
     result.get_by_text("Outside signature coverage (1)").click()

@@ -1,3 +1,5 @@
+import { pdfTextWarning } from "./scanPdf.js";
+import { SealReport } from "./ReviewReport.jsx";
 import { useState } from "react";
 import { renderPdfPagePhoto } from "./pdfPagePhoto.js";
 import { usePdfPagePreview } from "./usePdfPagePreview.js";
@@ -18,6 +20,8 @@ export function ExactPdfVerification({ proof, results = [], onExternalKeys, rend
     <h2>Exact sealed PDF — unchanged</h2>
     <VerificationOutcome kind="exact" signerConcern={signers.concern} externalKey={signers.external} savedKey={signers.saved} />
     <SignerInformation info={signers} />
+    {pdfTextWarning(proof) && <p className="signer-warning" role="note">{pdfTextWarning(proof)}</p>}
+    <SealReport exact={proof} signers={signers} validCount={signers.pageCount} expectedPages={proof.originalPages} outcome="exact-file" />
     <section aria-label="Authenticated PDF preview">
       <h3>Authenticated PDF{proof.finalPages === 1 && " · 1 page"}</h3>
       {sealSheets > 0 && <p>

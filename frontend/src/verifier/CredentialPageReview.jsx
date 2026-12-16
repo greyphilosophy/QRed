@@ -1,3 +1,6 @@
+import { FieldReport } from "./ReviewReport.jsx";
+import { renderPdfPagePhoto } from "./pdfPagePhoto.js";
+import { comparePdfLayer } from "./pdfLayer.js";
 import { useEffect, useRef, useState } from "react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8 } from "../byteCodec.js";
@@ -13,7 +16,7 @@ import { matchBirthFields } from "../vc/birthPageMatch.js";
 const labels = { different: "Possible difference", uncertain: "Check by eye", missing: "Not located",
   match: "OCR match", manual: "Unchecked" };
 
-function pageReview(fields, reading, url, matchFields, failed = false) {
+function pageReview(fields, reading, url, matchFields, failed = false, layer) {
   const fieldsRead = reading ? matchFields(fields, reading) : [];
   const located = fieldsRead.some(field => field.boxes.length);
   const values = located ? fieldsRead : fields.map(field => ({ ...field, status: "manual", boxes: [] }));
@@ -38,39 +41,42 @@ function pageReview(fields, reading, url, matchFields, failed = false) {
     return item.status === "different" ? 1 : item.status === "uncertain" ? 2 : 3;
   }
   items.sort((a, b) => priority(a) - priority(b));
+  if (layer) items.splice(items.filter(item => item.status !== "match").length, 0, ...layer.items);
   const fingerprint = reading
-    ? bytesToHex(sha256(utf8.encode(JSON.stringify([reading.width, reading.height, reading.words]))))
+    ? bytesToHex(sha256(utf8.encode(JSON.stringify([reading.width, reading.height, reading.words, layer]))))
     : failed ? "failed" : "manual";
-  return { values, items, located, failed, fingerprint, page: { url, width: reading?.width, height: reading?.height,
+  return { values, items, layer, located, failed, fingerprint, page: { url, width: reading?.width, height: reading?.height,
     page: { content: "" }, comparison: { words } } };
 }
 
 export function CredentialPageReview({ pageNumber, pageCount, ...props }) {
   const session = usePageReviews(props.active);
   useEffect(() => { session.manualNavigation(); }, [pageNumber]);
-  if (pageNumber && !props.frame) return null;
+  if (props.selected === false || pageNumber && !props.frame) return null;
   const label = pageCount > 1 ? `Page ${pageNumber} of ${pageCount}` : null;
   return <PageReading key={pageNumber} id={pageNumber ?? 1} label={label} session={session} {...props} />;
 }
 
-function PageReading({ fields, frame, active, onFinish, matchFields = matchBirthFields, id, label, session, barcodeOnly, coverage }) {
-  const [review, setReview] = useState(() => frame ? null : pageReview(fields));
+function PageReading({ fields, frame, source, active, onFinish, matchFields = matchBirthFields, id, label, session, barcodeOnly, coverage }) {
+  const [review, setReview] = useState(() => frame || source ? null : pageReview(fields));
   const [progress, setProgress] = useState();
   const [turns, setTurns] = useState(() => session.reviews[id]?.captureId);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!frame) return;
+    if (!frame && !source) return;
     const controller = new AbortController();
     const { signal } = controller;
     let url;
     async function check() {
       try {
-        const reading = await readBirthPage(frame, { signal, ...(turns !== undefined ? { turns } : {}), onProgress(event) {
+        const capture = frame || source?.photo || await renderPdfPagePhoto(source.file, source.number, signal);
+        signal.throwIfAborted();
+        const reading = await readBirthPage(capture, { signal, ...(turns !== undefined ? { turns } : {}), onProgress(event) {
           if (!signal.aborted && event.status === "recognizing text") setProgress(event.progress);
         } });
         if (signal.aborted) return;
-        url = URL.createObjectURL(reading.preview || frame);
-        setReview({ ...pageReview(fields, reading, url, matchFields), turns: reading.turns, preview: reading.preview });
+        url = URL.createObjectURL(reading.preview || capture);
+        setReview({ ...pageReview(fields, reading, url, matchFields, false, comparePdfLayer(capture, reading)), turns: reading.turns, preview: reading.preview });
       } catch {
         if (!signal.aborted) setReview(pageReview(fields, null, url, matchFields, true));
       }
@@ -80,7 +86,7 @@ function PageReading({ fields, frame, active, onFinish, matchFields = matchBirth
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [frame, fields, attempt, matchFields, turns]);
+  }, [frame, fields, attempt, matchFields, turns, source?.photo, source?.file, source?.number]);
   function reread() {
     session.forgetReview(id);
     session.manualNavigation();
@@ -96,7 +102,7 @@ function PageReading({ fields, frame, active, onFinish, matchFields = matchBirth
     {review.failed && <div role="alert"><p>Text recognition failed. Compare the fields by eye or try again.</p>
       <button type="button" onClick={reread}>Read page again</button></div>}
     <FieldReview coverage={coverage} review={review} barcodeOnly={barcodeOnly} active={active} frame={review.preview || frame} onFinish={onFinish} label={label}
-      session={session} evidence={{ id, comparison: review.fingerprint, captureId: review.turns, reference: fields }}
+      session={session} evidence={{ id, number: source?.number ?? id, comparison: review.fingerprint, captureId: review.turns, reference: fields }}
       onRotate={() => { setTurns(((review.turns ?? 0) + 1) % 4); reread(); }} />
   </>;
 }
@@ -116,7 +122,7 @@ function LicenseSummary({ counts }) {
   </div>;
 }
 
-function FieldReview({ coverage, review: { values, items, page: photo, located, failed }, barcodeOnly, active, frame, onFinish, onRotate, label, session, evidence }) {
+function FieldReview({ coverage, review: { values, items, layer, page: photo, located, failed }, barcodeOnly, active, frame, onFinish, onRotate, label, session, evidence }) {
   const page = { ...photo, barcodeOnly };
   const flagged = items.filter(item => item.status !== "match");
   const completeMatch = located && !flagged.length;
@@ -161,13 +167,16 @@ function FieldReview({ coverage, review: { values, items, page: photo, located, 
     const moved = previousPosition.current !== position;
     if (matchSummary) {
       if (moved) summaryHeading.current?.focus({ preventScroll: true });
-      summaryHeading.current?.closest(".birth-credential")?.scrollIntoView?.({ block: "start" });
+      const result = summaryHeading.current?.closest(".birth-credential");
+      (result?.querySelector(".signer-warning") ?? result)?.scrollIntoView?.({ block: "start" });
     } else if (moved) focus(summary ? summaryHeading : item ? reading : overview);
     previousPosition.current = position;
   }, [active, position, summary, matchSummary, item]);
   const resume = queue.findIndex(entry => !decisions[entry.id]);
-  const matched = values.length - flagged.length;
-  const progress = located ? <p className="birth-progress" role="status">{matched} of {values.length} fields matched by OCR · {flagged.length} flagged</p>
+  const matched = values.filter(value => value.status === "match").length;
+  const report = <FieldReport pageNumber={evidence.number} layer={layer} counts={counts} items={queue}
+    decisions={decisions} matched={matched} fieldCount={values.length} failed={failed} />;
+  const progress = located ? <p className="birth-progress" role="status">{matched} of {values.length} fields matched by OCR · {values.length - matched} flagged</p>
     : !failed && <p className="birth-progress" role="status">No printed fields located. Scan the whole page or compare by eye.</p>;
   const referenceFields = <details className="birth-fields">
     <summary>{barcodeOnly ? "Barcode fields" : "Signed fields"}</summary>
@@ -189,16 +198,19 @@ function FieldReview({ coverage, review: { values, items, page: photo, located, 
       {reviewAll}
       {onFinish && <button type="button" className="qred-outcome-next" onClick={onFinish}>Check another document</button>}
     </div>
+    {report}
   </section>;
   return <section className="photo-result" aria-label="Compare the printed document">
+    {!!layer?.items.length && <p className="photo-note">PDF text needs review · {layer.items.length} flagged. Embedded text is not proof of what is visible.</p>}
     {progress}
     {referenceFields}
     {summary ? <section className="review-summary" aria-label="Review summary">
       {summaryTitle}
       {barcodeOnly && <LicenseSummary counts={counts} />}
       {coverage}
-      <p className="review-summary-status" role="status">{counts.reviewed} of {counts.total} fields reviewed · {counts.differs} different · {counts.unsure} uncertain</p>
+      <p className="review-summary-status" role="status">{counts.reviewed} of {counts.total} {layer?.items.length ? "readings" : "fields"} reviewed · {counts.differs} different · {counts.unsure} uncertain</p>
       <ReviewTotals total={counts} />
+      {report}
       <button type="button" onClick={() => move(resume < 0 ? 0 : resume)}>{counts.pending ? "Continue review" : "Revisit readings"}</button>
     </section> : <>
       <ReviewPanel page={page} items={queue} index={index} decisions={decisions} contentCount={flagged.length}

@@ -16,6 +16,7 @@ import { ExactPdfVerification } from "./ExactPdfVerification.jsx";
 import { SignerInformation, useSignerReview } from "./SignerInformation.jsx";
 import { VerificationOutcome } from "./VerificationOutcome.jsx";
 import { pdfReceiptNotice } from "./pdfFileCheck.js";
+import { SealReport } from "./ReviewReport.jsx";
 import { usePdfPagePreview } from "./usePdfPagePreview.js";
 import { usePageReviews } from "./usePageReviews.js";
 import { useReviewHistory } from "./useReviewHistory.js";
@@ -433,7 +434,9 @@ function ReviewSummary({ signers, pages, queues, reviews, headingRef, incomplete
       <p>{total.reviewed} of {total.total} review decisions recorded.</p>
       <ReviewTotals total={total} />
     </>}
-    <div className="photo-actions">{next && <button type="button" className={allClear ? "photo-overview-link" : undefined}
+    <div className="photo-actions">
+      <SealReport {...{ signers, pages, queues, reviews, outcome, validCount, expectedPages }} />
+      {next && <button type="button" className={allClear ? "photo-overview-link" : undefined}
       onClick={() => onSelect(next)}>{total.pending || total.unsure || unfinished.length || unreviewableFlags ? "Continue review" : "Revisit readings"}</button>}
       {onFinish && <button type="button" className={allClear ? "qred-outcome-next" : "photo-overview-link"}
         onClick={onFinish}>Check another document</button>}</div>
@@ -444,7 +447,7 @@ function ReviewSummary({ signers, pages, queues, reviews, headingRef, incomplete
     </li>)}</ul>
     {onFinish && <p className="photo-note">Checking another document clears this session and its review decisions.</p>}
     <p className="photo-note">These decisions are your observations, separate from seal authentication. Text recognition does not check every mark, image, or handwritten addition; inspect the whole page too.</p>
-    {total.total > 0 && <p className="photo-note">Review decisions stay in this session. You can revisit and change them; a new photo needs a new review.</p>}
+    {total.total > 0 && <p className="photo-note">You can change decisions during this check. A new photo needs a new review. Clearing this check leaves downloaded reports on your device.</p>}
   </section>;
 }
 

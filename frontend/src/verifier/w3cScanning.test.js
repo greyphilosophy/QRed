@@ -193,6 +193,10 @@ it("keeps two distinct PDF417 credentials out of a single review", async () => {
   ctx.putImageData(await pdf417Frame("birth"), 10, 405);
   const action = await decodePhotoWithRecovery(ctx.getImageData(0, 0, 1000, 760), { returnPayload: true, sealOnly: true });
   expect(action).toMatchObject({ status: "feedback", message: expect.stringContaining("Multiple credentials") });
+  const batch = await decodePhotoWithRecovery(ctx.getImageData(0, 0, 1000, 760),
+    { returnPayload: true, allowCredentialBatch: true });
+  expect(batch.status).toBe("credentials");
+  expect(new Set(batch.texts).size).toBe(2);
 });
 
 it("preserves numeric SMART Health Card segments from camera, photo and a one-page PDF", async () => {

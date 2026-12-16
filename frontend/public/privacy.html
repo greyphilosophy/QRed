@@ -22,7 +22,7 @@
   <p class="kicker">Privacy & data handling</p>
   <h1>Privacy Policy</h1>
   <p class="lead">How QRed handles document contents, account identity, and temporary technical data.</p>
-  <p class="meta">Last updated: December 15, 2026</p>
+  <p class="meta">Last updated: December 16, 2026</p>
   
 <section aria-labelledby="p1"><h2 id="p1">1. What QRed does</h2>
 <p>QRed helps people seal documents with QR codes and cryptographic signatures, and check those seals later. QRed is designed to process original PDF files, page images, extracted text, and locally held signing keys <strong>on the user's device</strong>. Normal browser sealing and verification workflows do not send original document files to QRed's server.</p>
@@ -30,6 +30,8 @@
 <section aria-labelledby="p2"><h2 id="p2">2. Information involved in QRed</h2>
 <h3>Documents and local key material</h3>
 <p>The browser opens and processes files that you select. QRed's current implementation does not operate a user-document storage service, and it does not send your local private signing key to the QRed Worker. You decide where to save, print, and share the finished document.</p>
+<h3>Optional review reports</h3>
+<p><strong>Download review report (JSON)</strong> saves a file locally with the time, check results, counts and any reviewer decisions. QRed omits names, document text, images, filenames and keys. It does not upload the report. The file may still reveal sensitive results. Store it privately and delete it separately. Clearing a check does not remove downloads.</p>
 <h3>Temporary verification captures</h3>
 <p>The document checker normally captures and retakes pages inside the browser. Choosing <strong>Use phone camera</strong> lets your device take a picture and return the photo you accept. Your camera app controls its flash and whether it keeps a copy. QRed does not save those captures to your photo library, send them to a server, or persist images, recognized text, or recovered signed contents in browser storage. After an unsuccessful scan, choosing <strong>Save scan photo</strong> downloads a ZIP containing the original camera file to your device. Temporary copies in QRed last only for the active check. <strong>Finish &amp; clear</strong> releases the session data and stops its camera and text reader; leaving the page also ends the check. Public application resources, language data and bundled directories are cached for offline use. Browser or operating-system copies are outside QRed's control; this is not a guarantee of forensic erasure.</p>
 <p>Camera and framing choices stay only in page memory while this page is open. QRed selects a camera automatically again after a reload and does not save camera preferences in browser storage. Loading the updated app removes any camera preference saved by an older version. Camera identifiers are not sent to QRed's server or included in scan exports.</p>

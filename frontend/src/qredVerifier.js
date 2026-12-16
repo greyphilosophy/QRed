@@ -1,3 +1,5 @@
+import { isExampleSeal } from "./verifier/testSigners.js";
+
 /**
  * qredVerifier.js — verify and decode QRed seal strings
  *
@@ -190,6 +192,7 @@ async function verifyPageEnvelope(provider, metadata, documentId, sealSheet, pub
   }
   if (!isValid) return { ...result, status: "INVALID", error_message: "Digital signature verification failed" };
   return { ...result, status: "VALID", signature_valid: true, metadata_authenticated: true,
+    ...(isExampleSeal(publicKey) && { testSigner: true }),
     ...(external ? { externalSource: externalKey.source } : {}),
     ...(metadata.version !== "4" && (remembered || external || (rememberedKeyFor && !defaultKey))
       ? { [nativeVerificationKey]: { publicKey, remembered } } : {}),

@@ -166,6 +166,7 @@ export async function verifyMdoc(bytes, { now = Date.now(), trustAnchors, sessio
   }
   if (signer.revocation?.status === "revoked") throw new RevokedSignerError(signer.revocation);
   return { docType, fields, issuerTrusted: signer.trusted, issuerName: signer.issuer, deviceAuthenticated,
+    ...(signer.testSigner && { testSigner: true }),
     ...(nearbyFields && { notProvided: missingFields(docType, fields, nearbyFields, errors) }),
     ...(signer.revocation && { revocation: signer.revocation }),
     ...(signer.issuerSource && { issuerSource: signer.issuerSource }),

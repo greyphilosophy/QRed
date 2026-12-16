@@ -76,8 +76,8 @@ function runPhotoWorker(image, { signal, onStage, ...request }) {
   });
 }
 
-export function scanPhotoInWorker(image, { signal, onStage, publicKey, returnPayload = false, sealOnly = false } = {}) {
-  return runPhotoWorker(image, { signal, onStage, returnPayload, ...(publicKey ? { publicKey } : {}), ...(sealOnly ? { sealOnly } : {}) });
+export function scanPhotoInWorker(image, { signal, onStage, publicKey, returnPayload = false, sealOnly = false, allowCredentialBatch = false } = {}) {
+  return runPhotoWorker(image, { signal, onStage, returnPayload, ...(allowCredentialBatch ? { allowCredentialBatch } : {}), ...(publicKey ? { publicKey } : {}), ...(sealOnly ? { sealOnly } : {}) });
 }
 
 export function preparePhotoReadingInWorker(image, { signal } = {}) {

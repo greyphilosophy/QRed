@@ -1,3 +1,5 @@
+import { CredentialEvidence, TestWarning } from "../verifier/ReviewReport.jsx";
+import { isExampleCredential } from "../verifier/testSigners.js";
 import { useEffect, useRef, useState } from "react";
 import { CredentialPaperComparison } from "../mdoc/MdocPaperComparison.jsx";
 import { matchLabelledFields } from "../verifier/credentialFieldMatch.js";
@@ -15,8 +17,9 @@ const errors = {
   invalid: "Signature check failed. Do not rely on this credential.",
 };
 
-export function BirthCredential({ credential, active, onFinish }) {
+export function BirthCredential({ credential, active, onFinish, source, selected = true }) {
   const { state, result, frame, onKeys, barcodeFields } = credential;
+  const test = isExampleCredential(result);
   const heading = useRef(null);
   const license = result?.credentialType === "AamvaDriversLicenseScannableInformation";
   const printed = result?.printed || state === "unmatched-key" || state === "revoked-signer";
@@ -31,27 +34,37 @@ export function BirthCredential({ credential, active, onFinish }) {
     }
   }, [active, state]);
 
-  return <section className="photo-check birth-credential" aria-label="W3C credential check">
+  return <CredentialEvidence.Provider value={{
+    format: printed || state === "no-credential" ? "AAMVA" : "W3C",
+    signature: state === "signed" ? "verified" : "unchecked", testMaterial: test,
+    statusAtScan: Array.isArray(result?.status) ? result.status.map(({ purpose, state, lastSet }) =>
+      ({ purpose, state, lastSet })) : "unavailable",
+    expiredAtScan: result?.expired, futureAtScan: result?.notYetValid,
+    issuerAtScan: test ? "test" : result?.issuerTrusted ? "recognized" : "unconfirmed",
+    credential: source?.index, credentialCount: source?.count, sourcePdfPage: source?.number,
+    invisibleText: source?.invisibleText,
+  }}><section className="photo-check birth-credential" aria-label="W3C credential check">
     <h2 ref={heading} tabIndex={-1}>{title}</h2>
+    <TestWarning test={test} />
     {state === "checking" && <p role="status">Checking the barcode signature on this device…</p>}
     {state === "no-credential" && <>
       <p role="status">No supported digital signature was found. QRed can’t verify who issued this license.</p>
       {barcodeFields?.length
-        ? <LicenseComparison fields={barcodeFields} barcodeOnly active={active} onFinish={onFinish} />
+        ? <LicenseComparison selected={selected} fields={barcodeFields} barcodeOnly active={active} onFinish={onFinish} />
         : <p>No supported fields are available to compare with the front.</p>}
     </>}
     {errors[state] && <p role="alert">{errors[state]}</p>}
     {result?.printed ? <PrintedLicenseStatus key={credential.id} credential={credential} active={active} />
       : (state === "signed" || state === "missing-key") && <IssuerStatus result={result} onKeys={active ? onKeys : undefined} />}
-    {state === "signed" && license && <LicenseReview result={result} frame={frame} active={active} onFinish={onFinish} />}
+    {state === "signed" && license && <LicenseReview result={result} source={source} selected={selected} frame={frame} active={active} onFinish={onFinish} />}
     {state === "signed" && !license && <>
       {result.generic
         ? <p>The signature covers the text fields shown for review. Check their labels against the paper.</p>
         : <p>The signature covers all {result.fields.length} birth certificate fields shown for review.</p>}
-      <CredentialPageReview fields={result.fields} matchFields={result.generic ? matchLabelledFields : undefined}
+      <CredentialPageReview source={source} selected={selected} fields={result.fields} matchFields={result.generic ? matchLabelledFields : undefined}
         frame={frame} active={active} onFinish={onFinish} />
     </>}
-  </section>;
+  </section></CredentialEvidence.Provider>;
 }
 
 function LicenseComparison({ frame = null, ...props }) {
@@ -60,7 +73,7 @@ function LicenseComparison({ frame = null, ...props }) {
     onPaper={paper => setPage(previous => ({ paper, revision: previous.revision + 1 }))} />;
 }
 
-function LicenseReview({ result: { fields, unsigned, review, issuerTrusted }, frame, active, onFinish }) {
+function LicenseReview({ result: { fields, unsigned, review, issuerTrusted }, source, selected, frame, active, onFinish }) {
   return <>
     <h3>Signature coverage</h3>
     <p>{fields.length} of {fields.length + unsigned.length} license fields are signed.</p>
@@ -70,7 +83,7 @@ function LicenseReview({ result: { fields, unsigned, review, issuerTrusted }, fr
       <dl>{unsigned.map(({ id, label, value }) => <div key={id}><dt>{label} ({id})</dt><dd><bdi>{value}</bdi></dd></div>)}</dl>
     </details>}
     {!!(review ?? fields).length && <><p>For a two-sided card, choose or photograph the front to compare the signed fields.</p>
-      <LicenseComparison fields={review ?? fields} licenseFront={!!review} frame={frame}
+      <LicenseComparison source={source} selected={selected} fields={review ?? fields} licenseFront={!!review} frame={frame}
         coverage={review && <p className="photo-note">Only signed front fields are compared.
           {!issuerTrusted && " Issuer authority unconfirmed."} Check the photo, expiration and license status separately.</p>}
         active={active} onFinish={onFinish} /></>}

@@ -44,7 +44,7 @@ it("checks the published Annex D DeviceResponse offline with no trusted issuer i
   const network = vi.fn(() => { throw Error("Unexpected request"); });
   vi.stubGlobal("fetch", network);
   const result = await verifyMdoc(response, { now });
-  expect(result).toMatchObject({ docType, issuerTrusted: false, issuerName: null, deviceAuthenticated: false });
+  expect(result).toMatchObject({ docType, issuerTrusted: false, issuerName: null, deviceAuthenticated: false, testSigner: true });
   expect(result.issuerSource).toBeUndefined();
   expect(result.fields).toEqual(expect.arrayContaining([
     { namespace, identifier: "family_name", value: "Doe" },

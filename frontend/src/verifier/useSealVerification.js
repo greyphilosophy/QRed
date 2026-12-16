@@ -10,7 +10,8 @@ import { isHealthCardScan, isMdocEngagement, isQRedEntryLink, isCredentialText }
 import { useBirthCredential } from "../vc/useBirthCredential.js";
 import { createVerificationSession } from "./verificationSession.js";
 import { createPageTextChecks } from "./pageTextChecks.js";
-import { createScanPhotoCollection } from "./scanPhotos.js";
+import { createScanPhotoCollection, MAX_SCAN_PHOTO_BYTES } from "./scanPhotos.js";
+import { groupCredentials } from "./credentialBatch.js";
 import { createPdfFileCheck } from "./pdfFileCheck.js";
 
 export function useSealVerification() {
@@ -33,6 +34,7 @@ export function useSealVerification() {
   const [sourceEpoch, setSourceEpoch] = useState(0);
   const { credential, checkCredential, clearCredential } = useBirthCredential();
   const { healthCard, clearHealthCard, checkHealthCard } = useHealthCard();
+  const [batch, setBatch] = useState(null);
   const [paperCandidate, setPaperCandidate] = useState(null);
   const { mdoc, clearMdoc, checkMdoc, prepareNearby, connectNearby, attachPaper } = useMdoc();
   const resetPageChecks = useCallback(({ retainKey = false } = {}) => {
@@ -43,6 +45,7 @@ export function useSealVerification() {
     collection.reset({ retainKey });
   }, [textChecks, photoCollection, collection]);
   const beginNewDocument = useCallback(({ file } = {}) => {
+    setBatch(null);
     setPaperCandidate(isPaperFile(file) ? file : null);
     clearHealthCard({ keepParts: Boolean(file) });
     clearCredential();
@@ -73,6 +76,7 @@ export function useSealVerification() {
     onBegin: beginNewDocument,
     onCancel: beginNewDocument,
     onReverify: () => resetPageChecks({ retainKey: true }),
+    onCredentials: restricted ? undefined : value => { clearHealthCard(); setBatch(value); },
     onCredential: restricted ? undefined : (text, frame) => { void acceptCredential(text, frame); },
     onComplete: result => {
       clearHealthCard();
@@ -93,6 +97,7 @@ export function useSealVerification() {
   }, [pdfFileCheck, beginNewDocument, checkMdoc, unsupported]);
   const pdfCheck = useSyncExternalStore(pdfFileCheck.subscribe, pdfFileCheck.getSnapshot);
   const beginPhotoCheck = useCallback(file => {
+    setBatch(null);
     setPaperCandidate(isPaperFile(file) ? file : null);
     clearCredential(); clearMdoc(); clearHealthCard({ keepParts: true });
     if (pdfFileCheck.clear()) textChecks.clear();
@@ -107,6 +112,7 @@ export function useSealVerification() {
   useEffect(() => photoCollection.bindResults(snapshot.results), [photoCollection, snapshot.results]);
   useEffect(() => () => { pdfFileCheck.dispose(); photoCollection.clear(); textChecks.dispose(); }, [pdfFileCheck, photoCollection, textChecks]);
   const clear = useCallback(() => {
+    setBatch(null);
     clearCredential(); clearMdoc(); clearHealthCard(); pdfFileCheck.clear(); textChecks.clear(); photoCollection.clear(); collection.clear();
     setPaperCandidate(null); setHasActivity(false);
     setNotice("Check cleared. Camera off."); setScanning(false);
@@ -136,6 +142,20 @@ export function useSealVerification() {
     return () => { cancelled = true; controller.abort(); clearTimeout(timer); };
   }, [setPublicKey, collection]);
 
+  function openPhotoCredentials(texts, photo) {
+    if (collection.getSnapshot().session !== snapshot.session || captureEpoch.current !== sourceEpoch) return;
+    if (collection.getSnapshot().seals.length || photo.size > MAX_SCAN_PHOTO_BYTES) {
+      setNotice("Finish and clear this check, then choose a separate photo up to 32 MiB.");
+      return;
+    }
+    const entries = groupCredentials([[undefined, new Set(texts)]]);
+    if (!entries) {
+      setNotice("Cannot separate these codes safely. Scan one barcode at a time.");
+      return;
+    }
+    clearHealthCard();
+    setBatch({ id: "photo-" + sourceEpoch, entries, photo });
+  }
   const addSeal = useCallback((text, frame, { replaceImage = false, originalPage = false, documentId, pdfPage = false } = {}) => {
     if (collection.getSnapshot().session !== snapshot.session || captureEpoch.current !== sourceEpoch) return;
     markActivity();
@@ -165,7 +185,8 @@ export function useSealVerification() {
     return collection.collect(text, frame, photoCollection, verifyPage, { replace: replaceImage, originalPage, documentId, pdfPage });
   }, [photoCollection, collection, snapshot.session, sourceEpoch, markActivity, beginPhotoCheck, acceptCredential, clearHealthCard, verifyPage]);
 
-  return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages, credential, healthCard, openHealthCard, mdoc, openMdoc, connectNearby, attachPaper, paperCandidate,
+  return { ...snapshot, publicKey, setPublicKey, notice, setNotice, addSeal, scanImages, batch,
+    openPhotoCredentials: restricted ? undefined : openPhotoCredentials, credential, healthCard, openHealthCard, mdoc, openMdoc, connectNearby, attachPaper, paperCandidate,
     selectedKey: publicKey && keyOrigin === "selected",
     onKeyRemoved: () => {
       if (collection.getSnapshot().results !== snapshot.results) return;

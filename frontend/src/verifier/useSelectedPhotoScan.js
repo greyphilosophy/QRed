@@ -4,7 +4,7 @@ import { preparePhotoScanner, scanPhotoInWorker } from "../qr/photoScanClient.js
 import { readCameraPhotoFile, cameraCaptureFeedback } from "../qr/cameraPhoto.js";
 import { usePhotoScanProgress } from "../qr/PhotoScanProgress.jsx";
 
-export function useSelectedPhotoScan({ session, sourceEpoch, publicKey, addSeal, setNotice }) {
+export function useSelectedPhotoScan({ session, sourceEpoch, publicKey, addSeal, onCredentials, setNotice }) {
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const requestId = useRef(0);
@@ -40,9 +40,10 @@ export function useSelectedPhotoScan({ session, sourceEpoch, publicKey, addSeal,
       if (!pixels) throw new Error("This photo could not be opened at a usable size. Choose another photo.");
       progress.photoReady();
       const action = cameraCaptureFeedback(
-        await scanPhotoInWorker(pixels, { returnPayload: true, publicKey, signal: controller.signal, onStage: progress.stage }), captureDiagnostic);
+        await scanPhotoInWorker(pixels, { returnPayload: true, allowCredentialBatch: Boolean(onCredentials), publicKey, signal: controller.signal, onStage: progress.stage }), captureDiagnostic);
       if (request !== requestId.current) return;
-      if (action.status === "found-multiple" && isHealthCardScan(action.texts)) addSeal(action.texts);
+      if (action.status === "credentials") onCredentials(action.texts, file);
+      else if (action.status === "found-multiple" && isHealthCardScan(action.texts)) addSeal(action.texts);
       else if (action.status === "found-multiple") action.texts.forEach((seal, index) => addSeal(seal, index === 0 ? canvas : null));
       else if (action.status === "found") addSeal(action.text, canvas);
       else setNotice(action.message || "No readable seal found. Try another photo.");

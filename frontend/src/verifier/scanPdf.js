@@ -211,7 +211,7 @@ export async function scanPdfPage(image, { onSeal = () => {}, onCredential, sign
 
 export async function scanPdfSeals(file, { onSeal = () => {}, onCredential, onOriginalPage, onProgress = () => {}, signal, onTiming, maxBundlePages } = {}) {
   signal?.throwIfAborted();
-  const { withPdfDocument, renderPdfPage } = await loadPdfTools();
+  const { withPdfDocument, renderPdfPage, hasInvisibleText } = await loadPdfTools();
   signal?.throwIfAborted();
   try {
     return await withPdfDocument(file, async pdf => {
@@ -222,7 +222,7 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onCredential, onOr
       const originalRasters = onOriginalPage ? createPdfOriginalRasterCache() : null;
       let firstSheet = Infinity;
       const summary = { pageCount: pdf.numPages, pagesWithSeals: 0, sealCount: 0, missingPages: [], failedPages: [] };
-      async function pageImage(number) {
+      async function pageImage(number, checkText = false) {
         const cacheStarted = onTiming ? performance.now() : null;
         const cached = originalRasters?.get(number);
         if (cached) {
@@ -231,6 +231,14 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onCredential, onOr
         }
         return measureAsyncStage(onTiming, "pdf-page-render", async () => {
           const page = await pdf.getPage(number);
+          if (checkText) {
+            try {
+              if (await hasInvisibleText(page)) (summary.hiddenTextPages ??= []).push(number);
+            } catch {
+              (summary.uncheckedTextPages ??= []).push(number);
+            }
+            signal?.throwIfAborted();
+          }
           const viewport = page.getViewport({ scale: 1 });
           const scale = Math.min(2, 8192 / Math.max(viewport.width, viewport.height),
             Math.sqrt(11_900_000 / (viewport.width * viewport.height)));
@@ -242,9 +250,9 @@ export async function scanPdfSeals(file, { onSeal = () => {}, onCredential, onOr
         onProgress({ pageNumber: number, pageCount: pdf.numPages });
         await yieldToBrowser();
         try {
-          const image = await pageImage(number);
+          const image = await pageImage(number, true);
           signal?.throwIfAborted();
-          const collectCredential = onCredential && pdf.numPages === 1 ? text => onCredential(text, image) : undefined;
+          const collectCredential = onCredential ? text => onCredential(text, image, number) : undefined;
           const collectSeal = async (seal, frame) => {
             if (seen.has(seal)) return;
             seen.add(seal);
@@ -318,5 +326,12 @@ export function pdfScanSummary(result) {
   if (result.originalPages?.length) text += ` Seal sheets refer to original page(s): ${result.originalPages.join(", ")}.`;
   if (result.missingPages.length) text += ` No readable seal on PDF page(s): ${result.missingPages.join(", ")}.`;
   if (result.failedPages.length) text += ` Could not finish PDF page(s): ${result.failedPages.map(page => page.pageNumber).join(", ")}.`;
-  return text;
+  return text + pdfTextWarning(result);
+}
+
+export function pdfTextWarning({ hiddenTextPages, uncheckedTextPages }) {
+  let warning = "";
+  if (hiddenTextPages?.length) warning += ` Invisible text on PDF page(s) ${hiddenTextPages.join(", ")}. This can be a searchable scan. Check the visible page before relying on copied text.`;
+  if (uncheckedTextPages?.length) warning += ` Invisible text check unavailable on PDF page(s) ${uncheckedTextPages.join(", ")}.`;
+  return warning.trimEnd();
 }

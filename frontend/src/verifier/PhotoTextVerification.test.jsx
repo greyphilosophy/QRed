@@ -7,6 +7,8 @@ import { cropBounds } from "./ReviewReading.jsx";
 import { PhotoTextVerification } from "./PhotoTextVerification.jsx";
 import { createPageTextChecks } from "./pageTextChecks.js";
 
+const downloadJson = vi.hoisted(() => vi.fn());
+vi.mock("../restricted/download.js", () => ({ downloadJson }));
 const ocr = vi.hoisted(() => ({ prepare: vi.fn(), read: vi.fn(), dispose: vi.fn(), open: vi.fn() }));
 vi.mock("./photoOcr.js", () => ({ createPhotoOcrReader: () => ocr, openPagePhoto: ocr.open, photoPreviewUrl: vi.fn() }));
 const retakeCamera = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
@@ -758,6 +760,14 @@ it("tracks decisions across pages, leaves skipped readings pending, and allows c
   fireEvent.click(screen.getByRole("button", { name: "Review summary", exact: true }));
   expect(screen.getByText("Review finished — discrepancies recorded")).toBeTruthy();
   expect(screen.getByText("3 of 3 review decisions recorded.")).toBeTruthy();
+  expect(downloadJson).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Download review report (JSON)" }));
+  const [filename, report] = downloadJson.mock.calls[0];
+  expect(filename).toBe("qred-review.json");
+  expect(report).toMatchObject({ scope: "QRed", signatureChecksPassed: 2, exactFile: false });
+  expect(report.pages.map(entry => entry.totals.reviewed)).toEqual([2, 1]);
+  expect(report.pages.flatMap(entry => entry.readings.map(item => item.answer))).toEqual(["differs", "matches", "matches"]);
+  expect(JSON.stringify(report)).not.toMatch(/Friday|trusted|blob:page-photo/);
   fireEvent.click(screen.getByRole("button", { name: /Page 1 of 2.*2\/2 reviewed/ }));
   expect(screen.getByText("Reading 2 of 2", { selector: ".photo-finding-heading" })).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByText("Reading 2 of 2", { selector: ".photo-finding-heading" }));

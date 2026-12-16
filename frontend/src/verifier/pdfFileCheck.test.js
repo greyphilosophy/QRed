@@ -3,6 +3,8 @@ import { PDFDocument } from "pdf-lib";
 import { createQRedSeals } from "../qredSealer.js";
 import { verifySealCollection } from "../sealCollection.js";
 import { attachFinalPdfReceipt, verifyFinalPdfReceipt } from "../pdf/finalPdfReceipt.js";
+import { attachPdfLayer, comparePdfLayer } from "./pdfLayer.js";
+import { checksSealedData } from "./reviewFindings.js";
 import { createPdfFileCheck } from "./pdfFileCheck.js";
 import { createPageTextChecks } from "./pageTextChecks.js";
 
@@ -37,6 +39,58 @@ function setup(options = {}) {
   const control = createPdfFileCheck({ getPublicKey: () => publicKey, scan, onBegin: begin, onComplete: complete, ...options });
   return { control, checks, reader, renderPdf, complete, begin, scan, setKey: value => { publicKey = value; } };
 }
+
+it("separates credentials by PDF page and payload, retaining the parts of a single health card", async () => {
+  const onCredentials = vi.fn();
+  const one = "VC1-R0OR  ABC ", two = "VC1-R0OR  DEF ", chunks = ["shc:/1/2/12", "shc:/2/2/34"];
+  const test = setup({ onCredentials, scan: async (_, { onCredential }) => {
+    for (const text of [one, one, ...chunks, two]) onCredential(text, {}, 1);
+    onCredential(one, {}, 2);
+    return summary(2);
+  } });
+  await test.control.openFile(base);
+  expect(onCredentials).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pageCount: 2, entries: [
+    { number: 1, text: one }, { number: 1, text: chunks }, { number: 1, text: two }, { number: 2, text: one },
+  ] }));
+  expect(test.complete).not.toHaveBeenCalled();
+  expect(test.control.hasSource()).toBe(false);
+});
+
+it.each(["receipt", "native seal", "partial", "cancelled", "limit", "mixed wallet"])(
+  "never publishes a credential batch after %s", async mode => {
+    const onCredentials = vi.fn();
+    const test = setup({ onCredentials, scan: async (_, callbacks) => {
+      callbacks.onCredential?.("VC1-R0OR  ABC ", {}, 1);
+      if (mode === "cancelled") test.control.cancel();
+      if (mode === "native seal") await callbacks.onSeal(seals[0], null);
+      if (mode === "limit") for (let n = 0; n < 257; n++) callbacks.onCredential("VC1-R" + n, {}, 2);
+      if (mode === "mixed wallet") callbacks.onCredential("mdoc:example", {}, 2);
+      return { ...summary(2), failedPages: mode === "partial" ? [{ pageNumber: 2 }] : [] };
+    } });
+    await test.control.openFile(mode === "receipt" ? delivered : base);
+    expect(onCredentials).not.toHaveBeenCalled();
+    expect(test.control.getSnapshot().busy).toBe(false);
+  });
+
+it("uses the visible reading at the embedded text location, including rotated pages", async () => {
+  const blob = new Blob();
+  const item = { str: "2023", transform: [10, 0, 0, 10, 5, 20], width: 26, height: 10 };
+  const viewport = { convertToViewportPoint: (x, y) => [x, 100 - y] };
+  await attachPdfLayer(blob, { getTextContent: async () => ({ items: [item] }) }, viewport);
+  const word = { text: "2023", bbox: { x0: 6, y0: 71, x1: 29, y1: 80 } };
+  const reading = { width: 80, height: 100, words: [word] };
+  expect(comparePdfLayer(blob, reading)).toEqual({ state: "compared", items: [] });
+  expect(comparePdfLayer(new Blob(), reading)).toBeUndefined();
+  expect(comparePdfLayer(blob, { ...reading, words: [] }).items[0].difference.observed).toBe("");
+  const otherLine = { ...word, bbox: { ...word.bbox, y0: 10, y1: 20 } };
+  const changed = comparePdfLayer(blob, { ...reading, words: [otherLine, { ...word, text: "2022" }] });
+  expect(changed.items[0].difference).toMatchObject({ expected: "2023", observed: "2022" });
+  expect(checksSealedData(changed.items[0])).toBe(false);
+  expect(comparePdfLayer(blob, { turns: 1, width: 100, height: 80,
+    words: [{ ...word, bbox: { x0: 20, x1: 29, y0: 6, y1: 29 } }] }).state).toBe("compared");
+  await attachPdfLayer(blob, {}, viewport);
+  expect(comparePdfLayer(blob, reading).state).toBe("incomplete");
+});
 
 it.each(["native seal", "receipt", "partial scan", "multiple credentials", "multiple pages", "cancelled"])(
   "keeps a PDF with %s out of single-credential verification", async mode => {
@@ -78,6 +132,17 @@ it("gates all captures before callbacks and authenticates an exact PDF without p
   expect(test.complete.mock.lastCall[0].images.photos).toEqual([]);
   expect(test.reader.prepare).not.toHaveBeenCalled(); expect(test.renderPdf).not.toHaveBeenCalled();
   test.control.dispose(); test.checks.dispose();
+});
+
+it("keeps a PDF text warning alongside a matched receipt without sending pixels to OCR", async () => {
+  const test = setup({ scan: async (_, { onSeal }) => {
+    for (const seal of seals) await onSeal(seal, null);
+    return { ...summary(1), hiddenTextPages: [1] };
+  } });
+  await test.control.openFile(delivered);
+  expect(test.control.getSnapshot().proof).toMatchObject({ status: "matched", hiddenTextPages: [1] });
+  expect(test.complete.mock.calls[0][0].images.photos).toEqual([]);
+  expect(test.reader.read).not.toHaveBeenCalled();
 });
 
 it("preserves original bytes for lazy fallback OCR when the file has no receipt", async () => {
