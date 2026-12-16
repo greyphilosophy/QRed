@@ -13,6 +13,7 @@ signed evidence and compare it with the document as separate tasks.
 
 - Seal one PDF at a time in the browser. Keep original files, pixels, recognized text and local private keys on the device.
 - Check release hashes before serving installed verifier resources. Reject altered bytes. A signed release must let recipients check the offline app and registry bundle independently of the installed app.
+- Generate and sign a machine-readable software bill of materials (SBOM) with every offline release. Bind it to the source revision and the verifier archive.
 - Support offline sealing with a local key and offline checking once resources and trust keys are available. Cache public verification resources automatically on service worker installation and updates. Both verifiers must reopen offline while those files remain cached. Reloading clears the review.
 - Before each [external key lookup](docs/EXTERNAL_KEYS.md), show the identifier and destination, explain what the request reveals and get consent. Keep local checking available. Never send seals, signatures, key files, page images or text to a key service.
 - Discard lookup responses when the check ends. Saving a verified public key requires separate approval.

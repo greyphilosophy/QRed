@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inventoryBuild } from "../../tools/ci/build-asset-inventory.mjs";
+import { writeReleaseSbom } from "./releaseSbom.mjs";
 import { registryConfig } from "../src/registry/config.js";
 import { authenticateRegistry } from "../src/registry/protocol.js";
 import { LIST_PATH } from "../src/registry/transport.js";
@@ -52,9 +53,12 @@ export async function packageOfflineRelease(build, destination, commit, config =
   }
   archive("qred-registries.tar.gz", registry);
   archive("qred-offline.tar.gz", pages);
+  return files;
 }
 
 if (import.meta.main) {
   const build = join(root, "frontend/build");
-  await packageOfflineRelease(build, join(root, "test-artifacts/offline-release"), process.env.GITHUB_SHA);
+  const destination = join(root, "test-artifacts/offline-release");
+  const files = await packageOfflineRelease(build, destination, process.env.GITHUB_SHA);
+  await writeReleaseSbom(destination, process.env.GITHUB_SHA, files);
 }

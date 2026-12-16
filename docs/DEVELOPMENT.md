@@ -68,8 +68,9 @@ or incomplete strict audits fail the workflow. The [npm license evidence
 workflow](../.github/workflows/npm-license-evidence.yml) inventories installed
 frontend production dependency candidates without lifecycle scripts, preserving
 license/notice files and review flags. Both use the same exact runtime pins as
-CI. Evidence collection is not a determination of license compliance or a full
-SBOM; review flagged packages and separately verify distributed build assets.
+CI. Review flagged packages and verify distributed build assets separately.
+For the signed component inventory and local build steps, see the
+[release SBOM](DEPLOYMENT.md#release-sbom). Neither report establishes license compliance.
 
 
 ### Dependency remediation and developer-server boundaries

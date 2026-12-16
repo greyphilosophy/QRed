@@ -59,7 +59,8 @@ const workerEntries = new Map([
   ["src/qr/photoScan.worker.js", "photo-scan-worker"],
   ["src/verifier/inkDiscovery.worker.js", "ink-discovery-worker"],
 ]);
-export const bundleEvidenceKinds = Object.freeze(["browser", "pages-worker", ...workerEntries.values(), "wrangler-worker", "wrangler-frontend-worker"]);
+export const verifierBundleKinds = Object.freeze(["browser", ...workerEntries.values()]);
+export const bundleEvidenceKinds = Object.freeze([...verifierBundleKinds, "pages-worker", "wrangler-worker", "wrangler-frontend-worker"]);
 const revision = () => /^[0-9a-f]{40}$/.test(process.env.GITHUB_SHA ?? "")
   ? process.env.GITHUB_SHA : null;
 const nonnegative = n => Number.isSafeInteger(n) && n >= 0;

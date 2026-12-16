@@ -23,6 +23,7 @@
         "tests/test_photo_offline.py",
         "tests/test_exact_pdf_verification.py",
         "frontend/scripts/offlineRelease.test.js",
+        "frontend/scripts/releaseSbom.test.js",
         "frontend/src/serviceWorkerOffline.test.js"
       ]
     },

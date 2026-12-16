@@ -501,6 +501,23 @@ test("full OCR worker notices are pinned and missing or stale output is rejected
   await assert.rejects(verifyCopiedComponentNotices(root, output, reviewed), /changed generated/);
 });
 
+test("OCR worker SBOM entries match the source map and reviewed upstream versions", async () => {
+  const { verifyWorkerDependencies } = await import("./ocr-worker-provenance.mjs");
+  const read = path => readFile(new URL("../../frontend/" + path, import.meta.url), "utf8");
+  const manifest = JSON.parse(await read("scripts/reviewedComponentNotices.json"));
+  const { workerDependencies } = manifest.packages.find(pkg => pkg.name === "tesseract.js");
+  const notice = await read("public/OCR-WORKER-THIRD-PARTY-NOTICES.txt");
+  const modules = Object.keys(workerDependencies).filter(name => name !== "webpack").map(name => ({
+    package: name, exactInstalledMatches: name === "regenerator-runtime" ? [{ version: "0.13.11" }] : [],
+  }));
+  const verify = dependencies => verifyWorkerDependencies(modules, notice, dependencies);
+  verify(workerDependencies);
+  assert.throws(() => verify({ ...workerDependencies, "idb-keyval": "6.2.5" }), /Review worker version/);
+  assert.throws(() => verify({ ...workerDependencies, "regenerator-runtime": "0.0.0" }), /Review worker version/);
+  modules.push({ package: "another-package" });
+  assert.throws(() => verify(workerDependencies), /Review OCR worker SBOM entries/);
+});
+
 test("OCR worker source map identifies package-relative modules without exporting source or unsafe paths", async () => {
   const { summarizeWorkerMap } = await import("./ocr-worker-provenance.mjs");
   const map = { version: 3, file: "worker.min.js",
