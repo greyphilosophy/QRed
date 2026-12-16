@@ -2,6 +2,11 @@
 // Production builds supply the release manifest. Development uses runtime caching.
 const RELEASE = null;
 
+const ENTRY_ALIASES = new Map([
+  ["/index.html", "/"], ["/app/index.html", "/app/"], ["/app", "/app/"],
+  ["/verifier.html", "/verify.htm"], ["/verifier", "/verify.htm"], ["/verify", "/verify.htm"],
+]);
+
 const CACHE_VERSION = "v7";
 const CACHE_NAME = `qred-${CACHE_VERSION}`;
 const STATIC_ORIGINS = new Set([self.location.origin]);
@@ -16,6 +21,50 @@ function publicRequest(path, integrity) {
   });
 }
 
+async function matchesRelease(response, integrity) {
+  if (response?.status !== 200 || response.redirected) return false;
+  const hash = await crypto.subtle.digest("SHA-256", await response.arrayBuffer());
+  return integrity.split(" ").includes("sha256-" + btoa(String.fromCharCode(...new Uint8Array(hash))));
+}
+
+async function checkedCopy(cache, request, integrity) {
+  const saved = await cache.match(request);
+  if (!saved) return;
+  if (await matchesRelease(saved.clone(), integrity)) return saved;
+  await cache.delete(request);
+  return new Response("QRed stopped because a saved file failed its integrity check. Reconnect and reload to restore it.", {
+    status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+  });
+}
+
+async function launchPage(request, entry) {
+  const integrity = RELEASE.entries[entry];
+  let online;
+  try { online = await fetch(request); } catch { /* Use the installed release offline. */ }
+  if (online?.ok) {
+    try {
+      if (!new URL(request.url).search && await matchesRelease(online.clone(), integrity)) {
+        const cache = await caches.open(CACHE_NAME);
+        if (!await cache.match(entry)) await cache.put(entry, online.clone());
+      }
+    } catch { /* Storage is optional for a successful online launch. */ }
+    return online;
+  }
+  const cache = await caches.open(CACHE_NAME);
+  return await checkedCopy(cache, entry, integrity) || online || Response.error();
+}
+
+async function releaseFile(path, integrity) {
+  const cache = await caches.open(CACHE_NAME);
+  const saved = await checkedCopy(cache, path, integrity);
+  if (saved) return saved;
+  const response = await fetch(publicRequest(path, integrity));
+  if (response.ok) {
+    try { await cache.put(path, response.clone()); } catch { /* A valid download works without storage. */ }
+  }
+  return response;
+}
+
 async function installVerifier() {
   if (!RELEASE) return;
   const cache = await caches.open(CACHE_NAME);
@@ -28,10 +77,7 @@ async function installVerifier() {
     while (next < files.length) {
       const [path, integrity] = files[next++];
       const cached = await cache.match(path);
-      if (cached?.ok) {
-        const hash = await crypto.subtle.digest("SHA-256", await cached.arrayBuffer());
-        if (integrity.split(" ").includes("sha256-" + btoa(String.fromCharCode(...new Uint8Array(hash))))) continue;
-      }
+      if (await matchesRelease(cached, integrity)) continue;
       await cache.add(publicRequest(path, integrity));
     }
   }));
@@ -68,14 +114,22 @@ self.addEventListener("fetch", (event) => {
   // API calls: bypass SW entirely — verifier fetches /api/keys/* fresh
   if (isApiRequest(url) || url.pathname === "/registry/issuers.jws") return;
 
+  if (!STATIC_ORIGINS.has(url.origin)) return;
+  const entry = ENTRY_ALIASES.get(url.pathname) ?? url.pathname;
+  if (RELEASE && Object.hasOwn(RELEASE.entries, entry)) {
+    event.respondWith(launchPage(request, entry));
+    return;
+  }
+  if (RELEASE && Object.hasOwn(RELEASE.files, url.pathname)) {
+    event.respondWith(releaseFile(url.pathname, RELEASE.files[url.pathname]));
+    return;
+  }
+
   // Navigations / HTML: network-first, cache fallback
   if (isNavigationRequest(request) || url.pathname.endsWith(".html") || url.pathname.endsWith(".htm")) {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (RELEASE && Object.hasOwn(RELEASE.entries, url.pathname)) {
-            return response.ok ? response : caches.match(request).then(saved => saved || response);
-          }
           if (response && response.ok) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
@@ -86,9 +140,6 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
-
-  // Cross-origin (e.g. CDN): network only
-  if (!STATIC_ORIGINS.has(url.origin)) return;
 
   // Versioned assets need no background refresh: a changed version has a new
   // URL. Reusing these cached resources must not make network requests.

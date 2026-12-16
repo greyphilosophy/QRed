@@ -1,3 +1,4 @@
+import { downloadJson } from "../restricted/download.js";
 import { MobileTrustInfo } from "../mdoc/MobileTrustInfo.jsx";
 import { stateAuthorities, trustRelease } from "../mdoc/mobileTrustData.js";
 import lists from "./crl/lists.json" with { type: "json" };
@@ -53,11 +54,26 @@ function RevocationLists() {
   </Source>;
 }
 
+function RegistryIndex() {
+  const index = JSON.parse(import.meta.env.QRED_REGISTRY_INDEX);
+  return <details>
+    <summary>Offline registry index</summary>
+    <p>The index lists the {index.sources.length} sources in this copy, what each covers and the SHA-256 of each file.
+      Personal keys and saved cheqd records stay separate.</p>
+    <p>Release commit<br /><code>{index.commit}</code></p>
+    <button type="button" onClick={() => downloadJson("qred-registry.json", index)}>Save registry index</button>
+    <p>To check the index or app independently, use the signature from the matching
+      {" "}<a href="https://github.com/greyphilosophy/QRed/blob/main/docs/DEPLOYMENT.md#verify-an-offline-release"
+        target="_blank" rel="noopener noreferrer">signed release</a>. A file hash alone cannot identify the publisher.</p>
+  </details>;
+}
+
 export function OfflineSources() {
   return <section aria-label="Offline sources">
     <h2>Offline sources</h2>
     <p>These checks use the copy in this app. Dates are in UTC. The linked files may be newer than your offline copy.</p>
     <div className="qred-about-details">
+      <RegistryIndex />
       <Source title="Offline issuer list for mobile licenses" links={[
         ["/registry/universal-verify/trust-list.json", "Issuer list (JSON)"],
         ["/registry/universal-verify/release.json", "Release and digest"],

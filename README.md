@@ -49,6 +49,8 @@ issuer and your IP address to the displayed site.
 
 QRed saves the verifier automatically. [Check offline readiness](docs/USER_GUIDE.md#offline-and-cleanup) before disconnecting.
 Account signing and online key lookup require a connection.
+[Verify a signed offline release](docs/DEPLOYMENT.md#verify-an-offline-release)
+to check the app and the bundled registries independently.
 
 [Privacy](https://qred.org/privacy) · [Security and data flows](https://qred.org/security) ·
 [Terms](https://qred.org/terms) · [Data deletion](https://qred.org/data-deletion)

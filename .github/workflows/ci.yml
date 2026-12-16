@@ -147,6 +147,18 @@ jobs:
           status=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:4177/$key")
           case "$status" in 403|404) ;; *) echo "Canary not blocked: $status"; exit 1 ;; esac
 
+      - name: Package the public verifier and external registries
+        run: node frontend/scripts/offlineRelease.mjs
+      - name: Pass release files to the isolated signing job
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'greyphilosophy/QRed'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned-offline-build
+          path: test-artifacts/offline-release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   # Shard only the existing fast test selection. Vitest shards by test file;
   # keeping both partitions is exhaustive without splitting timeout-sensitive suites.
   frontend-fast-tests:
@@ -489,3 +501,62 @@ jobs:
           path: test-artifacts/scanner-workflow/
           if-no-files-found: error
           retention-days: 14
+
+  sign-offline-release:
+    name: Sign and verify offline distribution
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'greyphilosophy/QRed'
+    needs: [frontend-build, frontend-fast-tests, ci-test-coverage, verification-browser-smoke, watermark-readability-acceptance, sealing-ocr-acceptance-gate, frontend-heavy-tests, e2e-tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: unsigned-offline-build
+          path: release
+      - name: Sign only the three expected files from this run
+        id: sign
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            release/qred-offline.tar.gz
+            release/qred-registries.tar.gz
+            release/qred-registry.json
+          create-storage-record: false
+      - name: Check the detached signature against the release commit and reject changed bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.sign.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          cp "$BUNDLE" release/qred.sigstore.json
+          gh attestation trusted-root > "$RUNNER_TEMP/trusted_root.jsonl"
+          verify_release_file() {
+            gh attestation verify "$1" --repo greyphilosophy/QRed \
+              --signer-workflow greyphilosophy/QRed/.github/workflows/ci.yml \
+              --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners \
+              --bundle release/qred.sigstore.json --custom-trusted-root "$RUNNER_TEMP/trusted_root.jsonl"
+          }
+          for file in qred-offline.tar.gz qred-registries.tar.gz qred-registry.json; do
+            verify_release_file "release/$file"
+          done
+          cp release/qred-registry.json "$RUNNER_TEMP/qred-registry.json"
+          printf ' ' >> "$RUNNER_TEMP/qred-registry.json"
+          if verify_release_file "$RUNNER_TEMP/qred-registry.json"; then
+            echo "Changed index passed verification"
+            exit 1
+          fi
+      - name: Keep the offline files and detached signature together
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signed-offline-release
+          path: |
+            release/qred-offline.tar.gz
+            release/qred-registries.tar.gz
+            release/qred-registry.json
+            release/qred.sigstore.json
+          if-no-files-found: error
+          compression-level: 0

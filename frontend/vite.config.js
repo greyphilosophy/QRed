@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { registryConfig } from "./src/registry/config.js";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { registryIndex } from "./scripts/publicRegistries.mjs";
 import { resolveBuildInfo } from "./scripts/resolveBuildInfo.mjs";
 import { browserBundleEvidence, workerBundleEvidence, evidenceEnabled } from "./scripts/bundleEvidence.mjs";
 
@@ -38,6 +39,7 @@ export default defineConfig({
   define: {
     "import.meta.env.QRED_REGISTRY_PAYLOAD": JSON.stringify(registryConfig &&
       readFileSync(new URL("./public/registry/issuers.jws", import.meta.url), "utf8").split(".")[1]),
+    "import.meta.env.QRED_REGISTRY_INDEX": JSON.stringify(JSON.stringify(registryIndex(buildId))),
     "import.meta.env.QRED_BUILD_ID": JSON.stringify(buildId),
     "import.meta.env.QRED_BUILD_DATE": JSON.stringify(revisionDate),
   },

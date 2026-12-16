@@ -98,10 +98,20 @@ with its reader, OCR adapter and renderer. Open tabs can reuse that code across
 deployments. Workers, fonts and models load separately. OCR starts on demand.
 
 [`frontend/vite.config.js`](../frontend/vite.config.js) lists each verifier’s scripts and styles in its HTML.
-`frontend/scripts/cacheVerifier.mjs` embeds their hashes and those of the public
-workers, signature module, OCR and PDF resources in `sw.js`. On installation
-or update the service worker reuses matching files, downloads missing or changed
-files and saves the launch pages together last. Ordinary launches skip this work.
+`frontend/scripts/cacheVerifier.mjs` adds subresource integrity to entry scripts,
+module preloads and style sheets before hashing launch HTML. It embeds hashes
+for the launch pages, manifest, dependencies, workers, signature module, OCR and
+PDF resources in `sw.js`. Updates reuse matching files, download missing or
+changed dependencies and save launch pages together last.
+
+The installed worker hashes each requested release file before returning a
+cached response. It rejects a mismatch with HTTP 503 and evicts that copy.
+A missing dependency uses a same-origin integrity-checked fetch. Launches are
+network-first to allow upgrades. Offline fallback checks the installed digest.
+An online launch can repair a missing launch page only with matching bytes.
+The worker never crawls the full cache on ordinary startup. The first page,
+service worker and browser remain trust assumptions. For a separate check
+see [offline release verification](DEPLOYMENT.md#verify-an-offline-release).
 The optional `verifier/prepareOfflineChecking.js` check can confirm or repair
 the cache. Documents and review state stay in memory.
 

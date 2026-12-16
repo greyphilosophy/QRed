@@ -16,6 +16,29 @@ complete list. A host can distribute the public file without access to
 the authority's private keys or individual scans. Each deployment pins its
 authority separately from account signers. See the [NAPHSIS assessment](NAPHSIS.md).
 
+## Offline registry index
+
+[The build](../frontend/scripts/publicRegistries.mjs) writes
+`/registry/qred-registry.json` and embeds the same index in the main app.
+Schema 1 records the source commit and seven source groups. Each group
+identifies its publisher, scope and files. Each file has an archive-relative
+path, byte length and SHA-256 in lowercase hex. Hash the original bytes,
+including line endings. Keep the supplied metadata, certificates, licenses
+and signatures with their sources. Dates remain specific to each source.
+
+The index covers Universal Verify, state and territory mobile authorities,
+signer revocations, VCI, CISA, ROR and FDIC. Each verifier still applies
+its own scope and proof rules. The app uses the compiled copies. It never
+imports a replacement from a downloaded index. Account keys stay separate.
+Local labels, saved keys, individual cheqd grants and document lookups
+are outside the public release.
+
+[Release verification](DEPLOYMENT.md#verify-an-offline-release) authenticates the
+index, registry archive and application archive against a selected build.
+It cannot establish that a source is current or that a publisher signed
+an otherwise unsigned directory. Independently check the source-specific
+evidence below.
+
 ## Bundled account issuers
 
 [Account issuers](../frontend/src/registry/account-issuers.json) names the

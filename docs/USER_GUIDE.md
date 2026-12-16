@@ -330,6 +330,11 @@ alone answers neither question.
 | [FDIC BankFind](#organization-and-government-domains) | Offline, exact website host | Names the bank that reported the host. It cannot confirm an account or payment. |
 
 Open **About → Offline sources** for dates, file fingerprints and links.
+Choose **Offline registry index → Save registry index** to export the source
+list for this copy, even offline. [Check its signature independently](DEPLOYMENT.md#verify-an-offline-release)
+against the matching release. Keep the expected commit in a trusted place.
+If a saved file fails its integrity check, reconnect and reload before using
+it again. If you suspect device tampering, use another trusted device.
 A [daily job](TRUSTED_ISSUERS.md#public-directories-in-the-verifier-release)
 checks for changes. Reviewed directories and certificates arrive with app
 releases. QRed.org has no W3C issuer list of its own.
