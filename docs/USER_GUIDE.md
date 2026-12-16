@@ -557,6 +557,8 @@ witness may share a surname with the person named on the document.
 Use **Can't tell** when you cannot identify the right field.
 
 QRed can also read [some other signed text credentials](ARCHITECTURE.md#other-text-credentials).
+For these credentials, **Signed fields** lists every text field, including
+those QRed could not locate on the page.
 An unsupported barcode, signature or vocabulary may prevent comparison.
 
 ### Check a birth certificate QR

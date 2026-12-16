@@ -45,7 +45,7 @@ function checkCompressedTerms(value, depth = 0, terms) {
   requireFormat(depth <= 8);
   if (value instanceof Map) {
     if (value === terms) return;
-    requireFormat(value.size <= 16);
+    if (depth === 0 || !(terms instanceof Map)) requireFormat(value.size <= 16);
     for (const [key, child] of value) {
       requireFormat(Number.isInteger(key) && key >= (depth ? 2 : 1) && key <= 1023);
       requireFormat(!(key % 2 && value.has(key - 1)));

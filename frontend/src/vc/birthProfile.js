@@ -62,7 +62,6 @@ function textFields(subject, context, credentialType) {
       const parts = [...path, name];
       if (typeof value === "object") visit(value, parts);
       else {
-        check(fields.length < 32);
         fields.push({ id: JSON.stringify(parts), label: parts.join(" · "), value: plain(value),
           aliases: genericAliases(name, templateLabels(credentialType, parts.join("."))) });
       }
