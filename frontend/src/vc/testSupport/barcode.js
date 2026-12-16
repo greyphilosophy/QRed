@@ -44,9 +44,10 @@ export async function signDocument({ key, privateKey }, document, proof) {
   return barcode({ ...document, proof });
 }
 
-export function paperBarcode(signer = disposableKey(), credentialSubject = { familyName: "Doe", permitCode: "A123" }) {
-  const terms = { familyName: "https://schema.org/familyName", permitCode: "https://example.org/permitCode",
-    holder: "https://example.org/holder", agent: "https://example.org/agent" };
+const permitTerms = { familyName: "https://schema.org/familyName", permitCode: "https://example.org/permitCode",
+  holder: "https://example.org/holder", agent: "https://example.org/agent" };
+
+export function paperBarcode(signer = disposableKey(), credentialSubject = { familyName: "Doe", permitCode: "A123" }, terms = permitTerms) {
   const created = "2026-01-01T00:00:00Z";
   return signDocument(signer, {
     "@context": ["https://www.w3.org/ns/credentials/v2", terms],

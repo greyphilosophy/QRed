@@ -226,21 +226,24 @@ Physical printing and device capture require separate validation.
 ### Other text credentials
 
 The main app can compare a signed `VC1-R` credential even when it has no
-paper template. It uses the same registry-1 framing, size limits, exact
+paper template. It uses the same registry-1 framing, barcode size limit, exact
 re-encoding, issuer checks, UTC dates and P-256 assertion proof as the
 birth certificate reader. It selects the profile before checking the proof.
 A failed birth or license check cannot enter this path.
 
-- Credentials v2 must come first. The second context must be a flat map of
-  1–16 simple terms. Each term must equal the last part of its absolute
+- Credentials v2 must come first. The second context must be a nonempty
+  flat map of simple terms. Each term must equal the last part of its absolute
   HTTPS identifier, such as `familyName` in `https://schema.org/familyName`.
   QRed checks the map before CBOR-LD expansion. It rejects directives,
   remapped reserved terms, remote contexts and nested contexts.
 - The second credential type must resolve to a supported HTTPS identifier.
   QRed retains the full identifier. The current issuer list uses short type
   tokens, so it cannot authorize these additional types.
-- The subject can contain up to 32 nonempty text values within four levels
-  of named objects. QRed displays each path and compares the final key.
+- QRed imposes no separate count limit on text fields, vocabulary terms
+  or entries in subject objects. The entire barcode must fit within 4,296
+  characters. The subject supports four levels of named objects with
+  nonempty text values up to 256 characters each.
+- QRed displays each path and compares the final key.
   Shared labels, competing readings and values found without a label
   need review. Arrays and unsupported properties fail the entire check.
   QRed treats the barcode as data. It never downloads templates.

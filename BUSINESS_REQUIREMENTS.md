@@ -144,6 +144,7 @@ PDF417. Keep these checks outside QRed seal collections and exact PDF verificati
 
 - Report signature, claimed issuer, independent authorization and status availability separately.
 - For a signed credential, show fields only after signature verification. Mark signed license fields and compare only those fields.
+- Compare all fields in a supported generic text credential that fits the barcode. Preserve distinct paths for repeated names.
 - For a license without an embedded credential, offer a local front-to-barcode comparison. Show values only after the reviewer supplies the front. Report consistency separately from issuer authenticity, which remains unverified. Never offer this path for a malformed credential, a missing key or a failed proof.
 
 #### SMART Health Cards

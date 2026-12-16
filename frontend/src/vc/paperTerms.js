@@ -19,6 +19,6 @@ export function paperTerm(iri) {
 export function paperTerms(context) {
   if (!context || (Object.getPrototypeOf(context) !== Object.prototype && !(context instanceof Map))) return false;
   const entries = context instanceof Map ? [...context] : Object.entries(context);
-  return entries.length > 0 && entries.length <= 16 &&
+  return entries.length > 0 &&
     entries.every(([name, iri]) => typeof name === "string" && paperTerm(iri) === name);
 }

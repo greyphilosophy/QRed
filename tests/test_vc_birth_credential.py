@@ -510,10 +510,10 @@ def test_unsigned_pdf417_compares_front_pixels_without_authenticating_issuer(off
     expect(summary).to_contain_text("Issuer authenticity · Unverified")
 
 
-def _paper_with_qr(source, lines):
+def _paper_with_qr(source, lines, *, font_size=36):
     image = Image.new("RGB", (900, 1200), "white")
     draw = ImageDraw.Draw(image)
-    font = ImageFont.truetype("DejaVuSans.ttf", 36)
+    font = ImageFont.truetype("DejaVuSans.ttf", font_size)
     for index, text in enumerate(lines):
         draw.text((48, 40 + index * 85), text, font=font, fill="black")
     with Image.open(source) as qr:
@@ -523,14 +523,21 @@ def _paper_with_qr(source, lines):
     return {"name": "page.png", "mimeType": "image/png", "buffer": data.getvalue()}
 
 
-def test_new_credential_uses_generic_and_vocabulary_labels_offline(offline_page):
-    page = offline_page
-    qr = subprocess.run(["node", "--input-type=module", "-e", """
+def _permit_qr(subject=None):
+    return subprocess.run(["node", "--input-type=module", "-e", """
         import QRCode from "qrcode";
         import { paperBarcode } from "./src/vc/testSupport/barcode.js";
-        const code = [{ data: await paperBarcode(), mode: "alphanumeric" }];
+        const subject = JSON.parse(process.argv[1]);
+        const terms = subject && Object.fromEntries(Object.keys(subject).map(name => [name, "https://example.org/" + name]));
+        const data = subject ? await paperBarcode(undefined, subject, terms) : await paperBarcode();
+        const code = [{ data, mode: "alphanumeric" }];
         process.stdout.write(await QRCode.toBuffer(code, { errorCorrectionLevel: "L", scale: 5 }));
-    """], cwd=ROOT / "frontend", stdout=subprocess.PIPE, check=True).stdout
+    """, json.dumps(subject)], cwd=ROOT / "frontend", stdout=subprocess.PIPE, check=True).stdout
+
+
+def test_new_credential_uses_generic_and_vocabulary_labels_offline(offline_page):
+    page = offline_page
+    qr = _permit_qr()
     for label, value in [("Family Name", "Doe"), ("Surname", "Poe")]:
         paper = _paper_with_qr(io.BytesIO(qr), ["Permit Code: A123", f"{label}: {value}", "Witness: Doe"])
         result = _signed_credential(page, paper)
@@ -547,6 +554,23 @@ def test_new_credential_uses_generic_and_vocabulary_labels_offline(offline_page)
             expect(reading).to_contain_text("Doe")
             expect(reading).to_contain_text("Poe")
             expect(reading.get_by_role("img", name="Magnified photo difference")).to_be_visible()
+
+
+def test_offline_review_checks_print_beyond_the_first_32_signed_fields(offline_page):
+    subject = {f"item{i}": f"R{i}" for i in range(32)}
+    qr = _permit_qr({**subject, "zoneCode": "A123"})
+    for value, status in [("A123", "match"), ("A124", "different")]:
+        paper = _paper_with_qr(io.BytesIO(qr), [f"Zone Code: {value}", "Witness: A123"], font_size=46)
+        result = _signed_credential(offline_page, paper)
+        fields = result.locator(".birth-field")
+        expect(fields).to_have_count(33, timeout=30000)
+        expect(fields.last).to_contain_text("zoneCode")
+        expect(fields.last).to_have_attribute("data-status", status)
+        if status == "different":
+            reading = result.locator(".review-reading")
+            expect(reading).to_contain_text("A123")
+            expect(reading).to_contain_text("A124")
+        _finish(offline_page)
 
 
 def test_repeated_names_follow_the_birth_certificate_sections_offline(offline_page):
