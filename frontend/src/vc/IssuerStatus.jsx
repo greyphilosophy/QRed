@@ -1,3 +1,4 @@
+import { caExpired } from "./california.js";
 import { CredentialStatus } from "./CredentialStatus.jsx";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DomainContext } from "../registry/DomainContext.jsx";
@@ -76,6 +77,8 @@ export function IssuerStatus({ result, onKeys }) {
       {organization && <p>According to <bdi>{snapshot.authority}</bdi> · Listed organization · <bdi>{organization}</bdi></p>}
       <p>Claimed issuer <bdi>{result.issuer}</bdi></p>
       {unavailable ? <p role="alert">Signature unchecked. The signing key was unavailable at scan time.</p>
+        : result.caExpiry ? <p>Signature matches the California DMV barcode key saved with QRed from credentials.dmv.ca.gov.
+          Card expiration date (Pacific time) · {result.caExpiry}</p>
         : result.source?.savedAt ? <p>Signature matches a saved cheqd key from {new Date(result.source.savedAt).toLocaleString()}. Current publication is unknown.</p>
         : result.source ? <p>Signature matches a key published via {result.source.provider} at <bdi>{result.source.host}</bdi>.
           {!issuerTrusted && " This lookup does not verify the issuer’s identity or authority."}</p>
@@ -105,6 +108,7 @@ export function IssuerStatus({ result, onKeys }) {
     </div>
     {unavailable && offer}
     {pending && <p role="alert">Credential or signature is dated in the future.</p>}
+    {result.caExpiry && caExpired(result.caExpiry, now) && <p role="alert">This California card has expired.</p>}
     {expired && <p role="alert">This credential has expired.</p>}
   </>;
 }

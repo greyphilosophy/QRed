@@ -81,7 +81,8 @@ async function update(change) {
   });
 }
 
-export async function saveStatusList(bytes, mirror) {
+export async function saveStatusList(bytes, mirror, signal) {
+  signal?.throwIfAborted();
   if (restricted || bytes.length > listLimit) throw Error();
   const { authenticateStatusList, checkUpdate } = await import("../vc/statusList.js");
   const data = parseJson(bytes);
@@ -91,6 +92,7 @@ export async function saveStatusList(bytes, mirror) {
   if (mirror && (list.issuer !== mirror.issuer || list.id !== mirror.id ||
       list.publicKeyMultibase !== mirror.publicKeyMultibase || list.purposes.join() !== mirror.purpose)) throw Error();
   await update(({ lists, damaged }) => {
+    signal?.throwIfAborted();
     if (damaged) throw Error();
     const previous = lists.find(other => other.identity === list.identity);
     checkUpdate(previous, list, Date.now());

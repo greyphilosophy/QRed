@@ -170,7 +170,17 @@ uses [`vc/verifyLicense.js`](../frontend/src/vc/verifyLicense.js).
   fields. The review compares only signed values. Other fields appear
   separately. Missing keys, invalid proofs and malformed ZZ data stop here.
 
-For a well-formed DL or ID without ZZ, [the parser](../frontend/src/vc/aamva.js)
+[California DMV](https://www.dmv.ca.gov/portal/driver-licenses-identification-cards/digital-signature/)
+uses ZC/ZCE and CBOR-LD registry 31000000. Require issuer number 636014,
+DAJ CA, an issue date and the production DMV issuer and assertion method
+[listed here](../frontend/src/vc/california.js). Require a signature from
+September 29, 2025 onward. Reject conflicts with ZZ, staging issuers and
+unrecognized list locations. Check the signed state, expiration date and
+card number. Compare expiration with the Pacific calendar date. Check the
+[California revocation partition](TRUSTED_ISSUERS.md#w3c-credential-status)
+separately. An unsigned issue date cannot prove when a card was issued.
+
+For a well-formed DL or ID without a signature or a signature requirement, [the parser](../frontend/src/vc/aamva.js)
 selects nonempty fields commonly printed on the front. The session holds them
 as untrusted barcode values. Supplying a separate front starts the same local
 OCR and review used for signed fields. OCR sees only the front pixels.

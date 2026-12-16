@@ -570,7 +570,12 @@ cannot establish the issuer’s identity, legal authority or a live result.
 - The W3C license reader also supports the barcode draft's
   [terse entry](https://www.w3.org/TR/vc-barcodes/). For each purpose it uses
   `base/purpose/floor(index / 131072)` and the remainder within a 131,072-bit
-  list. Other partition sizes need a separate agreement.
+  list. The [California DMV profile](ARCHITECTURE.md#w3c-pdf417-barcodes)
+  instead uses 67,108,864 bits per revocation list. Divide the unsigned
+  32-bit index by that length and use the remainder within the list.
+  Require series 1, 2 or 3 on the production host and the pinned
+  `did:web:credentials.dmv.ca.gov#vm-vcb-1` key for both proofs.
+  The DMV list may also include a signed name and description.
 - Supply a JSON `BitstringStatusListCredential` with only the Credentials v2
   context in an array, a list `id`, string issuer, one `BitstringStatusList`
   subject and one P-256 `ecdsa-rdfc-2019` assertion. Use UTC dates.
@@ -582,7 +587,8 @@ cannot establish the issuer’s identity, legal authority or a live result.
   key and issuer** as the independently verified document, list ID and purpose.
   Delegated list signers and rotated keys require a separate policy.
   Decode unpadded multibase base64url and one bounded gzip stream. Require
-  16 KiB through 1 MiB expanded and count from the most significant bit.
+  16 KiB through 1 MiB expanded for general lists. Only an authenticated
+  California DMV partition uses exactly 8 MiB. Count from the most significant bit.
   An out-of-range index cannot produce a clear result.
 - Order versions by signed proof creation time, or `validFrom` if absent.
   Observe both validity boundaries. QRed limits offline evidence to 24 hours

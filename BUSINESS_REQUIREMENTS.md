@@ -146,6 +146,7 @@ PDF417. Keep these checks outside QRed seal collections and exact PDF verificati
 
 - Report signature, claimed issuer, independent authorization and status availability separately.
 - For supported [W3C status references](docs/TRUSTED_ISSUERS.md#w3c-credential-status), authenticate both signatures and check the index locally. Report revocation and suspension as reasons to withhold acceptance. Report refresh as a newer version. Never infer clearance from missing or stale evidence. Never use a scan to request a list or publish an index.
+- For California DMV cards, require a production ZCE proof for issue dates from September 29, 2025. Check signed expiration, revocation and signature separately. Allow daily direct downloads only after opt-in. Keep card information local.
 - For a signed credential, show fields only after signature verification. Mark signed license fields and compare only those fields.
 - Compare all fields in a supported generic text credential that fits the barcode. Preserve distinct paths for repeated names.
 - For a license without an embedded credential, offer a local front-to-barcode comparison. Show values only after the reviewer supplies the front. Report consistency separately from issuer authenticity, which remains unverified. Never offer this path for a malformed credential, a missing key or a failed proof.

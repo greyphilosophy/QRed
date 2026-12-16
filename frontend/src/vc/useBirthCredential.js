@@ -34,6 +34,10 @@ export function useBirthCredential() {
       const verify = isLicenseBarcode(text) ? verifier.verifyLicenseCredential : verifier.verifyBirthCredential;
       const result = await verify(text);
       if (id !== revision.current) return;
+      if (result.missingSignature) {
+        setCredential({ id, state: "missing-signature" });
+        return;
+      }
       if (result.noCredential) {
         setCredential({ id, state: "no-credential", barcodeFields: result.barcodeFields });
         return;

@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import { markUrl } from "./AppIcon.jsx";
 import { loadRestrictedRegistry, startRegistrySync } from "./registry/sync.js";
+import { startCaliforniaUpdates } from "./registry/californiaStatus.js";
 import { startStatusSync } from "./registry/statusCache.js";
 
 const root = createRoot(document.getElementById("root"));
@@ -19,6 +20,7 @@ if (restricted) {
 } else {
   startRegistrySync();
   startStatusSync();
+  startCaliforniaUpdates();
   void import("./vc/verify.js").catch(() => {});
   showApp();
 }

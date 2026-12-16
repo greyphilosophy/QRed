@@ -557,12 +557,22 @@ list cannot confirm current authority.
 
 ### Check individual credential status
 
+For California driver’s licenses and ID cards, open **About QRed → Offline
+sources → W3C credential status lists**. Turn on **Update California DMV lists
+daily**. This contacts `api.credentials.dmv.ca.gov` immediately and daily
+at 4:20 a.m. Pacific, or when QRed next runs online. DMV sees your IP address,
+the app origin, time and fixed list path. No scan is required. **Refresh
+California lists** retries the download. Turn off updates before forgetting
+the list. Coverage currently includes only DMV series 1, revocation list 39.
+
+To import a signed list yourself, follow these steps.
+
 1. Obtain the issuer's current [signed public status list](TRUSTED_ISSUERS.md#w3c-credential-status).
    In **About QRed → Offline sources → W3C credential status lists**, choose
    **Save a signed status list**. Select the JSON list only. Keep private keys
    and personal documents out of this file.
 2. Check the issuer, list and update date. Repeat for each list you need.
-   Import newer copies before going offline. QRed.org has no automatic feeds.
+   Import newer copies before going offline.
 3. Scan a supported W3C barcode. Read **Individual credential** alongside
    the signature and issuer. A scan never sends a status request.
 
@@ -580,6 +590,10 @@ lists automatically.
 ### Check a PDF417 license barcode
 
 Scan the stacked barcode on the back of the card. Keep the front handy.
+California cards issued from September 29, 2025 require a digital signature.
+Check the expiration date and [revocation result](#check-individual-credential-status)
+even when the signature matches the saved DMV key. A card check cannot
+establish current driving privileges.
 
 | Result | Next step |
 | --- | --- |

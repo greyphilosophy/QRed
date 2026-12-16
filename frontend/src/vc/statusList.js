@@ -1,5 +1,6 @@
 import { Inflate } from "pako/lib/inflate.js";
 import { concatenate, decodeBase64Url, encodeBase64Url } from "../byteCodec.js";
+import { caBases, caIssuer, caKey, caLength, caListId, caMethod } from "./california.js";
 import { checkProof } from "./checkProof.js";
 import { isIssuerDid, isIssuerMethod } from "./issuerKey.js";
 import { VC } from "./paperTerms.js";
@@ -8,21 +9,36 @@ import { listId, purposes, terseLength } from "./statusEntries.js";
 
 const day = 86400000;
 
-function expand(value) {
+function expand(value, california) {
   check(typeof value === "string" && /^u[A-Za-z0-9_-]+$/.test(value));
   const bytes = decodeBase64Url(value.slice(1));
   check("u" + encodeBase64Url(bytes) === value);
-  const stream = new Inflate({ windowBits: 31, chunkSize: 16384 });
+  const chunkSize = 16384;
+  const stream = new Inflate({ windowBits: 31, chunkSize });
   const chunks = [];
+  const pages = new Map();
+  const limit = california ? caLength / 8 : 1024 * 1024;
   let size = 0;
   stream.onData = chunk => {
+    check(size + chunk.length <= limit);
+    if (!california) chunks.push(chunk);
+    else if (chunk.some(byte => byte)) pages.set(size / chunkSize, chunk);
     size += chunk.length;
-    check(size <= 1024 * 1024);
-    chunks.push(chunk);
   };
   check(stream.push(bytes, false) && stream.ended && !stream.err && !stream.strm.avail_in);
   check(size * 8 >= terseLength);
-  return concatenate(chunks);
+  if (!california) return concatenate(chunks);
+  check(size === limit);
+  return {
+    length: size,
+    at: index => pages.get(Math.floor(index / chunkSize))?.[index % chunkSize] ?? 0,
+    every: predicate => {
+      for (const [page, chunk] of pages) {
+        if (!chunk.every((byte, i) => !byte || predicate(byte, page * chunkSize + i))) return false;
+      }
+      return true;
+    },
+  };
 }
 
 function listContext({ document }) {
@@ -50,7 +66,9 @@ function signingKey(issuer, proof, key) {
 }
 
 export async function authenticateStatusList(credential, key) {
-  record(credential, ["@context", "id", "type", "issuer", "credentialSubject", "proof"], ["validFrom", "validUntil"]);
+  const california = credential?.issuer === caIssuer;
+  record(credential, ["@context", "id", "type", "issuer", "credentialSubject", "proof"],
+    california ? ["validFrom", "validUntil", "name", "description"] : ["validFrom", "validUntil"]);
   listContext({ document: credential });
   const { type, credentialSubject: subject, proof } = credential;
   const id = listId(credential.id), issuer = plain(credential.issuer);
@@ -62,6 +80,14 @@ export async function authenticateStatusList(credential, key) {
   const scope = Array.isArray(subject.statusPurpose) ? subject.statusPurpose : [subject.statusPurpose];
   check(scope.length && scope.length <= purposes.length && new Set(scope).size === scope.length &&
     scope.every(purpose => purposes.includes(purpose)));
+  if (california) {
+    if (credential.name !== undefined) plain(credential.name);
+    if (credential.description !== undefined) plain(credential.description);
+    const base = caBases.find(value => id.startsWith(value + "/revocation/"));
+    check(id === caListId(base, Number(id.split("/").at(-1))) && scope.join() === "revocation");
+    check(proof.verificationMethod === caMethod && (key === undefined || key === caKey));
+    key = caKey;
+  }
   const publicKeyMultibase = signingKey(issuer, proof, key);
   const issued = timestamp(proof.created === undefined ? credential.validFrom : proof.created);
   const from = credential.validFrom === undefined ? issued : Math.max(issued, timestamp(credential.validFrom));
@@ -71,7 +97,7 @@ export async function authenticateStatusList(credential, key) {
   const deadline = Math.min(until, issued + Math.min(day, ttl));
   check(from < deadline);
   check(await checkProof(credential, publicKeyMultibase, { ensureSuiteContext: listContext }));
-  const bits = expand(subject.encodedList);
+  const bits = expand(subject.encodedList, california);
   return { id, issuer, publicKeyMultibase, issued, from, deadline, bits, purposes: [...scope].sort(),
     credential, identity: JSON.stringify([issuer, publicKeyMultibase, id]) };
 }
@@ -85,8 +111,9 @@ export function checkUpdate(previous, next, now) {
   if (previous.issued === next.issued) {
     check(next.from === previous.from && next.deadline === previous.deadline &&
       next.credential.credentialSubject.encodedList === previous.credential.credentialSubject.encodedList);
+    return;
   }
   if (previous.purposes.some(purpose => purpose !== "suspension")) {
-    check(previous.bits.every((byte, i) => (byte & next.bits[i]) === byte));
+    check(previous.bits.every((byte, i) => (byte & next.bits.at(i)) === byte));
   }
 }

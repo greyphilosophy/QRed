@@ -39,15 +39,15 @@ export function statusEntries(value, allowTerse = false) {
 
 export function evaluateStatus(result, lists, now) {
   if (result.proofValid !== true) return [];
-  return (result.statusEntries ?? []).map(({ purpose, id, index, terse }) => {
+  return (result.statusEntries ?? []).map(({ purpose, id, index, terse, partitionBits = terseLength }) => {
     const matches = lists.filter(list => list.id === id && list.issuer === result.issuer &&
       list.publicKeyMultibase === result.publicKeyMultibase && list.purposes.includes(purpose));
     const [list] = matches;
-    if (matches.length !== 1 || list.withheldAt || now < list.from || (terse && list.bits.length * 8 !== terseLength) ||
+    if (matches.length !== 1 || list.withheldAt || now < list.from || (terse && list.bits.length * 8 !== partitionBits) ||
         !Number.isSafeInteger(index) || index < 0 || index >= list.bits.length * 8) {
       return { purpose, state: "unavailable" };
     }
-    const set = Boolean(list.bits[Math.floor(index / 8)] & (128 >> (index % 8)));
+    const set = Boolean(list.bits.at(Math.floor(index / 8)) & (128 >> (index % 8)));
     const stale = now >= list.deadline || list.issued < result.created;
     return { purpose, state: stale ? "stale" : set ? "set" : "unset", lastSet: set,
       id, issued: list.issued, deadline: list.deadline };
