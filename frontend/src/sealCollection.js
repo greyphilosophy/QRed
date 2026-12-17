@@ -4,7 +4,7 @@ import { decodeSeal, verifyQRedSeals } from "./qredVerifier.js";
 function documentMembership(result) {
   return result.pdf && Number.isInteger(result.page_number)
     && result.document_root && result.key_id && result.timestamp
-    ? JSON.stringify([result.version, result.document_root, result.key_id, result.timestamp, result.page_count, result.identity, result.issuer_did])
+    ? JSON.stringify([result.version, result.document_root, result.key_id, result.timestamp, result.page_count, result.identity, result.issuer_did, result.wallet_address, result.chain_id])
     : null;
 }
 
@@ -94,6 +94,7 @@ export function sealCollectionProgress(seals, results = []) {
   if (result.pdf && result.page_count > 1) {
     const members = results.filter(item => (item.status === "VALID" || item.status === "UNVERIFIED")
       && item.pdf && item.version === result.version && item.document_root === result.document_root && item.key_id === result.key_id
+      && item.wallet_address === result.wallet_address && item.chain_id === result.chain_id
       && item.issuer_did === result.issuer_did && item.timestamp === result.timestamp && item.page_count === result.page_count
       && JSON.stringify(item.identity) === JSON.stringify(result.identity));
     const pages = new Set(members.map(item => item.page_number));

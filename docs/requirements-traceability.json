@@ -19,6 +19,7 @@
         "frontend/src/registry/sync.test.js",
         "tests/test_network_privacy.py",
         "tests/test_key_management.py",
+        "tests/test_wallet_signing.py",
         "frontend/src/verifier/prepareOfflineChecking.test.js",
         "tests/test_photo_offline.py",
         "tests/test_exact_pdf_verification.py",
@@ -56,6 +57,7 @@
       "id": "BR-04",
       "contract": "docs/COMPACT_SEALS_V3.md",
       "tests": [
+        "frontend/src/ethereumWallet.test.js",
         "frontend/src/App.test.jsx",
         "frontend/src/pdfClientSeal.receipt.test.js",
         "frontend/src/external/keyResolution.test.js",
@@ -124,6 +126,7 @@
         "frontend/src/verifier/PhotoTextVerification.test.jsx",
         "frontend/src/pdfPageMembership.test.js",
         "tests/test_key_management.py",
+        "tests/test_wallet_signing.py",
         "tests/test_issuer_key_before_scan.py"
       ]
     },
@@ -156,9 +159,11 @@
       "id": "BR-06",
       "contract": "docs/FINAL_PDF_RECEIPTS.md",
       "tests": [
+        "frontend/src/ethereumWallet.test.js",
         "frontend/src/SealVerification.test.jsx",
         "frontend/src/finalPdfReceiptFormat.test.js",
         "tests/test_key_management.py",
+        "tests/test_wallet_signing.py",
         "tests/test_issuer_key_before_scan.py",
         "frontend/src/pdfClientSeal.receipt.test.js",
         "frontend/src/pdf/pageLayouts.test.js",

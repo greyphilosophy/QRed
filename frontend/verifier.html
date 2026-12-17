@@ -1163,6 +1163,10 @@
       if (payload.document_id) {
         rm.innerHTML += "<div class='meta-item'><strong>Doc ID:</strong> " + escapeHtml(payload.document_id) + "</div>";
       }
+      if (payload.wallet_address && payload.signature_valid === true) {
+        rm.innerHTML += "<div class='meta-item'><strong>Ethereum signing address</strong> " + escapeHtml(payload.wallet_address) +
+          " · Chain ID " + escapeHtml(String(payload.chain_id)) + ". Confirm the owner independently.</div>";
+      }
       if (payload.key_id) {
         rm.innerHTML += "<div class='meta-item'><strong>Key ID:</strong> " + escapeHtml(payload.key_id) + "</div>";
       }

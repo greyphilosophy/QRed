@@ -9,6 +9,7 @@ import { PdfToolsLoadError } from "./pdf/loadPdfTools.js";
 import { usePreparedAccountSeal } from "./pdf/usePreparedAccountSeal.js";
 import { normalizeSigningKey } from "./signingKeys.js";
 import { localSigningOnly } from "./signingPolicy.js";
+import { WalletSigning } from "./WalletSigning.jsx";
 import { GenerateKey } from "./GenerateKey.jsx";
 import { mlDsaRestriction } from "./mlDsa.js";
 import { ED25519, ECDSA_P256, requiresSeparateKey, FALCON_MRM_1024, FALCON_MRM_512, mrmProfile, localSealVersion, ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
@@ -77,7 +78,9 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
   const cancelling = phase === "cancelling";
   const [progress, setProgress] = useState(null);
   const [method, setMethod] = useState(localSigningOnly ? "private-key" : null);
-  const version = method === "private-key" ? localSealVersion(keys.algorithm ?? ED25519) : "4";
+  const walletMode = method === "wallet";
+  const withoutLogin = walletMode || method === "private-key";
+  const version = walletMode ? "B" : method === "private-key" ? localSealVersion(keys.algorithm ?? ED25519) : "4";
   const { reason: manualLimit, conflicts } = manualPlacement(version, pageLayouts);
   const [checkingAccount, setCheckingAccount] = useState(false);
   const [signingIdentity, setSigningIdentity] = useState(null);
@@ -94,7 +97,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
   }, []);
   const accountPreparation = usePreparedAccountSeal({
     active: active && !editing, file, pageScalingStrategy, pageLayouts, preparationCache,
-    offline: method === "private-key", attempt, bootstrapUrl: BOOTSTRAP_URL,
+    offline: withoutLogin, attempt, bootstrapUrl: BOOTSTRAP_URL,
     onStart: clearSigningIdentity, onPageProblems: openEditor,
   });
 
@@ -125,6 +128,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
     accountPreparation.resume();
     if (!editorProblems.length) return;
     if (method === "private-key") void sealPdf(choices);
+    else if (walletMode) setMessage("Reconnect your wallet to seal with the updated page layouts.");
     else setMessage("Choose a sign-in provider when the updated PDF is ready.");
   }
 
@@ -228,7 +232,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
     }, 0);
   }
 
-  async function sealPdf(choices = pageLayouts) {
+  async function sealPdf(choices = pageLayouts, wallet) {
     if (!file || !method || (method === "private-key" && !keys.privateKey.trim())) {
       setMessage("Choose a PDF and a sealing method. For local sealing, generate, open, or paste your private key.");
       return;
@@ -237,7 +241,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
       setMessage("Choose one of the prepared sign-in links.");
       return;
     }
-    if (invalidIdentifier) return;
+    if (walletMode ? !wallet : invalidIdentifier) return;
     const request = attempt.reserve();
     if (!request) return;
     setProgress({ stage: "preparing" });
@@ -245,8 +249,9 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
     setSigningIdentity(null);
     attempt.transition(request, "sealing");
     return runSealingAttempt(request, progress => sealPdfInBrowser({
-      file, privateKey: normalizeSigningKey(keys.privateKey, "private"), publicKey: keys.publicKey || undefined,
-      issuerDid: issuerDid || undefined, bootstrapUrl: BOOTSTRAP_URL,
+      file, bootstrapUrl: BOOTSTRAP_URL,
+      ...(walletMode ? { wallet } : { privateKey: normalizeSigningKey(keys.privateKey, "private"),
+        publicKey: keys.publicKey || undefined, issuerDid: issuerDid || undefined }),
       encodingStrategy: "automatic", pageScalingStrategy, pageLayouts: choices, preparationCache, ...progress,
     }));
   }
@@ -288,13 +293,14 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
         </button>
       </div>}
       <p className="seal-privacy-line">Your PDF stays on this device.</p>
+      {!file && !method && !mlDsaRestriction && <p className="seal-key-help">Choose Sign with wallet or a private key before opening a PDF to skip account sign-in preparation.</p>}
     </>
   );
 
   if (editing) return <div className="pdf-seal-form">
     {documentHeader}
     <PageLayoutDraft file={file} defaultLayout={pageScalingStrategy} version={version}
-      pageLayouts={pageLayouts} problems={editorProblems} offline={method === "private-key"}
+      pageLayouts={pageLayouts} problems={editorProblems} offline={withoutLogin}
       onApply={applyLayouts} onCancel={() => {
         if (editorProblems.length) setMessage("Sealing stopped. Your previous layouts are unchanged.");
         setEditorProblems(null);
@@ -330,16 +336,16 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
 
       <section className="seal-auth-section" aria-label="Sealing identity">
         {loading
-          ? <p className="sealing-method-selected">Sealing method: {method === "private-key" ? "Private key (offline)" : provider.label + " login"}</p>
+          ? <p className="sealing-method-selected">Sealing method: {walletMode ? "Ethereum wallet" : method === "private-key" ? "Private key (offline)" : provider.label + " login"}</p>
           : <fieldset className="sealing-methods">
-            <legend>{localSigningOnly ? "Offline signing" : "Sign in to seal"}</legend>
+            <legend>{localSigningOnly ? "Offline signing" : "Choose how to sign"}</legend>
             {localSigningOnly && <p className="seal-auth-copy">Use a local Ed25519 key. Give recipients the public key through a trusted channel. This seal proves key possession and carries no account identity.</p>}
             {!localSigningOnly && <p className="seal-auth-copy">Account sealing sends page and finished-file fingerprints to QRed. Your account name and email are readable in the seals.</p>}
-            {!localSigningOnly && !file && <p className="seal-auth-copy">Choose a PDF to enable sign-in, or use a private key offline.</p>}
+            {!localSigningOnly && !file && <p className="seal-auth-copy">Choose a PDF to enable sign-in. You can select a signing method first.</p>}
             <div className="sealing-method-grid">
               {!localSigningOnly && Object.entries(AUTH_PROVIDERS).map(([id, account]) => {
                 const session = accountPreparation.prepared?.sessions?.[id];
-                const usable = active && method !== "private-key" && file && !loading && !keys.busy && session &&
+                const usable = active && !withoutLogin && file && !loading && !keys.busy && session &&
                   Date.now() < session.startedAt + ACCOUNT_SESSION_SECONDS * 1000 - 10000;
                 const label = account.button;
                 return usable ? <a key={id} href={session.authorize_url}
@@ -347,7 +353,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
                   aria-label={label} onClick={event => startPreparedProvider(event, id)}>
                   <ProviderMark provider={id} /><span>{label}</span>
                 </a> : <button key={id} type="button"
-                  disabled={!active || method !== "private-key" || loading || keys.busy}
+                  disabled={!active || !withoutLogin || loading || keys.busy}
                   onClick={() => {
                     // Explicitly choosing an account method exits offline mode.
                     // No account request is made until this click (and a PDF is
@@ -361,10 +367,15 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
                       : "Open a PDF, then choose an account provider.");
                   }}
                   aria-pressed="false" aria-label={label}
-                  className="account-provider-choice" aria-busy={Boolean(accountPreparation.preparing && file && method !== "private-key")}>
+                  className="account-provider-choice" aria-busy={Boolean(accountPreparation.preparing && file && !withoutLogin)}>
                   <ProviderMark provider={id} /><span>{label}</span>
                 </button>;
               })}
+              {!mlDsaRestriction && <button type="button" className="seal-private-choice" aria-pressed={walletMode}
+                disabled={!active || loading || keys.busy}
+                onClick={() => { setMethod("wallet"); setMessage(""); setSigningIdentity(null); }}>
+                Sign with wallet
+              </button>}
               <button type="button" className="seal-private-choice" aria-label="Private key (offline)"
                 aria-pressed={method === "private-key"}
                 onClick={() => { setMethod("private-key"); accountPreparation.resume(); setMessage(""); setSigningIdentity(null); }}
@@ -375,12 +386,12 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
                 Use a private key · offline
               </button>
             </div>
-            {file && method !== "private-key" && accountPreparation.paused &&
+            {file && !withoutLogin && accountPreparation.paused &&
               <button type="button" className="seal-secondary-action" onClick={() => {
                 accountPreparation.resume();
                 setMessage("");
               }}>Prepare sign-in again</button>}
-            {file && method !== "private-key" && accountPreparation.error &&
+            {file && !withoutLogin && accountPreparation.error &&
               <p className="seal-status" role="status">
                 {accountPreparation.error instanceof PdfToolsLoadError
                   ? <>{accountPreparation.error.message}{" "}
@@ -393,6 +404,8 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
       {usesAccount && signingIdentity && <p className="seal-status" role="status">
         Authenticated as {signingIdentity.email} through {provider.label}.
       </p>}
+      {walletMode && <WalletSigning file={file} loading={loading} disabled={!active || conflicts.length > 0}
+        onSeal={wallet => sealPdf(pageLayouts, wallet)} />}
       {method === "private-key" && <section className="seal-private-section" aria-labelledby="seal-private-heading">
         <h3 id="seal-private-heading">Seal with a private key</h3>
         <p className="seal-auth-copy">Generate or open a private key to sign without an account. Save it securely—QRed cannot recover it.</p>

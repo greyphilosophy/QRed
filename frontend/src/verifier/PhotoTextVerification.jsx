@@ -421,7 +421,7 @@ function ReviewSummary({ signers, pages, queues, reviews, headingRef, incomplete
   const allClear = outcome === "reviewed";
   return <section className="review-summary" aria-label="Review summary">
     <h3 ref={headingRef} tabIndex={-1}>Review summary</h3>
-    {outcome && <VerificationOutcome kind={outcome} signerConcern={signers.concern} externalKey={signers.external} savedKey={signers.saved} pagesAuthenticated={validCount}
+    {outcome && <VerificationOutcome kind={outcome} signerConcern={signers.concern} wallet={signers.wallet} externalKey={signers.external} savedKey={signers.saved} pagesAuthenticated={validCount}
       pagesExpected={expectedPages} attentionCount={total.differs + total.unsure + total.pending} />}
     <SignerInformation info={signers} />
     <p className="review-summary-status" role="status">{title}</p>

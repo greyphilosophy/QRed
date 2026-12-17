@@ -16,6 +16,8 @@ Choose **Seal PDF**. Decide how to sign **before you select the file**.
 
 - **Keep page fingerprints on this device.** Choose **Use a private key · offline**
   (screen reader label **Private key (offline)**). Stay in this mode.
+- **Use an Ethereum account.** Choose [**Sign with wallet**](#ethereum-wallet-signing)
+  first. Your public address and chain ID will appear in each seal.
 - **Use an account.** If account signing is available, selecting the PDF
   starts sign-in preparation. QRed can receive page fingerprints before you
   choose a provider, even if you never sign in. Switching later cannot undo
@@ -25,7 +27,7 @@ Choose **Seal PDF**. Decide how to sign **before you select the file**.
 
 1. Select **Choose PDF** and open one file.
 2. Keep the automatic [layout](#layouts) or [edit individual pages](#edit-individual-pages).
-3. Sign with a [local key](#local-signing-keys) or [account](#account-signing).
+3. Sign with a [local key](#local-signing-keys), [wallet](#ethereum-wallet-signing) or [account](#account-signing).
 4. Check the downloaded PDF, especially form values and paper size.
 
 QRed stops if it cannot verify a form's appearance or needs missing fonts.
@@ -36,6 +38,36 @@ Form behavior can vary by PDF viewer. Editing the output changes the file.
 If the PDF tools fail to load after an update, save any unsaved key before
 closing the original tab. While online, open [Seal PDF](https://qred.org/#/seal)
 in a new tab. Select your signing method again before reopening the file.
+
+### Ethereum wallet signing
+
+Use a regular Ethereum account in MetaMask or a compatible browser wallet
+that supports EIP-712 typed data. Smart contract approvals and remote
+WalletConnect sessions are outside this workflow. Never enter a recovery
+phrase or wallet private key in QRed.
+
+1. Choose **Sign with wallet** before **Choose PDF**. This skips account
+   sign-in preparation. If no wallet appears, enable your extension or open
+   QRed in the wallet’s own browser and select this option again.
+2. Select **Browser wallet**, then **Connect wallet**. Check the site in the
+   wallet and grant access to the intended account. Confirm the full address
+   and chain ID in QRed. Wallet names are self-reported.
+3. Choose your PDF and layout. Select **Seal and save PDF**.
+4. Review **Seal QRed document pages** for the whole document. After rendering,
+   review **Sign the finished QRed PDF**. Both use **QRed Document Seal**.
+   Decline unexpected requests. Neither action requires a transaction or gas.
+5. Check the saved PDF. If you cancel, decline or switch accounts or networks,
+   dismiss outstanding prompts, reconnect as needed and start a new attempt.
+
+The wallet receives fingerprints, time, page counts and file size. It can
+use its own network services. Anyone with a seal can link the address to
+other documents and public transaction activity.
+
+Recipients can check the file or a printed page offline after caching QRed.
+No wallet, blockchain connection or key file is needed. Compare the **full**
+address and chain ID with the expected signer through a trusted channel.
+Anyone can issue a replacement using their own wallet. The check cannot
+identify the owner, determine current authority or validate contract state.
 
 ### Local signing keys
 

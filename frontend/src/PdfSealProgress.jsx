@@ -11,6 +11,8 @@ function progressLabel(progress) {
     case "recognizing": return page ? `Recognizing text on ${page}…` : "Recognizing text…";
     case "rechecking": return page ? `Rechecking text on ${page}…` : "Rechecking text…";
     case "encoding": return page ? `Preparing seal data for ${page}…` : "Preparing seal data…";
+    case "wallet-document": return "Approve signature 1 of 2 in your wallet for all document pages.";
+    case "wallet-file": return "Approve signature 2 of 2 in your wallet for the finished PDF.";
     case "signing": return "Creating document seals…";
     case "placing": return page ? `Adding seals to ${page}…` : "Adding seals to the PDF…";
     case "checking": return page ? `Checking seals on ${page}…` : "Checking seal readability…";

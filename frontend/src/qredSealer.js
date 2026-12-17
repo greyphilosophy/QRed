@@ -78,12 +78,12 @@ export async function createSignedRecord({
   if (!attestation && !signer) throw new Error("Missing page attestation or local signer");
   const version = attestation ? "4" : signer.version;
   const recovery = recoveryBytes(version);
-  if (issuerDid !== undefined && (attestation || !planNativeLookup(issuerDid, signatureAlgorithm(version)))) {
+  if (issuerDid !== undefined && (attestation || version === "B" || !planNativeLookup(issuerDid, signatureAlgorithm(version)))) {
     throw new Error("Invalid public key identifier");
   }
   const metadata = {
     version, algorithm: signatureAlgorithm(version), timestamp: attestation?.timestamp || timestamp,
-    key_id: attestation?.key_id || await computeKeyId(attestation ? publicKey : signer.publicKey),
+    key_id: version === "B" ? signer.key_id : attestation?.key_id || await computeKeyId(attestation ? publicKey : signer.publicKey),
     ...(issuerDid !== undefined ? { issuer_did: issuerDid } : {}),
     ...(evidence ? { page_evidence: true } : {}),
     pdf: Boolean(pageContext), page_number: pageContext?.pageNumber ?? null,
@@ -99,6 +99,9 @@ export async function createSignedRecord({
         !await verifyAsync(signature, attestationMessage(metadata, commitment), decodeFixedBase64(attestation.public_key, 32))) {
       throw new Error("QRed attestation does not match this page");
     }
+  } else if (version === "B") {
+    Object.assign(metadata, { wallet_address: signer.wallet_address, chain_id: signer.chain_id, wallet_proof: pageContext.proof });
+    signature = pageContext.signature;
   } else if (!recovery) {
     signature = await signer.sign(sealSignatureMessage(metadata, textBytes));
   }

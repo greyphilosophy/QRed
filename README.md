@@ -15,7 +15,7 @@ even when its original QR code still verifies.
 1. Under **Check document**, choose **Camera** for paper or **File** for a PDF or photo.
    If there are separate seal sheets, collect every piece first.
 2. Check **Signer information**. Confirm the [public key](docs/USER_GUIDE.md#look-up-a-public-key)
-   or full account email through a channel you trust. A signature alone cannot
+   or full account email or wallet address through a channel you trust. A signature alone cannot
    establish someone's authority to issue a document.
 3. **Exact PDF verified** means the file matches the issued PDF. For paper or
    other copies, [review the flagged areas](docs/USER_GUIDE.md#review-results).
@@ -24,10 +24,11 @@ even when its original QR code still verifies.
 ### Seal a PDF
 
 1. Choose **Seal PDF**. To keep page fingerprints on your device, select
-   **Use a private key · offline** before **Choose PDF**. Otherwise, QRed can
-   receive page fingerprints while preparing sign-in links, before you sign in.
+   **Use a private key · offline** before **Choose PDF**. To use MetaMask or
+   a compatible browser wallet, choose [**Sign with wallet**](docs/USER_GUIDE.md#ethereum-wallet-signing)
+   first. In account mode QRed can receive page fingerprints before sign-in.
 2. Choose the PDF. Keep the automatic layout or [edit individual pages](docs/USER_GUIDE.md#edit-individual-pages).
-3. [Use your key](docs/USER_GUIDE.md#local-signing-keys) or [sign in with an account](docs/USER_GUIDE.md#account-signing).
+3. [Use your key](docs/USER_GUIDE.md#local-signing-keys), approve both wallet signatures or [sign in with an account](docs/USER_GUIDE.md#account-signing).
    Check the saved PDF before sharing it. Share only the public key.
 
 ### Check a credential

@@ -96,6 +96,41 @@ it("shows only essential pre-sign-in disclosures and keeps technical explanation
   expect(screen.queryByText(/sign-in provider directly/)).toBeNull();
 });
 
+it("stays local when wallet access is unavailable and accepts a late provider announcement", async () => {
+  render(<PdfSealForm />);
+  fireEvent.click(screen.getByRole("button", { name: "Sign with wallet" }));
+  expect(screen.getByText(/No browser wallet detected/)).toBeTruthy();
+  upload();
+  const request = vi.fn().mockRejectedValue(new Error("private provider error"));
+  fireEvent(window, new CustomEvent("eip6963:announceProvider", {
+    detail: { info: { name: "Test wallet" }, provider: { request } },
+  }));
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
+  expect(await screen.findByText(/Use an Ethereum account that supports/)).toBeTruthy();
+  expect(screen.queryByText(/private provider error/)).toBeNull();
+  expect(prepareAccountPdfSeal).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(sealPdfInBrowser).not.toHaveBeenCalled();
+});
+
+it("connects an injected wallet only on request and discards a cancelled connection", async () => {
+  const pending = deferred();
+  const request = vi.fn().mockReturnValue(pending.promise);
+  vi.stubGlobal("ethereum", { request, isMetaMask: true });
+  render(<PdfSealForm />);
+  fireEvent.click(screen.getByRole("button", { name: "Sign with wallet" }));
+  expect(screen.getByRole("option", { name: "MetaMask" })).toBeTruthy();
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
+  expect(request).toHaveBeenCalledWith({ method: "eth_requestAccounts" });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel connection" }));
+  await act(async () => pending.resolve(["0x" + "aa".repeat(20)]));
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Connect wallet" })).toBeTruthy();
+  expect(screen.queryByText(/Signing address/)).toBeNull();
+});
+
 it("does not contact an account service or prepare account signing in offline mode", async () => {
   render(<PdfSealForm />);
   expect(fetch).not.toHaveBeenCalled();
@@ -170,8 +205,9 @@ it("prepares provider authorization URLs after the PDF and layout, without openi
   expect(screen.getByText("Extra seal pages if needed.")).toBeTruthy();
   expect(screen.queryByLabelText("Private Key")).toBeNull();
   const choices = container.querySelectorAll(".sealing-method-grid button");
-  expect(choices).toHaveLength(4);
-  expect(choices[3].getAttribute("aria-label")).toBe("Private key (offline)");
+  expect(choices).toHaveLength(5);
+  expect(choices[3].textContent.trim()).toBe("Sign with wallet");
+  expect(choices[4].getAttribute("aria-label")).toBe("Private key (offline)");
   upload();
   const google = await screen.findByRole("link", { name: AUTH_PROVIDERS.google.button });
   const microsoft = screen.getByRole("link", { name: AUTH_PROVIDERS.microsoft.button });

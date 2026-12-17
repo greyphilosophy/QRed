@@ -19,10 +19,12 @@ function signerInformation(results) {
     const issuer = identity && result.metadata_authenticated === true ? result.account_issuer : null;
     const timestamp = result.metadata_authenticated === true ? result.timestamp : null;
     const document = result.document_root ?? (identity ? result.record_id : null);
+    const wallet = result.version === "B" && result.metadata_authenticated ? result.wallet_address : null;
+    const chainId = wallet ? result.chain_id : null;
     const source = result.externalSource;
     const key = result[nativeVerificationKey];
-    const scope = JSON.stringify([document, result.algorithm, result.key_id, timestamp, identity, issuer, source, key]);
-    if (!groups.has(scope)) groups.set(scope, { scope, identity, issuer, source, key, timestamp, algorithm: result.algorithm, keyId: result.key_id, pages: [] });
+    const scope = JSON.stringify([document, result.algorithm, result.key_id, timestamp, identity, issuer, source, key, wallet, chainId]);
+    if (!groups.has(scope)) groups.set(scope, { scope, identity, issuer, source, key, wallet, chainId, timestamp, algorithm: result.algorithm, keyId: result.key_id, pages: [] });
     groups.get(scope).pages.push(result.page_number);
     pageCount++;
   }
@@ -38,7 +40,7 @@ export function useSignerReview(results, onExternalKeys) {
   const concern = info.groups.some(group => needsConfirmation(answers.get(group.scope)));
   const saved = info.groups.some(group => group.key?.remembered);
   const recheck = saved && onExternalKeys && lookupTarget(results, { recheck: true });
-  return { ...info, answers, answer, concern, saved, recheck, onExternalKeys, external: info.groups.some(group => group.source) };
+  return { ...info, answers, answer, concern, saved, wallet: info.groups.some(group => group.wallet), recheck, onExternalKeys, external: info.groups.some(group => group.source) };
 }
 
 function needsConfirmation(answer) {
@@ -69,12 +71,16 @@ function Account({ identity, issuer, provider, answer, onAnswer }) {
   </>;
 }
 
-function Signer({ group: { identity, issuer, source, key, timestamp, algorithm, keyId, pages }, multiple, answer, onAnswer }) {
+function Signer({ group: { identity, issuer, source, key, wallet, chainId, timestamp, algorithm, keyId, pages }, multiple, answer, onAnswer }) {
   const provider = identity && IDENTITY_PROVIDERS[identity.provider]?.label;
   return <div className="signer-entry">
     {multiple && pages.every(Number.isInteger) && <strong>Page{pages.length === 1 ? "" : "s"} {pages.join(", ")}</strong>}
     {issuer && <p className="photo-note">Account attestation signed by <strong>{issuer.organization}</strong> ({issuer.domain}).</p>}
-    {identity?.email && provider
+    {wallet ? <>
+      <div className="signer-name">Ethereum signing address<br /><code dir="ltr">{wallet}</code></div>
+      <p className="photo-note">Ethereum EIP-712 signature verified offline · Chain ID {chainId}</p>
+      <p className="signer-warning"><strong>Wallet owner unconfirmed.</strong> Compare the entire address with one you obtained independently from the issuer. A different wallet can sign a replacement document. QRed checks the signing key only and cannot confirm identity or signing authority.</p>
+    </> : identity?.email && provider
       ? <Account identity={identity} issuer={issuer} provider={provider} answer={answer} onAnswer={onAnswer} /> : <>
       <div className="signer-name">Signing key ID{keyId && <> · <code>{keyId}</code></>}</div>
       {algorithm && <div className="photo-note">Signature algorithm · {algorithm}</div>}

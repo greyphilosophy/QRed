@@ -106,7 +106,9 @@ ML-DSA-44 and ML-DSA-65 keys, sign and verify page records and final PDF receipt
 and verify ML-DSA-65 issuer registry signatures. It uses `@noble/hashes` directly
 for SHA-256 identifiers on single-code and bundled ML-DSA, P-256 and
 FALCON-MRM records. The browser uses `@noble/curves` to derive P-256
-public keys and normalize ECDSA signatures. The experimental [v8/v9 implementation](COMPACT_SEALS_V3.md#experimental-falcon-mrm-1024-and-falcon-mrm-512)
+public keys and normalize ECDSA signatures. [Wallet seals](COMPACT_SEALS_V3.md#ethereum-wallet-seals)
+use the same pinned `@noble/curves` for secp256k1 recovery and verification
+and `@noble/hashes` for Keccak-256. The experimental [v8/v9 implementation](COMPACT_SEALS_V3.md#experimental-falcon-mrm-1024-and-falcon-mrm-512)
 uses its SHAKE256 and a [local patch](../frontend/patches/README.md#experimental-falcon-message-recovery)
 to the Falcon-512 and Falcon-1024 sampler and verifier in `@noble/post-quantum`.
 The distribution notice includes the MIT licenses

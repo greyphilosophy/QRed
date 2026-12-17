@@ -32,6 +32,7 @@
       "frontend/src/attestation.test.js",
       "frontend/src/deploymentAssets.test.js",
       "frontend/src/documentBundle.test.js",
+      "frontend/src/ethereumWallet.test.js",
       "frontend/src/exampleData.test.js",
       "frontend/src/external/accreditation.test.js",
       "frontend/src/external/keyResolution.test.js",
@@ -280,6 +281,7 @@
       "tests/test_smart_health_card.py",
       "tests/test_vc_birth_credential.py",
       "tests/test_visual_page_seals.py",
+      "tests/test_wallet_signing.py",
       "tests/test_workshop_photos.py"
     ],
     "node-test": [
@@ -530,6 +532,7 @@
     "frontend/src/attestation.test.js": {"features":["authentication","privacy","seal-format","security"],"levels":["integration"],"resources":["node"]},
     "frontend/src/deploymentAssets.test.js": {"features":["deployment","security","tooling"],"levels":["integration"],"resources":["node"]},
     "frontend/src/documentBundle.test.js": {"features":["document-bundles","pdf","seal-format","sealing"],"levels":["integration"],"resources":["node"]},
+    "frontend/src/ethereumWallet.test.js": {"features":["authentication","document-bundles","exact-pdf","offline","pdf","privacy","qr","seal-format","sealing","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/exampleData.test.js": {"features":["diagnostics","tooling"],"levels":["unit"],"resources":["node"]},
     "frontend/src/external/accreditation.test.js": {"features":["authentication","offline","privacy","security","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/external/keyResolution.test.js": {"features":["authentication","offline","privacy","seal-format","security","verification"],"levels":["integration","unit"],"resources":["node"]},
@@ -777,6 +780,7 @@
     "tests/test_smart_health_card.py": {"features":["offline","pdf","privacy","qr","security","ui","verification"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","node","ocr-model","pdf-raster","python"]},
     "tests/test_vc_birth_credential.py": {"features":["camera","ocr","offline","pdf","privacy","qr","review","security","ui","verification"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","node","ocr-model","pdf-raster","python"]},
     "tests/test_visual_page_seals.py": {"features":["offline","pdf","qr","sealing","verification","watermark"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","poppler","python"]},
+    "tests/test_wallet_signing.py": {"features":["authentication","document-bundles","exact-pdf","offline","pdf","privacy","qr","sealing","security","ui","verification"],"levels":["e2e"],"resources":["built-app","chromium","node","ocr-model","python"]},
     "tests/test_workshop_photos.py": {"features":["camera","qr","security","verification","watermark"],"levels":["acceptance","e2e"],"resources":["built-app","chromium","poppler","python"]},
     "tools/ci/check_live_site.mjs": {"features":["authentication","deployment","security"],"levels":["acceptance"],"resources":["node","public-network"]},
     "tools/ci/ci-timing.mjs": {"features":["performance","tooling"],"levels":["performance"],"resources":["node","public-network"]},

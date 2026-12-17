@@ -22,11 +22,11 @@
   <p class="kicker">Privacy & data handling</p>
   <h1>Privacy Policy</h1>
   <p class="lead">How QRed handles document contents, account identity, and temporary technical data.</p>
-  <p class="meta">Last updated: December 16, 2026</p>
+  <p class="meta">Last updated: December 17, 2026</p>
   
 <section aria-labelledby="p1"><h2 id="p1">1. What QRed does</h2>
 <p>QRed helps people seal documents with QR codes and cryptographic signatures, and check those seals later. QRed is designed to process original PDF files, page images, extracted text, and locally held signing keys <strong>on the user's device</strong>. Normal browser sealing and verification workflows do not send original document files to QRed's server.</p>
-<p>To keep page fingerprints on your device when sealing, choose <strong>Private key (offline) before choosing a PDF</strong> and stay in that mode. Otherwise, if account signing is available, selecting a PDF starts <a href="#account-preparation">sign-in preparation</a> even if you never sign in. See the <a href="/security.html">security and data-flow overview</a>.</p></section>
+<p>To keep page fingerprints on your device when sealing, choose <strong>Private key (offline) before choosing a PDF</strong> and stay in that mode. To share fingerprints with an <a href="#ethereum">Ethereum wallet</a>, choose <strong>Sign with wallet</strong> first. In account mode, if account signing is available, selecting a PDF starts <a href="#account-preparation">sign-in preparation</a> even if you never sign in. See the <a href="/security.html">security and data-flow overview</a>.</p></section>
 <section aria-labelledby="p2"><h2 id="p2">2. Information involved in QRed</h2>
 <h3>Documents and local key material</h3>
 <p>The browser opens and processes files that you select. QRed's current implementation does not operate a user-document storage service, and it does not send your local private signing key to the QRed Worker. You decide where to save, print, and share the finished document.</p>
@@ -61,6 +61,9 @@
 <h3>Remembered signing keys</h3>
 <p>If you choose <strong>Remember this signing key</strong> and save a label, QRed stores the public key, label, save date and, when applicable, the provider and host in this browser’s local storage. Do not put sensitive information in a label. Anyone using this profile can read or edit it. The list contains no private key, document, signature, account name or lookup path. Matching a remembered key works offline. Rechecking it online requires your approval.</p>
 <p><strong>Finish &amp; clear</strong> leaves remembered keys in place. Remove one under <strong>About QRed → Remembered signing keys → Forget</strong> or clear QRed site data to remove the list.</p>
+<h3 id="ethereum">Optional Ethereum wallet signing</h3>
+<p>Choose <strong>Sign with wallet</strong> before opening the PDF to skip account sign-in preparation. Switching later cannot recall a request already sent. When you choose <strong>Connect wallet</strong>, QRed asks the selected browser wallet for access to an address and the chain ID. The wallet may remember this site permission. Manage it in your wallet.</p>
+<p>Two requests share the address, network, time, page counts, document fingerprints and file size with your wallet. QRed sends no PDF, filename or document text to the wallet and requests no transaction. The wallet may use its own network services. Recipients can check the signatures offline without contacting a wallet or blockchain.</p>
 <h3 id="account-preparation">Account-backed attestations</h3>
 <p>When QRed prepares sign-in links, your browser sends page fingerprints (<strong>SHA-256 page commitments</strong>) to the QRed Worker before you choose a provider. This happens for each enabled provider and can happen again when links refresh. The providers do not receive these fingerprints. Switching to private-key signing later cannot recall a request already sent.</p>
 <p>When you select an available account provider (Google, Microsoft, or Amazon), QRed uses that provider to authenticate the account. Depending on provider and account, QRed receives a provider account identifier, profile name, and email address, as well as limited authentication metadata.</p>
@@ -71,6 +74,7 @@
 <section aria-labelledby="p3"><h2 id="p3">3. What appears in a seal</h2>
 <p>A seal contains signed document text or page evidence and associated metadata in an ordinary QR binary message. A decoder that can read the printed symbol can recover its message bytes; QRed interprets and verifies them. The data is <strong>not encrypted</strong> and is not hidden in QR padding. Copyable seal strings and links also contain the embedded data.</p>
 <p>Local seals can include a public signing key identifier, which may contain a GitHub or GitLab username. Anyone who can read the seal can see that identifier. Avoid private information and document-specific values in it.</p>
+<p>Wallet seals expose the full Ethereum address and chain ID. Anyone with a seal may link the document to other documents or public transactions associated with that address.</p>
 <p>Account-backed seals include the <strong>provider name, profile name, email address, provider-scoped account identifier, and attestation time</strong>. These details may be read by anybody who receives a copy of the sealed document and uses a compatible decoder. Compression and cryptographic signatures do not provide confidentiality.</p>
 <p>The separate navigation QR only opens qred.org and contains no document data. It is required on the first page in footer layouts and optional on watermarks; the printed verifier address remains available.</p>
 <p><strong>Consider confidentiality before sharing:</strong> a valid seal does not prevent recipients from copying the page, reading its content, or redistributing the seal and its embedded data.</p></section>
