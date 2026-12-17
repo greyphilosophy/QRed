@@ -216,7 +216,7 @@ case "$1 $2" in
     if [[ $* != *"select(.isCrossRepository == false)"* ]]; then exit 3; fi
     if [[ $* == *"--state open"* ]]; then echo "$PENDING"; else echo 0; fi ;;
   "auth setup-git") ;;
-  "pr create") echo "$*" >> requests ;;
+  "pr create") [[ $DENY == yes ]] && exit 1; echo "$*" >> requests ;;
   *) exit 2 ;;
 esac
 `, { mode: 0o755 });
@@ -243,12 +243,32 @@ esac
   assert.equal(git("rev-parse", "HEAD"), base);
   git("reset", "-q", "HEAD", "--", dir);
   env.PENDING = "automation/registry-dotgov-another";
+  env.DENY = "yes";
+  const denied = propose("Vci");
+  assert.equal(denied.status, 1);
+  assert.match(denied.stdout, /Could not open the review/);
+  const pushed = git("rev-parse", "HEAD");
+  git("reset", "--mixed", base);
+  delete env.DENY;
+  write("vci_snapshot.sig", "different");
+  const mismatch = propose("Vci");
+  assert.equal(mismatch.status, 1);
+  assert.match(mismatch.stdout, /Inspect it manually/);
+  assert.equal(existsSync(join(cwd, "requests")), false);
+  git("reset", "--mixed", base);
+  write("vci_snapshot.sig", "replacement");
+  git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "different base");
+  assert.match(propose("Vci").stdout, /Inspect it manually/);
+  assert.equal(existsSync(join(cwd, "requests")), false);
+  git("reset", "--mixed", base);
   const result = propose("Vci");
   assert.equal(result.status, 0, result.stderr);
   assert.equal(git("-C", "destination", "rev-parse", "main"), base);
   const branch = git("-C", "destination", "branch", "--format=%(refname:short)", "--list", "automation/*");
   assert.match(branch, /^automation\/registry-vci-[0-9a-f]{16,40}$/);
-  assert.equal(git("-C", "destination", "rev-parse", branch), git("rev-parse", "HEAD"));
+  assert.equal(git("-C", "destination", "rev-parse", branch), pushed);
+  assert.equal(git("rev-parse", "HEAD"), base);
+  git("reset", "--mixed", pushed);
   assert.equal(git("diff", "--name-only", base, "HEAD"), data.map(name => dir + "/" + name).join("\n"));
   assert.ok(readFileSync(join(cwd, "requests"), "utf8").includes("--base main --head " + branch));
   write("release.json", JSON.stringify({ sha256: "b".repeat(64), checkedAt: "today" }));
