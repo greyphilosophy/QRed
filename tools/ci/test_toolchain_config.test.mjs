@@ -144,13 +144,15 @@ test("common private key exports and local secret files are ignored, public keys
     assert.ok([0, 1].includes(result.status), "git check-ignore failed");
     return result.status === 0;
   };
-  for (const path of [".env.local", "frontend/.env.production", ".dev.vars.local", "issuer.private-key.txt", "qred-ed25519-private-key.txt", "downloads/qred-ed25519-private-key (1).txt",
+  for (const path of [".env.local", "frontend/.env.production", ".dev.vars.local", "private.pem", "private.sk", "issuer.falcon", "issuer.key", "issuer.private-key.txt", "qred-ed25519-private-key.txt", "downloads/qred-ed25519-private-key (1).txt",
     "qred-ml-dsa-44-private-key.txt", "downloads/qred-ml-dsa-44-private-key (1).txt",
     "qred-ml-dsa-65-private-key.txt", "downloads/qred-ml-dsa-65-private-key (1).txt",
+    "qred-ecdsa-p256-private-key.txt", "downloads/qred-ecdsa-p256-private-key (1).txt",
+    "qred-falcon-mrm-512-private-key.txt", "downloads/qred-falcon-mrm-512-private-key (1).txt",
     "qred-falcon-mrm-1024-private-key.txt", "downloads/qred-falcon-mrm-1024-private-key (1).txt"]) {
     assert.ok(ignored(path), "Sensitive filename not ignored: " + path);
   }
-  for (const path of [".env.example", "qred-ed25519-public-key.txt", "qred-ml-dsa-44-public-key.txt", "qred-ml-dsa-65-public-key.txt", "qred-falcon-mrm-1024-public-key.txt"]) assert.ok(!ignored(path), "Public example unexpectedly ignored: " + path);
+  for (const path of [".env.example", "qred-ed25519-public-key.txt", "qred-ml-dsa-44-public-key.txt", "qred-ml-dsa-65-public-key.txt", "qred-ecdsa-p256-public-key.txt", "qred-falcon-mrm-512-public-key.txt", "qred-falcon-mrm-1024-public-key.txt"]) assert.ok(!ignored(path), "Public example unexpectedly ignored: " + path);
 });
 
 test("retired v1 substitution templates have no literal tracked callers", () => {

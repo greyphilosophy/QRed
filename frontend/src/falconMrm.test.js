@@ -1,11 +1,11 @@
-import { falcon1024padded } from "@noble/post-quantum/falcon.js";
+import { falcon512padded, falcon1024padded } from "@noble/post-quantum/falcon.js";
 import { Buffer } from "node:buffer";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { createDocumentBundle } from "./documentBundle.js";
 import { documentMerkleRoot } from "./documentRoot.js";
-import { FALCON_MRM_1024 } from "./signatureProfile.js";
+import { FALCON_MRM_1024, FALCON_MRM_512 } from "./signatureProfile.js";
 import { referenceRecovery } from "./testSupport/falconReference.js";
-import { decodeSigningKey, generateSigningKeyPair, readSigningKeyFile, withLocalSigner } from "./signingKeys.js";
+import { decodeSigningKey, generateSigningKeyPair, readSigningKeyFile, readVerificationKeyFile, withLocalSigner } from "./signingKeys.js";
 import { createSignedRecord } from "./qredSealer.js";
 import { decodeSeal, verifyQRedSeals } from "./qredVerifier.js";
 import { qredPayloadFromScanResult } from "./qr/qrPayload.js";
@@ -22,6 +22,94 @@ beforeAll(async () => {
   rawKey = decodeSigningKey(keys.publicKey, "public");
 }, 20000);
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.resetModules(); });
+
+it("recovers all five final 27-bit blocks and fits 2492 bytes in one v9 code", { timeout: 20000 }, async () => {
+  const small = await generateSigningKeyPair(FALCON_MRM_512, new Uint8Array(32).fill(6));
+  const publicKey = decodeSigningKey(small.publicKey, "public");
+  expect(publicKey).toHaveLength(897);
+  expect(decodeSigningKey(small.privateKey, "private")).toHaveLength(1281);
+  expect(evidenceBodyBudget(10, { version: "9" })).toBe(2492);
+  expect(evidenceBodyBudget(10, { version: "9", multiple: true })).toBe(2456);
+  await withLocalSigner(small, async signer => {
+    expect(signer.version).toBe("9");
+    for (const length of [1, 795, 810, 811, 812, 2492, 2493]) {
+      const content = "abcd1234".repeat(350).slice(0, length);
+      const record = await page(signer, content);
+      expect(record.seals).toHaveLength(length > 2492 ? 2 : 1);
+      const [seal] = record.seals;
+      expect(seal).toContain("#QRED9:");
+      expect(qredPayloadFromScanResult({ binaryData: qrPayloadBytes(seal) })).toBe(seal);
+      const decoded = decodeSeal(seal);
+      if (length > 2492) {
+        expect((await verifyQRedSeals([seal], small.publicKey)).status).toBe("INCOMPLETE");
+      } else {
+        expect(decoded.signature).toHaveLength(1251);
+        expect(decoded.data).toHaveLength(Math.max(0, length - 811));
+        const m2 = Buffer.concat([Buffer.from("QRed signed document v9\0"), decoded.bytes.subarray(4, 21), decoded.data]);
+        expect(referenceRecovery(publicKey, decoded.signature, m2)).toEqual(Buffer.from(content.slice(0, 811)));
+        if (length === 2492) {
+          expect(createQRedQrSymbol(seal).version).toBe(40);
+          expect(decoded.bytes).toHaveLength(2953);
+          for (const index of [4, 12, 21, 22, 646, 647, 1271, 1272, 2952]) {
+            const bad = decoded.bytes.slice();
+            bad[index] ^= 1;
+            const result = await verifyQRedSeals([sealString(bad)], small.publicKey);
+            expect(result.status).toBe("INVALID");
+            expect(result.content).toBeUndefined();
+          }
+        }
+      }
+      expect(await verifyQRedSeals([...record.seals].reverse(), small.publicKey)).toMatchObject({
+        status: "VALID", algorithm: FALCON_MRM_512, content,
+      });
+      for (const other of ["", keys.publicKey]) {
+        const failure = await verifyQRedSeals(record.seals, other);
+        expect(failure.status).toBe(other ? "INVALID" : "UNVERIFIED");
+        expect(failure.content).toBeUndefined();
+      }
+    }
+    const texts = ["z".repeat(810) + "🐈", "Repeated evidence ".repeat(200).trim()];
+    const documentRoot = await documentMerkleRoot(texts);
+    const records = [];
+    for (const [i, content] of texts.entries()) {
+      records.push(await page(signer, content, { encodingStrategy: i ? "zlib" : "plaintext",
+        pageContext: { pageNumber: i + 1, pageCount: 2, documentRoot } }));
+    }
+    const bundle = await createDocumentBundle(records);
+    expect(bundle.encoding).toBe("plaintext");
+    const result = await verifyQRedSeals(bundle.seals.reverse(), small.publicKey);
+    expect(result.status).toBe("VALID");
+    expect(result.pages.map(p => p.content)).toEqual(texts);
+    vi.spyOn(crypto, "getRandomValues").mockImplementation(() => { throw new Error("offline"); });
+    await expect(page(signer, "No entropy")).rejects.toThrow(/randomness/);
+    expect((await verifyQRedSeals(bundle.seals, small.publicKey)).status).toBe("VALID");
+  });
+});
+
+it.each([[FALCON_MRM_512, falcon512padded], [FALCON_MRM_1024, falcon1024padded]])(
+  "imports dedicated binary %s keys with strict role and basis checks", { timeout: 20000 }, async (algorithm, provider) => {
+    const pair = provider.keygen();
+    const secret = new File([pair.secretKey], "test.sk");
+    const pub = new File([pair.publicKey], "test.pk");
+    const privateKey = await readSigningKeyFile(secret, "private");
+    const { publicKey, derivedFromPrivateKey } = await readVerificationKeyFile(pub);
+    expect(derivedFromPrivateKey).toBe(false);
+    expect(decodeSigningKey(publicKey, "public")).toEqual(pair.publicKey);
+    expect(privateKey.startsWith(`QRed-${algorithm}-private:`)).toBe(true);
+    const exported = new File([privateKey], `qred-${algorithm.toLowerCase()}-private-key.txt`);
+    expect(await readVerificationKeyFile(exported)).toEqual({ publicKey, derivedFromPrivateKey: true });
+    await withLocalSigner({ privateKey, publicKey }, async signer => {
+      const r = await page(signer, "Dedicated external signing key");
+      expect(await verifyQRedSeals(r.seals, publicKey)).toMatchObject({ status: "VALID", algorithm });
+    });
+    await expect(readVerificationKeyFile(secret)).rejects.toThrow();
+    await expect(readSigningKeyFile(pub, "private")).rejects.toThrow();
+    pair.secretKey[pair.secretKey.length - 1] ^= 1;
+    await expect(readSigningKeyFile(new File([pair.secretKey], "bad.bin"), "private")).rejects.toThrow(/Invalid/);
+    pair.publicKey[1] = 255;
+    await expect(readVerificationKeyFile(new File([pair.publicKey], "bad.pub"))).rejects.toThrow(/Invalid/);
+    pair.secretKey.fill(0);
+  });
 
 it("carries 2086 encoded bytes in a single v40 seal and splits at 2087", { timeout: 20000 }, () =>
   withLocalSigner(keys, async signer => {
@@ -156,6 +244,10 @@ it.each([["VITE_QRED_ML_DSA_POLICY", "validated-only"], ["VITE_QRED_CRYPTO_PROFI
   vi.stubEnv(name, value);
   vi.resetModules();
   const strict = await import("./signingKeys.js");
+  await expect(strict.generateSigningKeyPair("ECDSA-P256")).rejects.toThrow();
+  await expect(strict.readSigningKeyFile(new File(["-----BEGIN PRIVATE KEY-----"], "a.pem"), "private")).rejects.toThrow(/unavailable|Verification only/);
+  await expect(strict.generateSigningKeyPair(FALCON_MRM_512)).rejects.toThrow();
+  await expect(strict.readSigningKeyFile(new File([new Uint8Array(1281)], "x.bin"), "private")).rejects.toThrow();
   await expect(strict.generateSigningKeyPair(FALCON_MRM_1024)).rejects.toThrow();
   await expect(strict.deriveSigningPublicKey(keys.privateKey)).rejects.toThrow();
   await expect(strict.recoverFalconPrefix(new Uint8Array(2479), new Uint8Array(), keys.publicKey)).rejects.toThrow(/unavailable/);

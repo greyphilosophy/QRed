@@ -3,7 +3,7 @@ import { useId, useMemo, useState } from "react";
 import { CheqdEvidence } from "../external/CheqdSources.jsx";
 import { ExternalLookup } from "../external/ExternalLookup.jsx";
 import { lookupTarget, nativeVerificationKey } from "../external/nativeKey.js";
-import { FALCON_MRM_1024 } from "../signatureProfile.js";
+import { mrmProfile } from "../signatureProfile.js";
 import { restricted } from "../restricted/profile.js";
 import { RememberKey } from "../personal/RememberedKeys.jsx";
 import { DomainContext } from "../registry/DomainContext.jsx";
@@ -78,7 +78,7 @@ function Signer({ group: { identity, issuer, source, key, timestamp, algorithm, 
       ? <Account identity={identity} issuer={issuer} provider={provider} answer={answer} onAnswer={onAnswer} /> : <>
       <div className="signer-name">Signing key ID{keyId && <> · <code>{keyId}</code></>}</div>
       {algorithm && <div className="photo-note">Signature algorithm · {algorithm}</div>}
-      {algorithm === FALCON_MRM_1024 && <p className="signer-warning">
+      {mrmProfile(algorithm) && <p className="signer-warning">
         Experimental message recovery. Use test documents only. This format has no NIST approval.
       </p>}
       {key?.remembered ? <p>Signature verified with a key remembered in this browser. Check the label with the signer. Current ownership and authority are unconfirmed.</p> : source ? <>

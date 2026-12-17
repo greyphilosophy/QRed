@@ -11,7 +11,7 @@ import { normalizeSigningKey } from "./signingKeys.js";
 import { localSigningOnly } from "./signingPolicy.js";
 import { GenerateKey } from "./GenerateKey.jsx";
 import { mlDsaRestriction } from "./mlDsa.js";
-import { ED25519, FALCON_MRM_1024, localSealVersion, ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
+import { ED25519, ECDSA_P256, requiresSeparateKey, FALCON_MRM_1024, FALCON_MRM_512, mrmProfile, localSealVersion, ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
 import { planNativeLookup, supportedDidMethods } from "./external/providers.js";
 import { useSigningKeys } from "./useSigningKeys.js";
 import { checkAccountSignInStatus, attestPagesWithAccount } from "./accountSealing.js";
@@ -59,7 +59,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
   const [file, setFile] = useState(null);
   const keys = useSigningKeys(onUsePublicKey);
   const lookupAlgorithm = keys.algorithm ?? keys.newAlgorithm;
-  const issuerDid = lookupAlgorithm === FALCON_MRM_1024 ? "" : keys.issuerDid;
+  const issuerDid = requiresSeparateKey(lookupAlgorithm) ? "" : keys.issuerDid;
   const { setIssuerDid } = keys;
   const lookupPlan = planNativeLookup(issuerDid, lookupAlgorithm);
   const invalidIdentifier = issuerDid !== "" && !lookupPlan;
@@ -398,23 +398,28 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
         <p className="seal-auth-copy">Generate or open a private key to sign without an account. Save it securely—QRed cannot recover it.</p>
         <div className="seal-key-start-actions">
           <label htmlFor="signing-private-key-file">Open private key file</label>
-          <input id="signing-private-key-file" type="file" accept=".txt,text/plain" onChange={openKeyFile} disabled={keys.busy || loading} />
+          <input id="signing-private-key-file" type="file" accept=".txt,.pem,.bin,.key,.sk,.falcon,text/plain" onChange={openKeyFile} disabled={keys.busy || loading} />
           <label htmlFor="signing-algorithm">New key algorithm</label>
           <select id="signing-algorithm" disabled={keys.busy || loading} value={keys.newAlgorithm}
             onChange={event => keys.setNewAlgorithm(event.target.value)} aria-describedby="signing-algorithm-help">
             <option value={ED25519}>Ed25519 · Compact</option>
+            <option value={ECDSA_P256} disabled={!!mlDsaRestriction}>ECDSA-P256 · Classical</option>
             <optgroup label="Post-quantum" disabled={!!mlDsaRestriction}>
               <option value={ML_DSA_44}>ML-DSA-44 · Smaller signatures</option>
               <option value={ML_DSA_65}>ML-DSA-65 · Higher security</option>
+              <option value={FALCON_MRM_512}>FALCON-MRM-512 · Experimental</option>
               <option value={FALCON_MRM_1024}>FALCON-MRM-1024 · Experimental</option>
             </optgroup>
           </select>
           <small className="seal-key-help" id="signing-algorithm-help" aria-live="polite">
+            {keys.newAlgorithm === ECDSA_P256 &&
+              "P-256 uses SHA-256. Open a dedicated unencrypted PKCS#8 PEM signing key or generate a new pair. "}
             {keys.newAlgorithm === ML_DSA_44 &&
               "With ML-DSA-44, a short record can fit in one QR code. Longer records may need extra codes or seal sheets. "}
             {keys.newAlgorithm === ML_DSA_65 &&
               "ML-DSA-65 needs at least two QR codes and may add seal sheets. "}
-            {(keys.newAlgorithm === FALCON_MRM_1024 || keys.algorithm === FALCON_MRM_1024) &&
+            {keys.newAlgorithm === FALCON_MRM_512 && "Smaller seals, with a lower security target than FALCON-MRM-1024. "}
+            {(mrmProfile(keys.newAlgorithm) || mrmProfile(keys.algorithm)) &&
               "Experimental message recovery. Use a disposable key and test documents only. This format has no NIST approval. "}
             {keys.algorithm && keys.newAlgorithm !== keys.algorithm &&
               `Your current key still uses ${keys.algorithm}. Generate a new pair to switch algorithms.`}
@@ -436,7 +441,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           spellCheck={false}
           disabled={keys.busy || loading}
         />
-        <small id="private-key-help" className="seal-key-help">Keep secret. Raw 32-byte Ed25519 seed in Base64 or Base64URL{mlDsaRestriction ? "." : ", or a QRed ML-DSA-44, ML-DSA-65 or FALCON-MRM-1024 private key including its prefix."}</small>
+        <small id="private-key-help" className="seal-key-help">Keep secret. Raw 32-byte Ed25519 seed in Base64 or Base64URL{mlDsaRestriction ? "." : ", or a labeled QRed ECDSA-P256, ML-DSA or FALCON-MRM private key. You can also open a P-256 private key file (.pem). For binary Falcon keys, open a dedicated test key file (.bin, .key, .sk or .falcon)."}</small>
         <div className="seal-key-actions">
           <button type="button" className="seal-secondary-action" onClick={keys.toggleVisibility}>
             {keys.visible ? "Hide private key" : "Show private key"}
@@ -449,8 +454,10 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           <button type="button" className="seal-secondary-action" onClick={() => keys.save("public")} disabled={!keys.publicKey.trim() || keys.busy || loading}>Save public key</button>
           {onUsePublicKey && <button type="button" className="seal-secondary-action" onClick={keys.useForVerification} disabled={!keys.publicKey.trim() || keys.busy || loading}>Use public key to verify</button>}
         </div>
-        {lookupAlgorithm === FALCON_MRM_1024
-          ? <p className="seal-key-help">Share the public key separately. Recipients need it and an updated QRed to read this experimental seal. Anyone with the key can read the evidence.</p>
+        {requiresSeparateKey(lookupAlgorithm)
+          ? <p className="seal-key-help">{lookupAlgorithm === ECDSA_P256
+            ? "Share a QRed public key or the matching SPKI public key in PEM format separately. P-256 is a classical signature."
+            : "Share the public key separately. Recipients need it and an updated QRed to read this experimental seal. Anyone with the key can read the evidence."}</p>
           : <>
             <label className="seal-key-label" htmlFor="signing-issuer-did">Public key identifier (optional)</label>
             <input id="signing-issuer-did" type="text" aria-describedby="issuer-did-help" aria-invalid={invalidIdentifier}

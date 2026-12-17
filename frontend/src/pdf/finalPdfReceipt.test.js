@@ -33,7 +33,7 @@ const line = bytes => bytes.slice(tailAt(bytes) - FINAL_PDF_RECEIPT_LINE_BYTES, 
 const insertLine = (bytes, receipt) => concatenate([bytes.slice(0, tailAt(bytes)), receipt, bytes.slice(tailAt(bytes))]);
 
 async function makeRecords(mode, date = timestamp, changedIdentity = identity) {
-  const keys = mode === 3 || mode === 4 ? { privateKey, publicKey } : await generateSigningKeyPair(signatureAlgorithm(String(mode)));
+  const keys = mode === 3 || mode === 4 ? { privateKey, publicKey } : await generateSigningKeyPair(signatureAlgorithm(mode === 10 ? "A" : String(mode)));
   const leaves = await Promise.all(texts.map(async text => bytesToHex(await sha256(utf8.encode(text)))));
   const root = bytesToHex(await sha256(utf8.encode(leaves.join(""))));
   const issued = [], records = [];
@@ -160,6 +160,8 @@ describe("final PDF byte receipts", () => {
       layout: /^(?:%QRED-FINAL-PDF-2 [A-Za-z0-9_-]{204}\n){22}$/u },
     { mode: 7, algorithm: "ML-DSA-44", revision: 3, addedBytes: 3626, receiptBytes: 2477,
       layout: /^(?:%QRED-FINAL-PDF-3 [A-Za-z0-9_-]{204}\n){16}%QRED-FINAL-PDF-3 [A-Za-z0-9_-]{39}\n$/u },
+    { mode: 9, algorithm: "FALCON-MRM-512", revision: 5, addedBytes: 1915, receiptBytes: 1308,
+      layout: /^(?:%QRED-FINAL-PDF-5 [A-Za-z0-9_-]{204}\n){8}%QRED-FINAL-PDF-5 [A-Za-z0-9_-]{112}\n$/u },
     { mode: 8, algorithm: "FALCON-MRM-1024", revision: 4, addedBytes: 3705, receiptBytes: 2536,
       layout: /^(?:%QRED-FINAL-PDF-4 [A-Za-z0-9_-]{204}\n){16}%QRED-FINAL-PDF-4 [A-Za-z0-9_-]{118}\n$/u },
   ])("authenticates a complete $algorithm PDF and rejects altered files, comment blocks and page signatures", { timeout: 20000 }, async ({
@@ -178,7 +180,7 @@ describe("final PDF byte receipts", () => {
     const receipt = decodeFixedBase64(block.replaceAll(prefix, "").replaceAll("\n", ""), receiptBytes);
     const pub = trusted.publicKey.split(":")[1];
     const message = concatenate([ascii(`QRed final PDF receipt v${revision}\0`), receipt.slice(0, 57), await sha256(base)]);
-    if (mode === 8) {
+    if (mode === 8 || mode === 9) {
       expect(referenceRecovery(decodeBase64Url(pub), receipt.slice(57), message)).toHaveLength(0);
     } else {
       const nodeKey = createPublicKey({ format: "jwk", key: { kty: "AKP", alg: algorithm, pub } });
@@ -199,13 +201,35 @@ describe("final PDF byte receipts", () => {
     const changedPages = fixture.pages.map((page, i) => ({ ...page, record_id: fixture.pages[1 - i].record_id }));
     expect((await rejected(bytes, { pages: changedPages }, trusted)).status).toBe("invalid");
     // Rewrapping can preserve every decoded byte and the file size.
-    const rewrapped = ascii(block.replace(/(.)\n(%QRED-FINAL-PDF-[234] )/u, "\n$2$1"));
+    const rewrapped = ascii(block.replace(/(.)\n(%QRED-FINAL-PDF-[2345] )/u, "\n$2$1"));
     const wrongPrefix = `%QRED-FINAL-PDF-${revision === 2 ? 3 : 2} `;
     for (const malformed of [rewrapped, ascii(block.replace(prefix, wrongPrefix)), ascii(block.replaceAll(prefix, wrongPrefix)),
       comments.slice(223), concatenate([comments, comments]),
       concatenate([comments.slice(0, 223), ascii("% extra\n"), comments.slice(223)])]) {
       expect(inspectFinalPdfReceipt(insertLine(base, malformed)).status).toBe("invalid");
     }
+  });
+
+  it("verifies a P-256 receipt with Node, including the final bytes and ordered root", async () => {
+    const fixture = await makeRecords(10), trusted = { publicKey: fixture.keys.publicKey };
+    const bytes = await fileBytes(await attachFinalPdfReceipt(base, { ...fixture.keys, verifiedPages: fixture.pages }));
+    const checked = await verify(bytes, fixture, trusted);
+    expect(checked).toMatchObject({ status: "matched", mode: 10, originalPages: 2, finalPages: 3, addedBytes: 181 });
+    expect(await fileBytes(checked.verifiedFile)).toEqual(base);
+    const block = new TextDecoder().decode(line(bytes));
+    expect(block).toMatch(/^%QRED-FINAL-PDF-6 [A-Za-z0-9_-]{162}\n$/u);
+    const receipt = decodeFixedBase64(block.trim().split(" ")[1], 121);
+    const point = decodeBase64Url(trusted.publicKey.split(":")[1]);
+    const nodeKey = createPublicKey({ format: "jwk", key: { kty: "EC", crv: "P-256",
+      x: encodeBase64Url(point.subarray(1, 33)), y: encodeBase64Url(point.subarray(33)) } });
+    const message = concatenate([ascii("QRed final PDF receipt v6\0"), receipt.slice(0, 57), await sha256(base)]);
+    expect(verifyNode("sha256", message, { key: nodeKey, dsaEncoding: "ieee-p1363" }, receipt.slice(57))).toBe(true);
+    const changed = bytes.slice();
+    changed[7] ^= 1;
+    expect((await rejected(changed, fixture, trusted)).status).toBe("invalid");
+    const pages = fixture.pages.map(page => ({ ...page, page_hash: "0".repeat(64) }));
+    expect((await rejected(bytes, { pages }, trusted)).status).toBe("invalid");
+    expect((await rejected(bytes, fixture, { publicKey: "" })).status).toBe("untrusted");
   });
 
   it("authenticates account output with a bounded final request and the authority trust map", async () => {

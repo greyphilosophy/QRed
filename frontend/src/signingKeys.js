@@ -3,14 +3,19 @@ import { freshRandomBytes } from "./keyRandomness.js";
 import { LocalCryptoUnavailable } from "./localCryptoError.js";
 import { generateMlDsaKeys, importMlDsaSigner, mlDsaAlgorithms, mlDsaLengths, mlDsaRestriction, requireMlDsaProvider, verifyMlDsa } from "./mlDsa.js";
 import { bytesEqual, decodeBase64Url, encodeBase64Url } from "./byteCodec.js";
-import { ED25519, FALCON_MRM_1024, isLocalSealVersion, localSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
+import { ED25519, ECDSA_P256, mrmAlgorithms, mrmProfile, isLocalSealVersion, localSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
 import { verificationOnly } from "./restricted/profile.js";
 
-const mrmLengths = { seed: 48, publicKey: 1793 };
+const falconSeedBytes = 48;
+const p256Lengths = { seed: 32, publicKey: 65 };
+
+function requireP256() {
+  if (localEvaluation || mlDsaRestriction) throw new LocalCryptoUnavailable("Local P-256 sealing is unavailable in this build.");
+}
 
 function requireMrm() {
   if (localEvaluation || mlDsaRestriction) {
-    throw new LocalCryptoUnavailable("Experimental FALCON-MRM-1024 is unavailable in this build.");
+    throw new LocalCryptoUnavailable("Experimental FALCON-MRM is unavailable in this build.");
   }
 }
 
@@ -21,7 +26,7 @@ function requirePrivateOperations() {
 export function signingKeyAlgorithm(value) {
   const text = typeof value === "string" ? value.trim() : "";
   if (text.includes(":")) {
-    for (const algorithm of [...mlDsaAlgorithms, FALCON_MRM_1024]) {
+    for (const algorithm of [...mlDsaAlgorithms, ...mrmAlgorithms, ECDSA_P256]) {
       if (text.startsWith(`QRed-${algorithm}-`)) return algorithm;
     }
   }
@@ -41,15 +46,20 @@ export function decodeSigningKey(value, kind) {
   if (localEvaluation && !localEvaluation.includes(localSealVersion(algorithm))) {
     throw new LocalCryptoUnavailable("This key type is unavailable in this session.");
   }
-  if (algorithm === FALCON_MRM_1024) requireMrm();
-  const lengths = algorithm === FALCON_MRM_1024 ? mrmLengths : mlDsaLengths(algorithm);
+  const mrm = mrmProfile(algorithm);
+  if (mrm) requireMrm();
+  if (algorithm === ECDSA_P256) requireP256();
+  const lengths = algorithm === ECDSA_P256 ? p256Lengths : mrm ?? mlDsaLengths(algorithm);
   if (lengths) {
     const prefix = `QRed-${algorithm}-${kind}:`;
-    const length = kind === "private" ? lengths.seed : lengths.publicKey;
+    const sizes = kind === "private" ? [lengths.seed, mrm?.secretKey].filter(Boolean) : [lengths.publicKey];
     const encoded = trimmed.slice(prefix.length);
-    if (trimmed.startsWith(prefix) && encoded.length === Math.ceil(length * 4 / 3) && /^[A-Za-z0-9_-]+$/.test(encoded)) {
+    if (trimmed.startsWith(prefix) && sizes.some(size => encoded.length === Math.ceil(size * 4 / 3)) && /^[A-Za-z0-9_-]+$/.test(encoded)) {
       const bytes = decodeBase64Url(encoded);
-      if (bytes.length === length && encodeBase64Url(bytes) === encoded) return bytes;
+      const header = kind === "private" ? 0x50 : 0;
+      if (sizes.includes(bytes.length) && encodeBase64Url(bytes) === encoded &&
+          (algorithm !== ECDSA_P256 || kind === "private" || bytes[0] === 4) &&
+          (!mrm || bytes.length === mrm.seed || bytes[0] === header + mrm.logn)) return bytes;
       bytes.fill(0);
     }
     throw new Error(`${label} must be a QRed ${algorithm} ${kind} key with its original label.`);
@@ -57,7 +67,7 @@ export function decodeSigningKey(value, kind) {
   const format = kind === "private" ? "32-byte Ed25519 seed" : "32-byte Ed25519 public key";
   const invalid = () => new Error(localEvaluation
     ? `${label} must be a Base64URL- or Base64-encoded ${format}.`
-    : `${label} must be a Base64URL- or Base64-encoded ${format} or a labeled QRed ML-DSA-44, ML-DSA-65 or FALCON-MRM-1024 ${kind} key.`);
+    : `${label} must be a Base64URL- or Base64-encoded ${format} or a labeled QRed ECDSA-P256, ML-DSA or FALCON-MRM ${kind} key.`);
   if (!/^[A-Za-z0-9+/_-]{43}=?$/.test(trimmed)) throw invalid();
   const bytes = decodeBase64Url(trimmed);
   const normalized = trimmed.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -75,16 +85,32 @@ export function normalizeSigningKey(value, kind) {
 }
 
 function exportedSigningKey(file) {
-  return /^qred-(ed25519|ml-dsa-44|ml-dsa-65|falcon-mrm-1024)-(private|public)-key(?: ?\(\d+\))?\.txt$/.exec(file?.name?.toLowerCase());
+  return /^qred-(ed25519|ecdsa-p256|ml-dsa-44|ml-dsa-65|falcon-mrm-(?:512|1024))-(private|public)-key(?: ?\(\d+\))?\.txt$/.exec(file?.name?.toLowerCase());
+}
+
+async function readFalconFile(file, kind, algorithm) {
+  requireMrm();
+  let bytes;
+  try { bytes = new Uint8Array(await file.arrayBuffer()); }
+  catch { throw new Error("Could not read the key file. Choose it again from your device."); }
+  try {
+    (await import("./falconMrm.js")).validateFalconKey(bytes, kind, algorithm);
+    return encodeSigningKey(bytes, kind, algorithm);
+  } finally { bytes.fill(0); }
 }
 
 export async function readSigningKeyFile(file, kind) {
-  if (!file) throw new Error("Choose a key text file saved by QRed.");
+  if (!file) throw new Error("Choose a key text file, a P-256 PEM file or a binary Falcon key.");
   if (kind === "private" || /(?:^|[^a-z])(?:private|secret|seed)(?:[^a-z]|$)/i.test(file.name)) requirePrivateOperations();
-  if (file.size > 4096) throw new Error("Key files must be small text files (4 KB or less) containing one QRed signing key.");
+  if (file.size > 4096) throw new Error("Choose a file (4 KB or less) containing one key.");
   const exported = exportedSigningKey(file);
   if (exported && exported[2] !== kind) {
     throw new Error(`This is a QRed ${exported[2]} key file. Choose a ${kind} key file instead.`);
+  }
+  if (!exported && /\.(?:bin|falcon|key|sk|pk|pub)$/i.test(file.name)) {
+    const algorithm = mrmAlgorithms.find(name => file.size === mrmProfile(name)[kind === "private" ? "secretKey" : "publicKey"]);
+    if (algorithm) return readFalconFile(file, kind, algorithm);
+    if (!/\.(?:key|pub)$/i.test(file.name)) throw new Error(`Choose a binary Falcon ${kind} key with the correct length.`);
   }
   let text;
   try {
@@ -92,10 +118,25 @@ export async function readSigningKeyFile(file, kind) {
   } catch {
     throw new Error("Could not read the key file. Choose it again from your device.");
   }
+  if (/\.pem$/i.test(file.name) || text.trimStart().startsWith("-----BEGIN ")) {
+    if (exported) throw new Error("The key algorithm does not match the QRed file name.");
+    requireP256();
+    const bytes = await (await import("./p256Signing.js")).readP256Pem(text, kind);
+    try { return encodeSigningKey(bytes, kind, ECDSA_P256); }
+    finally { bytes.fill(0); }
+  }
   if (exported && exported[1] !== signingKeyAlgorithm(text).toLowerCase()) {
     throw new Error("The key algorithm does not match the QRed file name.");
   }
-  return normalizeSigningKey(text, kind);
+  const key = normalizeSigningKey(text, kind);
+  const algorithm = signingKeyAlgorithm(key);
+  if (kind === "public" && algorithm === ECDSA_P256) {
+    (await import("./p256Signing.js")).validateP256PublicKey(decodeSigningKey(key, kind));
+  }
+  if (kind === "public" && mrmProfile(algorithm)) {
+    (await import("./falconMrm.js")).validateFalconKey(decodeSigningKey(key, kind), kind, algorithm);
+  }
+  return key;
 }
 
 export async function readVerificationKeyFile(file) {
@@ -113,21 +154,26 @@ export async function generateSigningKeyPair(algorithm = ED25519, movementDigest
     throw new Error("Secure key generation is unavailable. Open QRed over HTTPS (or localhost) in a browser with Web Crypto support.");
   }
   localSealVersion(algorithm);
-  if (algorithm === FALCON_MRM_1024) {
+  if (mrmProfile(algorithm)) {
     requireMrm();
     if (movementDigest !== undefined && (!(movementDigest instanceof Uint8Array) || movementDigest.length !== 32)) {
       throw new LocalCryptoUnavailable("Invalid supplemental input.");
     }
-    const mask = movementDigest && new Uint8Array(mrmLengths.seed);
+    const mask = movementDigest && new Uint8Array(falconSeedBytes);
     if (mask) mask.set(movementDigest);
     let seed;
     try {
-      seed = freshRandomBytes(mrmLengths.seed, mask);
-      const privateKey = encodeSigningKey(seed, "private", algorithm);
-      return { privateKey, publicKey: await deriveSigningPublicKey(privateKey) };
+      seed = freshRandomBytes(falconSeedBytes, mask);
+      const { publicKey, secretKey } = (await import("./falconMrm.js")).generateFalconKeys(seed, algorithm);
+      try {
+        const material = mrmProfile(algorithm).seed ? seed : secretKey;
+        return { privateKey: encodeSigningKey(material, "private", algorithm),
+          publicKey: encodeSigningKey(publicKey, "public", algorithm) };
+      } finally { secretKey.fill(0); }
     } finally { seed?.fill(0); mask?.fill(0); }
   }
-  if (movementDigest !== undefined) {
+  if (algorithm === ECDSA_P256 || movementDigest !== undefined) {
+    if (algorithm === ECDSA_P256) requireP256();
     if (mlDsaLengths(algorithm)) requireMlDsaProvider();
     if (localEvaluation) throw new LocalCryptoUnavailable("Supplemental input is unavailable in this evaluation.");
     const seed = freshRandomBytes(32, movementDigest);
@@ -155,9 +201,12 @@ export async function withLocalSigner({ privateKey, publicKey }, use) {
   try {
     if (algorithm === ED25519) {
       signer = { publicKey: await getPublicKeyAsync(seed), sign: message => signAsync(message, seed) };
+    } else if (algorithm === ECDSA_P256) {
+      signer = await (await import("./p256Signing.js")).importP256Signer(seed);
+      seed.fill(0);
     } else {
-      signer = algorithm === FALCON_MRM_1024
-        ? (await import("./falconMrm.js")).importMrmSigner(seed)
+      signer = mrmProfile(algorithm)
+        ? (await import("./falconMrm.js")).importMrmSigner(seed, algorithm)
         : await importMlDsaSigner(algorithm, seed);
       seed.fill(0);
     }
@@ -171,7 +220,7 @@ export async function withLocalSigner({ privateKey, publicKey }, use) {
       version: localSealVersion(algorithm),
       async sign(message, recoverable) {
         if (!signer) throw new Error("Signing has finished.");
-        if (recoverable !== undefined && algorithm !== FALCON_MRM_1024) throw new Error("This key cannot sign with recovery");
+        if (recoverable !== undefined && !mrmProfile(algorithm)) throw new Error("This key cannot sign with recovery");
         return signer.sign(message, recoverable);
       },
     }));
@@ -200,19 +249,21 @@ export async function signLocal(message, privateBytes, version) {
   return withLocalSigner({ privateKey }, signer => signer.sign(message));
 }
 
-export async function recoverFalconPrefix(signature, message, publicKey) {
+export async function recoverFalconPrefix(signature, message, publicKey, version) {
   requireMrm();
-  if (signingKeyAlgorithm(publicKey) !== FALCON_MRM_1024) return null;
+  const algorithm = signingKeyAlgorithm(publicKey);
+  if (!mrmProfile(algorithm) || localSealVersion(algorithm) !== version) return null;
   const bytes = decodeSigningKey(publicKey, "public");
-  return (await import("./falconMrm.js")).recoverMrm(signature, message, bytes);
+  return (await import("./falconMrm.js")).recoverMrm(signature, message, bytes, algorithm);
 }
 
 export async function verifySignature(signature, message, publicKey, version, options, verifyEd25519 = verifyAsync) {
   if (localEvaluation && !localEvaluation.includes(version)) throw new LocalCryptoUnavailable("This signature type is unavailable in this evaluation.");
   const algorithm = signatureAlgorithm(version);
   if (signingKeyAlgorithm(publicKey) !== algorithm || signature.length !== signatureBytes(version)) return false;
-  if (algorithm === FALCON_MRM_1024) return (await recoverFalconPrefix(signature, message, publicKey))?.length === 0;
+  if (mrmProfile(algorithm)) return (await recoverFalconPrefix(signature, message, publicKey, version))?.length === 0;
   const bytes = decodeSigningKey(publicKey, "public");
   if (algorithm === ED25519) return verifyEd25519(signature, message, bytes, options);
+  if (algorithm === ECDSA_P256) return (await import("./p256Signing.js")).verifyP256(signature, message, bytes);
   return verifyMlDsa(algorithm, signature, message, bytes);
 }

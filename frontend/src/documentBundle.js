@@ -1,5 +1,6 @@
 import { bytesEqual, CHUNK_HEADER_BYTES, concatenate, decodeEnvelope, decodeTransport, encodeEnvelope,
   MAX_CHUNKS, MAX_ENVELOPE_BYTES, MAX_QR_PAYLOAD_BYTES, MAX_SEAL_TEXT_BYTES, qrPayloadBytes, sealString, sha256 } from "./sealFormat.js";
+import { recoveryBytes } from "./signatureProfile.js";
 import { decompressBytes, encodedBodyCandidates, selectBodyEncoding } from "./sealCompression.js";
 
 // Each signed page record in the outer transport keeps
@@ -52,7 +53,7 @@ export async function createDocumentBundle(records) {
   let length = header.length, expanded = 0;
   for (const { seals, uncompressed_body_bytes: bodyBytes } of records) {
     const metadata = await pageEnvelope(seals);
-    const recovery = metadata.version === "8";
+    const recovery = recoveryBytes(metadata.version);
     if (recovery) {
       if (!Number.isSafeInteger(bodyBytes) || bodyBytes < 1 || (expanded += bodyBytes) > MAX_SEAL_TEXT_BYTES) {
         throw new Error("Invalid or excessive recovered document size");
@@ -69,8 +70,8 @@ export async function createDocumentBundle(records) {
   }
   checkMembership(pages);
   const plain = concatenate(parts);
-  // v8 preserves each signed compression choice and keeps the outer packet raw.
-  const selected = pages[0].version === "8" ? { encoding: "plaintext", body: plain }
+  // Message recovery preserves each signed compression choice and keeps the outer packet raw.
+  const selected = recoveryBytes(pages[0].version) ? { encoding: "plaintext", body: plain }
     : selectBodyEncoding(await encodedBodyCandidates(plain));
   const packet = concatenate([new Uint8Array([encodings.indexOf(selected.encoding)]), selected.body]);
   const digest = await sha256(packet), count = Math.ceil(packet.length / capacity);
@@ -103,7 +104,7 @@ export async function decodeDocumentBundle(packet, maxPages = 65535) {
     const size = view.getUint32(offset); offset += 4;
     if (!size || size > MAX_ENVELOPE_BYTES || size > bytes.length - offset) throw new Error("Invalid bundled page length");
     const metadata = decodeEnvelope(bytes.subarray(offset, offset + size)); offset += size;
-    if (metadata.version === "8" ? encoding !== "plaintext" : metadata.encoding !== "plaintext") {
+    if (recoveryBytes(metadata.version) ? encoding !== "plaintext" : metadata.encoding !== "plaintext") {
       throw new Error("Nested compression in document bundle");
     }
     pages.push(metadata);

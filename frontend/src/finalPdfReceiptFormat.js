@@ -20,18 +20,26 @@ function profile(revision, version, lineChars) {
 const ed25519 = profile(1, "3", 162);
 const mlDsa65 = profile(2, "6", 204);
 const mlDsa44 = profile(3, "7", 204);
-const falconMrm = profile(4, "8", 204);
+const falconMrm1024 = profile(4, "8", 204);
+const falconMrm512 = profile(5, "9", 204);
+const p256 = profile(6, "A", 162);
+
+// Page magic carries one ASCII character. The receipt mode is an unsigned byte.
+export const receiptSealVersion = mode => mode === 10 ? "A" : String(mode);
+export const receiptSigningMode = version => version === "A" ? 10 : Number(version);
 
 export function finalPdfReceiptProfile(mode) {
   if (mode === 3 || mode === 4) return ed25519;
   if (mode === 6) return mlDsa65;
   if (mode === 7) return mlDsa44;
-  if (mode === 8) return falconMrm;
+  if (mode === 8) return falconMrm1024;
+  if (mode === 9) return falconMrm512;
+  if (mode === 10) return p256;
   throw new Error("Unsupported final PDF receipt mode");
 }
 
 export function finalPdfReceiptProfileForLine(line) {
-  return [ed25519, mlDsa65, mlDsa44, falconMrm].find(({ prefix }) => line.startsWith(prefix));
+  return [ed25519, mlDsa65, mlDsa44, falconMrm1024, falconMrm512, p256].find(({ prefix }) => line.startsWith(prefix));
 }
 
 export const FINAL_PDF_RECEIPT_PREFIX = ed25519.prefix;

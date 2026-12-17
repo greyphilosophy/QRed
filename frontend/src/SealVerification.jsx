@@ -157,7 +157,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
         : "If the issuer supplied a public key, you can open it here."}</p>
       {verificationOnly && <p>Choose only the issuer’s Ed25519 public key. An unlabeled private seed can look like a public key.</p>}
       <label htmlFor="issuer-public-key-file">Open issuer public key file</label>
-      <input id="issuer-public-key-file" type="file" accept=".txt,text/plain" onChange={openPublicKeyFile} disabled={openingKey} />
+      <input id="issuer-public-key-file" type="file" accept=".txt,.pem,.bin,.key,.pk,.pub,.falcon,text/plain" onChange={openPublicKeyFile} disabled={openingKey} />
       <p role="status">{keyFileStatus || (verification.selectedKey && "Using the public key selected in this tab.")}</p>
       <p className="verification-note">Obtain the key from the issuer through a trusted channel.{!restricted && " The default demo key is public test data and proves no issuer identity."}</p>
     </details>}

@@ -1,6 +1,6 @@
 import { planForKey, selectPublishedKey } from "./keyResolution.js";
 import { sealKeyReference } from "./keyReference.js";
-import { isLocalSealVersion } from "../signatureProfile.js";
+import { isLocalSealVersion, requiresSeparateKey, signatureAlgorithm } from "../signatureProfile.js";
 
 // Carried through page copies for this review, omitted by JSON serialization.
 export const nativeVerificationKey = Symbol("nativeVerificationKey");
@@ -12,7 +12,8 @@ export function lookupScope(page) {
 }
 
 export function lookupTarget(results, { recheck = false } = {}) {
-  if (results[0]?.version === "8") return null;
+  const version = results[0]?.version;
+  if (isLocalSealVersion(version) && requiresSeparateKey(signatureAlgorithm(version))) return null;
   const scope = lookupScope(results[0]);
   if (!scope || !results.every(page => lookupScope(page) === scope)) return null;
   const previousKey = results[0][nativeVerificationKey]?.remembered && results[0][nativeVerificationKey].publicKey;
