@@ -1,9 +1,9 @@
 {
-  "version": "2.16",
-  "record": "24378467",
-  "publishedAt": "2026-11-19T00:00:00.000Z",
-  "checkedAt": "2026-12-13T01:36:14.125Z",
-  "sha256": "12041042ec666d3e51859382c69be14b7e5e8d6d856f0564491aedd8d487f375",
-  "sourceSha256": "40bdfe53bcf8c5216ce9f1af35ab07b4851aa6083738654ac6c570834f98136b",
-  "sourceMd5": "0769f596ca9e8ebf87224a1ad93a7722"
+  "version": "2.17",
+  "record": "25205091",
+  "publishedAt": "2026-12-14T00:00:00.000Z",
+  "checkedAt": "2026-12-17T00:44:13.676Z",
+  "sourceMd5": "1cbe52036e1c87792a16935adf1daf88",
+  "sha256": "ec1846e1974a6f392758017e49692b246e0da82128206fc9266cc47f437dd0af",
+  "sourceSha256": "7811484f69ecc2db94d1ecf2f74a7a6e82d0103722295c36094cda9c996392e8"
 }
