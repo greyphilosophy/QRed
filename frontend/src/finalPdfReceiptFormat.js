@@ -23,10 +23,11 @@ const mlDsa44 = profile(3, "7", 204);
 const falconMrm1024 = profile(4, "8", 204);
 const falconMrm512 = profile(5, "9", 204);
 const p256 = profile(6, "A", 162);
+const ethereum = profile(7, "B", 163);
 
 // Page magic carries one ASCII character. The receipt mode is an unsigned byte.
-export const receiptSealVersion = mode => mode === 10 ? "A" : String(mode);
-export const receiptSigningMode = version => version === "A" ? 10 : Number(version);
+export const receiptSealVersion = mode => mode === 11 ? "B" : mode === 10 ? "A" : String(mode);
+export const receiptSigningMode = version => version === "B" ? 11 : version === "A" ? 10 : Number(version);
 
 export function finalPdfReceiptProfile(mode) {
   if (mode === 3 || mode === 4) return ed25519;
@@ -35,11 +36,12 @@ export function finalPdfReceiptProfile(mode) {
   if (mode === 8) return falconMrm1024;
   if (mode === 9) return falconMrm512;
   if (mode === 10) return p256;
+  if (mode === 11) return ethereum;
   throw new Error("Unsupported final PDF receipt mode");
 }
 
 export function finalPdfReceiptProfileForLine(line) {
-  return [ed25519, mlDsa65, mlDsa44, falconMrm1024, falconMrm512, p256].find(({ prefix }) => line.startsWith(prefix));
+  return [ed25519, mlDsa65, mlDsa44, falconMrm1024, falconMrm512, p256, ethereum].find(({ prefix }) => line.startsWith(prefix));
 }
 
 export const FINAL_PDF_RECEIPT_PREFIX = ed25519.prefix;
@@ -65,9 +67,14 @@ function validateParameters({ mode, pdfLength, originalPages, finalPages }) {
       !Number.isInteger(finalPages) || finalPages < originalPages || finalPages > MAX_FINAL_PDF_PAGES) throw new Error("Unsupported final PDF page counts");
 }
 
+export function pageRecordLength(mode) {
+  return finalPdfReceiptProfile(mode).signatureLength + (mode === 11 ? 2 : 0);
+}
+
 export async function finalPdfRecordRoot(orderedSignatures, mode = 3, digest = sha256) {
   if (!Array.isArray(orderedSignatures) || !orderedSignatures.length || orderedSignatures.length > MAX_FINAL_PDF_ORIGINAL_PAGES) throw new Error("Missing ordered page signatures");
-  const { signatureLength, revision } = finalPdfReceiptProfile(mode);
+  const { revision } = finalPdfReceiptProfile(mode);
+  const signatureLength = pageRecordLength(mode);
   const signatures = orderedSignatures.map(value => fixedBytes(value, signatureLength, "page signature"));
   if (new Set(signatures.map(encodeBase64Url)).size !== signatures.length) throw new Error("Duplicate signed page record");
   const count = new Uint8Array(4);

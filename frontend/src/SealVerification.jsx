@@ -190,6 +190,7 @@ export function SealVerification({ verification, onScanMore, onChooseMore, activ
           {result.identity.provider !== "google" && <p>Email reported by {authProvider(result.identity.provider)?.label}; QRed did not separately verify control of that mailbox.</p>}
         </>}
         {result.timestamp && <p>{result.metadata_authenticated ? (result.attestation ? "Seal time (attestation server clock)" : "Seal time (signer’s clock)") : "Claimed seal time"}: <time dateTime={result.timestamp}>{result.timestamp}</time></p>}
+        {result.wallet_address && <p>Ethereum signing address · <code dir="ltr">{result.wallet_address}</code> · Chain ID {result.chain_id}. Confirm the owner independently.</p>}
         {result.key_id && <p>Key ID: {result.key_id}</p>}
         {result.algorithm && <p>Signature algorithm: {result.algorithm}</p>}
         {result.pdf && <p>Page {result.page_number} of {result.page_count}</p>}

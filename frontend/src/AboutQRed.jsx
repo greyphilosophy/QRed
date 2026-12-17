@@ -22,13 +22,14 @@ export function AboutQRed({ active, onPrepareOffline, onRequestWallet, hasCheck 
       <CheqdSources />
       {active && !restricted && <PrintedKeyCheck />}
       <details><summary>Understanding the result</summary>
-        <p>An exact sealed PDF result means the file matches the version issued with a trusted signing key. No text review is needed for that file.</p>
+        <p>An exact sealed PDF result means the file matches the signed version. Confirm the signing key, account or full wallet address independently. No text review is needed for that file.</p>
         <p>QRed may ask you to review differences because reading text from a photograph is not always accurate.</p>
         <p>A successful check does not prove that the document’s claims are true. Comparing a photograph or a changed file cannot guarantee that every visible detail is unchanged.</p>
       </details>
       <details><summary>What happens to my files?</summary>
         <p>Your PDF, scan photos and SMART Health Cards stay on your device. To keep page fingerprints there too, choose <strong>Private key (offline)</strong> before selecting a PDF.</p>
         <p>When account signing is available, preparing sign-in links sends page fingerprints to QRed before you choose a provider. Signing in shares account details with QRed. Finishing an account seal also sends the finished file’s fingerprint, length and page counts.</p>
+        <p>Choose <strong>Sign with wallet</strong> before opening your PDF to skip account preparation. Your wallet receives fingerprints, time, page counts and file size. The address and chain ID in each seal can link documents to each other and to public transactions. Recipients can verify offline without a wallet.</p>
         <p>Only save a signing key on a device you trust. Anyone sharing this browser profile can see your labels. Finish &amp; clear leaves saved keys in place.</p>
         <p>If you approve an online key lookup, the displayed site can see the issuer identifier, your IP address and the time of the request. Confirm the identifier independently before you trust a signature.</p>
       </details>

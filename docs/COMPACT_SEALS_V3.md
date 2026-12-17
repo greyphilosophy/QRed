@@ -15,8 +15,9 @@ Signatures protect authenticity and integrity. The page contents remain readable
 | `QRS8` | FALCON-MRM-1024 (experimental) | 1,793 bytes | 2,479 bytes | `QRC8` | `QRED8:` |
 | `QRS9` | FALCON-MRM-512 (experimental) | 897 bytes | 1,251 bytes | `QRC9` | `QRED9:` |
 | `QRSA` | ECDSA-P256 | 65 bytes | 64 bytes | `QRCA` | `QREDA:` |
+| `QRSB` | Ethereum EIP-712 | recovered, 20-byte address stored | 65 bytes | `QRCB` | `QREDB:` |
 
-A local seal carries the complete signature and an eight-byte key ID.
+A local key-file seal carries the complete signature and an eight-byte key ID.
 The verifier needs the full matching public key separately and never retries
 with another algorithm. Confirm the key or its [optional lookup identifier](EXTERNAL_KEYS.md)
 independently. The short key ID helps select a key without establishing
@@ -24,6 +25,58 @@ ownership. Local seals carry no freeform issuer name. Their timestamp comes from
 the signing device's clock and has no independent certification. [Account attestations](ACCOUNT_ATTESTATION.md)
 use their own v4 authority keys. The [issuer registry](TRUSTED_ISSUERS.md)
 uses separate keys and does not authorize local document signers.
+
+## Ethereum wallet seals
+
+Version `B` is a PDF-only profile for regular secp256k1 accounts in the
+ordinary build. It uses [EIP-712](https://eips.ethereum.org/EIPS/eip-712)
+and `eth_signTypedData_v4`. Use these exact type declarations, with the
+fields in the order shown.
+
+```text
+EIP712Domain(string name,string version,uint256 chainId)
+QRedDocument(string purpose,address signer,string sealedAt,uint256 originalPages,bytes32 documentRoot)
+QRedFinalPDF(string purpose,address signer,string sealedAt,uint256 originalPages,bytes32 documentRoot,uint256 finalPages,uint256 pdfBytes,bytes32 pdfSha256,bytes32 pageRecords)
+```
+
+Use `QRed Document Seal`, `1` and the positive chain ID for the domain.
+`signer` is the full nonzero address. Format `sealedAt` as the UTC
+JavaScript `toISOString()` of the seal timestamp, including milliseconds.
+The first signature uses purpose `Seal QRed document pages`. The second
+uses `Sign the finished QRed PDF` and the same signer, time, original
+count and root. Its extra fields come from the [file receipt](FINAL_PDF_RECEIPTS.md#canonical-encoding).
+No account lookup, contract call, transaction, key export or online
+verification is required. Neither address nor chain ID identifies the owner.
+
+For each original page, hash these bytes with SHA-256 in order.
+
+1. UTF-8 `QRed wallet page vB` and one zero byte.
+2. One-based page number as two big-endian bytes.
+3. One byte, 1 for binary evidence or 0 for text.
+4. The uncompressed page body.
+
+Use the existing document Merkle tree. For each parent hash the UTF-8
+concatenation of the two lowercase SHA-256 hex strings with SHA-256.
+Duplicate an unpaired last node. The single leaf is the one-page root.
+All pages carry the same `QRedDocument` signature. Immediately before that
+signature place the 20 address bytes, eight-byte big-endian chain ID
+(1 through 2^53 − 1), then one raw 32-byte sibling per level, leaf first.
+Derive direction from the zero-based index and check duplicated siblings
+and the root. Identifier and hint flags are forbidden. Derive the eight-byte
+key ID from SHA-256 of the address bytes.
+
+Both signatures encode big-endian `r` and low `s` (32 bytes each) then
+parity 0 or 1. Convert wallet responses 27 and 28 to 0 and 1 on input.
+Verify the EIP-712 Keccak-256 digest with the recovered public key.
+Compare the last 20 bytes of Keccak-256 of the uncompressed key without
+the format byte to the full signed address. Check the proof on each
+page independently. Report collection completeness separately.
+
+For record IDs and the receipt commitment, append the two-byte one-based
+page number to the shared signature. Encode these 67 bytes with unpadded
+Base64URL after `S-`. For a single QR or bundle entry display `H-` and
+the lowercase hex SHA-256 of the same 67 bytes. Multipage overhead is
+150 + 32 × ceil(log2(originalPages)) bytes per record before chunking.
 
 ## ECDSA-P256
 
@@ -234,28 +287,29 @@ The seal payload is a binary record. Integers are unsigned, big endian.
 
 | Field | Bytes | Meaning |
 | --- | ---: | --- |
-| Magic/version | 4 | ASCII `QRS3`, `QRS6`, `QRS7`, `QRS8`, `QRS9` or `QRSA` |
+| Magic/version | 4 | ASCII `QRS3`, `QRS6`, `QRS7`, `QRS8`, `QRS9`, `QRSA` or `QRSB` |
 | Flags | 1 | Bits 0–6 select gzip, PDF, multipage PDF, zlib, binary page evidence, public key identifier and losslessly packed ML-DSA hints respectively. Bit 6 is valid only for v6/v7. Reject other bits and combined gzip and zlib |
 | Timestamp | 8 | Unix milliseconds; must be representable as a JavaScript date |
-| Key ID | 8 | First eight bytes of SHA-256 of the raw public key, excluding any text prefix |
+| Key ID | 8 | First eight bytes of SHA-256 of the raw public key, excluding any text prefix. For vB use the address bytes |
 | Page index, if multipage | 2 | Zero based |
 | Page count, if multipage | 2 | 2–65,535; index must be below count |
 | Document root, if multipage | 32 | Full SHA-256 Merkle root |
 | Identifier length, if bit 5 | 1 | Number of identifier bytes minus one |
 | Public key identifier, if bit 5 | 1–256 | ASCII DID including any method fragment, or a GitHub or GitLab identifier for v3 only |
-| Signature | 64, 3,309, 2,420, 2,479 or 1,251 (packed: 3,291 or 2,387) | Raw signature, or losslessly packed ML-DSA signature if bit 6 is set |
+| Wallet fields, only vB | 28 + 32 per tree level | [Address, chain ID and proof](#ethereum-wallet-seals) |
+| Signature | 64, 65, 3,309, 2,420, 2,479 or 1,251 (packed: 3,291 or 2,387) | Raw signature, or losslessly packed ML-DSA signature if bit 6 is set |
 | Content | Remaining | UTF-8 text or binary page evidence, optionally one complete zlib/gzip stream. For v8 and v9, the encoded suffix, possibly empty |
 
-Without an identifier, a text-only or single-page PDF record has 21 bytes of metadata
+Outside vB, without an identifier, a text-only or single-page PDF record has 21 bytes of metadata
 and framing plus its signature before the content. Multipage context adds
 36 bytes per page. Single-page PDFs imply index zero and count one.
-The hash of the uncompressed page body serves as their document root.
+For vB the signed leaf includes position and type. Other formats use the hash of the uncompressed page body as their single-page root.
 Readers compute page hashes directly from the body. Human-readable integrity
 labels are never prepended to the document content.
 
 Bit 5 (`0x20`) adds a length byte and a signed identifier immediately before
 the signature, adding up to 257 bytes per page. Reject the flag on account
-records (v4) and versions 8, 9 and A. A missing identifier leaves the original bytes unchanged.
+records (v4) and versions 8, 9, A and B. A missing identifier leaves the original bytes unchanged.
 
 Encode the exact ASCII spelling without whitespace, escaping or normalization.
 The entire identifier is at most 256 bytes. The field retains the internal
@@ -377,6 +431,7 @@ optical recovery may require more codes or an appended sheet.
 | v8 FALCON-MRM-1024 | 867 | 2,086 | 4,959 | 10,785 |
 | v9 FALCON-MRM-512 | 461 | 2,492 | 5,365 | 11,191 |
 | vA ECDSA-P256 | 85 | 2,868 | 5,741 | 11,567 |
+| vB Ethereum wallet | 114 | 2,839 | 5,712 | 11,538 |
 
 A single-page v9 record occupies 1,272 bytes through the first 811 encoded
 body bytes. Each additional byte adds one byte to the record.
@@ -385,7 +440,8 @@ A single-page v8 record occupies 2,500 bytes up to 1,633 encoded body bytes.
 Each additional byte adds one byte to the record. For example, 2,048 encoded
 bytes take 2,915 bytes on the wire, leaving 38 bytes at version 40-L.
 
-Subtract 36 bytes per record for multipage PDFs. For a public key identifier,
+Subtract 36 bytes per record for multipage PDFs. For vB also subtract
+32 bytes per level of the Merkle tree. For a public key identifier,
 subtract one byte plus the length of the identifier. These deductions
 apply once per page, regardless of the number of chunks.
 
@@ -395,7 +451,7 @@ Every chunk has this header:
 
 | Field | Bytes | Meaning |
 | --- | ---: | --- |
-| Magic/version | 4 | ASCII `QRC3` for `QRS3`, `QRC6` for `QRS6`, `QRC7` for `QRS7`, `QRC8` for `QRS8`, `QRC9` for `QRS9` or `QRCA` for `QRSA` |
+| Magic/version | 4 | ASCII `QRC3` for `QRS3`, `QRC6` for `QRS6`, `QRC7` for `QRS7`, `QRC8` for `QRS8`, `QRC9` for `QRS9`, `QRCA` for `QRSA` or `QRCB` for `QRSB` |
 | Set digest | 32 | SHA-256 of the complete encoded record |
 | Chunk index | 2 | Zero based |
 | Chunk count | 2 | 2–4,096; index must be below count |
@@ -410,7 +466,7 @@ before interpreting or decompressing the reconstructed record, then verify its
 signature with the selected trusted key. A matching set digest alone is never
 authentication.
 
-QRed uses `S-` plus the complete unpadded Base64URL signature as the
+Except for [vB](#ethereum-wallet-seals), QRed uses `S-` plus the complete unpadded Base64URL signature as the
 internal record ID for deduplication and exact PDF verification. A single
 v3 QR uses that same ID for display. A single v7, v8, v9 or vA QR uses `H-` followed by
 the lowercase hexadecimal SHA-256 digest of the raw signature for display.
@@ -456,7 +512,7 @@ the zlib Adler-32 or gzip CRC32/length, and reject malformed UTF-8, framing, fla
 The largest full record is the compressed limit plus 121 bytes for v3,
 3,366 bytes for v6 or 2,477 bytes for v7, plus up to 257 bytes for the
 optional identifier. For v8, v9 and vA the maximum is the compressed limit plus 903, 497
-or 121 bytes respectively.
+or 121 bytes respectively. For vB add at most 662 bytes.
 Automatic encoding compares plaintext and zlib by QR count, then actual binary
 payload bytes; plaintext wins a tie. Zlib adds 6 container bytes once per page,
 12 fewer than gzip's 18 bytes. The native browser compressor chooses the level.

@@ -189,7 +189,7 @@ function Geometry({ page, choice, change }) {
 
 function estimate(page, mode, pageNumber, version, pageCount) {
   try {
-    const strip = minimumFooter({ ...page, pageNumber }, mode, { version, multiple: pageCount > 1 });
+    const strip = minimumFooter({ ...page, pageNumber }, mode, { version, pageCount, multiple: pageCount > 1 });
     return strip ? { ...page, height: strip.outputHeight, scale: strip.scale, strip } : page;
   } catch {
     return { ...page, tooSmall: true };

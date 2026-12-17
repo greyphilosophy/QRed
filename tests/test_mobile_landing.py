@@ -179,7 +179,8 @@ def test_stamp_tool_asks_for_pdf_and_layout_before_signing_method(page):
     expect(pdf).to_be_visible()
     expect(layout).to_be_visible()
     expect(page.locator(".seal-layout-summary strong")).to_have_text("Watermarks")
-    expect(choices).to_have_count(4)
+    expect(choices).to_have_count(5)
+    expect(page.get_by_role("button", name="Sign with wallet", exact=True)).to_be_visible()
     for label in ("Sign in with Google", "Sign in with Microsoft", "Login with Amazon"):
         provider = page.get_by_role("button", name=label, exact=True)
         expect(provider.locator("svg")).to_have_count(1)

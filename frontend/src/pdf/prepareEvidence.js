@@ -25,7 +25,7 @@ export async function prepareEvidence({ file, pageSizes, source, version, issuer
   const layout = number => layouts[number - 1];
   for (const page of pageSizes) {
     try {
-      minimumFooter(page, layout(page.pageNumber).mode, { version, issuerDid, compactSignature, multiple: pageSizes.length > 1 });
+      minimumFooter(page, layout(page.pageNumber).mode, { version, issuerDid, compactSignature, pageCount: pageSizes.length, multiple: pageSizes.length > 1 });
     } catch (error) {
       problems.push({ pageNumber: page.pageNumber, reason: error.message });
     }
@@ -37,7 +37,7 @@ export async function prepareEvidence({ file, pageSizes, source, version, issuer
     const { maxPageSeals, compactWatermarks, mode } = layout(page.pageNumber);
     try {
       const plan = await planPageEvidence(page, {
-        version, issuerDid, compactSignature, multiple: page.pageCount > 1, encodingStrategy, maxPageSeals, compactWatermarks,
+        version, issuerDid, compactSignature, pageCount: page.pageCount, multiple: page.pageCount > 1, encodingStrategy, maxPageSeals, compactWatermarks,
       });
       signal?.throwIfAborted();
       const { body, pageEvidence, text, hasPdfText, pageNumber, pageCount, ocrUnavailable } = plan;

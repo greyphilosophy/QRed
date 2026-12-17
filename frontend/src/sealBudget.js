@@ -15,7 +15,7 @@ export class SignatureBudgetExceeded extends Error {}
 
 export function recordBudget(options = {}) {
   const { version = options.attested ? "4" : "3", multiple = false, maxPageSeals = MAX_PDF_SEALS } = options;
-  const header = { version, multiple, issuerDid: options.issuerDid, compactSignature: options.compactSignature };
+  const header = { version, multiple, pageCount: options.pageCount, issuerDid: options.issuerDid, compactSignature: options.compactSignature };
   const minimumHeader = sealEnvelopeOverhead(header);
   const maximumHeader = sealEnvelopeOverhead({ ...header, identityBytes: MAX_ENCODED_IDENTITY_BYTES });
   const capacity = recordCapacity(maxPageSeals, version);

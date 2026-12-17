@@ -9,7 +9,7 @@ for what each result means.
 
 ### Seal a PDF
 
-[`pdfClientSeal.js`](../frontend/src/pdfClientSeal.js) coordinates both signing methods.
+[`pdfClientSeal.js`](../frontend/src/pdfClientSeal.js) coordinates the signing methods.
 [`localCrypto.js`](../frontend/src/localCrypto.js) supplies Ed25519 and SHA-256.
 The [isolated browser tests](BROWSER_CRYPTO.md) replace the provider only in their separate builds.
 
@@ -37,6 +37,15 @@ native link navigation. Cancellation keeps the request busy until it settles.
   restart or a document, layout or method change. Cleanup releases unused
   sessions. The form opens the link and retains the active session.
   [Preparation can send page fingerprints before sign-in](#optional-account-attestation).
+- **Wallet.** Selecting `WalletSigning.jsx` before the PDF disables account
+  preparation. It discovers injected providers through EIP-6963 or
+  `window.ethereum`. `ethereumWallet.js` requests account access only on
+  connection and guards the attempt against account and chain changes.
+  `documentRoot.js` computes the existing tree and sibling paths over
+  position-bound leaves. `walletSignature.js` checks both EIP-712 responses
+  against the selected address. Both verifiers check [vB pages](COMPACT_SEALS_V3.md#ethereum-wallet-seals)
+  and [receipts](FINAL_PDF_RECEIPTS.md) offline, with no wallet or key
+  lookup. A recovered address alone never establishes issuer recognition.
 - **Local.** `useSigningKeys.js` manages in-memory keys, status and replacement
   confirmation. `signingKeys.js` generates, derives, imports and exports
   [local keys](COMPACT_SEALS_V3.md#local-key-files). `keyRandomness.js` checks

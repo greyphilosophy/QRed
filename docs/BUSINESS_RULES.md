@@ -14,6 +14,7 @@ fingerprints on the device. A later switch cannot retract a sent request.
 | --- | --- |
 | Local sealing or verification | Prepare PDFs, extract text and generate QR codes in the browser. Both verifiers scan and check files and camera frames locally. No document-processing backend is required. Service worker installation and updates cache both verifiers and their public resources. The review lives only in the open tab. |
 | [Offline release](DEPLOYMENT.md#verify-an-offline-release) | Sign the public app, registry files and software bill of materials together. The index describes the exact included data. Source-specific limits still apply. Exclude local keys, labels, document data and individual lookups. |
+| [Ethereum wallet](USER_GUIDE.md#ethereum-wallet-signing) | Choosing this method before the PDF skips account preparation. Share the signer address, chain ID, time, counts, size and digests with the selected wallet. Publish the address and chain ID in each seal. Check both signatures locally. |
 | [Account sign-in preparation](ACCOUNT_ATTESTATION.md) | Choosing a PDF can send deterministic, unsalted SHA-256 page commitments to QRed’s Worker before provider selection. Access to requests can reveal repeats or permit guesses about known content. |
 | Account signing | Each document needs an online provider and Worker. The Worker receives account metadata and, at finalization, the file fingerprint, byte length and original and final page counts. Filenames and raw document roots stay local. Complete [finalization](FINAL_PDF_RECEIPTS.md#issuance) before session cleanup. Polling and retries never extend the deadline set at session creation. |
 | [Online key lookup](EXTERNAL_KEYS.md) | Get consent for each request. The named host may infer the issuer and check time from the requested identifier and connection metadata. |
@@ -82,7 +83,7 @@ Allow cancellation. Camera features vary by browser.
 Use signed page positions, page counts and the shared document root to detect
 mixed documents. A complete check requires every page.
 
-Confirm a local key or identifier independently. An untrusted sender cannot
+Confirm a local key, wallet address and chain ID, or identifier independently. An untrusted sender cannot
 establish trust by supplying a key. Account seals select a bundled authority
 key by ID. Offline copies learn of key changes only after an update.
 

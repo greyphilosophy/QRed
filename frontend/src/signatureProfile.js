@@ -45,7 +45,13 @@ export function localSealVersion(algorithm) {
   throw new Error("Unsupported local signature algorithm");
 }
 
+export function isPageVersion(version) {
+  return version === "B" || version === "4" || isLocalSealVersion(version);
+}
+
+const walletProfile = Object.freeze({ algorithm: "Ethereum EIP-712", bytes: 65 });
 function profileFor(version) {
+  if (version === "B") return walletProfile;
   const profile = localProfiles.get(version === "4" ? "3" : version);
   if (!profile) throw new Error("Unsupported signature version");
   return profile;

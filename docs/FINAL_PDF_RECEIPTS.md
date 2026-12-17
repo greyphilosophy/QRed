@@ -27,7 +27,9 @@ add data to any printed QR symbol or change the page appearance.
 All source extraction, OCR, page signatures, watermark retries, footer/layout
 fallbacks and appended-sheet decisions finish before the file receipt is
 created. Let `B` be the resulting complete PDF bytes. The signature binds a new
-domain, a fixed header, and `SHA256(B)`.
+domain, the header fields and `SHA256(B)`.
+[Wallet signing](COMPACT_SEALS_V3.md#ethereum-wallet-seals) requests a second
+typed signature after the root signature regardless of page count.
 
 Local signing supports [v3 Ed25519, v6 ML-DSA-65, v7 ML-DSA-44, experimental v8 and v9 FALCON-MRM and vA ECDSA-P256](COMPACT_SEALS_V3.md).
 Account signing uses a new finalization operation inside the same v4 authority
@@ -54,6 +56,7 @@ the file. All existing object and cross-reference offsets remain unchanged.
 | v4 | 8 (local FALCON-MRM-1024) | `%QRED-FINAL-PDF-4 ` | 17 | 204 on lines 1–16, 118 on line 17 | 2,536 | 3,705 |
 | v5 | 9 (local FALCON-MRM-512) | `%QRED-FINAL-PDF-5 ` | 9 | 204 on lines 1–8, 112 on line 9 | 1,308 | 1,915 |
 | v6 | 10 (local ECDSA-P256) | `%QRED-FINAL-PDF-6 ` | 1 | 162 | 121 | 181 |
+| v7 | 11 (Ethereum wallet) | `%QRED-FINAL-PDF-7 ` | 1 | 163 | 122 | 182 |
 
 Encode the whole receipt as canonical unpadded Base64URL, then split the text
 in order. Each line consists of the prefix including one trailing space,
@@ -69,14 +72,14 @@ uses this layout.
 | 17–20 | Number of original authenticated page records |
 | 21–24 | Total final PDF pages, including seal sheets |
 | 25–56 | SHA-256 commitment to ordered page signatures |
-| 57–end | 64-byte Ed25519 signature (v1), 3,309-byte ML-DSA-65 signature (v2), 2,420-byte ML-DSA-44 signature (v3), 2,479-byte FALCON-MRM-1024 signature (v4), 1,251-byte FALCON-MRM-512 signature (v5) or 64-byte ECDSA-P256 signature (v6) |
+| 57–end | 64-byte Ed25519 signature (v1), 3,309-byte ML-DSA-65 signature (v2), 2,420-byte ML-DSA-44 signature (v3), 2,479-byte FALCON-MRM-1024 signature (v4), 1,251-byte FALCON-MRM-512 signature (v5), 64-byte ECDSA-P256 signature (v6) or 65-byte Ethereum signature (v7) |
 
-Both domains below use the receipt revision from the table. Substitute the
+For revisions 1–6 both domains below use the receipt revision from the table. Substitute the
 single ASCII digit from `1` through `6` for `N`. For example, mode 7 uses the
 receipt domain `QRed final PDF receipt v3` and the record domain
 `QRed final PDF ordered page records v3`.
 
-The signature covers the UTF-8 domain `QRed final PDF receipt vN`, followed
+For those revisions the signature covers the UTF-8 domain `QRed final PDF receipt vN`, followed
 by a zero byte, the full 57-byte header and the 32-byte digest of `B`.
 Modes 6 and 7 use pure ML-DSA with an empty context. Modes 8 and 9 sign the
 complete receipt message as M2 and require an empty recovered M1. Receipt
@@ -84,10 +87,20 @@ revision 4 belongs to mode 8 alone. Account mode 4 still uses revision 1.
 Mode 10 corresponds to the single ASCII page version `A` and uses ECDSA
 with SHA-256 and a canonical low-S signature. Every header field, including the signing mode, is authenticated.
 
+Revision 7 requires mode 11 and vB pages. Use the [QRedFinalPDF typed message](COMPACT_SEALS_V3.md#ethereum-wallet-seals)
+in place of the binary receipt message. Derive the key ID from the full
+signed address. Include the original page count, final page count, byte
+length of `B`, `SHA256(B)` and ordered commitment in the typed fields.
+Check that every position has the same address, chain ID, root and document
+signature. Recompute the root over the complete ordered page hashes.
+A successful integrity check leaves wallet ownership unconfirmed.
+
 For the record commitment, hash the UTF-8 domain
 `QRed final PDF ordered page records vN`, a zero byte, a four-byte
 big-endian count, and the ordered raw page signatures with SHA-256.
-Each signature has the same fixed width as the receipt signature.
+For revisions 1–6 each signature has the same fixed width as the receipt
+signature. For revision 7 use `N` = `7` and the ordered 67-byte vB records
+(shared signature followed by the two-byte one-based position).
 Changing QR transport chunks preserves those signed records.
 
 ## Verification and trust

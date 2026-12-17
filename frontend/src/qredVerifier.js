@@ -7,6 +7,9 @@ import { isExampleSeal } from "./verifier/testSigners.js";
  * This file keeps only seal parsing, signature verification, and the public API facade.
  */
 import { decodePageEvidence } from "./pageEvidence.js";
+import { matchesDocumentPath } from "./documentRoot.js";
+import { pageRecordBytes, walletKeyId, walletLeaf } from "./walletRecord.js";
+import { mlDsaRestriction } from "./mlDsa.js";
 import { ED25519, recoveryBytes } from "./signatureProfile.js";
 import * as verification from "#qred-verification";
 import * as issuance from "./localCrypto.js";
@@ -144,7 +147,7 @@ async function verifyPageEnvelope(provider, metadata, documentId, sealSheet, pub
   }
   const result = {
     ...(sealSheet && metadata.pdf ? { seal_sheet: true } : {}),
-    document_id: documentId, record_id: `S-${encodeBase64Url(metadata.signature)}`, timestamp: metadata.timestamp, encoding: metadata.encoding,
+    document_id: documentId, record_id: `S-${encodeBase64Url(pageRecordBytes(metadata))}`, timestamp: metadata.timestamp, encoding: metadata.encoding,
     key_id: metadata.key_id, version: metadata.version, algorithm: metadata.algorithm, pdf: metadata.pdf,
     page_number: metadata.page_number, page_count: metadata.page_count, document_root: metadata.document_root,
     metadata_authenticated: false, signature_valid: false,
@@ -161,13 +164,32 @@ async function verifyPageEnvelope(provider, metadata, documentId, sealSheet, pub
     const evidence = metadata.page_evidence ? decodePageEvidence(body) : null;
     if (evidence) result.evidence = evidence;
     result.content = evidence ? evidence.text : strictUtf8.decode(body);
-    result.page_hash = metadata.pdf ? bytesToHex(await provider.sha256(body)) : null;
+    result.page_hash = metadata.version === "B"
+      ? await walletLeaf(body, metadata.page_number, metadata.page_evidence, provider.sha256)
+      : metadata.pdf ? bytesToHex(await provider.sha256(body)) : null;
     result.document_root ??= result.page_hash;
   }
   const decodingError = error => ({ status: "ERROR", document_id: documentId, error_message: error instanceof LocalCryptoUnavailable
     ? error.message : `Seal decoding failed: ${error.message}` });
   if (!recovery) {
     try { await readBody(metadata.data); } catch (error) { return decodingError(error); }
+  }
+  if (metadata.version === "B") {
+    if (mlDsaRestriction) return { ...result, status: "ERROR", error_message: "Ethereum verification is unavailable in this build." };
+    try {
+      const { wallet_address, chain_id, wallet_proof } = metadata;
+      const { verifyWalletSignature } = await import("./walletSignature.js");
+      if (await walletKeyId(wallet_address, provider.sha256) === metadata.key_id &&
+          await matchesDocumentPath(result.page_hash, result.page_number - 1, result.page_count, wallet_proof, result.document_root, provider.sha256) &&
+          verifyWalletSignature(metadata.signature, { ...result, wallet_address, chain_id })) {
+        return { ...result, status: "VALID", signature_valid: true, metadata_authenticated: true,
+          identity_authenticated: false, wallet_address, chain_id };
+      }
+    } catch (error) {
+      return { ...result, status: "ERROR", error_message: error instanceof LocalCryptoUnavailable
+        ? error.message : "Ethereum verification is unavailable." };
+    }
+    return { ...result, status: "INVALID", error_message: "Ethereum signature or page proof failed." };
   }
   const external = !publicKey && externalKey?.scope && externalKey.scope === lookupScope(result);
   if (metadata.version === "4") publicKey = (issuance.localEvaluation ? trustedAuthorities : authorities)[metadata.key_id];

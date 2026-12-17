@@ -1,3 +1,4 @@
+import { withWalletSigner } from "./ethereumWallet.js";
 import { documentMerkleRoot } from "./documentRoot.js";
 import { requireAccountSigning } from "./signingPolicy.js";
 import { createSignedRecord, DEFAULT_BOOTSTRAP_URL } from "./qredSealer.js";
@@ -36,7 +37,7 @@ export async function extractPdfText(file) {
 
 async function preparePageSealing(options) {
   const { privateKey, publicKey, issuerDid, bootstrapUrl, encodingStrategy, attested, pageScalingStrategy, pageLayouts, signal, onProgress } = options;
-  const version = attested ? "4" : localSealVersion(signingKeyAlgorithm(privateKey));
+  const version = options.wallet ? "B" : attested ? "4" : localSealVersion(signingKeyAlgorithm(privateKey));
   const { file, pageSizes } = options.prepared;
   const { compactSignature = true } = options;
   const plannedHeader = compactSignature && canPackSignatureHints(version)
@@ -46,10 +47,12 @@ async function preparePageSealing(options) {
     version, issuerDid, compactSignature, encodingStrategy, layouts, pageLayouts, signal, onProgress });
   if (plans.length !== layouts.length) throw new Error("Inconsistent PDF page count.");
   signal?.throwIfAborted();
-  const merkleRoot = await documentMerkleRoot(plans.map(page => page.body));
   const timestamp = new Date().toISOString();
+  const walletDocument = options.wallet && await options.wallet.signDocument(plans, timestamp);
+  const merkleRoot = walletDocument?.root ?? await documentMerkleRoot(plans.map(page => page.body));
   const contexts = plans.map((_, index) => ({
     pageNumber: index + 1, pageCount: plans.length, documentRoot: merkleRoot,
+    ...(walletDocument && { proof: walletDocument.proof(index), signature: walletDocument.signature }),
   }));
   const pages = plans.map((page, index) => ({
     content: page.body.slice(),
@@ -144,19 +147,19 @@ export async function prepareAccountPdfSeal({ file, bootstrapUrl = DEFAULT_BOOTS
   };
 }
 
-export async function sealPdfInBrowser({ file, privateKey, publicKey, issuerDid, attestPages, signFinalPdf, bootstrapUrl = DEFAULT_BOOTSTRAP_URL, encodingStrategy = "automatic", pageScalingStrategy = DEFAULT_PAGE_LAYOUT, pageLayouts: choices, preparationCache, signal, onProgress }) {
+export async function sealPdfInBrowser({ file, privateKey, publicKey, issuerDid, wallet, attestPages, signFinalPdf, bootstrapUrl = DEFAULT_BOOTSTRAP_URL, encodingStrategy = "automatic", pageScalingStrategy = DEFAULT_PAGE_LAYOUT, pageLayouts: choices, preparationCache, signal, onProgress }) {
   const pageLayouts = snapshotLayouts(choices);
+  if (wallet && (attestPages || privateKey || publicKey || issuerDid || signFinalPdf)) throw new Error("Choose only one PDF signing method.");
   if (attestPages) requireAccountSigning();
   if (attestPages && typeof signFinalPdf !== "function") throw new Error("Account sealing requires final PDF attestation");
   await sealingCheckpoint({ signal, onProgress }, "preparing");
   const prepared = await flattenPdfForSealing(file);
-  const plan = await preparePageSealing({
-    prepared, source: file, privateKey, publicKey, issuerDid, bootstrapUrl, encodingStrategy, attested: Boolean(attestPages),
-    pageScalingStrategy, pageLayouts, preparationCache, signal, onProgress,
-  });
-  const attestations = attestPages ? await attestPages(plan.pages) : null;
   const progress = { signal, onProgress };
-  async function finish(signer) {
+  const prepare = walletSigner => preparePageSealing({
+    prepared, source: file, privateKey, publicKey, issuerDid, bootstrapUrl, encodingStrategy, attested: Boolean(attestPages),
+    wallet: walletSigner, pageScalingStrategy, pageLayouts, preparationCache, signal, onProgress,
+  });
+  async function finish(plan, signer, attestations) {
     const { results: pageSealResults, plans, signingPublicKey, verifiedPages } = await plan.complete({ attestations, signer, progress });
     return finishPdfSeal({
       file, prepared, pageSealResults, plans, pageScalingStrategy, pageLayouts,
@@ -164,5 +167,10 @@ export async function sealPdfInBrowser({ file, privateKey, publicKey, issuerDid,
     });
   }
   signal?.throwIfAborted();
-  return attestPages ? finish() : withLocalSigner({ privateKey, publicKey: publicKey || undefined }, finish);
+  if (wallet) {
+    return withWalletSigner(wallet, progress, async signer => finish(await prepare(signer), signer));
+  }
+  const plan = await prepare();
+  if (attestPages) return finish(plan, undefined, await attestPages(plan.pages));
+  return withLocalSigner({ privateKey, publicKey: publicKey || undefined }, signer => finish(plan, signer));
 }

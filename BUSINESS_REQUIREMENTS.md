@@ -16,6 +16,7 @@ signed evidence and compare it with the document as separate tasks.
 - Generate and sign a machine-readable software bill of materials (SBOM) with every offline release. Bind it to the source revision and the verifier archive.
 - Support offline sealing with a local key and offline checking once resources and trust keys are available. Cache public verification resources automatically on service worker installation and updates. Both verifiers must reopen offline while those files remain cached. Reloading clears the review.
 - Before each [external key lookup](docs/EXTERNAL_KEYS.md), show the identifier and destination, explain what the request reveals and get consent. Keep local checking available. Never send seals, signatures, key files, page images or text to a key service.
+- Let users select wallet signing before opening a file to prevent account preparation. Request access only on connection. Disclose the public address, network and fingerprints shared with the wallet. Keep PDF bytes, file names and recognized text out of signing requests.
 - Discard lookup responses when the check ends. Saving a verified public key requires separate approval.
 
 [Processing rules](docs/BUSINESS_RULES.md)
@@ -44,6 +45,20 @@ Authenticate complete records with an independently trusted issuer key or a
 bundled account authority. Never report complete authentication if evidence is
 missing, conflicting, invalid or untrusted. Neither key IDs nor provider profiles
 establish legal identity or organizational authority.
+
+#### Ethereum wallet seals
+
+In the ordinary build, support MetaMask and compatible browser wallets with
+a regular Ethereum signing account. Request one typed signature on the
+document root and one on the finished PDF per successful attempt. Stop on
+rejection, cancellation, account or chain changes, or a mismatched signature.
+Never request a transaction or a private key.
+
+Both verifiers must independently check page membership, the signed position
+and count and the full recovered address offline. Display the address and
+chain ID separately from identity or issuer recognition. A valid signature
+proves control of that address at signing. Require independent confirmation
+of the signer. Do not infer chain state or smart contract authority.
 
 #### Local seals and key lookup
 
@@ -276,7 +291,8 @@ cannot establish issuer authority, individual status or whole-page authenticity.
 
 Require a [final-file receipt](docs/FINAL_PDF_RECEIPTS.md) for every new output
 or fail issuance. Exact success requires authenticated finished bytes and
-complete ordered records under the same trusted key. Show signer information
+complete ordered records under the same trusted key or verified wallet address
+and chain ID. Keep wallet ownership unconfirmed. Show signer information
 directly without OCR or review. Missing or invalid proof prevents exact success.
 
 Revoke prior proof on replacement, cancellation or trust changes. A key change
