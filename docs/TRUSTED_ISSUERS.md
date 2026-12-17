@@ -125,6 +125,11 @@ checks the upstream release. Inspect proposed data and metadata in Git,
 review key changes and rerun the tests. The job stages only the data files
 for its source. A pending review holds further proposals for that source.
 If Actions cannot open a PR, the job summary links to the proposed branch.
+After resolving the failure, rerun the failed job. It reuses the branch only
+if its sole parent matches the run’s base and its entire tree matches the
+validated proposal. If either differs, inspect the comparison manually.
+Approve CI execution if prompted, then review the source and wait for all
+required checks before merging.
 A failed check leaves the deployed files unchanged. No signing key or
 credential data is required from the reader.
 
