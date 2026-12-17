@@ -35,8 +35,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: ".node-version"
-      - name: Check published mobile ID certificates against reviewed pins
-        run: node frontend/scripts/updateStateMdl.mjs --update --warn-page-timeout=US-IL
+      - name: Check automatic mobile ID sources and validate manual pins offline
+        run: node frontend/scripts/updateStateMdl.mjs --update
 
   refresh:
     if: github.ref == 'refs/heads/main'

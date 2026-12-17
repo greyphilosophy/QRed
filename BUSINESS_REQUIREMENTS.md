@@ -206,8 +206,9 @@ audit. For those deployments apply these rules.
 
 For [mobile license lists](docs/TRUSTED_ISSUERS.md#mdoc-authority-certificates),
 publish verification data. Show the source and inclusion check date offline,
-plus version and publication date when supplied. Automatically monitor
-changes independently of scans and review before distribution.
+plus version and publication date when supplied. Monitor changes independently
+of scans and review before distribution. Use automatic checks where permitted.
+Keep Illinois publication checks manual and verify the cached certificate offline.
 
 Block disclosure for signer certificates on their authority’s authenticated
 [revocation list](docs/TRUSTED_ISSUERS.md#mobile-license-signer-revocations).

@@ -54,20 +54,24 @@ function mobileRoots() {
     });
   }
   const directSnapshot = digest(registryFile("state-mdl/authorities.json"));
-  const retrievedAt = directSnapshot === "c00880b5f6f77828c2a19b2192d4a2b3b4a35f8f1a73434145e1ab079b4bebc2"
-    ? "2026-12-16" : undefined;
+  const knownSnapshot = directSnapshot === "665168bd70e4bd4387eddf103a22375ace791d630e9e418acbe3510a0dec806c";
   for (const row of stateAuthorities) {
     const { issuer, issuerId, province, checkedAt, source, certificateUrl, sha256, archiveSha256, pemSha256 } = row;
     const existing = reviewed.get(sha256);
+    const retrievedAt = province === "US-MT" ? "2026-12-17" : "2026-12-16";
+    const downloadSha256 = archiveSha256 ?? pemSha256;
+    const comparison = downloadSha256
+      ? "Compare the published download and extracted DER with both pins."
+      : "Decode the published PEM and compare the complete DER certificate with the pin.";
     if (row.certificateRef) assert(existing?.identifier === issuerId && existing.province === province);
     else assert.equal(digest(Buffer.from(row.certificate, "base64")), sha256);
     reviewed.set(sha256, {
       kind: "mobile", basis: "direct", name: issuer, province, identifier: issuerId, use: "Mobile license · direct publication",
       publisher: issuer, source, publication: certificateUrl, checkedAt,
       ...(existing && { alsoListedBy: packageUrl }),
-      retrievedAt, snapshotSha256: directSnapshot,
-      sha256, fingerprintOf: "DER certificate", downloadSha256: archiveSha256 ?? pemSha256,
-      method: "Compare the published download and extracted DER with both pins. Check issuer ID, jurisdiction and chain.",
+      ...(knownSnapshot && { retrievedAt }), snapshotSha256: directSnapshot,
+      sha256, fingerprintOf: "DER certificate", ...(downloadSha256 && { downloadSha256 }),
+      method: (province === "US-IL" ? "Manual review only. " : "") + comparison + " Check issuer ID, jurisdiction and chain.",
     });
   }
   return [...reviewed.values()];

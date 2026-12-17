@@ -19,8 +19,14 @@ const releases = new Map([
   }],
   ["US-IL", {
     month: null, path: "/content/dam/departments/drivers/mobile-id/IACAroot.zip",
-    title: /IACA\s+certificate/i, pem: true,
+    manual: true, pem: true,
     sha256: illinoisRootPin, issuerId: "x509_aki:1mocVx1pknkRfkCcqMNw6rc7Kdo",
+  }],
+  ["US-MT", {
+    month: null, path: "/wp-content/uploads/mdl_certificate/MT-mDL-root-certificate.cer",
+    title: /MT\s+IACA\s+Certificate/i, archive: false,
+    sha256: "d0f9f9ac7ec847c245b5d7ba106c31dd727b31c8c5e658a153bde83af5c347cf",
+    issuerId: "x509_aki:I0-hpnnb-Y53pVjpRENxe7Xvdc8",
   }],
   ["US-OH", {
     month: null, path: "/bmvonline/home/Downloads/ohio_mdl_iaca_root_2024.zip",
@@ -80,11 +86,25 @@ function currentLink(page, { source, province, pemSha256 }) {
   return links.length === 1 ? links[0] : null;
 }
 
-export async function monitorSources(records, fetcher = fetch, { warnPageTimeout } = {}) {
+async function checkDownload(row, bytes) {
+  const filePin = row.archiveSha256 ?? row.pemSha256;
+  if (filePin) {
+    requireMatch(digest(bytes) === filePin, row.province + " download changed");
+    return;
+  }
+  const pem = /^-----BEGIN CERTIFICATE-----\r?\n([A-Za-z0-9+/=\r\n]+)\r?\n-----END CERTIFICATE-----(?:\r?\n)?$/.exec(strictUtf8.decode(bytes));
+  requireMatch(pem && pem[1].replace(/[\r\n]/g, "") === await stateCertificate(row), row.province + " download changed");
+}
+
+export async function reviewIllinoisArchive(records, bytes) {
+  await checkSnapshot(records);
+  await checkDownload(records.find(row => row.province === "US-IL"), bytes);
+}
+
+export async function monitorSources(records, fetcher = fetch) {
   await checkSnapshot(records);
   const timeouts = [];
-  const missedPages = [];
-  async function get(province, url, limit, failures) {
+  async function get(province, url, limit) {
     for (const deadline of [15_000, 20_000]) {
       const signal = AbortSignal.timeout(deadline);
       try {
@@ -102,33 +122,32 @@ export async function monitorSources(records, fetcher = fetch, { warnPageTimeout
         }
       }
     }
-    failures.push(province + " " + url);
+    timeouts.push(province + " " + url);
     return null;
   }
   for (const row of records) {
-    const { province, source, certificateUrl, archiveSha256, pemSha256 } = row;
-    const page = await get(province, source, 512 * 1024, province === warnPageTimeout ? missedPages : timeouts);
+    const { province, source, certificateUrl } = row;
+    if (releases.get(province).manual) continue;
+    const page = await get(province, source, 512 * 1024);
     if (page) requireMatch(currentLink(strictUtf8.decode(page), row) === certificateUrl, province + " publication changed");
-    const bytes = await get(province, certificateUrl, 64 * 1024, timeouts);
-    if (bytes) requireMatch(digest(bytes) === (archiveSha256 ?? pemSha256), province + " download changed");
+    const bytes = await get(province, certificateUrl, 64 * 1024);
+    if (bytes) await checkDownload(row, bytes);
   }
-  requireMatch(!timeouts.length, "timed out twice at " + [...timeouts, ...missedPages].join(", "));
-  return missedPages;
+  requireMatch(!timeouts.length, "timed out twice at " + timeouts.join(", "));
 }
 
 if (import.meta.main) {
-  const [mode = "--check", option] = process.argv.slice(2);
-  requireMatch(process.argv.length <= 4 && ["--check", "--update"].includes(mode)
-    && (option === undefined || (mode === "--update" && option === "--warn-page-timeout=US-IL")),
-    "expected --check or --update [--warn-page-timeout=US-IL]");
+  const [mode = "--check", file] = process.argv.slice(2);
+  requireMatch((["--check", "--update"].includes(mode) && file === undefined)
+    || (mode === "--review-illinois" && file && process.argv.length === 4),
+    "expected --check, --update or --review-illinois <local archive>");
   const records = parseJson(readFileSync(new URL("../src/registry/state-mdl/authorities.json", import.meta.url)));
   if (mode === "--update") {
-    const missed = await monitorSources(records, fetch, { warnPageTimeout: option?.split("=")[1] });
-    console.log("State mobile license certificate downloads verified");
-    for (const page of missed) {
-      console.warn("::warning::Publication check incomplete. Timed out twice at " + page
-        + ". The pinned download matched. Check the page manually for a replacement link.");
-    }
+    await monitorSources(records);
+    console.log("Automatic mobile ID sources verified. Illinois requires manual review.");
+  } else if (mode === "--review-illinois") {
+    await reviewIllinoisArchive(records, readFileSync(file));
+    console.log("Local Illinois archive matches the reviewed pin. Confirm the publication link manually.");
   } else {
     await checkSnapshot(records);
     console.log("State mobile license certificates verified offline");

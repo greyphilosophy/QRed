@@ -59,7 +59,7 @@ original retrieval time is unknown. A new build never resets either date.
 
 | Evidence | Reproduce the SHA-256 |
 | --- | --- |
-| Mobile license authority | Extract the indicated certificate from the publication. Run `openssl x509 -in root.pem -outform DER \| openssl dgst -sha256` or hash DER directly. Compare a ZIP or PEM download separately with `downloadSha256`. |
+| Mobile license authority | Extract the indicated certificate from the publication. Run `openssl x509 -in root.pem -outform DER \| openssl dgst -sha256` or hash DER directly. Where `downloadSha256` is supplied, also hash the exact downloaded file. |
 | Signer revocations | Hash the DER list, verify its signature with the identified authority and match its update window. The root and the list have separate hashes. |
 | SMART Health Card | Check the [snapshot signature](#smart-health-card-directory). For the exact issuer URL, hash compact UTF-8 JSON containing only `crv`, `kty`, `x`, `y` in that order. The base64url digest is the key ID. The record also gives hex. |
 | Government, research and bank directories | Locate the host in the referenced release. Hash UTF-8 `JSON.stringify([host, value])` without a newline. The value is the name for CISA or `[name, recordId]` for ROR and FDIC. Compare the original and reduced file digests separately. |
@@ -272,11 +272,14 @@ To reproduce the checks from the repository root, use the pinned Node version.
 [Colorado](https://dmv.colorado.gov/applewallet),
 [Georgia](https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id),
 [Illinois](https://www.ilsos.gov/departments/drivers/mobile-id/support.html),
+[Montana](https://mvdmt.gov/mobile-id/id-in-apple-wallet/),
 [Ohio](https://bmvonline.dps.ohio.gov/home/Certificate) and
 [Puerto Rico](https://www.idmovil.pr.gov/) publish mobile license roots.
 The [reviewed records](../frontend/src/registry/state-mdl/authorities.json)
-pin the source, available publication month, file and DER digests and key identifier.
-Colorado, Illinois, Ohio and Puerto Rico reference certificates in Universal Verify.
+pin the source, available publication month, certificate DER digest and key identifier.
+Colorado, Illinois, Montana, Ohio and Puerto Rico reference certificates in Universal Verify.
+Montana publishes a single PEM certificate. Compare its decoded DER bytes,
+allowing different PEM line wrapping. The other records also pin download bytes.
 QRed independently verifies each against its jurisdiction’s pin.
 Only the pinned Illinois root can carry a noncritical Extended Key Usage
 extension with the sole purpose of mDL document signing. This exception
@@ -291,22 +294,32 @@ jurisdiction, key and chain restrictions apply. A duplicate of the same
 certificate receives state attribution and counts once. Distinct matching
 roots leave the issuer unrecognized.
 
-`node frontend/scripts/updateStateMdl.mjs --update` compares the published
-links and download hashes with the reviewed records. A changed link or file
+`node frontend/scripts/updateStateMdl.mjs --update` checks all cached records
+offline, then compares the publication links and certificates for the
+automatically monitored sources. It skips both Illinois URLs. A changed link or file
 requires independent inspection of the certificate, key identifier, validity
 and scope before updating the pins. The job cannot install a replacement.
 
 The read-only state monitor also runs on same-repository pull requests
 that change this check, its workflow or the pinned records. Each timed-out URL
 gets one retry with a fresh deadline. The monitor checks the remaining URLs
-after a timeout and names any it could not reach. The command above requires
-all pages and downloads.
+after a timeout and names any it could not reach. A timeout, HTTP error,
+changed link or changed certificate fails the check. The monitor never
+advances a review date.
 
-GitHub's `--warn-page-timeout=US-IL` reports an incomplete publication check
-if the Illinois support page times out twice and all certificate downloads
-match. Check that page manually for a replacement link in this case. A changed
-link, HTTP error, unexpected digest, unavailable certificate or timeout on
-any other page still fails the job. The monitor never advances a review date.
+#### Manual Illinois review
+
+The [Illinois terms](https://www.ilsos.gov/privacypolicy.html) prohibit
+automated queries. Keep local certificate and chain checks enabled.
+
+1. Open the [Secretary of State support page](https://www.ilsos.gov/departments/drivers/mobile-id/support.html)
+   manually. Confirm the IACA link matches the reviewed record and download the ZIP.
+2. Run `node frontend/scripts/updateStateMdl.mjs --review-illinois /path/to/IACAroot.zip`
+   from the repository root. This reads the local file and checks the archive digest
+   and cached certificate pins offline. It does not install the file.
+3. If the link or file changes, review the issuer publication, archive, PEM,
+   DER, key identifier, certificate profile and dates before proposing new pins.
+   Retain the last reviewed copy until the replacement passes review.
 
 ### Mobile license signer revocations
 

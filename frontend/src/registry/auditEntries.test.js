@@ -40,9 +40,15 @@ it("accounts for every public root exactly once and separates evidence from actu
   for (const row of stateAuthorities) {
     expect(roots.find(root => root.sha256 === row.sha256)).toMatchObject({
       publication: row.certificateUrl, source: row.source, checkedAt: row.checkedAt,
-      downloadSha256: row.archiveSha256 ?? row.pemSha256,
+      ...(row.province === "US-MT" ? {} : { downloadSha256: row.archiveSha256 ?? row.pemSha256 }),
     });
   }
+  const montana = roots.find(row => row.province === "US-MT");
+  expect(montana).toMatchObject({ basis: "direct", retrievedAt: "2026-12-17", method: expect.stringMatching(/DER certificate/),
+    sha256: "d0f9f9ac7ec847c245b5d7ba106c31dd727b31c8c5e658a153bde83af5c347cf",
+    alsoListedBy: expect.stringContaining("universal-verify/trust-list") });
+  expect(montana).not.toHaveProperty("downloadSha256");
+  expect(roots.find(row => row.province === "US-IL").method).toContain("Manual review");
   expect(group("crl").map(row => [row.issuerSha256, row.sha256])).toEqual(
     signerLists.map(row => [row.issuerSha256, digest(Buffer.from(row.der, "base64"))]));
 });

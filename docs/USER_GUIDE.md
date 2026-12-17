@@ -498,13 +498,14 @@ or the current validity of a license.
 
 | Source | Selected US issuers in this release |
 | --- | --- |
-| Universal Verify | Arizona, Arkansas, California, Georgia, Hawaii, Montana, New Mexico, North Dakota, Oklahoma, Virginia, West Virginia |
-| Direct publications | Colorado, Georgia, Illinois, Ohio, Puerto Rico |
+| Universal Verify | Arizona, Arkansas, California, Georgia, Hawaii, New Mexico, North Dakota, Oklahoma, Virginia, West Virginia |
+| Direct publications | Colorado, Georgia, Illinois, Montana, Ohio, Puerto Rico |
 
 QRed counts a certificate once across sources. It uses [installed certificates](TRUSTED_ISSUERS.md#mdoc-authority-certificates)
 without contacting publishers or using AAMVA's Digital Trust Service.
 Check the source and available publication dates in the result.
-Coverage can vary by credential version.
+Coverage can vary by credential version. Illinois publication changes are
+reviewed manually. The cached certificate works offline between reviews.
 
 Under **About → Offline sources**, check **Offline issuer list for mobile licenses**
 and **Mobile license signer revocations**. A listed signer certificate blocks
