@@ -3,17 +3,36 @@
 export const ML_DSA_44 = "ML-DSA-44";
 export const ML_DSA_65 = "ML-DSA-65";
 export const ED25519 = "Ed25519";
+export const ECDSA_P256 = "ECDSA-P256";
 
 export const FALCON_MRM_1024 = "FALCON-MRM-1024";
-export const MRM_SIGNATURE_BYTES = 2479;
-export const MRM_RECOVERY_BYTES = 1633;
+export const FALCON_MRM_512 = "FALCON-MRM-512";
+
+const mrmProfiles = new Map([
+  [FALCON_MRM_1024, Object.freeze({ algorithm: FALCON_MRM_1024, bytes: 2479, recovery: 1633,
+    n: 1024, lambda: 38, gamma: 24, logn: 10, publicKey: 1793, secretKey: 2305, seed: 48 })],
+  [FALCON_MRM_512, Object.freeze({ algorithm: FALCON_MRM_512, bytes: 1251, recovery: 811,
+    n: 512, lambda: 19, gamma: 15, logn: 9, publicKey: 897, secretKey: 1281 })],
+]);
+export const mrmAlgorithms = Object.freeze([...mrmProfiles.keys()]);
+export const mrmProfile = algorithm => mrmProfiles.get(algorithm);
 
 const localProfiles = new Map([
   ["3", { algorithm: ED25519, bytes: 64 }],
   ["6", { algorithm: ML_DSA_65, bytes: 3309 }],
   ["7", { algorithm: ML_DSA_44, bytes: 2420 }],
-  ["8", { algorithm: FALCON_MRM_1024, bytes: MRM_SIGNATURE_BYTES }],
+  ["8", mrmProfile(FALCON_MRM_1024)],
+  ["9", mrmProfile(FALCON_MRM_512)],
+  ["A", { algorithm: ECDSA_P256, bytes: 64 }],
 ]);
+
+export function requiresSeparateKey(algorithm) {
+  return algorithm === ECDSA_P256 || mrmProfiles.has(algorithm);
+}
+
+export function recoveryBytes(version) {
+  return localProfiles.get(version)?.recovery ?? 0;
+}
 
 export function isLocalSealVersion(version) {
   return localProfiles.has(version);

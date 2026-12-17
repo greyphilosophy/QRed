@@ -56,11 +56,13 @@ QRed cannot check how an imported key was generated.
 | Algorithm | When to use it |
 | --- | --- |
 | Ed25519 (default) | Smallest seals. Supports GitHub and GitLab publication. |
+| ECDSA-P256 | Classical signing with a new key or an existing P-256 key. The same QR capacity as Ed25519. |
 | ML-DSA-44 | Compact post-quantum option. A short page may fit one code. |
 | ML-DSA-65 | Higher post-quantum security category. Always needs multiple codes. Use automatic placement or **Separate seal pages**. |
+| FALCON-MRM-512 (experimental) | Smaller seals and a lower security target. Recovers up to 811 bytes. One large QR can hold up to 2,492 encoded evidence bytes for a single-page record. |
 | FALCON-MRM-1024 (experimental) | Embeds up to 1,633 bytes in the signature. A single-page record can fit up to 2,086 encoded evidence bytes in one large QR code. |
 
-Use **FALCON-MRM-1024** only with a disposable key and a test PDF. Select it
+Use either **FALCON-MRM** option only with a disposable key and a test PDF. Select it
 under **Private key (offline)** → **New key algorithm**, then choose
 **Generate key pair**. Selecting an algorithm leaves an existing key in use
 until you generate or open another pair. Save the public key and share it
@@ -89,17 +91,38 @@ it can sign as you.
 
 1. Choose **Save public key**. Share only that file through a trusted channel.
    Keep older public keys for earlier seals.
-2. Optionally add a [public key identifier](#add-a-public-key-identifier).
+2. For Ed25519 and ML-DSA, optionally add a [public key identifier](#add-a-public-key-identifier).
 3. Choose **Seal and save PDF**. The same key signs the pages and the finished file.
 4. To check the result on this device, choose **Use public key to verify**.
    Then open the saved PDF under **Check document → File**.
 
 Use [QRed key files](COMPACT_SEALS_V3.md#local-key-files) up to 4 KiB.
-Keep ML-DSA and FALCON-MRM prefixes intact. Do not import SSH, PEM, hex or expanded private
-keys. Ask recipients to update older verifiers for ML-DSA or signed identifiers.
+Keep the prefixes intact. Ask recipients to update older verifiers for new
+algorithms, ML-DSA hint packing or signed identifiers.
 Even readers that support earlier ML-DSA seals need the update to read
 packed signatures. Existing keys and seals still work with the updated reader.
 See [QR capacity](COMPACT_SEALS_V3.md#multiple-qrs-for-one-page).
+
+#### Bring your own key
+
+Use a key dedicated to QRed. Keep production credentials, wallet keys and
+keys for other protocols separate. Pick **Private key (offline)** before
+opening a PDF. Use **Open private key file** and check **Signing with**
+before sealing. The file determines the algorithm. Recipients choose
+**Open issuer public key file** on either verifier. Confirm the public key
+through a trusted channel. No online key lookup is available for these options.
+
+| Algorithm | Signing file | Recipient file |
+| --- | --- | --- |
+| ECDSA-P256 | One unencrypted PKCS#8 PEM file headed `BEGIN PRIVATE KEY` | SPKI PEM headed `BEGIN PUBLIC KEY` |
+| FALCON-MRM-512 | Dedicated 1,281-byte binary Falcon-512 test key | 897-byte binary Falcon-512 public key |
+| FALCON-MRM-1024 | Dedicated 2,305-byte binary Falcon-1024 test key | 1,793-byte binary Falcon-1024 public key |
+
+Use `.pem` for P-256, or `.falcon`, `.bin` or `.key` for Falcon. Falcon
+private files can also use `.sk` and public files `.pk` or `.pub`. Encrypted
+keys, certificates and SSH files are unsupported. QRed saves imported keys
+in its own labeled text format. **Private exports are unencrypted.**
+These local algorithms are unavailable in restricted and validated-provider builds.
 
 #### Add a public key identifier
 

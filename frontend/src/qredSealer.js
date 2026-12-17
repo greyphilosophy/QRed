@@ -2,7 +2,7 @@ import { PageLayoutError } from "./pdf/pageLayoutError.js";
 import { planNativeLookup } from "./external/providers.js";
 import { MAX_PDF_SEALS, recordQrCount, SignatureBudgetExceeded } from "./sealBudget.js";
 import { decodePageEvidence } from "./pageEvidence.js";
-import { MRM_RECOVERY_BYTES, signatureAlgorithm } from "./signatureProfile.js";
+import { recoveryBytes, signatureAlgorithm } from "./signatureProfile.js";
 import { qredPayloadCapacity } from "./qredQr.js";
 import { encodedBodyCandidates, selectBodyEncoding } from "./sealCompression.js";
 import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
@@ -77,6 +77,7 @@ export async function createSignedRecord({
   if (attestation) requireAccountSigning();
   if (!attestation && !signer) throw new Error("Missing page attestation or local signer");
   const version = attestation ? "4" : signer.version;
+  const recovery = recoveryBytes(version);
   if (issuerDid !== undefined && (attestation || !planNativeLookup(issuerDid, signatureAlgorithm(version)))) {
     throw new Error("Invalid public key identifier");
   }
@@ -98,7 +99,7 @@ export async function createSignedRecord({
         !await verifyAsync(signature, attestationMessage(metadata, commitment), decodeFixedBase64(attestation.public_key, 32))) {
       throw new Error("QRed attestation does not match this page");
     }
-  } else if (version !== "8") {
+  } else if (!recovery) {
     signature = await signer.sign(sealSignatureMessage(metadata, textBytes));
   }
   const preferFour = Boolean(pageContext && preferFourQrPage);
@@ -107,18 +108,18 @@ export async function createSignedRecord({
     const chunks = await splitRecord(record, version, preferFour);
     return { chunks, recordBytes: record.length, qr_count: chunks.length, payload_bytes: chunks.reduce((sum, chunk) => sum + chunk.length, 0) };
   };
-  // v8 signs the selected encoding once. Entropy and signer errors propagate
+  // Message recovery signs the selected encoding once. Entropy and signer errors propagate
   // outside the optional compression fallback.
   const estimateMrm = body => {
-    const recordBytes = sealEnvelopeOverhead({ version, multiple: metadata.page_count > 1 }) + Math.max(body.length, MRM_RECOVERY_BYTES);
+    const recordBytes = sealEnvelopeOverhead({ version, multiple: metadata.page_count > 1 }) + Math.max(body.length, recovery);
     const count = chunkCount(recordBytes, version, preferFour);
     return { recordBytes, qr_count: count, payload_bytes: recordBytes + (count > 1 ? count * chunkHeaderBytes(version) : 0) };
   };
-  const { candidates, failures } = await encodedBodyCandidates(textBytes, encodingStrategy, version === "8" ? estimateMrm : measure);
+  const { candidates, failures } = await encodedBodyCandidates(textBytes, encodingStrategy, recovery ? estimateMrm : measure);
   const selected = selectBodyEncoding({ candidates, failures }, encodingStrategy);
-  if (version === "8") {
-    const prefix = selected.body.subarray(0, MRM_RECOVERY_BYTES);
-    const suffix = selected.body.subarray(MRM_RECOVERY_BYTES);
+  if (recovery) {
+    const prefix = selected.body.subarray(0, recovery);
+    const suffix = selected.body.subarray(recovery);
     signature = await signer.sign(sealSignatureMessage(metadata, suffix, selected.encoding), prefix);
     Object.assign(selected, await measure(suffix, selected.encoding));
   }
@@ -132,7 +133,7 @@ export async function createSignedRecord({
   }
   const plaintext = candidates.find(item => item.encoding === "plaintext");
   return {
-    ...metadata, ...(version === "8" ? { uncompressed_body_bytes: textBytes.length } : {}),
+    ...metadata, ...(recovery ? { uncompressed_body_bytes: textBytes.length } : {}),
     ...(evidence ? { evidence } : {}), bootstrap_url: (bootstrapUrl || DEFAULT_BOOTSTRAP_URL).split("#")[0],
     document_id: decodeTransport(selected.chunks[0]).document_id,
     payload_json: JSON.stringify({ ...metadata, signature: encodeBase64Url(signature), content: canonical }),

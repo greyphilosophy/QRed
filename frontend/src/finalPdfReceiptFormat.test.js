@@ -27,6 +27,8 @@ describe("final PDF receipt wire format", () => {
 
   it.each([
     { mode: 6, revision: 2, signatureBytes: 3309, receiptBytes: 3366, addedBytes: 4906 },
+    { mode: 8, revision: 4, signatureBytes: 2479, receiptBytes: 2536, addedBytes: 3705 },
+    { mode: 9, revision: 5, signatureBytes: 1251, receiptBytes: 1308, addedBytes: 1915 },
     { mode: 7, revision: 3, signatureBytes: 2420, receiptBytes: 2477, addedBytes: 3626 },
   ])("binds mode $mode receipt and page signatures to separate v$revision domains within the PDF limit", async ({
     mode, revision, signatureBytes, receiptBytes, addedBytes,

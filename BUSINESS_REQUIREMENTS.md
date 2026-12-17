@@ -53,11 +53,16 @@ recovery. Sign the finished PDF with the same key and algorithm. Both
 verifiers must use the [record version’s algorithm](docs/COMPACT_SEALS_V3.md)
 and matching independent public key.
 
-Offer FALCON-MRM-1024 only as an experimental local option in the ordinary
-build. Require a separate public key to recover the signed page. Withhold
+In the ordinary build, support dedicated local ECDSA P-256 signing keys
+from unencrypted PKCS#8 PEM files and public SPKI PEM files. Verify with
+SHA-256 and canonical low-S signatures. Keep these keys out of online lookup.
+
+Offer FALCON-MRM-512 and FALCON-MRM-1024 as experimental local options in
+the ordinary build. Allow dedicated binary Falcon signing and public keys.
+Require a separate public key to recover the signed page. Withhold
 page content until authentication succeeds. Keep experimental keys out of
 online discovery, validated-provider deployments and isolated evaluations.
-Use disposable keys and test documents. The format has no NIST approval.
+Use disposable keys and test documents. Neither message recovery format has NIST approval.
 
 Prefer browser Web Crypto for supported ML-DSA operations. Keep the same
 algorithm offline on older browsers. A deployment that requires a validated

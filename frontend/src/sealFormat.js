@@ -1,5 +1,5 @@
 import { sha256 as sha256Sync } from "@noble/hashes/sha2.js";
-import { ED25519, MRM_RECOVERY_BYTES, isLocalSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
+import { ED25519, recoveryBytes, requiresSeparateKey, isLocalSealVersion, signatureAlgorithm, signatureBytes } from "./signatureProfile.js";
 import { canPackSignatureHints, hasCompactHints, compactSignatureBytes, packSignatureHints, unpackSignatureHints } from "./signatureHintCodec.js";
 import { isSealIdentifier, MAX_ISSUER_DID_BYTES } from "./registry/identifiers.js";
 import { decodeIdentity, encodeIdentity } from "./identityCodec.js";
@@ -26,7 +26,7 @@ const metadataByteLength = (multiple, attested = false) => attested ? 15 + (mult
 
 function identifierLength(issuerDid, version) {
   if (issuerDid === undefined) return 0;
-  if (version === "8") throw new Error("Use the separate Falcon public key file");
+  if (requiresSeparateKey(signatureAlgorithm(version))) throw new Error("Use the separate public key file");
   if (!isSealIdentifier(issuerDid, version)) {
     throw new Error("Invalid public key identifier");
   }
@@ -37,7 +37,7 @@ function identifierLength(issuerDid, version) {
 export function sealEnvelopeOverhead({ attested = false, version = attested ? "4" : "3", multiple = false, identityBytes = 0, issuerDid, compactSignature = true } = {}) {
   return MAGIC_BYTES + metadataByteLength(multiple, version === "4") + wireSignatureBytes(version, compactSignature && canPackSignatureHints(version))
     + (version === "4" ? identityBytes : 0) + identifierLength(issuerDid, version)
-    - (version === "8" ? MRM_RECOVERY_BYTES : 0);
+    - recoveryBytes(version);
 }
 
 export const MAX_ENVELOPE_BYTES = MAX_COMPRESSED_BYTES + 1 + MAX_ISSUER_DID_BYTES + sealEnvelopeOverhead({ version: "6", multiple: true, compactSignature: false });
@@ -58,12 +58,12 @@ function encodedHeader(metadata, encoding) {
   return header;
 }
 
-// In v8, M2 binds the exact compression flags and the encoded suffix.
+// In message recovery formats, M2 binds the exact compression flags and the encoded suffix.
 // Earlier local formats bind the complete uncompressed body.
 export function sealSignatureMessage(metadata, content, encoding) {
   const version = metadata.version ?? "3";
   if (!isLocalSealVersion(version)) throw new Error("Unsupported local signature version");
-  const header = version === "8" ? encodedHeader(metadata, encoding) : encodeMetadata(metadata);
+  const header = recoveryBytes(version) ? encodedHeader(metadata, encoding) : encodeMetadata(metadata);
   return concatenate([utf8.encode(`QRed signed document v${version}\0`), header, signedContentBytes(content)]);
 }
 
@@ -116,7 +116,7 @@ export function encodeMetadata(metadata) {
 export function encodeEnvelope(metadata, signature, body, encoding, { compactSignature = true } = {}) {
   const version = metadata.version ?? "3";
   if (metadata.algorithm !== undefined && metadata.algorithm !== signatureAlgorithm(version)) throw new Error("Seal algorithm does not match its version");
-  if (signature.length !== signatureBytes(version) || (!body.length && version !== "8") ||
+  if (signature.length !== signatureBytes(version) || (!body.length && !recoveryBytes(version)) ||
       body.length > MAX_COMPRESSED_BYTES) throw new Error("Invalid seal record length");
   const header = encodedHeader(metadata, encoding);
   const magic = utf8.encode(`QRS${version}`);
@@ -144,7 +144,7 @@ export function decodeEnvelope(bytes) {
   const attested = version === "4";
   if (!version || bytes.length <= MAGIC_BYTES || bytes.length > MAX_ENVELOPE_BYTES) throw new Error("Invalid or truncated seal record");
   const flags = bytes[4];
-  const allowed = attested || version === "8" ? 31 : 31 | KEY_IDENTIFIER_FLAG | (hasCompactHints(version) ? COMPACT_HINTS_FLAG : 0);
+  const allowed = attested || requiresSeparateKey(signatureAlgorithm(version)) ? 31 : 31 | KEY_IDENTIFIER_FLAG | (hasCompactHints(version) ? COMPACT_HINTS_FLAG : 0);
   if ((flags & ~allowed) || ((flags & 9) === 9) || ((flags & 20) && !(flags & 2))) throw new Error("Unsupported seal flags");
   const multiple = Boolean(flags & 4);
   const compactSignature = Boolean(flags & COMPACT_HINTS_FLAG);
@@ -165,7 +165,7 @@ export function decodeEnvelope(bytes) {
     signatureOffset = decoded.offset;
   }
   const bodyOffset = signatureOffset + signatureLength;
-  if (bytes.length < bodyOffset || (bytes.length === bodyOffset && version !== "8")) throw new Error("Truncated seal record");
+  if (bytes.length < bodyOffset || (bytes.length === bodyOffset && !recoveryBytes(version))) throw new Error("Truncated seal record");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const milliseconds = attested ? view.getUint32(5) * 65536 + view.getUint16(9)
     : Number(view.getBigUint64(5));
@@ -177,7 +177,7 @@ export function decodeEnvelope(bytes) {
   if ((multiple && pageCount < 2) || pageNumber > pageCount) throw new Error("Invalid PDF page position/count");
   const encoding = flags & 8 ? "zlib" : flags & 1 ? "gzip" : "plaintext";
   const data = bytes.slice(bodyOffset);
-  const bodyLimit = data.length + (version === "8" && data.length ? MRM_RECOVERY_BYTES : 0);
+  const bodyLimit = data.length + (data.length ? recoveryBytes(version) : 0);
   if (bodyLimit > (encoding === "plaintext" ? MAX_SEAL_TEXT_BYTES : MAX_COMPRESSED_BYTES)) throw new Error("Seal text exceeds the 8 MiB limit");
   return {
     version, algorithm: signatureAlgorithm(version), timestamp: new Date(milliseconds).toISOString(),
@@ -257,7 +257,7 @@ export function sealSheetString(seal) {
 }
 
 export function isSealFragment(fragment) {
-  return /^QRED[345678]:/.test(fragment);
+  return /^QRED[3456789A]:/.test(fragment);
 }
 
 export function qrPayloadBytes(value) {

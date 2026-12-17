@@ -1,5 +1,5 @@
 import { encodePageEvidence, encodeVisualReference, PageEvidenceSizeError } from "../pageEvidence.js";
-import { MRM_RECOVERY_BYTES, signatureAlgorithm } from "../signatureProfile.js";
+import { recoveryBytes, signatureAlgorithm } from "../signatureProfile.js";
 import { encodedBodyCandidates, selectBodyEncoding } from "../sealCompression.js";
 import { chunkHeaderBytes, MAX_CHUNKS, utf8 } from "../sealFormat.js";
 import { evidenceBodyBudget, recordBudget, recordQrCount } from "../sealBudget.js";
@@ -27,7 +27,8 @@ function readableFooterCapacity(page, count, version, maximumHeader) {
   const maxVersion = Math.min(40, Math.floor((layout.qrSize / MIN_FOOTER_MODULE_POINTS - 25) / 4));
   if (maxVersion < 1) return 0;
   const payload = qredPayloadCapacity(maxVersion);
-  if (version === "8" && printed === 1 && payload < maximumHeader + MRM_RECOVERY_BYTES) return 0;
+  const recovery = recoveryBytes(version);
+  if (recovery && printed === 1 && payload < maximumHeader + recovery) return 0;
   return printed === 1 ? payload : printed * (payload - chunkHeaderBytes(version));
 }
 

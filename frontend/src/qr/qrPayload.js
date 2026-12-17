@@ -1,3 +1,4 @@
+import { recoveryBytes } from "../signatureProfile.js";
 import { MAX_HEALTH_CARD_CHUNKS } from "../shc/limits.js";
 import { Inflate } from "pako/lib/inflate.js";
 import { decodeTransport, isSealFragment, MAX_SEAL_TEXT_BYTES, qrPayloadBytes, qrPayloadText, strictUtf8 } from "../sealFormat.js";
@@ -62,8 +63,8 @@ export function extractQrBytePayload(data, version) {
 
 function validateScannedPayload(bytes) {
   const record = decodeTransport(bytes);
-  // In v8 only a suffix is visible until public-key verification recovers M1.
-  if (record.multipart || record.version === "8") return;
+  // With message recovery only a suffix is visible until public-key verification recovers M1.
+  if (record.multipart || recoveryBytes(record.version)) return;
   const data = record.data;
   if (record.encoding === "plaintext") {
     if (data.length > MAX_SEAL_TEXT_BYTES) throw new Error("Seal text exceeds the text limit");

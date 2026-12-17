@@ -6,6 +6,7 @@ import { PDFDocument } from "pdf-lib";
 import { decodeFixedBase64, encodeIdentity } from "../attestation.js";
 import { bytesEqual, bytesToHex, encodeBase64Url, sha256 } from "../sealFormat.js";
 import { withLocalSigner, verifySignature } from "../signingKeys.js";
+import { recoveryBytes } from "../signatureProfile.js";
 import { mlDsaRestriction } from "../mlDsa.js";
 import { requireAccountSigning } from "../signingPolicy.js";
 import { LocalCryptoUnavailable } from "../localCryptoError.js";
@@ -13,7 +14,7 @@ import { computeKeyId } from "../sealSignature.js";
 import trustedAuthorities from "../trustedAuthorities.json";
 import {
   encodeFinalPdfReceipt, finalPdfReceiptHeader, finalPdfReceiptMessage,
-  finalPdfRecordRoot, finalPdfReceiptProfile, MAX_FINAL_PDF_BYTES,
+  finalPdfRecordRoot, finalPdfReceiptProfile, receiptSealVersion, receiptSigningMode, MAX_FINAL_PDF_BYTES,
 } from "../finalPdfReceiptFormat.js";
 
 const candidateStates = new WeakMap();
@@ -56,7 +57,7 @@ function authenticatedPages(pages, mode, keyId, count) {
   const identity = mode === 4 ? encodeBase64Url(encodeIdentity(first?.identity)) : null;
   for (const [index, page] of pages.entries()) {
     if (page.status !== "VALID" || page.signature_valid !== true || page.metadata_authenticated !== true ||
-        page.version !== String(mode) || page.pdf !== true || page.key_id !== keyId ||
+        page.version !== receiptSealVersion(mode) || page.pdf !== true || page.key_id !== keyId ||
         page.page_number !== index + 1 || page.page_count !== count || page.issuer_did !== first.issuer_did ||
         typeof page.document_root !== "string" || !/^[0-9a-f]{32}(?:[0-9a-f]{32})?$/u.test(page.document_root) ||
         mode !== 4 && page.document_root.length !== 64 ||
@@ -88,7 +89,8 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
   const fail = (status, reason) => Object.freeze({ status, reason, receiptPresent: true, fallbackFile: state.fallbackFile });
   const { fields, baseFile } = state;
   if (restricted && fields.mode !== 3 && fields.mode !== 4) return fail("unsupported", "Only Ed25519 receipts are available in this session.");
-  if (mlDsaRestriction && fields.mode === 8) return fail("unsupported", "Experimental Falcon receipts are unavailable in this build.");
+  if (mlDsaRestriction && fields.mode === 10) return fail("unsupported", "Local P-256 receipts are unavailable in this build.");
+  if (mlDsaRestriction && recoveryBytes(receiptSealVersion(fields.mode))) return fail("unsupported", "Experimental Falcon receipts are unavailable in this build.");
   if (mlDsaRestriction && (fields.mode === 6 || fields.mode === 7)) return fail("unsupported", mlDsaRestriction);
   const trustedKey = fields.mode === 4 ? (restricted ? trustedAuthorities : authorities)?.[fields.keyId] : publicKey;
   if (!trustedKey) return fail("untrusted", "No trusted key is available for this final PDF receipt");
@@ -109,14 +111,14 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
     const base = new Uint8Array(await baseFile.arrayBuffer());
     const digest = await verification.sha256(base);
     const message = finalPdfReceiptMessage(fields.header, digest);
-    if (!await verifySignature(fields.signature, message, trustedKey, String(fields.mode), { zip215: false }, verification.verifyAsync)) {
+    if (!await verifySignature(fields.signature, message, trustedKey, receiptSealVersion(fields.mode), { zip215: false }, verification.verifyAsync)) {
       return fail("invalid", "The final PDF signature does not verify");
     }
     signal?.throwIfAborted();
     if (!bytesEqual(await finalPdfRecordRoot(pages.signatures, fields.mode, verification.sha256), fields.recordRoot)) {
       return fail("invalid", "The authenticated page records do not match this PDF receipt");
     }
-    if (fields.mode === 3 || fields.mode === 4 || fields.mode === 8) {
+    if (fields.mode === 3 || fields.mode === 4 || fields.mode === 10 || recoveryBytes(receiptSealVersion(fields.mode))) {
       const hashes = suppliedPages.map(page => page.page_hash);
       const length = fields.mode === 4 && hashes.length > 1 ? 32 : 64;
       if (hashes.some(hash => typeof hash !== "string" || !/^[0-9a-f]{64}$/u.test(hash)) ||
@@ -141,7 +143,7 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
 export async function attachFinalPdfReceipt(input, { privateKey, publicKey, signer, verifiedPages, signFinalPdf, signal } = {}) {
   signal?.throwIfAborted();
   const source = byteInput(input);
-  const suppliedPages = snapshotPages(verifiedPages), mode = Number(suppliedPages?.[0]?.version);
+  const suppliedPages = snapshotPages(verifiedPages), mode = receiptSigningMode(suppliedPages?.[0]?.version);
   if (source.length + finalPdfReceiptProfile(mode).addedBytes > MAX_FINAL_PDF_BYTES) throw new Error("The finished PDF exceeds the 128 MiB exact-file limit");
   const base = Uint8Array.from(source);
   const inspected = inspectFinalPdfReceipt(base, { signal });
@@ -170,14 +172,14 @@ export async function attachFinalPdfReceipt(input, { privateKey, publicKey, sign
     signature = decodeFixedBase64(receipt.signature, 64);
   } else {
     const signReceipt = local => {
-      if (local.version !== String(mode)) throw new Error("The signing key does not match this PDF receipt mode");
+      if (local.version !== receiptSealVersion(mode)) throw new Error("The signing key does not match this PDF receipt mode");
       signal?.throwIfAborted();
       return local.sign(message);
     };
     signature = signer ? await signReceipt(signer) : await withLocalSigner({ privateKey, publicKey }, signReceipt);
   }
   signal?.throwIfAborted();
-  if (!await verifySignature(signature, message, publicKey, String(mode), { zip215: false })) {
+  if (!await verifySignature(signature, message, publicKey, receiptSealVersion(mode), { zip215: false })) {
     throw new Error("The final PDF attestation does not match the completed document");
   }
   signal?.throwIfAborted();

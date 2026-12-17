@@ -57,11 +57,13 @@ distribution notices only. See the [review and sources](../../docs/THIRD_PARTY_N
 # Experimental Falcon message recovery
 
 `@noble+post-quantum+0.8.0.patch` extends the pinned JavaScript implementation
-of padded Falcon-1024 with two methods used by [QRed v8](../../docs/COMPACT_SEALS_V3.md#experimental-falcon-mrm-1024).
+of padded Falcon-512 and Falcon-1024 for [QRed v8 and v9](../../docs/COMPACT_SEALS_V3.md#experimental-falcon-mrm-1024-and-falcon-mrm-512).
+The import path validates the public encoding or reconstructed private
+basis using the existing library checks.
 The standard signing path still computes its own hash point. The MRM path
-accepts one 1,024-coefficient target per attempt and returns both short
+accepts one target of 512 or 1,024 coefficients per attempt and returns both short
 polynomials. Sampler input uses the existing hedged coin generator with
-48 fresh bytes and a message of `0x7a` followed by the target as big-endian
+48 fresh bytes and a message of `0x79` (512) or `0x7a` (1024) followed by the target as big-endian
 16-bit words. Recovery uses the library's decoders, norm bound and NTT.
 
 This patch is specific to QRed and has no independent security review.

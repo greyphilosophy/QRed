@@ -7,7 +7,7 @@ import { isExampleSeal } from "./verifier/testSigners.js";
  * This file keeps only seal parsing, signature verification, and the public API facade.
  */
 import { decodePageEvidence } from "./pageEvidence.js";
-import { ED25519, MRM_RECOVERY_BYTES } from "./signatureProfile.js";
+import { ED25519, recoveryBytes } from "./signatureProfile.js";
 import * as verification from "#qred-verification";
 import * as issuance from "./localCrypto.js";
 import { LocalCryptoUnavailable } from "./localCryptoError.js";
@@ -57,7 +57,7 @@ export function qredTextFromScanResult(scanResult) {
 
 export function qredDisplayTextFromScannedPayload(payload) {
   const decoded = decodeSeal(payload);
-  if (decoded?.encoding === "plaintext" && decoded.version !== "8" && !decoded.multipart) {
+  if (decoded?.encoding === "plaintext" && !recoveryBytes(decoded.version) && !decoded.multipart) {
     try { return decoded.page_evidence ? decodePageEvidence(decoded.data).text : strictUtf8.decode(decoded.data); } catch { return payload || ""; }
   }
   return payload || "";
@@ -151,7 +151,7 @@ async function verifyPageEnvelope(provider, metadata, documentId, sealSheet, pub
     ...(metadata.issuer_did ? { issuer_did: metadata.issuer_did } : {}),
     ...(metadata.version === "4" ? { identity: metadata.identity, attestation: metadata.identity.provider, identity_authenticated: false } : {}),
   };
-  const recovery = metadata.version === "8";
+  const recovery = recoveryBytes(metadata.version);
   let body;
   async function readBody(data) {
     const limit = budget?.remaining ?? MAX_SEAL_TEXT_BYTES;
@@ -174,7 +174,7 @@ async function verifyPageEnvelope(provider, metadata, documentId, sealSheet, pub
   else if (external) publicKey = externalKey.publicKey;
   else if (demoKeyOnly && metadata.algorithm !== ED25519) publicKey = "";
   const missing = () => ({ ...result, status: "UNVERIFIED", error_message: recovery
-    ? "Open the issuer’s FALCON-MRM-1024 public key to recover and verify the page."
+    ? `Open the issuer’s ${metadata.algorithm} public key to recover and verify the page.`
     : "No trusted public key available for signature verification" });
   let isValid = false, remembered = false;
   try {
@@ -191,8 +191,8 @@ async function verifyPageEnvelope(provider, metadata, documentId, sealSheet, pub
     if (!keyMatches && defaultKey && reference) return missing();
     if (recovery && keyMatches) {
       const message = sealSignatureMessage(metadata, metadata.data, metadata.encoding);
-      const prefix = await recoverFalconPrefix(metadata.signature, message, publicKey);
-      if (prefix?.length && (!metadata.data.length || prefix.length === MRM_RECOVERY_BYTES)) {
+      const prefix = await recoverFalconPrefix(metadata.signature, message, publicKey, metadata.version);
+      if (prefix?.length && (!metadata.data.length || prefix.length === recovery)) {
         try { await readBody(concatenate([prefix, metadata.data])); }
         catch (error) { return decodingError(error); }
         isValid = true;

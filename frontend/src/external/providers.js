@@ -1,5 +1,5 @@
 import { decode as fromBase58 } from "base58-universal";
-import { ED25519, FALCON_MRM_1024 } from "../signatureProfile.js";
+import { ED25519, requiresSeparateKey } from "../signatureProfile.js";
 import { lookupHost } from "./keyTransport.js";
 import { isSealDid, isWebDid, signingAccount } from "../registry/identifiers.js";
 
@@ -44,7 +44,7 @@ export function planLookup(input) {
 }
 
 export function planNativeLookup(input, algorithm = ED25519) {
-  if (algorithm === FALCON_MRM_1024) return null;
+  if (requiresSeparateKey(algorithm)) return null;
   const account = algorithm === ED25519 && signingAccount(input);
   if (!account) return planLookup(input);
   const { provider, username } = account;

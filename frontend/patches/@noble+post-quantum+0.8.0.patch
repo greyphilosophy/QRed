@@ -67,18 +67,32 @@ diff --git a/node_modules/@noble/post-quantum/falcon.js b/node_modules/@noble/po
                      cleanBytes(s2);
                      sampler.destroy();
                      cleanCPoly(b00, b01, b10, b11);
-@@ -2511,6 +2531,32 @@
+@@ -2511,6 +2531,46 @@
          sign,
          verify,
      };
-+    // QRed v8 only. One preimage attempt per independently salted hash point.
-+    if (N === 1024 && opts.padded) res.mrm = Object.freeze({
++    // QRed v8/v9. One preimage attempt per independently salted hash point.
++    if (opts.padded) res.mrm = Object.freeze({
++        validateKey(bytes, secret) {
++            if (!secret) {
++                abytes(bytes, publicKeyCoder.bytesLen, 'publicKey');
++                publicKeyCoder.decode(bytes);
++                return;
++            }
++            abytes(bytes, secretKeyCoder.bytesLen, 'secretKey');
++            const [f, g, F] = secretKeyCoder.decode(bytes);
++            try {
++                cleanBytes(completePrivate(f, g, F));
++            } finally {
++                cleanBytes(f, g, F);
++            }
++        },
 +        sample(point, sk, entropy) {
 +            if (!(point instanceof Uint16Array) || point.length !== N || point.some(x => x >= 12289))
 +                throw new Error('invalid MRM hash point');
 +            abytes(entropy, 48, 'entropy');
 +            const input = new Uint8Array(1 + 2 * N);
-+            input[0] = 0x7a;
++            input[0] = 0x70 + logn;
 +            for (let i = 0; i < N; i++) {
 +                input[1 + 2*i] = point[i] >>> 8;
 +                input[2 + 2*i] = point[i] & 255;

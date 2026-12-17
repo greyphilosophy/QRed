@@ -1,10 +1,11 @@
-import { createPrivateKey, createPublicKey, generateKeyPairSync } from "node:crypto";
+import { createPrivateKey, createPublicKey, generateKeyPairSync, verify as verifyNode } from "node:crypto";
+import { p256 } from "@noble/curves/nist.js";
 import { Buffer } from "node:buffer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeSigningKey, deriveSigningPublicKey, generateSigningKeyPair, readSigningKeyFile, readVerificationKeyFile, validateSigningKeyPair, withLocalSigner } from "./signingKeys.js";
 import { createQRedSeals } from "./qredSealer.js";
 import { verifyQRedSeals } from "./qredVerifier.js";
-import { qrPayloadBytes, sealString } from "./sealFormat.js";
+import { qrPayloadBytes, sealString, decodeTransport } from "./sealFormat.js";
 
 const privateKey = "txzqca0BtMpjGTzQWh_FnBgQyiGjuf1mdhBMzCutAes=";
 const publicKey = "eC4VZfi1rwwnKF-m5H0wg5kJ9OGeNhPddtr2yQI5i0Q=";
@@ -68,6 +69,81 @@ it.each(["Ed25519", "ML-DSA-44", "ML-DSA-65"])("retires the %s signing operation
   await expect(sign(new Uint8Array([1]))).rejects.toThrow(/Signing has finished/);
 });
 
+describe("P-256 signing keys", () => {
+  const pem = (pair, kind, extra) => new File([pair[kind + "Key"].export({
+    type: kind === "private" ? "pkcs8" : "spki", format: "pem", ...extra,
+  })], "local.pem");
+
+  it("uses an external PKCS#8 pair and produces independently verifiable canonical signatures", async () => {
+    const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const priv = pem(pair, "private"), pub = pem(pair, "public");
+    const privateKey = await readSigningKeyFile(priv, "private");
+    const { publicKey, derivedFromPrivateKey } = await readVerificationKeyFile(pub);
+    await expect(readSigningKeyFile(new File([priv], "issuer.key"), "private")).resolves.toBe(privateKey);
+    await expect(readSigningKeyFile(new File([pub], "issuer.pub"), "public")).resolves.toBe(publicKey);
+    expect(derivedFromPrivateKey).toBe(false);
+    expect(await deriveSigningPublicKey(privateKey)).toBe(publicKey);
+    const keys = { publicKey, privateKey };
+    const content = "Sample P-256 invoice";
+    const { seals } = await createQRedSeals({ ...keys, content, encodingStrategy: "plaintext" });
+    expect(seals[0]).toContain("#QREDA:");
+    const bytes = qrPayloadBytes(seals[0]);
+    const { signature } = decodeTransport(bytes);
+    const msg = Buffer.concat([Buffer.from("QRed signed document vA\0"), bytes.slice(4, 21), Buffer.from(content)]);
+    const opt = { key: pair.publicKey, dsaEncoding: "ieee-p1363" };
+    expect(verifyNode("sha256", msg, opt, signature)).toBe(true);
+    expect(await verifyQRedSeals(seals, publicKey)).toMatchObject({ status: "VALID", algorithm: "ECDSA-P256", content });
+    const { r, s } = p256.Signature.fromBytes(signature);
+    const alternate = new p256.Signature(r, p256.Point.Fn.ORDER - s);
+    expect(alternate.hasHighS()).toBe(true);
+    expect(verifyNode("sha256", msg, opt, alternate.toBytes())).toBe(true);
+    bytes.set(alternate.toBytes(), 21);
+    expect((await verifyQRedSeals([sealString(bytes)], publicKey)).status).toBe("INVALID");
+    const other = await generateSigningKeyPair("ECDSA-P256");
+    expect((await verifyQRedSeals(seals, other.publicKey)).status).toBe("INVALID");
+    await expect(validateSigningKeyPair({ privateKey, publicKey: other.publicKey })).rejects.toThrow(/does not match/);
+    await expect(createQRedSeals({ ...keys, content, issuerDid: "did:web:example.org" })).rejects.toThrow(/identifier/);
+    await expect(readVerificationKeyFile(priv)).rejects.toThrow(/SPKI/);
+    await expect(readSigningKeyFile(pub, "private")).rejects.toThrow(/PKCS/);
+  });
+
+  it("rejects encrypted, multiple, mislabeled, off-curve and non-P-256 key files", async () => {
+    const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const other = generateKeyPairSync("ec", { namedCurve: "secp384r1" });
+    const encrypted = pem(pair, "private", { cipher: "aes-256-cbc", passphrase: "fictional" });
+    const pub = pem(pair, "public");
+    await expect(readSigningKeyFile(encrypted, "private")).rejects.toThrow(/unencrypted/);
+    await expect(readSigningKeyFile(pem(other, "private"), "private")).rejects.toThrow(/P-256/);
+    await expect(readVerificationKeyFile(pem(other, "public"))).rejects.toThrow(/P-256/);
+    await expect(readVerificationKeyFile(new File([pub, pub], "both.pem"))).rejects.toThrow(/SPKI/);
+    await expect(readVerificationKeyFile(new File([pub], "qred-ed25519-public-key.txt"))).rejects.toThrow(/algorithm/);
+    const invalidPoint = "QRed-ECDSA-P256-public:" + Buffer.concat([Buffer.of(4), Buffer.alloc(64)]).toString("base64url");
+    await expect(readVerificationKeyFile(new File([invalidPoint], "public.txt"))).rejects.toThrow(/P-256/);
+    const bad = pair.publicKey.export({ type: "spki", format: "der" });
+    bad.fill(0, bad.length - 64);
+    const invalid = "-----BEGIN PUBLIC KEY-----\n" + bad.toString("base64") + "\n-----END PUBLIC KEY-----";
+    await expect(readVerificationKeyFile(new File([invalid], "bad.pem"))).rejects.toThrow(/SPKI/);
+  });
+
+  it.each(["private", "public"])("rejects two DER objects hidden in one %s PEM block", async kind => {
+    const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const der = pair[kind + "Key"].export({ type: kind === "private" ? "pkcs8" : "spki", format: "der" });
+    const label = kind.toUpperCase() + " KEY";
+    const input = `-----BEGIN ${label}-----\n${Buffer.concat([der, der]).toString("base64")}\n-----END ${label}-----`;
+    await expect(readSigningKeyFile(new File([input], "two.pem"), kind)).rejects.toThrow(/P-256/);
+  });
+
+  it("preserves P-256 framing through single and multipart scans", async () => {
+    const keys = await generateSigningKeyPair("ECDSA-P256", new Uint8Array(32).fill(42));
+    for (const count of [2868, 2869]) {
+      const content = "X".repeat(count);
+      const { seals } = await createQRedSeals({ ...keys, content, encodingStrategy: "plaintext" });
+      expect(seals).toHaveLength(count === 2868 ? 1 : 2);
+      expect((await verifyQRedSeals(seals, keys.publicKey)).content).toEqual(content);
+    }
+  });
+});
+
 describe("saved key files", () => {
   it.each(["private", "public"])("opens saved %s keys and normalizes supported text encodings", async (kind) => {
     const key = kind === "private" ? privateKey : publicKey;
@@ -87,9 +163,13 @@ describe("saved key files", () => {
     }
   });
 
-  // A normal exported key is only 44 bytes including the newline. Reject
-  // accidental large selections before reading them into memory; the valid
-  // import cases above cover surrounding whitespace and a UTF-8 BOM.
+  it("does not treat a malformed binary Falcon file as a text Ed25519 key", async () => {
+    await expect(readSigningKeyFile(new File([privateKey], "issuer.sk"), "private")).rejects.toThrow(/Falcon/);
+    await expect(readVerificationKeyFile(new File([publicKey], "issuer.pk"))).rejects.toThrow(/Falcon/);
+    await expect(readSigningKeyFile(new File([privateKey], "issuer.pem"), "private")).rejects.toThrow(/P-256/);
+  });
+
+  // Reject large selections before reading them into memory.
   it("rejects oversized selections without reading them", async () => {
     const file = new File(["x".repeat(4097)], "document.txt");
     const read = vi.spyOn(file, "text");
