@@ -181,6 +181,21 @@ test("standalone Vite scripts use the supported runner rather than a removed tra
   assert.match(read(".github/workflows/ci.yml"), /node scripts\/runViteScript\.mjs scripts\/prepareWatermarkPrintPack\.mjs/);
 });
 
+test("every offline registry job installs the locked runtime dependencies before loading crypto", () => {
+  // byteCodec imports the local crypto provider even when an updater only decodes text.
+  const workflow = read(".github/workflows/mobile-trust.yml");
+  const jobs = workflow.split(/^  (?:states|refresh):$/m).slice(1);
+  assert.equal(jobs.length, 2);
+  for (const job of jobs) {
+    const steps = job.split(/^      - /m);
+    const install = steps.findIndex(step => step.includes("run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund"));
+    const update = steps.findIndex(step => step.includes("node frontend/scripts/update"));
+    assert.ok(install > 0 && install < update, "Registry update needs a clean install");
+    assert.match(steps[install], /working-directory: frontend/);
+    assert.doesNotMatch(steps[install], /if:/);
+  }
+});
+
 test("offline updates propose only that source’s data and leave deployed pins and pending reviews intact", t => {
   const cwd = mkdtempSync(join(tmpdir(), "qred-registry-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));

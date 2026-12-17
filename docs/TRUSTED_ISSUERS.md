@@ -109,14 +109,17 @@ See [account setup](ACCOUNT_ATTESTATION.md) for Worker configuration.
 
 ## Public directories in the verifier release
 
-[GitHub Actions](../.github/workflows/mobile-trust.yml) checks each source
-independently at 14:37 UTC daily, on demand and when the updater changes.
+[GitHub Actions](../.github/workflows/mobile-trust.yml) checks automatic sources
+at 14:37 UTC daily, on demand and when the updater changes. Illinois requires
+[manual review](#manual-illinois-review).
 The checks use fixed public sources. None runs in response to a scan.
 The browser uses the compiled data and never installs keys from the public
 audit links. A new app release updates those copies. Devices with cached
 copies continue using their installed data and dates.
 
-Run the commands below from the repository root using the pinned Node version.
+Use the pinned Node version. For a clean checkout, install the locked dependencies
+with `npm ci --omit=dev --ignore-scripts --no-audit --no-fund` in `frontend` for
+these registry checks. Run the commands below from the repository root.
 `--check` validates local input without a network connection. `--update`
 checks the upstream release. Inspect proposed data and metadata in Git,
 review key changes and rerun the tests. The job stages only the data files
