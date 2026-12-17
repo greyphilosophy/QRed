@@ -4,7 +4,7 @@ import { decompressBytes, encodedBodyCandidates, selectBodyEncoding } from "./se
 
 // Each signed page record in the outer transport keeps
 // its original signature, page evidence, identity and document membership.
-// Normalize bodies before compression so repeated words across pages can share
+// Normalize pre-v8 bodies before compression so repeated words across pages can share
 // one dictionary instead of recompressing independent compressed streams.
 const encodings = ["plaintext", "zlib", "gzip"];
 const capacity = MAX_QR_PAYLOAD_BYTES - CHUNK_HEADER_BYTES;
@@ -49,11 +49,17 @@ export async function createDocumentBundle(records) {
   const pages = [], parts = [], header = new Uint8Array(2);
   new DataView(header.buffer).setUint16(0, records.length);
   parts.push(header);
-  let length = header.length;
-  for (const { seals } of records) {
+  let length = header.length, expanded = 0;
+  for (const { seals, uncompressed_body_bytes: bodyBytes } of records) {
     const metadata = await pageEnvelope(seals);
-    const body = metadata.encoding === "plaintext" ? metadata.data : await decompressBytes([metadata.data], metadata.encoding);
-    const envelope = encodeEnvelope(metadata, metadata.signature, body, "plaintext");
+    const recovery = metadata.version === "8";
+    if (recovery) {
+      if (!Number.isSafeInteger(bodyBytes) || bodyBytes < 1 || (expanded += bodyBytes) > MAX_SEAL_TEXT_BYTES) {
+        throw new Error("Invalid or excessive recovered document size");
+      }
+    }
+    const body = recovery || metadata.encoding === "plaintext" ? metadata.data : await decompressBytes([metadata.data], metadata.encoding);
+    const envelope = encodeEnvelope(metadata, metadata.signature, body, recovery ? metadata.encoding : "plaintext");
     length += 4 + envelope.length;
     if (length > MAX_SEAL_TEXT_BYTES) throw new Error("Document seal data exceeds the 8 MiB bundle limit");
     const prefix = new Uint8Array(4);
@@ -63,7 +69,9 @@ export async function createDocumentBundle(records) {
   }
   checkMembership(pages);
   const plain = concatenate(parts);
-  const selected = selectBodyEncoding(await encodedBodyCandidates(plain));
+  // v8 preserves each signed compression choice and keeps the outer packet raw.
+  const selected = pages[0].version === "8" ? { encoding: "plaintext", body: plain }
+    : selectBodyEncoding(await encodedBodyCandidates(plain));
   const packet = concatenate([new Uint8Array([encodings.indexOf(selected.encoding)]), selected.body]);
   const digest = await sha256(packet), count = Math.ceil(packet.length / capacity);
   if (count > MAX_CHUNKS) throw new Error("Too many document seals");
@@ -95,7 +103,9 @@ export async function decodeDocumentBundle(packet, maxPages = 65535) {
     const size = view.getUint32(offset); offset += 4;
     if (!size || size > MAX_ENVELOPE_BYTES || size > bytes.length - offset) throw new Error("Invalid bundled page length");
     const metadata = decodeEnvelope(bytes.subarray(offset, offset + size)); offset += size;
-    if (metadata.encoding !== "plaintext") throw new Error("Nested compression in document bundle");
+    if (metadata.version === "8" ? encoding !== "plaintext" : metadata.encoding !== "plaintext") {
+      throw new Error("Nested compression in document bundle");
+    }
     pages.push(metadata);
   }
   if (offset !== bytes.length) throw new Error("Trailing data in document bundle");

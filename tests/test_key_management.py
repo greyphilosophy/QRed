@@ -125,8 +125,9 @@ class TestKeyGenerationImportAndSignatureVerification:
     @pytest.mark.parametrize("profile,version,receipt", [
         ("ML-DSA-44", "7", b"%QRED-FINAL-PDF-3 "),
         ("ML-DSA-65", "6", b"%QRED-FINAL-PDF-2 "),
-    ], ids=["ML-DSA-44", "ML-DSA-65"])
-    def test_ml_dsa_key_files_and_exact_pdf_offline(self, context, simple_pdf_path, tmp_path, profile, version, receipt):
+        ("FALCON-MRM-1024", "8", b"%QRED-FINAL-PDF-4 "),
+    ], ids=["ML-DSA-44", "ML-DSA-65", "FALCON-MRM-1024"])
+    def test_post_quantum_key_files_and_exact_pdf_offline(self, context, simple_pdf_path, tmp_path, profile, version, receipt):
         """Recover one or more seals from PDF pixels before supplying the trusted key."""
         guard = OfflineNetworkGuard(context)
         page = context.new_page()
@@ -135,6 +136,7 @@ class TestKeyGenerationImportAndSignatureVerification:
         # Count actual operations without retaining any keys, messages or signatures.
         native = page.evaluate("""name => {
             const calls = window.mlDsaCalls = {generateKey: 0, getPublicKey: 0, sign: 0, verify: 0};
+            if (name === "FALCON-MRM-1024") return false;
             const supported = Object.keys(calls).every(op => SubtleCrypto.supports?.(op, name));
             if (!supported) return false;
             for (const op of Object.keys(calls)) {
@@ -153,6 +155,9 @@ class TestKeyGenerationImportAndSignatureVerification:
         algorithm = page.get_by_label("New key algorithm", exact=True)
         expect(algorithm).to_have_value("Ed25519")
         algorithm.select_option(profile)
+        if profile == "FALCON-MRM-1024":
+            expect(page.locator("#signing-algorithm-help")).to_contain_text("Experimental message recovery")
+            expect(page.locator("#signing-issuer-did")).to_have_count(0)
         page.get_by_role("button", name="Generate key pair", exact=True).click()
         status = page.locator("#signing-key-status")
         expect(status).to_contain_text("Key pair generated.")
@@ -182,7 +187,7 @@ class TestKeyGenerationImportAndSignatureVerification:
         sealed, result = stamp_and_save(page, simple_pdf_path, tmp_path / "sealed.pdf")
         assert result["algorithm"] == profile
         assert result["version"] == version
-        if profile == "ML-DSA-44":
+        if profile in ("ML-DSA-44", "FALCON-MRM-1024"):
             assert len(result["seals"]) == 1
         else:
             assert len(result["seals"]) >= 2
@@ -198,15 +203,21 @@ class TestKeyGenerationImportAndSignatureVerification:
         wait_for_offline_resources(page, pdf=True)
         show_file_inputs(page)
         show_seal_details(page)
+        if profile == "FALCON-MRM-1024":
+            standalone = context.new_page()
+            standalone.goto(BASE_URL + "/verify.htm", wait_until="networkidle")
+            show_file_inputs(standalone)
         guard.block()
         page.get_by_label("Open PDF to verify", exact=True).set_input_files(sealed)
         proof = page.get_by_role("region", name="PDF file verification", exact=True)
         expect(proof).to_have_attribute("data-status", "untrusted", timeout=90000)
-        if profile == "ML-DSA-44":
+        if profile in ("ML-DSA-44", "FALCON-MRM-1024"):
             expect(page.get_by_text("Found 1 QRed seal across 1 of 1 PDF pages.", exact=True)).to_be_visible()
         expect(page.get_by_role("heading", name="UNVERIFIED", exact=True)).to_be_visible()
         key_picker = page.get_by_label("Open issuer public key file", exact=True)
         expect(key_picker).to_be_visible()
+        if profile == "FALCON-MRM-1024":
+            expect(page.locator(".verification-result pre")).to_have_count(0)
         page.evaluate("window.mlDsaCalls.verify = 0")
         key_picker.set_input_files(tmp_path / f"qred-{profile.lower()}-public-key.txt")
         expect(proof).to_have_attribute("data-status", "matched", timeout=30000)
@@ -215,6 +226,8 @@ class TestKeyGenerationImportAndSignatureVerification:
         signer = proof.get_by_role("region", name="Signer information")
         expect(signer).to_contain_text(result["key_id"])
         expect(signer).to_contain_text(profile)
+        if profile == "FALCON-MRM-1024":
+            expect(signer).to_contain_text("Experimental message recovery")
         expect(page.locator(".verification-result pre")).to_contain_text("Testing client-side sealing")
 
         # A previously matched PDF must lose that verdict when the recipient
@@ -222,6 +235,15 @@ class TestKeyGenerationImportAndSignatureVerification:
         key_picker.set_input_files({"name": "other.txt", "mimeType": "text/plain", "buffer": DEMO_PUBLIC_KEY.encode()})
         expect(proof).to_have_attribute("data-status", "untrusted")
         expect(page.get_by_role("heading", name="INVALID", exact=True)).to_be_visible()
+        if profile == "FALCON-MRM-1024":
+            expect(page.locator(".verification-result pre")).to_have_count(0)
+            standalone.get_by_label("Open PDF to verify", exact=True).set_input_files(sealed)
+            standalone_proof = standalone.get_by_role("region", name="PDF file verification", exact=True)
+            expect(standalone_proof).to_have_attribute("data-status", "untrusted", timeout=90000)
+            standalone.get_by_label("Open issuer public key file", exact=True).set_input_files(
+                tmp_path / "qred-falcon-mrm-1024-public-key.txt")
+            expect(standalone_proof).to_have_attribute("data-status", "matched", timeout=30000)
+            expect(standalone.locator("#resultContent")).to_contain_text("Testing client-side sealing")
         guard.assert_quiet()
 
     def test_extra_key_input_stays_local_and_never_replaces_browser_randomness(self, browser):

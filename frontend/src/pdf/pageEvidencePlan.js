@@ -1,5 +1,5 @@
 import { encodePageEvidence, encodeVisualReference, PageEvidenceSizeError } from "../pageEvidence.js";
-import { signatureAlgorithm } from "../signatureProfile.js";
+import { MRM_RECOVERY_BYTES, signatureAlgorithm } from "../signatureProfile.js";
 import { encodedBodyCandidates, selectBodyEncoding } from "../sealCompression.js";
 import { chunkHeaderBytes, MAX_CHUNKS, utf8 } from "../sealFormat.js";
 import { evidenceBodyBudget, recordBudget, recordQrCount } from "../sealBudget.js";
@@ -12,7 +12,7 @@ export async function encodedBodyLength(bytes, strategy = "automatic") {
   return selectBodyEncoding(await encodedBodyCandidates(bytes, strategy), strategy).payload_bytes;
 }
 
-function readableFooterCapacity(page, count, version) {
+function readableFooterCapacity(page, count, version, maximumHeader) {
   // Watermark-eligible multipart pages use four balanced carriers even if
   // the record could fit two or three transport chunks.
   const printed = page.hasPdfText && count > 1 ? Math.max(4, count) : count;
@@ -27,6 +27,7 @@ function readableFooterCapacity(page, count, version) {
   const maxVersion = Math.min(40, Math.floor((layout.qrSize / MIN_FOOTER_MODULE_POINTS - 25) / 4));
   if (maxVersion < 1) return 0;
   const payload = qredPayloadCapacity(maxVersion);
+  if (version === "8" && printed === 1 && payload < maximumHeader + MRM_RECOVERY_BYTES) return 0;
   return printed === 1 ? payload : printed * (payload - chunkHeaderBytes(version));
 }
 
@@ -84,7 +85,7 @@ export async function planPageEvidence(page, options = {}) {
     const originalLength = await encodedBodyLength(originalRequired, encodingStrategy);
     const count = recordQrCount(baseLength + minimumHeader, version);
     budget = Math.min(budget, evidenceBodyBudget(originalLength, options),
-      readableFooterCapacity(page, count, version) - maximumHeader);
+      readableFooterCapacity(page, count, version, maximumHeader) - maximumHeader);
     if (baseLength > budget) return withoutBaseline();
   }
   if (text && !budget) return { ...page, image: undefined, body: requiredBody, pageEvidence: chosen };

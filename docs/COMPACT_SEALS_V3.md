@@ -1,17 +1,18 @@
-# Compact local seals v3, v6 and v7
+# Compact local seals v3, v6, v7 and experimental v8
 
 The signing key determines the local record version. Ed25519 remains the
-default. Both post-quantum options use pure ML-DSA with an empty context.
+default. Both ML-DSA options use pure ML-DSA with an empty context.
 ML-DSA-44 targets security category 2 and ML-DSA-65 targets category 3.
 See [NIST FIPS 204](https://csrc.nist.gov/pubs/fips/204/final), Tables 1 and 2,
 for security categories and sizes.
 Signatures protect authenticity and integrity. The page contents remain readable.
 
-| Record | Algorithm | Raw public key | Standard signature | Chunk | Copyable prefix |
+| Record | Algorithm | Raw public key | Full signature | Chunk | Copyable prefix |
 | --- | --- | ---: | ---: | --- | --- |
 | `QRS3` | Ed25519 | 32 bytes | 64 bytes | `QRC3` | `QRED3:` |
 | `QRS6` | ML-DSA-65 | 1,952 bytes | 3,309 bytes | `QRC6` | `QRED6:` |
 | `QRS7` | ML-DSA-44 | 1,312 bytes | 2,420 bytes | `QRC7` | `QRED7:` |
+| `QRS8` | FALCON-MRM-1024 (experimental) | 1,793 bytes | 2,479 bytes | `QRC8` | `QRED8:` |
 
 A local seal carries the complete signature and an eight-byte key ID.
 The verifier needs the full matching public key separately and never retries
@@ -21,6 +22,59 @@ ownership. Local seals carry no freeform issuer name. Their timestamp comes from
 the signing device's clock and has no independent certification. [Account attestations](ACCOUNT_ATTESTATION.md)
 use their own v4 authority keys. The [issuer registry](TRUSTED_ISSUERS.md)
 uses separate keys and does not authorize local document signers.
+
+## Experimental FALCON-MRM-1024
+
+Use disposable keys and test documents only. This local v8 profile follows
+[the FALCON-MRM proposal](https://eprint.iacr.org/2026/420). It has no NIST
+approval, FIPS validation, independent security audit or guarantee of constant
+time in JavaScript. The Falcon parameter set alone cannot establish a security
+category for QRed. Document roots and PDF receipts still use SHA-256.
+Use a new key exclusively for this format. The ordinary build uses a
+[patched Falcon sampler](../frontend/patches/README.md#experimental-falcon-message-recovery)
+and requires a separately supplied or remembered public key. Validated-provider
+builds and isolated evaluations disable this option.
+
+The [implementation](../frontend/src/falconMrm.js) uses the following conventions.
+The header and hash domains follow
+[ForgedPQ.jl](https://github.com/OnionBryan/ForgedPQ.jl/blob/main/src/falcon/falcon_mrm.jl).
+QRed defines its own envelope. Cross-library interoperability is untested.
+
+1. Choose the encoding first. Let M1 be the first 1,633 bytes of the encoded
+   body, or all of it if shorter. Let M2 be the UTF-8 domain
+   `QRed signed document v8`, a zero byte, the exact 17 or 53 metadata bytes
+   from flags through the last field, and the remaining suffix. Compression
+   flags are authenticated. Only the suffix follows the signature on the wire.
+   This provides no confidentiality. Anyone with the public key can recover
+   M1 and the suffix can be read directly.
+2. Read M1 most significant bit first. Append a one bit and zeros to reach
+   13,067 bits. Convert eighty 163-bit blocks to twelve digits each in base
+   12,289, then one 27-bit block to two digits, least significant digit first.
+   Prepend 24 fresh uniform salt digits to obtain a vector X of length 986.
+3. Compute C1 = H1(X, M2) of length 38. Form the 1,024-digit Falcon target
+   C = C1 || (X + H2(C1) mod 12,289). Both hashes use SHAKE256 with the ASCII
+   prefix `ForgedPQ FALCON-MRM H1` or `ForgedPQ FALCON-MRM H2`, then the
+   vector packed as 14-bit big-endian digits with zero bits on the right
+   to complete a byte. Append M2 only for H1. For each output digit take
+   a big-endian 16-bit word, discard values ≥ 61,445 and reduce modulo 12,289.
+4. Sample a short Falcon pair for C. Encode `0x7a` followed by the compressed
+   s1 and s2, each zero-padded to 1,239 bytes. On a norm or length rejection
+   draw a fresh salt and fresh sampler randomness. Stop after 64 attempts.
+   Verify the recovered bytes before releasing a signature.
+5. Check the header, lengths, canonical Falcon encodings, zero padding and
+   squared norm ≤ 70,265,242. Reconstruct C = s1 + s2 · h modulo 12,289 and
+   x^1024 + 1. Recover X by subtracting H2(C1), then require H1(X, M2) = C1.
+   Reject out-of-range blocks or missing or misaligned padding. Require a
+   nonempty M1 for pages and exactly 1,633 bytes if the suffix is nonempty.
+   Join M1 and the suffix before bounded decompression and evidence parsing.
+   Withhold content when the key is missing or verification fails.
+   [PDF receipts](FINAL_PDF_RECEIPTS.md) use a separate domain and empty M1.
+
+Each new key uses 48 fresh browser random bytes. Optional movement affects
+only the first 32 bytes. Each attempt draws 64-byte buffers for the salt
+using the same rejection rule (at most eight buffers) and another 48 bytes
+for the hedged sampler. A randomness failure stops signing. No provider or
+algorithm fallback is allowed. Verification uses only public inputs.
 
 ## Browser ML-DSA providers
 
@@ -103,9 +157,9 @@ or public key, with optional padding. A separate [SSH public key export](USER_GU
 wraps the same 32 public bytes for publication. QRed uses the raw key
 bytes for its key ID and signature verification.
 
-For ML-DSA the exact prefix is followed immediately by canonical unpadded
+For ML-DSA and FALCON-MRM the exact prefix is followed immediately by canonical unpadded
 Base64URL. The private file contains the seed used to generate the key pair.
-Generate a new pair to change algorithms. All three use 32-byte seeds, so
+Generate a new pair to change algorithms. Ed25519 and both ML-DSA profiles use 32-byte seeds, so
 removing or changing a private key prefix can select a different algorithm.
 
 | Export | Prefix | Encoded material |
@@ -114,6 +168,8 @@ removing or changing a private key prefix can select a different algorithm.
 | `qred-ml-dsa-44-public-key.txt` | `QRed-ML-DSA-44-public:` | 1,312-byte public key |
 | `qred-ml-dsa-65-private-key.txt` | `QRed-ML-DSA-65-private:` | 32-byte seed |
 | `qred-ml-dsa-65-public-key.txt` | `QRed-ML-DSA-65-public:` | 1,952-byte public key |
+| `qred-falcon-mrm-1024-private-key.txt` | `QRed-FALCON-MRM-1024-private:` | 48-byte seed |
+| `qred-falcon-mrm-1024-public-key.txt` | `QRed-FALCON-MRM-1024-public:` | 1,793-byte public key |
 
 Keep private exports secret. A recognized QRed filename must agree with
 the algorithm and key type. When verifying, QRed derives the public key only
@@ -126,7 +182,7 @@ The seal payload is a binary record. Integers are unsigned, big endian.
 
 | Field | Bytes | Meaning |
 | --- | ---: | --- |
-| Magic/version | 4 | ASCII `QRS3`, `QRS6` or `QRS7` |
+| Magic/version | 4 | ASCII `QRS3`, `QRS6`, `QRS7` or `QRS8` |
 | Flags | 1 | Bits 0–6 select gzip, PDF, multipage PDF, zlib, binary page evidence, public key identifier and losslessly packed ML-DSA hints respectively. Bit 6 is valid only for v6/v7. Reject other bits and combined gzip and zlib |
 | Timestamp | 8 | Unix milliseconds; must be representable as a JavaScript date |
 | Key ID | 8 | First eight bytes of SHA-256 of the raw public key, excluding any text prefix |
@@ -135,8 +191,8 @@ The seal payload is a binary record. Integers are unsigned, big endian.
 | Document root, if multipage | 32 | Full SHA-256 Merkle root |
 | Identifier length, if bit 5 | 1 | Number of identifier bytes minus one |
 | Public key identifier, if bit 5 | 1–256 | ASCII DID including any method fragment, or a GitHub or GitLab identifier for v3 only |
-| Signature | 64, 3,309 or 2,420 (packed: 3,291 or 2,387) | Raw signature, or losslessly packed ML-DSA signature if bit 6 is set |
-| Content | Remaining | UTF-8 text or binary page evidence, optionally one complete zlib/gzip stream |
+| Signature | 64, 3,309, 2,420 or 2,479 (packed: 3,291 or 2,387) | Raw signature, or losslessly packed ML-DSA signature if bit 6 is set |
+| Content | Remaining | UTF-8 text or binary page evidence, optionally one complete zlib/gzip stream. For v8 only, the encoded suffix, possibly empty |
 
 Without an identifier, a text-only or single-page PDF record has 21 bytes of metadata
 and framing plus its signature before the content. Multipage context adds
@@ -147,13 +203,13 @@ labels are never prepended to the document content.
 
 Bit 5 (`0x20`) adds a length byte and a signed identifier immediately before
 the signature, adding up to 257 bytes per page. Reject the flag on account
-records (v4). A missing identifier leaves the original bytes unchanged.
+records (v4) and experimental v8. A missing identifier leaves the original bytes unchanged.
 
 Encode the exact ASCII spelling without whitespace, escaping or normalization.
 The entire identifier is at most 256 bytes. The field retains the internal
 name `issuer_did` for both kinds of identifier.
 
-All three local versions accept `did:<method>:<segment>[:<segment>…][#fragment]`.
+Versions 3, 6 and 7 accept `did:<method>:<segment>[:<segment>…][#fragment]`.
 Use one or more lowercase letters or digits for the method. Start each
 segment and any fragment with a letter or digit. Subsequent characters can
 be letters, digits, periods, underscores or hyphens. Limit the fragment
@@ -213,7 +269,7 @@ Key files and final PDF receipts keep their existing formats.
 
 ## Signed message
 
-Sign the concatenation of these bytes with the selected algorithm.
+For v3, v6 and v7, sign the concatenation of these bytes with the selected algorithm.
 
 1. The UTF-8 domain `QRed signed document v3` (Ed25519),
    `QRed signed document v6` (ML-DSA-65) or `QRed signed document v7`
@@ -224,7 +280,7 @@ Sign the concatenation of these bytes with the selected algorithm.
 3. The complete uncompressed content: canonical UTF-8 text, or the binary page
    body when bit 4 is set.
 
-The domain fixes the protocol version and algorithm. Compression and chunk
+For these three versions, the domain fixes the protocol version and algorithm. Compression and chunk
 boundaries may change without changing the signature. The timestamp, key ID,
 PDF context, page position/count, document root, public key identifier and recovered text cannot.
 The signature and hashes are stored as bytes, without Base64/hex expansion.
@@ -235,7 +291,7 @@ New appendices use [compressed document bundles](DOCUMENT_BUNDLES_V5.md).
 Existing per-page seal sheets remain readable as follows.
 
 A per-page sheet carrier uses lowercase ASCII `q` as its first byte.
-Recognized tags are `qRS3`, `qRC3`, `qRS4`, `qRC4`, `qRC6`, `qRS7` and `qRC7`.
+Recognized tags are `qRS3`, `qRC3`, `qRS4`, `qRC4`, `qRC6`, `qRS7`, `qRC7`, `qRS8` and `qRC8`.
 Restore uppercase `Q` before interpreting the original record or comparing
 duplicate chunks. The placement hint occupies no additional bytes and conveys no trust.
 All digest, signature, and page membership checks use the ordinary records.
@@ -259,13 +315,18 @@ bytes per page compared with ML-DSA-65. Each code in a multipart set
 includes a 40-byte chunk header. These are transport limits. Placement and
 optical recovery may require more codes or an appended sheet.
 
-| Record | Bytes before content | One QR | Two QRs | Four QRs |
+| Record | Effective overhead | One QR | Two QRs | Four QRs |
 | --- | ---: | ---: | ---: | ---: |
 | v3 Ed25519 | 85 | 2,868 | 5,741 | 11,567 |
 | v6 ML-DSA-65 packed | 3,312 | Cannot fit | 2,514 | 8,340 |
 | v6 ML-DSA-65 full | 3,330 | Cannot fit | 2,496 | 8,322 |
 | v7 ML-DSA-44 packed | 2,408 | 545 | 3,418 | 9,244 |
 | v7 ML-DSA-44 full | 2,441 | 512 | 3,385 | 9,211 |
+| v8 FALCON-MRM-1024 | 867 | 2,086 | 4,959 | 10,785 |
+
+A single-page v8 record occupies 2,500 bytes up to 1,633 encoded body bytes.
+Each additional byte adds one byte to the record. For example, 2,048 encoded
+bytes take 2,915 bytes on the wire, leaving 38 bytes at version 40-L.
 
 Subtract 36 bytes per record for multipage PDFs. For a public key identifier,
 subtract one byte plus the length of the identifier. These deductions
@@ -277,7 +338,7 @@ Every chunk has this header:
 
 | Field | Bytes | Meaning |
 | --- | ---: | --- |
-| Magic/version | 4 | ASCII `QRC3` for `QRS3`, `QRC6` for `QRS6` or `QRC7` for `QRS7` |
+| Magic/version | 4 | ASCII `QRC3` for `QRS3`, `QRC6` for `QRS6`, `QRC7` for `QRS7` or `QRC8` for `QRS8` |
 | Set digest | 32 | SHA-256 of the complete encoded record |
 | Chunk index | 2 | Zero based |
 | Chunk count | 2 | 2–4,096; index must be below count |
@@ -294,7 +355,7 @@ authentication.
 
 QRed uses `S-` plus the complete unpadded Base64URL signature as the
 internal record ID for deduplication and exact PDF verification. A single
-v3 QR uses that same ID for display. A single v7 QR uses `H-` followed by
+v3 QR uses that same ID for display. A single v7 or v8 QR uses `H-` followed by
 the lowercase hexadecimal SHA-256 digest of the raw signature for display.
 Multipart IDs come from the set digest. These IDs add no bytes to the seal.
 
@@ -326,7 +387,7 @@ Every sealed page retains the “Verify at QRED.ORG” text.
 Copyable strings use the prefix in the record table above, for example
 `https://qred.org/#QRED7:<Base64URL-of-binary-payload>`. A custom bootstrap
 URL changes only the copyable link. Image recovery returns the canonical
-default link. Bare strings starting with `QRED3:`, `QRED6:` or `QRED7:` also
+default link. Bare strings starting with `QRED3:`, `QRED6:`, `QRED7:` or `QRED8:` also
 work. Base64URL must be canonical and unpadded. The prefix, chunk version
 and reassembled record version must agree.
 
@@ -337,7 +398,7 @@ size plus 64 KiB. Enforce decompression output bounds while streaming, validate
 the zlib Adler-32 or gzip CRC32/length, and reject malformed UTF-8, framing, flags, or indices.
 The largest full record is the compressed limit plus 121 bytes for v3,
 3,366 bytes for v6 or 2,477 bytes for v7, plus up to 257 bytes for the
-optional identifier.
+optional identifier. For v8 the maximum is the compressed limit plus 903 bytes.
 Automatic encoding compares plaintext and zlib by QR count, then actual binary
 payload bytes; plaintext wins a tie. Zlib adds 6 container bytes once per page,
 12 fewer than gzip's 18 bytes. The native browser compressor chooses the level.
@@ -388,7 +449,10 @@ The [managed review](BROWSER_CRYPTO.md#managed-browser-review) also checks
 the physical PDF page count, v3 receipt and ordered root of the recovered
 signed pages. It accepts at most 64 final pages.
 
-Node independently verifies Ed25519, ML-DSA-44 and ML-DSA-65 signatures.
+An independent [test decoder](../frontend/src/testSupport/falconReference.js)
+checks message recovery for v8 pages and receipts using Node SHAKE256 and
+direct polynomial multiplication. Node independently verifies Ed25519,
+ML-DSA-44 and ML-DSA-65 signatures.
 The suites cover timestamp/key/context/text tampering, replacement zlib/gzip
 streams, malformed headers, Unicode/BOM recovery,
 missing/duplicate/mixed chunks, forged grouping digests, identical PDF pages,

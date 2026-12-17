@@ -11,6 +11,7 @@ import { computeKeyId } from "../sealSignature.js";
 import * as sealSignature from "../sealSignature.js";
 import { LocalCryptoUnavailable } from "../localCryptoError.js";
 import { signatureAlgorithm } from "../signatureProfile.js";
+import { referenceRecovery } from "../testSupport/falconReference.js";
 import { generateSigningKeyPair } from "../signingKeys.js";
 import {
   FINAL_PDF_RECEIPT_LINE_BYTES, FINAL_PDF_RECEIPT_PREFIX, finalPdfReceiptHeader,
@@ -159,7 +160,9 @@ describe("final PDF byte receipts", () => {
       layout: /^(?:%QRED-FINAL-PDF-2 [A-Za-z0-9_-]{204}\n){22}$/u },
     { mode: 7, algorithm: "ML-DSA-44", revision: 3, addedBytes: 3626, receiptBytes: 2477,
       layout: /^(?:%QRED-FINAL-PDF-3 [A-Za-z0-9_-]{204}\n){16}%QRED-FINAL-PDF-3 [A-Za-z0-9_-]{39}\n$/u },
-  ])("authenticates a complete $algorithm PDF and rejects altered files, comment blocks and page signatures", async ({
+    { mode: 8, algorithm: "FALCON-MRM-1024", revision: 4, addedBytes: 3705, receiptBytes: 2536,
+      layout: /^(?:%QRED-FINAL-PDF-4 [A-Za-z0-9_-]{204}\n){16}%QRED-FINAL-PDF-4 [A-Za-z0-9_-]{118}\n$/u },
+  ])("authenticates a complete $algorithm PDF and rejects altered files, comment blocks and page signatures", { timeout: 20000 }, async ({
     mode, algorithm, revision, addedBytes, receiptBytes, layout,
   }) => {
     const fixture = await makeRecords(mode), trusted = { publicKey: fixture.keys.publicKey };
@@ -174,9 +177,13 @@ describe("final PDF byte receipts", () => {
     expect(block).toMatch(layout);
     const receipt = decodeFixedBase64(block.replaceAll(prefix, "").replaceAll("\n", ""), receiptBytes);
     const pub = trusted.publicKey.split(":")[1];
-    const nodeKey = createPublicKey({ format: "jwk", key: { kty: "AKP", alg: algorithm, pub } });
     const message = concatenate([ascii(`QRed final PDF receipt v${revision}\0`), receipt.slice(0, 57), await sha256(base)]);
-    expect(verifyNode(null, message, nodeKey, receipt.slice(57))).toBe(true);
+    if (mode === 8) {
+      expect(referenceRecovery(decodeBase64Url(pub), receipt.slice(57), message)).toHaveLength(0);
+    } else {
+      const nodeKey = createPublicKey({ format: "jwk", key: { kty: "AKP", alg: algorithm, pub } });
+      expect(verifyNode(null, message, nodeKey, receipt.slice(57))).toBe(true);
+    }
     expect((await rejected(bytes, fixture, { publicKey: "" })).status).toBe("untrusted");
     expect((await rejected(bytes, fixture, { publicKey })).status).toBe("untrusted");
 
@@ -192,7 +199,7 @@ describe("final PDF byte receipts", () => {
     const changedPages = fixture.pages.map((page, i) => ({ ...page, record_id: fixture.pages[1 - i].record_id }));
     expect((await rejected(bytes, { pages: changedPages }, trusted)).status).toBe("invalid");
     // Rewrapping can preserve every decoded byte and the file size.
-    const rewrapped = ascii(block.replace(/(.)\n(%QRED-FINAL-PDF-[23] )/u, "\n$2$1"));
+    const rewrapped = ascii(block.replace(/(.)\n(%QRED-FINAL-PDF-[234] )/u, "\n$2$1"));
     const wrongPrefix = `%QRED-FINAL-PDF-${revision === 2 ? 3 : 2} `;
     for (const malformed of [rewrapped, ascii(block.replace(prefix, wrongPrefix)), ascii(block.replaceAll(prefix, wrongPrefix)),
       comments.slice(223), concatenate([comments, comments]),

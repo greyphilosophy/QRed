@@ -12,6 +12,7 @@ export function lookupScope(page) {
 }
 
 export function lookupTarget(results, { recheck = false } = {}) {
+  if (results[0]?.version === "8") return null;
   const scope = lookupScope(results[0]);
   if (!scope || !results.every(page => lookupScope(page) === scope)) return null;
   const previousKey = results[0][nativeVerificationKey]?.remembered && results[0][nativeVerificationKey].publicKey;

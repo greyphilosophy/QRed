@@ -11,7 +11,7 @@ import { normalizeSigningKey } from "./signingKeys.js";
 import { localSigningOnly } from "./signingPolicy.js";
 import { GenerateKey } from "./GenerateKey.jsx";
 import { mlDsaRestriction } from "./mlDsa.js";
-import { ED25519, localSealVersion, ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
+import { ED25519, FALCON_MRM_1024, localSealVersion, ML_DSA_44, ML_DSA_65 } from "./signatureProfile.js";
 import { planNativeLookup, supportedDidMethods } from "./external/providers.js";
 import { useSigningKeys } from "./useSigningKeys.js";
 import { checkAccountSignInStatus, attestPagesWithAccount } from "./accountSealing.js";
@@ -58,8 +58,9 @@ function IdentifierHelp({ plan, algorithm, invalid }) {
 export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active = true }) {
   const [file, setFile] = useState(null);
   const keys = useSigningKeys(onUsePublicKey);
-  const { issuerDid, setIssuerDid } = keys;
   const lookupAlgorithm = keys.algorithm ?? keys.newAlgorithm;
+  const issuerDid = lookupAlgorithm === FALCON_MRM_1024 ? "" : keys.issuerDid;
+  const { setIssuerDid } = keys;
   const lookupPlan = planNativeLookup(issuerDid, lookupAlgorithm);
   const invalidIdentifier = issuerDid !== "" && !lookupPlan;
   const [message, setMessage] = useState("");
@@ -405,6 +406,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
             <optgroup label="Post-quantum" disabled={!!mlDsaRestriction}>
               <option value={ML_DSA_44}>ML-DSA-44 · Smaller signatures</option>
               <option value={ML_DSA_65}>ML-DSA-65 · Higher security</option>
+              <option value={FALCON_MRM_1024}>FALCON-MRM-1024 · Experimental</option>
             </optgroup>
           </select>
           <small className="seal-key-help" id="signing-algorithm-help" aria-live="polite">
@@ -412,6 +414,8 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
               "With ML-DSA-44, a short record can fit in one QR code. Longer records may need extra codes or seal sheets. "}
             {keys.newAlgorithm === ML_DSA_65 &&
               "ML-DSA-65 needs at least two QR codes and may add seal sheets. "}
+            {(keys.newAlgorithm === FALCON_MRM_1024 || keys.algorithm === FALCON_MRM_1024) &&
+              "Experimental message recovery. Use a disposable key and test documents only. This format has no NIST approval. "}
             {keys.algorithm && keys.newAlgorithm !== keys.algorithm &&
               `Your current key still uses ${keys.algorithm}. Generate a new pair to switch algorithms.`}
           </small>
@@ -432,7 +436,7 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           spellCheck={false}
           disabled={keys.busy || loading}
         />
-        <small id="private-key-help" className="seal-key-help">Keep secret. Raw 32-byte Ed25519 seed in Base64 or Base64URL{mlDsaRestriction ? "." : ", or a QRed ML-DSA-44 or ML-DSA-65 private key including its prefix."}</small>
+        <small id="private-key-help" className="seal-key-help">Keep secret. Raw 32-byte Ed25519 seed in Base64 or Base64URL{mlDsaRestriction ? "." : ", or a QRed ML-DSA-44, ML-DSA-65 or FALCON-MRM-1024 private key including its prefix."}</small>
         <div className="seal-key-actions">
           <button type="button" className="seal-secondary-action" onClick={keys.toggleVisibility}>
             {keys.visible ? "Hide private key" : "Show private key"}
@@ -445,14 +449,18 @@ export function PdfSealForm({ onUsePublicKey, onOpenAbout, onBusyChange, active 
           <button type="button" className="seal-secondary-action" onClick={() => keys.save("public")} disabled={!keys.publicKey.trim() || keys.busy || loading}>Save public key</button>
           {onUsePublicKey && <button type="button" className="seal-secondary-action" onClick={keys.useForVerification} disabled={!keys.publicKey.trim() || keys.busy || loading}>Use public key to verify</button>}
         </div>
-        <label className="seal-key-label" htmlFor="signing-issuer-did">Public key identifier (optional)</label>
-        <input id="signing-issuer-did" type="text" aria-describedby="issuer-did-help" aria-invalid={invalidIdentifier}
-          value={issuerDid} onChange={event => setIssuerDid(event.target.value)}
-          placeholder="did:web:issuer.example#key-1" autoComplete="off" autoCapitalize="none"
-          spellCheck={false} disabled={keys.busy || loading} />
-        <small id="issuer-did-help" className="seal-key-help">
-          <IdentifierHelp plan={lookupPlan} algorithm={lookupAlgorithm} invalid={invalidIdentifier} />
-        </small>
+        {lookupAlgorithm === FALCON_MRM_1024
+          ? <p className="seal-key-help">Share the public key separately. Recipients need it and an updated QRed to read this experimental seal. Anyone with the key can read the evidence.</p>
+          : <>
+            <label className="seal-key-label" htmlFor="signing-issuer-did">Public key identifier (optional)</label>
+            <input id="signing-issuer-did" type="text" aria-describedby="issuer-did-help" aria-invalid={invalidIdentifier}
+              value={issuerDid} onChange={event => setIssuerDid(event.target.value)}
+              placeholder="did:web:issuer.example#key-1" autoComplete="off" autoCapitalize="none"
+              spellCheck={false} disabled={keys.busy || loading} />
+            <small id="issuer-did-help" className="seal-key-help">
+              <IdentifierHelp plan={lookupPlan} algorithm={lookupAlgorithm} invalid={invalidIdentifier} />
+            </small>
+          </>}
         {keys.algorithm === ED25519 && <div>
           <button type="button" className="seal-inline-action" onClick={keys.saveSshPublicKey}
             disabled={keys.busy || loading}>Save SSH public key</button>

@@ -1,6 +1,6 @@
 # Appended document bundles (QRED5)
 
-An appended sheet carries pieces of one compressed document bundle, with at most
+An appended sheet carries pieces of one document bundle, with at most
 six QR symbols per sheet. Fewer symbols use the available space for larger QR
 squares. Only the sheet is labeled (`Seal sheet 1 of N`); piece indexes stay
 inside the codes. Neighboring symbols share one four-module quiet zone, sized
@@ -11,7 +11,7 @@ three printed steps: open QRed, scan the large seals, photograph the originals.
 The bundle contains every original page, including pages with readable watermarks
 in the hybrid layout. All its pieces must be collected, in any order, before the
 bundle exposes original pages for verification. The current reader also accepts
-QRS3/QRC3, QRS4/QRC4, QRC6, QRS7/QRC7 and lowercase sheet carriers.
+QRS3/QRC3, QRS4/QRC4, QRC6, QRS7/QRC7, QRS8/QRC8 and lowercase sheet carriers.
 Each v6 or v7 page carries its own [ML-DSA hint flag](COMPACT_SEALS_V3.md#lossless-ml-dsa-hint-packing).
 Older readers may recognize the bundle without supporting packed pages.
 
@@ -37,16 +37,22 @@ of an original page.
 ## Encoded packet
 
 The first byte selects the body encoding: 0 = plaintext, 1 = zlib, 2 = gzip.
-The remaining bytes encode the complete bundle body. The writer tries joint
+The remaining bytes encode the complete bundle body. For versions through v7, the writer tries joint
 zlib compression, with the existing plaintext/gzip fallback policy. It first
 decompresses the individual page bodies; recompressing separate deflate streams
 would lose most cross-page savings.
 
 The decoded body begins with a two-byte original page count. Each entry is a
-four-byte record length followed by a complete QRS3, QRS4, QRS6 or QRS7 envelope, using
+four-byte record length followed by a complete page envelope. QRS3, QRS4, QRS6 and QRS7 use
 plaintext body encoding. Metadata, identity, complete decoded signature, page evidence
 and body bytes are retained. Transport compression flags and lossless hint packing may change. Existing page signatures bind
 the original metadata and uncompressed body, independently of compression.
+
+For experimental QRS8, retain the original signed encoding, signature and
+suffix of each page. Require an uncompressed outer packet even when all
+pages use plaintext. Verify each signature and recover its prefix before
+decoding that page. Limit the sum of expanded page bodies to 8 MiB as well
+as enforcing the bundle limit. All pages must use the same version.
 
 The decoded bundle, including lengths and envelopes, is limited to 8 MiB. The
 encoded transport uses the existing compressed/envelope byte bound. Unknown
@@ -66,7 +72,7 @@ A correctly recomputed outer digest cannot make an altered page authenticate.
 Missing keys remain unverified; a bad page signature remains invalid.
 
 The collection deduplicates the same signed page found both in a watermark and
-a bundle. For a bundled v6 or v7 page, the display ID is `H-` followed by the
+a bundle. For a bundled v6, v7 or v8 page, the display ID is `H-` followed by the
 lowercase hexadecimal SHA-256 digest of the raw signature. The complete
 signature remains available for deduplication and exact PDF verification.
 Photo associations retain transport aliases so either scan route can supply

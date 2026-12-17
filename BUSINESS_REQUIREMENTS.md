@@ -53,6 +53,12 @@ recovery. Sign the finished PDF with the same key and algorithm. Both
 verifiers must use the [record version’s algorithm](docs/COMPACT_SEALS_V3.md)
 and matching independent public key.
 
+Offer FALCON-MRM-1024 only as an experimental local option in the ordinary
+build. Require a separate public key to recover the signed page. Withhold
+page content until authentication succeeds. Keep experimental keys out of
+online discovery, validated-provider deployments and isolated evaluations.
+Use disposable keys and test documents. The format has no NIST approval.
+
 Prefer browser Web Crypto for supported ML-DSA operations. Keep the same
 algorithm offline on older browsers. A deployment that requires a validated
 ML-DSA provider must block these operations without documented coverage,
@@ -64,7 +70,7 @@ account sealing available. An imported key alone cannot prove its origin.
 In the ordinary build, allow optional movement input for one key. Collect
 only deliberate pad interactions, keep them local and give them no credit
 toward required randomness. Require fresh browser randomness for every
-local key and every randomized ML-DSA signature.
+local key and every randomized ML-DSA or FALCON-MRM signature.
 Stop the operation on failure. Never cache random bytes for a later request,
 retry with a different provider or switch to deterministic signing on failure.
 Verification with a public key must remain independent of signing randomness.
