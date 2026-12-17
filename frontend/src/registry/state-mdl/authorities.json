@@ -37,6 +37,17 @@
     "certificateRef": "universal-verify/trust-list.json"
   },
   {
+    "province": "US-MT",
+    "issuer": "Montana Department of Justice",
+    "publishedMonth": null,
+    "checkedAt": "2026-12-17T00:27:34.531Z",
+    "source": "https://mvdmt.gov/mobile-id/id-in-apple-wallet/",
+    "certificateUrl": "https://mvdmt.gov/wp-content/uploads/mdl_certificate/MT-mDL-root-certificate.cer",
+    "sha256": "d0f9f9ac7ec847c245b5d7ba106c31dd727b31c8c5e658a153bde83af5c347cf",
+    "issuerId": "x509_aki:I0-hpnnb-Y53pVjpRENxe7Xvdc8",
+    "certificateRef": "universal-verify/trust-list.json"
+  },
+  {
     "province": "US-OH",
     "issuer": "Ohio Department of Public Safety",
     "publishedMonth": null,

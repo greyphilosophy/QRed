@@ -92,7 +92,7 @@ export function OfflineSources() {
         ["/registry/state-mdl/authorities.json", "State records and digests"],
         ...stateAuthorities.map(state => [state.source, state.issuer]),
       ]}>
-        <p>QRed also checks certificates published directly by the issuing jurisdictions. A certificate present in both sources counts once.</p>
+        <p>QRed also checks certificates published directly by the issuing jurisdictions. A certificate present in both sources counts once. Illinois and Montana certificate updates are reviewed manually.</p>
         {stateAuthorities.map(state =>
           <MobileTrustInfo key={state.sha256} provider={state.issuer} release={state} />)}
       </Source>

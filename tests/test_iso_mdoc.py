@@ -73,7 +73,10 @@ def test_mobile_issuer_list_provenance_is_available_offline(browser):
                 expect(section.locator(f'time[datetime="{records["publishedAt"]}"]')).to_be_visible()
                 expect(section.locator(f'a[href="https://zenodo.org/records/{records["record"]}"]')).to_be_visible()
             if folder == "state-mdl":
-                for name in ("Illinois Secretary of State", "Ohio Department of Public Safety",
+                expect(section).to_contain_text("Illinois and Montana certificate updates are reviewed manually")
+                expect(section.locator('a[href="https://mvdmt.gov/mobile-id/id-in-apple-wallet/"]')).to_be_visible()
+                for name in ("Illinois Secretary of State", "Montana Department of Justice",
+                             "Ohio Department of Public Safety",
                              "PR Department of Transportation and Public Works"):
                     expect(section.locator("p").filter(has_text=name)).to_contain_text("Publication date unavailable")
             if folder == "crl":

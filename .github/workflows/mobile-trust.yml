@@ -35,8 +35,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: ".node-version"
-      - name: Check published mobile ID certificates against reviewed pins
-        run: node frontend/scripts/updateStateMdl.mjs --update --warn-page-timeout=US-IL
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install pinned registry and crypto dependencies
+        working-directory: frontend
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Check automatic mobile ID sources and validate manual pins offline
+        run: node frontend/scripts/updateStateMdl.mjs --update
 
   refresh:
     if: github.ref == 'refs/heads/main'
@@ -56,10 +61,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: ".node-version"
-      - name: Install the pinned ASN.1 and certificate libraries for revocation checks
-        if: matrix.source == 'Crl'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install pinned registry and crypto dependencies
         working-directory: frontend
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       - name: Check upstream data and verify the proposed copy offline
         run: |
           node frontend/scripts/update${{ matrix.source }}.mjs --update

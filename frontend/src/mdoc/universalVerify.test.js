@@ -16,7 +16,7 @@ const arizona = mobileTrustData.trustList.find(row => row.name === "Arizona Depa
 afterEach(() => vi.restoreAllMocks());
 
 it("binds the actual bundled candidates to self-signed state authorities and upstream key identifiers", async () => {
-  const states = ["AZ", "AR", "CA", "GA", "HI", "MT", "NM", "ND", "OK", "VA", "WV"];
+  const states = ["AZ", "AR", "CA", "GA", "HI", "NM", "ND", "OK", "VA", "WV"];
   const displayNames = { VA: "Virginia (VA mID IACA-A)", WV: "West Virginia (WV)" };
   for (const state of states) {
     const province = "US-" + state;
@@ -41,7 +41,7 @@ it("binds the actual bundled candidates to self-signed state authorities and ups
 });
 
 it("validates direct roots in the browser and keeps distinct published keys during rotation", async () => {
-  expect(mobileTrustData.stateAuthorities.map(row => row.province)).toEqual(["US-CO", "US-GA", "US-IL", "US-OH", "US-PR"]);
+  expect(mobileTrustData.stateAuthorities.map(row => row.province)).toEqual(["US-CO", "US-GA", "US-IL", "US-MT", "US-OH", "US-PR"]);
   for (const state of mobileTrustData.stateAuthorities) {
     const { province, issuer, issuerId, source, sha256 } = state;
     const candidates = await publicMdlCandidates({ ...scope, province });
@@ -98,7 +98,7 @@ it("requires the Illinois state pin and the exact reviewed root for noncritical 
   await expect(parseAuthorityCertificate(changed, pin)).resolves.toBeNull();
 });
 
-it.each(["US-CO", "US-IL", "US-OH", "US-PR"])("requires independently pinned %s bytes even when an issuer ID is reused", async province => {
+it.each(["US-CO", "US-IL", "US-MT", "US-OH", "US-PR"])("requires independently pinned %s bytes even when an issuer ID is reused", async province => {
   const state = mobileTrustData.stateAuthorities.find(row => row.province === province);
   const record = mobileTrustData.trustList.find(row => row.issuer_id === state.issuerId);
   const list = vi.spyOn(mobileTrustData, "trustList", "get");
@@ -112,14 +112,14 @@ it.each([
   { country: "GB" }, { docType: "org.example.other" }, { namespaces: [] },
   { namespaces: [namespace + ".US"] }, { namespaces: [namespace, "org.example.other"] },
 ])("does not confer state trust outside the ISO mobile license scope %j", async mismatch => {
-  for (const province of ["US-GA", "US-IL", "US-OH", "US-PR"]) {
+  for (const province of ["US-GA", "US-IL", "US-MT", "US-OH", "US-PR"]) {
     await expect(publicMdlCandidates({ ...scope, province, ...mismatch })).resolves.toEqual([]);
   }
 });
 
 it.each([
   { country: "JP" }, { province: undefined }, { province: "US-XX" },
-  { province: "US-IA" }, { province: "US-CO" }, { province: "US-IL" }, { province: "US-OH" }, { province: "US-PR" },
+  { province: "US-IA" }, { province: "US-MT" }, { province: "US-CO" }, { province: "US-IL" }, { province: "US-OH" }, { province: "US-PR" },
   { docType: "org.example.other" }, { namespaces: [] }, { namespaces: [namespace + ".US"] },
   { namespaces: [namespace, "org.example.other"] },
 ])("does not broaden the scope of the list for %j", mismatch => {
