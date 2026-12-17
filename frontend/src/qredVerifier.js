@@ -7,11 +7,11 @@ import { isExampleSeal } from "./verifier/testSigners.js";
  * This file keeps only seal parsing, signature verification, and the public API facade.
  */
 import { decodePageEvidence } from "./pageEvidence.js";
-import { ED25519 } from "./signatureProfile.js";
+import { ED25519, MRM_RECOVERY_BYTES } from "./signatureProfile.js";
 import * as verification from "#qred-verification";
 import * as issuance from "./localCrypto.js";
 import { LocalCryptoUnavailable } from "./localCryptoError.js";
-import { verifySignature } from "./signingKeys.js";
+import { recoverFalconPrefix, verifySignature } from "./signingKeys.js";
 import { decompressBytes, MAX_SEAL_TEXT_BYTES } from "./sealCompression.js";
 import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
 import { bytesEqual, bytesToHex, concatenate, decodeEnvelope, decodeTransport, encodeBase64Url, isSealFragment, MAX_ENVELOPE_BYTES, pageDocumentId,
@@ -57,7 +57,7 @@ export function qredTextFromScanResult(scanResult) {
 
 export function qredDisplayTextFromScannedPayload(payload) {
   const decoded = decodeSeal(payload);
-  if (decoded?.encoding === "plaintext" && !decoded.multipart) {
+  if (decoded?.encoding === "plaintext" && decoded.version !== "8" && !decoded.multipart) {
     try { return decoded.page_evidence ? decodePageEvidence(decoded.data).text : strictUtf8.decode(decoded.data); } catch { return payload || ""; }
   }
   return payload || "";
@@ -118,9 +118,9 @@ async function checkRecords(provider, seals, publicKey, authorities, options) {
       if (!bytesEqual((await provider.sha256(record)).subarray(0, first.digest.length), first.digest)) return { status: "INVALID", error_message: "Seal set digest does not match its contents" };
       if (first.document_bundle) {
         const metadataPages = await decodeDocumentBundle(record, options.maxBundlePages);
-        const pages = [];
+        const pages = [], budget = { remaining: MAX_SEAL_TEXT_BYTES };
         for (const metadata of metadataPages) {
-          pages.push({ ...await verifyPageEnvelope(provider, metadata, pageDocumentId(metadata), true, publicKey, authorities, options), bundle_id: first.document_id });
+          pages.push({ ...await verifyPageEnvelope(provider, metadata, pageDocumentId(metadata), true, publicKey, authorities, options, budget), bundle_id: first.document_id });
         }
         const failure = pages.find(page => page.status === "ERROR");
         if (failure) return { document_bundle: true, document_id: first.document_id, status: "ERROR", error_message: failure.error_message, pages };
@@ -138,37 +138,44 @@ async function checkRecords(provider, seals, publicKey, authorities, options) {
   return verifyPageEnvelope(provider, metadata, first.document_id, sealSheet, publicKey, authorities, options);
 }
 
-async function verifyPageEnvelope(provider, metadata, documentId, sealSheet, publicKey, authorities, { demoKeyOnly, defaultKey = demoKeyOnly, externalKey, rememberedKeyFor }) {
+async function verifyPageEnvelope(provider, metadata, documentId, sealSheet, publicKey, authorities, { demoKeyOnly, defaultKey = demoKeyOnly, externalKey, rememberedKeyFor }, budget) {
   if (issuance.localEvaluation && !issuance.localEvaluation.includes(metadata.version)) {
     return { status: "ERROR", document_id: documentId, error_message: "This signature type is unavailable in this session." };
   }
-  let content, body, evidence, pageHash;
-  try {
-    body = metadata.encoding === "plaintext" ? metadata.data : await decompressBytes([metadata.data], metadata.encoding);
-    evidence = metadata.page_evidence ? decodePageEvidence(body) : null;
-    content = evidence ? evidence.text : strictUtf8.decode(body);
-    if (body.length > MAX_SEAL_TEXT_BYTES) throw new Error("Seal text exceeds the 8 MiB limit");
-    pageHash = metadata.pdf ? bytesToHex(await provider.sha256(body)) : null;
-  } catch (error) {
-    return { status: "ERROR", document_id: documentId, error_message: error instanceof LocalCryptoUnavailable
-      ? error.message : `Seal decoding failed: ${error.message}` };
-  }
   const result = {
     ...(sealSheet && metadata.pdf ? { seal_sheet: true } : {}),
-    ...(evidence ? { evidence } : {}),
-    document_id: documentId, record_id: `S-${encodeBase64Url(metadata.signature)}`, timestamp: metadata.timestamp, content, encoding: metadata.encoding,
+    document_id: documentId, record_id: `S-${encodeBase64Url(metadata.signature)}`, timestamp: metadata.timestamp, encoding: metadata.encoding,
     key_id: metadata.key_id, version: metadata.version, algorithm: metadata.algorithm, pdf: metadata.pdf,
-    page_number: metadata.page_number, page_count: metadata.page_count, page_hash: pageHash,
-    document_root: metadata.pdf ? metadata.document_root || pageHash : null,
+    page_number: metadata.page_number, page_count: metadata.page_count, document_root: metadata.document_root,
     metadata_authenticated: false, signature_valid: false,
     ...(metadata.issuer_did ? { issuer_did: metadata.issuer_did } : {}),
     ...(metadata.version === "4" ? { identity: metadata.identity, attestation: metadata.identity.provider, identity_authenticated: false } : {}),
   };
+  const recovery = metadata.version === "8";
+  let body;
+  async function readBody(data) {
+    const limit = budget?.remaining ?? MAX_SEAL_TEXT_BYTES;
+    body = metadata.encoding === "plaintext" ? data : await decompressBytes([data], metadata.encoding, limit);
+    if (body.length > limit) throw new Error("Seal text exceeds the 8 MiB limit");
+    if (budget) budget.remaining -= body.length;
+    const evidence = metadata.page_evidence ? decodePageEvidence(body) : null;
+    if (evidence) result.evidence = evidence;
+    result.content = evidence ? evidence.text : strictUtf8.decode(body);
+    result.page_hash = metadata.pdf ? bytesToHex(await provider.sha256(body)) : null;
+    result.document_root ??= result.page_hash;
+  }
+  const decodingError = error => ({ status: "ERROR", document_id: documentId, error_message: error instanceof LocalCryptoUnavailable
+    ? error.message : `Seal decoding failed: ${error.message}` });
+  if (!recovery) {
+    try { await readBody(metadata.data); } catch (error) { return decodingError(error); }
+  }
   const external = !publicKey && externalKey?.scope && externalKey.scope === lookupScope(result);
   if (metadata.version === "4") publicKey = (issuance.localEvaluation ? trustedAuthorities : authorities)[metadata.key_id];
   else if (external) publicKey = externalKey.publicKey;
   else if (demoKeyOnly && metadata.algorithm !== ED25519) publicKey = "";
-  const missing = () => ({ ...result, status: "UNVERIFIED", error_message: "No trusted public key available for signature verification" });
+  const missing = () => ({ ...result, status: "UNVERIFIED", error_message: recovery
+    ? "Open the issuer’s FALCON-MRM-1024 public key to recover and verify the page."
+    : "No trusted public key available for signature verification" });
   let isValid = false, remembered = false;
   try {
     const reference = sealKeyReference(metadata);
@@ -182,11 +189,21 @@ async function verifyPageEnvelope(provider, metadata, documentId, sealSheet, pub
     if (!publicKey?.trim()) return missing();
     const keyMatches = reference ? await matchesFingerprint(reference, publicKey, provider.sha256) : await computeKeyId(publicKey, provider.sha256) === metadata.key_id;
     if (!keyMatches && defaultKey && reference) return missing();
-    const message = metadata.version === "4"
-      ? attestationMessage(metadata, await pageCommitment(metadata, body, { digest: provider.sha256 }))
-      : sealSignatureMessage(metadata, body);
-    isValid = keyMatches &&
-      await verifySignature(metadata.signature, message, publicKey, metadata.version, external || remembered ? { zip215: false } : undefined, provider.verifyAsync);
+    if (recovery && keyMatches) {
+      const message = sealSignatureMessage(metadata, metadata.data, metadata.encoding);
+      const prefix = await recoverFalconPrefix(metadata.signature, message, publicKey);
+      if (prefix?.length && (!metadata.data.length || prefix.length === MRM_RECOVERY_BYTES)) {
+        try { await readBody(concatenate([prefix, metadata.data])); }
+        catch (error) { return decodingError(error); }
+        isValid = true;
+      }
+    } else if (!recovery) {
+      const message = metadata.version === "4"
+        ? attestationMessage(metadata, await pageCommitment(metadata, body, { digest: provider.sha256 }))
+        : sealSignatureMessage(metadata, body);
+      isValid = keyMatches &&
+        await verifySignature(metadata.signature, message, publicKey, metadata.version, external || remembered ? { zip215: false } : undefined, provider.verifyAsync);
+    }
   } catch (error) {
     if (error instanceof LocalCryptoUnavailable) return { ...result, status: "ERROR", error_message: error.message };
   }

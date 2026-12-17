@@ -88,6 +88,7 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
   const fail = (status, reason) => Object.freeze({ status, reason, receiptPresent: true, fallbackFile: state.fallbackFile });
   const { fields, baseFile } = state;
   if (restricted && fields.mode !== 3 && fields.mode !== 4) return fail("unsupported", "Only Ed25519 receipts are available in this session.");
+  if (mlDsaRestriction && fields.mode === 8) return fail("unsupported", "Experimental Falcon receipts are unavailable in this build.");
   if (mlDsaRestriction && (fields.mode === 6 || fields.mode === 7)) return fail("unsupported", mlDsaRestriction);
   const trustedKey = fields.mode === 4 ? (restricted ? trustedAuthorities : authorities)?.[fields.keyId] : publicKey;
   if (!trustedKey) return fail("untrusted", "No trusted key is available for this final PDF receipt");
@@ -115,7 +116,7 @@ export async function verifyFinalPdfReceipt(candidate, { publicKey, authorities 
     if (!bytesEqual(await finalPdfRecordRoot(pages.signatures, fields.mode, verification.sha256), fields.recordRoot)) {
       return fail("invalid", "The authenticated page records do not match this PDF receipt");
     }
-    if (fields.mode === 3 || fields.mode === 4) {
+    if (fields.mode === 3 || fields.mode === 4 || fields.mode === 8) {
       const hashes = suppliedPages.map(page => page.page_hash);
       const length = fields.mode === 4 && hashes.length > 1 ? 32 : 64;
       if (hashes.some(hash => typeof hash !== "string" || !/^[0-9a-f]{64}$/u.test(hash)) ||

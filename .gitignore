@@ -12,6 +12,7 @@ __pycache__/
 qred-ed25519-private-key*.txt
 qred-ml-dsa-44-private-key*.txt
 qred-ml-dsa-65-private-key*.txt
+qred-falcon-mrm-1024-private-key*.txt
 .pytest_cache/
 .venv/
 dist/

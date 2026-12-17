@@ -62,7 +62,8 @@ export function extractQrBytePayload(data, version) {
 
 function validateScannedPayload(bytes) {
   const record = decodeTransport(bytes);
-  if (record.multipart) return;
+  // In v8 only a suffix is visible until public-key verification recovers M1.
+  if (record.multipart || record.version === "8") return;
   const data = record.data;
   if (record.encoding === "plaintext") {
     if (data.length > MAX_SEAL_TEXT_BYTES) throw new Error("Seal text exceeds the text limit");

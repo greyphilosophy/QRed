@@ -53,3 +53,19 @@ Tesseract; its Apache-2.0 license is included with the deployed OCR resources.
 
 The patches for `@digitalbazaar/credentials-context` and `varint` add
 distribution notices only. See the [review and sources](../../docs/THIRD_PARTY_NOTICES.md#birth-credential-verification).
+
+# Experimental Falcon message recovery
+
+`@noble+post-quantum+0.8.0.patch` extends the pinned JavaScript implementation
+of padded Falcon-1024 with two methods used by [QRed v8](../../docs/COMPACT_SEALS_V3.md#experimental-falcon-mrm-1024).
+The standard signing path still computes its own hash point. The MRM path
+accepts one 1,024-coefficient target per attempt and returns both short
+polynomials. Sampler input uses the existing hedged coin generator with
+48 fresh bytes and a message of `0x7a` followed by the target as big-endian
+16-bit words. Recovery uses the library's decoders, norm bound and NTT.
+
+This patch is specific to QRed and has no independent security review.
+Recheck the sampler, cleanup, byte encodings, norm and padding on any
+[upstream](https://github.com/paulmillr/noble-post-quantum) update.
+Run a clean install, `src/falconMrm.test.js`, `src/pdf/finalPdfReceipt.test.js`
+and the offline key-management browser tests. Preserve the MIT license.

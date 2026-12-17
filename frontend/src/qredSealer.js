@@ -2,7 +2,7 @@ import { PageLayoutError } from "./pdf/pageLayoutError.js";
 import { planNativeLookup } from "./external/providers.js";
 import { MAX_PDF_SEALS, recordQrCount, SignatureBudgetExceeded } from "./sealBudget.js";
 import { decodePageEvidence } from "./pageEvidence.js";
-import { signatureAlgorithm } from "./signatureProfile.js";
+import { MRM_RECOVERY_BYTES, signatureAlgorithm } from "./signatureProfile.js";
 import { qredPayloadCapacity } from "./qredQr.js";
 import { encodedBodyCandidates, selectBodyEncoding } from "./sealCompression.js";
 import { computeKeyId, sealSignatureMessage } from "./sealSignature.js";
@@ -11,16 +11,20 @@ import { attestationMessage, pageCommitment, decodeFixedBase64 } from "./attesta
 import { requireAccountSigning } from "./signingPolicy.js";
 import { verifyAsync } from "./localCrypto.js";
 import { chunkHeaderBytes, DEFAULT_BOOTSTRAP_URL, MAX_CHUNKS, MAX_SEAL_TEXT_BYTES,
-  decodeTransport, encodeBase64Url, encodeChunk, encodeEnvelope, sealString, sha256, utf8 } from "./sealFormat.js";
+  decodeTransport, encodeBase64Url, encodeChunk, encodeEnvelope, sealEnvelopeOverhead, sealString, sha256, utf8 } from "./sealFormat.js";
 
 export { computeKeyId } from "./sealSignature.js";
 export { DEFAULT_BOOTSTRAP_URL } from "./sealFormat.js";
 
-async function splitRecord(record, version, { preferFourQrPage = false } = {}) {
+function chunkCount(length, version, preferFourQrPage) {
+  const required = recordQrCount(length, version);
+  return required > 1 && preferFourQrPage ? Math.max(4, required) : required;
+}
+
+async function splitRecord(record, version, preferFourQrPage) {
   if (record.length <= qredPayloadCapacity()) return [record];
   const maximumBody = qredPayloadCapacity() - chunkHeaderBytes(version);
-  const required = recordQrCount(record.length, version);
-  const count = preferFourQrPage ? Math.max(4, required) : required;
+  const count = chunkCount(record.length, version, preferFourQrPage);
   if (count > MAX_CHUNKS) throw new Error("Document exceeds the 4096-seal limit");
   const balancedBody = Math.ceil(record.length / count);
   const balance = preferFourQrPage || balancedBody + chunkHeaderBytes(version) <= qredPayloadCapacity(39);
@@ -94,16 +98,30 @@ export async function createSignedRecord({
         !await verifyAsync(signature, attestationMessage(metadata, commitment), decodeFixedBase64(attestation.public_key, 32))) {
       throw new Error("QRed attestation does not match this page");
     }
-  } else {
+  } else if (version !== "8") {
     signature = await signer.sign(sealSignatureMessage(metadata, textBytes));
   }
-  const { candidates, failures } = await encodedBodyCandidates(textBytes, encodingStrategy, async (body, encoding) => {
+  const preferFour = Boolean(pageContext && preferFourQrPage);
+  const measure = async (body, encoding) => {
     const record = encodeEnvelope(metadata, signature, body, encoding, { compactSignature });
-    const chunks = await splitRecord(record, metadata.version,
-      { preferFourQrPage: Boolean(pageContext && preferFourQrPage) });
+    const chunks = await splitRecord(record, version, preferFour);
     return { chunks, recordBytes: record.length, qr_count: chunks.length, payload_bytes: chunks.reduce((sum, chunk) => sum + chunk.length, 0) };
-  });
+  };
+  // v8 signs the selected encoding once. Entropy and signer errors propagate
+  // outside the optional compression fallback.
+  const estimateMrm = body => {
+    const recordBytes = sealEnvelopeOverhead({ version, multiple: metadata.page_count > 1 }) + Math.max(body.length, MRM_RECOVERY_BYTES);
+    const count = chunkCount(recordBytes, version, preferFour);
+    return { recordBytes, qr_count: count, payload_bytes: recordBytes + (count > 1 ? count * chunkHeaderBytes(version) : 0) };
+  };
+  const { candidates, failures } = await encodedBodyCandidates(textBytes, encodingStrategy, version === "8" ? estimateMrm : measure);
   const selected = selectBodyEncoding({ candidates, failures }, encodingStrategy);
+  if (version === "8") {
+    const prefix = selected.body.subarray(0, MRM_RECOVERY_BYTES);
+    const suffix = selected.body.subarray(MRM_RECOVERY_BYTES);
+    signature = await signer.sign(sealSignatureMessage(metadata, suffix, selected.encoding), prefix);
+    Object.assign(selected, await measure(suffix, selected.encoding));
+  }
   if (pageEvidence && plannedHeader !== undefined &&
       recordQrCount(selected.recordBytes, version) > recordQrCount(plannedHeader + selected.body.length, version)) {
     throw new SignatureBudgetExceeded("Full signature requires a new page evidence budget");
@@ -114,7 +132,8 @@ export async function createSignedRecord({
   }
   const plaintext = candidates.find(item => item.encoding === "plaintext");
   return {
-    ...metadata, ...(evidence ? { evidence } : {}), bootstrap_url: (bootstrapUrl || DEFAULT_BOOTSTRAP_URL).split("#")[0],
+    ...metadata, ...(version === "8" ? { uncompressed_body_bytes: textBytes.length } : {}),
+    ...(evidence ? { evidence } : {}), bootstrap_url: (bootstrapUrl || DEFAULT_BOOTSTRAP_URL).split("#")[0],
     document_id: decodeTransport(selected.chunks[0]).document_id,
     payload_json: JSON.stringify({ ...metadata, signature: encodeBase64Url(signature), content: canonical }),
     seals: selected.chunks.map(chunk => sealString(chunk, bootstrapUrl)),

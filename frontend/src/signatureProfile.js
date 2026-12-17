@@ -4,10 +4,15 @@ export const ML_DSA_44 = "ML-DSA-44";
 export const ML_DSA_65 = "ML-DSA-65";
 export const ED25519 = "Ed25519";
 
+export const FALCON_MRM_1024 = "FALCON-MRM-1024";
+export const MRM_SIGNATURE_BYTES = 2479;
+export const MRM_RECOVERY_BYTES = 1633;
+
 const localProfiles = new Map([
   ["3", { algorithm: ED25519, bytes: 64 }],
   ["6", { algorithm: ML_DSA_65, bytes: 3309 }],
   ["7", { algorithm: ML_DSA_44, bytes: 2420 }],
+  ["8", { algorithm: FALCON_MRM_1024, bytes: MRM_SIGNATURE_BYTES }],
 ]);
 
 export function isLocalSealVersion(version) {

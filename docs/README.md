@@ -46,7 +46,7 @@ separately. Historical reports describe earlier work.
 
 ### Protocol
 
-- [docs/COMPACT_SEALS_V3.md](COMPACT_SEALS_V3.md) — Compact local seals v3, v6 and v7
+- [docs/COMPACT_SEALS_V3.md](COMPACT_SEALS_V3.md) — Compact local seals v3, v6, v7 and experimental v8
 - [docs/DOCUMENT_BUNDLES_V5.md](DOCUMENT_BUNDLES_V5.md) — document bundles v5
 - [docs/FINAL_PDF_RECEIPTS.md](FINAL_PDF_RECEIPTS.md) — final pdf receipts
 - [docs/GZIP_SEALS.md](GZIP_SEALS.md) — gzip seals

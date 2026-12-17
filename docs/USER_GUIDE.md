@@ -58,6 +58,17 @@ QRed cannot check how an imported key was generated.
 | Ed25519 (default) | Smallest seals. Supports GitHub and GitLab publication. |
 | ML-DSA-44 | Compact post-quantum option. A short page may fit one code. |
 | ML-DSA-65 | Higher post-quantum security category. Always needs multiple codes. Use automatic placement or **Separate seal pages**. |
+| FALCON-MRM-1024 (experimental) | Embeds up to 1,633 bytes in the signature. A single-page record can fit up to 2,086 encoded evidence bytes in one large QR code. |
+
+Use **FALCON-MRM-1024** only with a disposable key and a test PDF. Select it
+under **Private key (offline)** → **New key algorithm**, then choose
+**Generate key pair**. Selecting an algorithm leaves an existing key in use
+until you generate or open another pair. Save the public key and share it
+separately through a trusted channel. The recipient needs an updated reader
+and that key to recover the signed evidence. Anyone with the public key can
+read it. Some bytes can also be visible without the key. This format has no
+NIST approval or independent security audit. Validated-provider builds and
+isolated evaluations disable it.
 
 Existing ML-DSA keys work across supported browsers. QRed uses the browser’s
 built-in cryptography when available and includes an offline fallback.
@@ -84,7 +95,7 @@ it can sign as you.
    Then open the saved PDF under **Check document → File**.
 
 Use [QRed key files](COMPACT_SEALS_V3.md#local-key-files) up to 4 KiB.
-Keep ML-DSA prefixes intact. Do not import SSH, PEM, hex or expanded private
+Keep ML-DSA and FALCON-MRM prefixes intact. Do not import SSH, PEM, hex or expanded private
 keys. Ask recipients to update older verifiers for ML-DSA or signed identifiers.
 Even readers that support earlier ML-DSA seals need the update to read
 packed signatures. Existing keys and seals still work with the updated reader.

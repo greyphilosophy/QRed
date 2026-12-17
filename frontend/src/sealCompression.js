@@ -61,7 +61,7 @@ export async function decompressChunks(chunks, encoding) {
   return textDecoder.decode(await decompressBytes(chunks, encoding));
 }
 
-export async function decompressBytes(chunks, encoding) {
+export async function decompressBytes(chunks, encoding, limit = MAX_SEAL_TEXT_BYTES) {
   const format = streamFormat(encoding);
   if (typeof DecompressionStream !== "function") throw new Error(`${encoding} decompression is not available in this browser`);
   const parts = [];
@@ -77,7 +77,7 @@ export async function decompressBytes(chunks, encoding) {
   // CRC32 and original length for gzip). Signatures authenticate the text.
   // Feed small input blocks so output limits can stop an expanding stream
   // before the native decoder processes the entire compressed input.
-  const bytes = await transform(concatenate(parts), new DecompressionStream(format), MAX_SEAL_TEXT_BYTES, 1024);
+  const bytes = await transform(concatenate(parts), new DecompressionStream(format), Math.min(limit, MAX_SEAL_TEXT_BYTES), 1024);
   return bytes;
 }
 

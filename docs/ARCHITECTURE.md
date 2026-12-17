@@ -54,7 +54,9 @@ Account records (v4) use a separate Ed25519 trust path.
 
 ### Optional public key discovery
 
-Both verifiers check local records (v3, v6 and v7). The main app also checks
+Both verifiers check local records (v3, v6, v7 and experimental v8).
+For v8, `falconMrm.js` recovers the authenticated prefix with the matching
+local key before decompression. This format skips online discovery. The main app also checks
 W3C barcodes. Their [shared key reference](EXTERNAL_KEYS.md#shared-key-reference)
 selects a destination. With approval the browser fetches one DID document
 or, for v3 only, a GitHub or GitLab key list. Each format verifies its own

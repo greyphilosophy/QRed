@@ -1,0 +1,102 @@
+diff --git a/node_modules/@noble/post-quantum/falcon.js b/node_modules/@noble/post-quantum/falcon.js
+--- a/node_modules/@noble/post-quantum/falcon.js
++++ b/node_modules/@noble/post-quantum/falcon.js
+@@ -2186,7 +2186,7 @@
+             return this.ffsampRec(this.logn, t0f, t1f, this.g00, this.g01, this.g11);
+         }
+     }
+-    const signRaw = (sk, msg, maxLen, coins) => {
++    const signRaw = (sk, msg, maxLen, coins, mrmPoint) => {
+         // Algorithm 10: Sign(m, sk, [β²]), (Page 39)
+         // Require: A message m, a secret key sk, a bound [β²]
+         // Ensure: A signature sig of m
+@@ -2211,7 +2211,7 @@
+         // The provider runs after the msg/secretKey checks above and returns the public 40-byte
+         // nonce r and the sampler seed, in that order.
+         const { nonce, seed } = coins(sk, msg);
+-        const hm = HashToPoint(nonce, msg); // 2: c ← HashToPoint(r||m, q, n)
++        const hm = mrmPoint ?? HashToPoint(nonce, msg); // 2: c ← HashToPoint(r||m, q, n)
+         try {
+             const [f, g, F] = secretKeyCoder.decode(sk);
+             try {
+@@ -2222,6 +2222,7 @@
+                 const b11 = floatPoly.FFT(floatPoly.neg(floatPoly.convSmall(F)));
+                 const sampler = new FFSampler(logn, seed, b00, b01, b10, b11);
+                 const s2 = new Int16Array(N);
++                const s1 = mrmPoint && new Int16Array(N);
+                 try {
+                     for (let attempt = 0; attempt < MAX_SIGN_ATTEMPTS; attempt++) {
+                         const { t0, t1 } = sampler.sample(hm);
+@@ -2237,6 +2238,10 @@
+                         for (let i = 0; i < hn; i++) {
+                             sqn += (hm[i] - (Math.round(t4[i].re) | 0)) ** 2;
+                             sqn += (hm[hn + i] - (Math.round(t4[i].im) | 0)) ** 2;
++                            if (s1) {
++                                s1[i] = hm[i] - Math.round(t4[i].re);
++                                s1[i + hn] = hm[i + hn] - Math.round(t4[i].im);
++                            }
+                             const z = -Math.round(t5[i].re);
+                             sqn += z * z;
+                             s2[i] = z & 0xffff;
+@@ -2245,6 +2250,20 @@
+                             s2[i + hn] = z2 & 0xffff;
+                         }
+                         cleanCPoly(t0, t1, t2, t3, t4, t5);
++                        if (s1) {
++                            if (!(sqn <= L2BOUND[logn])) return null;
++                            const a = compCoder(N).encode(s1);
++                            const b = compCoder(N).encode(s2);
++                            try {
++                                if (a.length > maxLen || b.length > maxLen) return null;
++                                const pair = new Uint8Array(2 * maxLen);
++                                pair.set(a);
++                                pair.set(b, maxLen);
++                                return pair;
++                            } finally {
++                                cleanBytes(a, b);
++                            }
++                        }
+                         if (!(sqn <= L2BOUND[logn]))
+                             continue;
+                         // 10:     s ← Compress(s₂, 8 · sbytelen - 328)
+@@ -2259,6 +2278,7 @@
+                     throw new Error('Falcon signing retry limit exceeded');
+                 }
+                 finally {
++                    if (s1) cleanBytes(s1);
+                     cleanBytes(s2);
+                     sampler.destroy();
+                     cleanCPoly(b00, b01, b10, b11);
+@@ -2511,6 +2531,32 @@
+         sign,
+         verify,
+     };
++    // QRed v8 only. One preimage attempt per independently salted hash point.
++    if (N === 1024 && opts.padded) res.mrm = Object.freeze({
++        sample(point, sk, entropy) {
++            if (!(point instanceof Uint16Array) || point.length !== N || point.some(x => x >= 12289))
++                throw new Error('invalid MRM hash point');
++            abytes(entropy, 48, 'entropy');
++            const input = new Uint8Array(1 + 2 * N);
++            input[0] = 0x7a;
++            for (let i = 0; i < N; i++) {
++                input[1 + 2*i] = point[i] >>> 8;
++                input[2 + 2*i] = point[i] & 255;
++            }
++            return signRaw(sk, input, opts.paddedLen, getCoins({ extraEntropy: entropy }), point);
++        },
++        recoverPoint(pair, pk) {
++            abytes(pair, 2 * opts.paddedLen, 'pair');
++            abytes(pk, publicKeyCoder.bytesLen, 'publicKey');
++            const s1 = compCoder(N).decode(decodePaddedSig(pair.subarray(0, opts.paddedLen)));
++            const s2 = compCoder(N).decode(decodePaddedSig(pair.subarray(opts.paddedLen)));
++            if (!intPoly.isShort(s1, s2)) throw new Error('invalid MRM norm');
++            const h = intPoly.toMontgomery(intPoly.ntt(publicKeyCoder.decode(pk)));
++            const c = intPoly.intt(intPoly.mul(intPoly.ntt(signedCoder.decode(s2)), h));
++            for (let i = 0; i < N; i++) c[i] = (c[i] + s1[i] + 12289) % 12289;
++            return c;
++        },
++    });
+     res.__test = tests;
+     return Object.freeze(res);
+ }
