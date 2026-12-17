@@ -3,6 +3,7 @@ import { createHash, X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { decode as fromBase58 } from "base58-universal";
 import { source as bankSource } from "./updateFdic.mjs";
+import { manualPublications } from "../src/mdoc/stateMdl.js";
 import { universalVerifyCandidates } from "../src/mdoc/universalVerify.js";
 import { signerLists, stateAuthorities, trustList, trustRelease } from "../src/mdoc/mobileTrustData.js";
 import { recoveredKeys, recoverySource } from "../src/vc/barcodeKeys.js";
@@ -71,7 +72,7 @@ function mobileRoots() {
       ...(existing && { alsoListedBy: packageUrl }),
       ...(knownSnapshot && { retrievedAt }), snapshotSha256: directSnapshot,
       sha256, fingerprintOf: "DER certificate", ...(downloadSha256 && { downloadSha256 }),
-      method: (province === "US-IL" ? "Manual review only. " : "") + comparison + " Check issuer ID, jurisdiction and chain.",
+      method: (manualPublications.includes(province) ? "Manual review only. " : "") + comparison + " Check issuer ID, jurisdiction and chain.",
     });
   }
   return [...reviewed.values()];

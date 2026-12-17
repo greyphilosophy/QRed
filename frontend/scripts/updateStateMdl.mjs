@@ -2,7 +2,7 @@ import { createHash, X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { strictUtf8 } from "../src/byteCodec.js";
 import { trustList } from "../src/mdoc/mobileTrustData.js";
-import { illinoisRootPin, paddedUsagePins, stateCertificate } from "../src/mdoc/stateMdl.js";
+import { illinoisRootPin, manualPublications, paddedUsagePins, stateCertificate } from "../src/mdoc/stateMdl.js";
 import { parseJson } from "../src/parseJson.js";
 import { readBounded } from "../src/registry/transport.js";
 
@@ -19,12 +19,12 @@ const releases = new Map([
   }],
   ["US-IL", {
     month: null, path: "/content/dam/departments/drivers/mobile-id/IACAroot.zip",
-    manual: true, pem: true,
+    pem: true,
     sha256: illinoisRootPin, issuerId: "x509_aki:1mocVx1pknkRfkCcqMNw6rc7Kdo",
   }],
   ["US-MT", {
     month: null, path: "/wp-content/uploads/mdl_certificate/MT-mDL-root-certificate.cer",
-    title: /MT\s+IACA\s+Certificate/i, archive: false,
+    archive: false,
     sha256: "d0f9f9ac7ec847c245b5d7ba106c31dd727b31c8c5e658a153bde83af5c347cf",
     issuerId: "x509_aki:I0-hpnnb-Y53pVjpRENxe7Xvdc8",
   }],
@@ -86,7 +86,10 @@ function currentLink(page, { source, province, pemSha256 }) {
   return links.length === 1 ? links[0] : null;
 }
 
-async function checkDownload(row, bytes) {
+export async function reviewStateFile(records, province, bytes) {
+  requireMatch(manualPublications.includes(province), "expected a manual source");
+  await checkSnapshot(records);
+  const row = records.find(item => item.province === province);
   const filePin = row.archiveSha256 ?? row.pemSha256;
   if (filePin) {
     requireMatch(digest(bytes) === filePin, row.province + " download changed");
@@ -94,11 +97,6 @@ async function checkDownload(row, bytes) {
   }
   const pem = /^-----BEGIN CERTIFICATE-----\r?\n([A-Za-z0-9+/=\r\n]+)\r?\n-----END CERTIFICATE-----(?:\r?\n)?$/.exec(strictUtf8.decode(bytes));
   requireMatch(pem && pem[1].replace(/[\r\n]/g, "") === await stateCertificate(row), row.province + " download changed");
-}
-
-export async function reviewIllinoisArchive(records, bytes) {
-  await checkSnapshot(records);
-  await checkDownload(records.find(row => row.province === "US-IL"), bytes);
 }
 
 export async function monitorSources(records, fetcher = fetch) {
@@ -127,27 +125,27 @@ export async function monitorSources(records, fetcher = fetch) {
   }
   for (const row of records) {
     const { province, source, certificateUrl } = row;
-    if (releases.get(province).manual) continue;
+    if (manualPublications.includes(province)) continue;
     const page = await get(province, source, 512 * 1024);
     if (page) requireMatch(currentLink(strictUtf8.decode(page), row) === certificateUrl, province + " publication changed");
     const bytes = await get(province, certificateUrl, 64 * 1024);
-    if (bytes) await checkDownload(row, bytes);
+    if (bytes) requireMatch(digest(bytes) === (row.archiveSha256 ?? row.pemSha256), province + " download changed");
   }
   requireMatch(!timeouts.length, "timed out twice at " + timeouts.join(", "));
 }
 
 if (import.meta.main) {
-  const [mode = "--check", file] = process.argv.slice(2);
-  requireMatch((["--check", "--update"].includes(mode) && file === undefined)
-    || (mode === "--review-illinois" && file && process.argv.length === 4),
-    "expected --check, --update or --review-illinois <local archive>");
+  const [mode = "--check", province, file] = process.argv.slice(2);
+  requireMatch((["--check", "--update"].includes(mode) && province === undefined)
+    || (mode === "--review" && manualPublications.includes(province) && file && process.argv.length === 5),
+    "expected --check, --update or --review <US-IL|US-MT> <local file>");
   const records = parseJson(readFileSync(new URL("../src/registry/state-mdl/authorities.json", import.meta.url)));
   if (mode === "--update") {
     await monitorSources(records);
-    console.log("Automatic mobile ID sources verified. Illinois requires manual review.");
-  } else if (mode === "--review-illinois") {
-    await reviewIllinoisArchive(records, readFileSync(file));
-    console.log("Local Illinois archive matches the reviewed pin. Confirm the publication link manually.");
+    console.log("Automatic mobile ID sources verified. Illinois and Montana publications require manual review.");
+  } else if (mode === "--review") {
+    await reviewStateFile(records, province, readFileSync(file));
+    console.log(province + " file matches the reviewed pin. Confirm the publication link manually.");
   } else {
     await checkSnapshot(records);
     console.log("State mobile license certificates verified offline");

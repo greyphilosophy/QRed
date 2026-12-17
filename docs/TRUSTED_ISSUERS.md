@@ -110,8 +110,8 @@ See [account setup](ACCOUNT_ATTESTATION.md) for Worker configuration.
 ## Public directories in the verifier release
 
 [GitHub Actions](../.github/workflows/mobile-trust.yml) checks automatic sources
-at 14:37 UTC daily, on demand and when the updater changes. Illinois requires
-[manual review](#manual-illinois-review).
+at 14:37 UTC daily, on demand and when the updater changes. Illinois and Montana
+require [manual review](#manual-publication-review).
 The checks use fixed public sources. None runs in response to a scan.
 The browser uses the compiled data and never installs keys from the public
 audit links. A new app release updates those copies. Devices with cached
@@ -299,7 +299,7 @@ roots leave the issuer unrecognized.
 
 `node frontend/scripts/updateStateMdl.mjs --update` checks all cached records
 offline, then compares the publication links and certificates for the
-automatically monitored sources. It skips both Illinois URLs. A changed link or file
+automatically monitored sources. It skips the Illinois and Montana websites. A changed link or file
 requires independent inspection of the certificate, key identifier, validity
 and scope before updating the pins. The job cannot install a replacement.
 
@@ -310,16 +310,21 @@ after a timeout and names any it could not reach. A timeout, HTTP error,
 changed link or changed certificate fails the check. The monitor never
 advances a review date.
 
-#### Manual Illinois review
+#### Manual publication review
 
 The [Illinois terms](https://www.ilsos.gov/privacypolicy.html) prohibit
-automated queries. Keep local certificate and chain checks enabled.
+automated queries. Montana has declined automated requests from the runner.
+The upstream package and available signed revocation lists remain monitored.
+Local certificate and chain checks stay enabled.
 
-1. Open the [Secretary of State support page](https://www.ilsos.gov/departments/drivers/mobile-id/support.html)
-   manually. Confirm the IACA link matches the reviewed record and download the ZIP.
-2. Run `node frontend/scripts/updateStateMdl.mjs --review-illinois /path/to/IACAroot.zip`
-   from the repository root. This reads the local file and checks the archive digest
-   and cached certificate pins offline. It does not install the file.
+1. Open the [Illinois support page](https://www.ilsos.gov/departments/drivers/mobile-id/support.html)
+   or the [Montana wallet page](https://mvdmt.gov/mobile-id/id-in-apple-wallet/)
+   manually. Confirm the IACA link matches the reviewed record and save the file.
+2. Run the applicable command below from the repository root. It checks the
+   Illinois archive digest or the decoded Montana certificate against the
+   reviewed pins offline. Neither command installs anything.
+   - `node frontend/scripts/updateStateMdl.mjs --review US-IL /path/to/IACAroot.zip`
+   - `node frontend/scripts/updateStateMdl.mjs --review US-MT /path/to/MT-mDL-root-certificate.cer`
 3. If the link or file changes, review the issuer publication, archive, PEM,
    DER, key identifier, certificate profile and dates before proposing new pins.
    Retain the last reviewed copy until the replacement passes review.

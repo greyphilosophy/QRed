@@ -2,12 +2,11 @@
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { stateAuthorities, trustList } from "../src/mdoc/mobileTrustData.js";
-import { checkSnapshot, monitorSources, reviewIllinoisArchive } from "./updateStateMdl.mjs";
+import { checkSnapshot, monitorSources, reviewStateFile } from "./updateStateMdl.mjs";
 
 const { AbortSignal, DOMException, Response, URL } = globalThis;
 const [co, ga, il, mt, oh, pr] = stateAuthorities;
 const prPem = trustList.find(row => row.issuer_id === pr.issuerId).certificates[0].data;
-const mtPage = `View the <a href="${mt.certificateUrl}">MT IACA Certificate</a>`;
 const mtPem = trustList.find(row => row.issuer_id === mt.issuerId).certificates[0].data;
 const ohPage = `<a href="${new URL(oh.certificateUrl).pathname}">Download IACA Certificate</a> SHA256: ${oh.pemSha256}`;
 const prPage = `<a href="${pr.certificateUrl}">Descargar el Certificado</a>`;
@@ -38,7 +37,7 @@ it("checks the published state certificates locally and requires the reviewed pi
   ]) await expect(checkSnapshot([co, ga, { ...il, ...change }, mt, oh, pr])).rejects.toThrow();
 });
 
-const monitoredUrls = rows.filter(row => row.province !== "US-IL")
+const monitoredUrls = rows.filter(row => !["US-IL", "US-MT"].includes(row.province))
   .flatMap(row => [row.source, row.certificateUrl]);
 
 function publishedSources() {
@@ -46,8 +45,6 @@ function publishedSources() {
     if (url === co.source) return new Response(`<a href="${new URL(co.certificateUrl).pathname}"><strong>New IACA Root Certificate</strong></a>`);
     if (url === ga.source) return new Response(`<a href="${ga.certificateUrl}"><span>IACA Root Certificate Here (Newest Version)</span></a>
       <a href="https://example.org/">IACA Root Certificate (Previous Version)</a>`);
-    if (url === mt.source) return new Response(mtPage);
-    if (url === mt.certificateUrl) return new Response(mtPem.replaceAll("\n", "\r\n") + "\r\n");
     if (url === oh.source) return new Response(ohPage);
     if (url === pr.source) return new Response(prPage);
     if (url === pr.certificateUrl) return new Response(prPem);
@@ -83,10 +80,9 @@ it("signals review on a rotated or missing link, blocked response, changed or ov
   }
 });
 
-it("monitors the Montana link, Ohio fingerprint and Puerto Rico PEM while fetching only pinned URLs", async () => {
+it("monitors the Ohio fingerprint and Puerto Rico PEM while fetching only pinned URLs", async () => {
   for (const [authority, page] of [
-    [mt, mtPage.replace("MT-mDL-root-certificate.cer", "new.cer")],
-    [mt, mtPage + mtPage],
+    [pr, prPage + prPage],
     [oh, ohPage.replace(oh.pemSha256, pr.pemSha256)],
     [oh, ohPage.split(" SHA256")[0]],
     [pr, prPage.replace(pr.certificateUrl, "https://example.org/other.pem")],
@@ -95,14 +91,10 @@ it("monitors the Montana link, Ohio fingerprint and Puerto Rico PEM while fetchi
     await expect(monitorSources([authority, ...rows.filter(r => r.province !== authority.province)], get)).rejects.toThrow();
     expect(get.mock.calls.map(([url]) => url)).toEqual([authority.source]);
   }
-  for (const [authority, page, changed] of [
-    [pr, prPage, prPem + "x"], [mt, mtPage, prPem], [mt, mtPage, mtPem + mtPem], [mt, mtPage, mtPem + "x"],
-  ]) {
-    const get = vi.fn().mockResolvedValueOnce(new Response(page)).mockResolvedValueOnce(new Response(changed));
-    await expect(monitorSources([authority, ...rows.filter(r => r.province !== authority.province)], get))
-      .rejects.toThrow(authority.province + " download changed");
-    expect(get).toHaveBeenCalledTimes(2);
-  }
+  const get = vi.fn().mockResolvedValueOnce(new Response(prPage)).mockResolvedValueOnce(new Response(prPem + "x"));
+  await expect(monitorSources([pr, ...rows.filter(r => r.province !== pr.province)], get))
+    .rejects.toThrow("US-PR download changed");
+  expect(get).toHaveBeenCalledTimes(2);
 });
 
 it.each([
@@ -118,12 +110,12 @@ it.each([
 
 it("checks later jurisdictions but fails the audit with each timed-out source named", async () => {
   const get = publishedSources();
-  const blocked = [mt.source, oh.certificateUrl];
+  const blocked = [ga.source, oh.certificateUrl];
   const fetcher = vi.fn(async url => {
     if (blocked.includes(url)) throw new DOMException("Timeout", "TimeoutError");
     return get(url);
   });
-  await expect(monitorSources(rows, fetcher)).rejects.toThrow(/US-MT.*mvdmt\.gov.*US-OH.*bmvonline\.dps\.ohio\.gov/);
+  await expect(monitorSources(rows, fetcher)).rejects.toThrow(/US-GA.*georgia\.gov.*US-OH.*bmvonline\.dps\.ohio\.gov/);
   const urls = fetcher.mock.calls.map(([url]) => url);
   expect(urls.at(-1)).toBe(pr.certificateUrl);
   for (const url of monitoredUrls) {
@@ -139,17 +131,17 @@ it("still detects changed certificate bytes after a publication timeout", async 
   expect(get.mock.calls.map(([url]) => url)).toEqual([co.source, co.source, co.certificateUrl]);
 });
 
-it("never queries Illinois, including after a retry or when records are reordered", async () => {
+it("never queries Illinois or Montana publications, including after a retry or when records are reordered", async () => {
   // The Illinois Secretary of State prohibits automated queries to both the page and the archive.
   const get = publishedSources().mockRejectedValueOnce(new DOMException("Timeout", "TimeoutError"));
-  await monitorSources([il, ...rows.filter(row => row.province !== il.province)], get);
+  await monitorSources([il, mt, ...rows.filter(row => !["US-IL", "US-MT"].includes(row.province))], get);
   expect(get.mock.calls.map(([url]) => url)).toEqual([co.source, ...monitoredUrls]);
-  expect(get.mock.calls.some(([url]) => new URL(url).hostname.endsWith("ilsos.gov"))).toBe(false);
+  for (const [url] of get.mock.calls) expect(new URL(url).hostname).not.toMatch(/ilsos\.gov|mvdmt\.gov/);
 });
 
 it("checks the manually obtained Illinois archive locally and rejects a change before any refresh", async () => {
-  await expect(reviewIllinoisArchive(rows, Buffer.from(bytes))).resolves.toBeUndefined();
-  await expect(reviewIllinoisArchive(rows, Buffer.from("rotated"))).rejects.toThrow("US-IL download changed");
+  await expect(reviewStateFile(rows, "US-IL", Buffer.from(bytes))).resolves.toBeUndefined();
+  await expect(reviewStateFile(rows, "US-IL", Buffer.from("rotated"))).rejects.toThrow("US-IL download changed");
   const get = publishedSources();
   const altered = rows.map(row => row.province === "US-IL" ? { ...row, sha256: oh.sha256 } : row);
   await expect(monitorSources(altered, get)).rejects.toThrow("US-IL");
@@ -161,4 +153,13 @@ it("requires the reviewed Montana issuer, publication, complete certificate and 
     { issuerId: oh.issuerId }, { source: oh.source }, { certificateUrl: oh.certificateUrl },
     { sha256: pr.sha256 }, { certificateRef: "unverified.json" }, { pemSha256: pr.pemSha256 },
   ]) await expect(checkSnapshot([co, ga, il, { ...mt, ...change }, oh, pr])).rejects.toThrow("US-MT");
+});
+
+it("accepts a single matching Montana PEM locally regardless of wrapping and rejects extra or altered bytes", async () => {
+  const pem = mtPem.replaceAll("\n", "\r\n") + "\r\n";
+  await expect(reviewStateFile(rows, "US-MT", Buffer.from(pem))).resolves.toBeUndefined();
+  for (const changed of [prPem, mtPem + mtPem, mtPem + "x", mtPem.replace("MIID", "AIID")]) {
+    await expect(reviewStateFile(rows, "US-MT", Buffer.from(changed))).rejects.toThrow("US-MT download changed");
+  }
+  await expect(reviewStateFile(rows, "US-PR", Buffer.from(prPem))).rejects.toThrow("expected a manual source");
 });

@@ -207,7 +207,7 @@ test("offline updates propose only that source’s data and leave deployed pins 
   assert.match(workflow, /fail-fast: false/);
   assert.match(workflow, /source: \[.*\bFdic\b/);
   assert.match(workflow, /node frontend\/scripts\/updateStateMdl\.mjs --update$/m);
-  assert.doesNotMatch(workflow, /ilsos\.gov|--warn-page-timeout|--review-illinois/);
+  assert.doesNotMatch(workflow, /ilsos\.gov|mvdmt\.gov|--warn-page-timeout|--review/);
   const script = join(root, "tools/ci/propose_registry.sh");
   const propose = source => spawnSync("bash", [script, source], { cwd, env, encoding: "utf8" });
   writeFileSync(join(cwd, "gh"), `#!/bin/bash

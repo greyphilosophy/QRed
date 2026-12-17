@@ -11,6 +11,8 @@ const publishers = new Map([
   ["US-PR", ["PR Department of Transportation and Public Works", "https://www.idmovil.pr.gov/"]],
 ]);
 
+export const manualPublications = Object.freeze(["US-IL", "US-MT"]);
+
 export const illinoisRootPin = "0c8a14f9741dd8e2faaaa2ebd755d97ba6c342cdc28acc6232b61bbbcb0ea20e";
 
 export const paddedUsagePins = Object.freeze({

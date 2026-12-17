@@ -504,8 +504,8 @@ or the current validity of a license.
 QRed counts a certificate once across sources. It uses [installed certificates](TRUSTED_ISSUERS.md#mdoc-authority-certificates)
 without contacting publishers or using AAMVA's Digital Trust Service.
 Check the source and available publication dates in the result.
-Coverage can vary by credential version. Illinois publication changes are
-reviewed manually. The cached certificate works offline between reviews.
+Coverage can vary by credential version. Illinois and Montana publication
+changes are reviewed manually. The cached certificate works offline between reviews.
 
 Under **About → Offline sources**, check **Offline issuer list for mobile licenses**
 and **Mobile license signer revocations**. A listed signer certificate blocks
