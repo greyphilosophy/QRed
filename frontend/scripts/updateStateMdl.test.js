@@ -47,7 +47,7 @@ function publishedSources() {
     if (url === co.source) return new Response(`<a href="${new URL(co.certificateUrl).pathname}"><strong>New IACA Root Certificate</strong></a>`);
     if (url === ga.source) return new Response(`<a href="${ga.certificateUrl}"><span>IACA Root Certificate Here (Newest Version)</span></a>
       <a href="https://example.org/">IACA Root Certificate (Previous Version)</a>`);
-    if (url === nm.source) return new Response('<a href="/help">here</a>' + nmNotice + nmNotice);
+    if (url === nm.source) return new Response('<a href="/help">here</a>' + nmNotice);
     if (url === oh.source) return new Response(ohPage);
     if (url === pr.source) return new Response(prPage);
     if (url === pr.certificateUrl) return new Response(prPem);
@@ -86,8 +86,11 @@ it("signals review on a rotated or missing link, blocked response, changed or ov
 it("requires the New Mexico IACA notice and checks only the reviewed ZIP even when the page repeats the link", async () => {
   const ordered = [nm, ...stateAuthorities.filter(row => row !== nm)];
   const changed = nmNotice.replace(nm.certificateUrl, "https://example.invalid/new.zip");
-  for (const page of [nmNotice.replace("IACA", "Other"), changed, nmNotice + changed,
-    nmNotice + nmNotice.replace(nm.certificateUrl, "/replacement.zip")]) {
+  for (const page of [
+    nmNotice.replace("IACA", "Other"), nmNotice.replace("<a href", "<span data-href"),
+    changed, nmNotice + changed, nmNotice + nmNotice.replace(nm.certificateUrl, "/replacement.zip"),
+    nmNotice + nmNotice.replace("<a href", "<a-other href"),
+  ]) {
     const get = vi.fn(async () => new Response(page));
     await expect(monitorSources(ordered, get)).rejects.toThrow("US-NM publication changed");
     expect(get.mock.calls.map(([url]) => url)).toEqual([nm.source]);

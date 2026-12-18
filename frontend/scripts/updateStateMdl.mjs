@@ -76,11 +76,11 @@ export async function checkSnapshot(records) {
 
 function currentLink(page, { source, province, pemSha256 }) {
   if (province === "US-NM") {
-    // MVD repeats the notice in its footers. The anchor itself only says “here”.
+    // MVD labels the link “here”, so identify it by the preceding certificate notice.
     const links = new Set();
     for (const notice of page.matchAll(/\bIACA\s+(?:Root\s+)?Certificate\b/gi)) {
       const start = notice.index + notice[0].length;
-      const anchor = /^\s*<a\b[^<>]*?\shref\s*=\s*(["'])([^<>"']+)\1[^<>]*>/i.exec(page.slice(start, start + 1024));
+      const anchor = /^\s*<a(?=\s)[^<>]*?\shref\s*=\s*(["'])([^<>"']+)\1[^<>]*>/i.exec(page.slice(start, start + 1024));
       if (!anchor) return null;
       links.add(new URL(anchor[2], source).href);
     }
