@@ -7,6 +7,7 @@ const publishers = new Map([
   ["US-GA", ["Georgia Department of Driver Services", "https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id"]],
   ["US-IL", ["Illinois Secretary of State", "https://www.ilsos.gov/departments/drivers/mobile-id/support.html"]],
   ["US-MT", ["Montana Department of Justice", "https://mvdmt.gov/mobile-id/id-in-apple-wallet/"]],
+  ["US-NM", ["New Mexico Taxation and Revenue Department", "https://www.mvd.newmexico.gov/nm-drivers-licenses-ids/new-mexico-mobile-id/"]],
   ["US-OH", ["Ohio Department of Public Safety", "https://bmvonline.dps.ohio.gov/home/Certificate"]],
   ["US-PR", ["PR Department of Transportation and Public Works", "https://www.idmovil.pr.gov/"]],
 ]);

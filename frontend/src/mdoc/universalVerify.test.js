@@ -16,7 +16,7 @@ const arizona = mobileTrustData.trustList.find(row => row.name === "Arizona Depa
 afterEach(() => vi.restoreAllMocks());
 
 it("binds the actual bundled candidates to self-signed state authorities and upstream key identifiers", async () => {
-  const states = ["AZ", "AR", "CA", "GA", "HI", "NM", "ND", "OK", "VA", "WV"];
+  const states = ["AZ", "AR", "CA", "GA", "HI", "ND", "OK", "VA", "WV"];
   const displayNames = { VA: "Virginia (VA mID IACA-A)", WV: "West Virginia (WV)" };
   for (const state of states) {
     const province = "US-" + state;
@@ -41,7 +41,7 @@ it("binds the actual bundled candidates to self-signed state authorities and ups
 });
 
 it("validates direct roots in the browser and keeps distinct published keys during rotation", async () => {
-  expect(mobileTrustData.stateAuthorities.map(row => row.province)).toEqual(["US-CO", "US-GA", "US-IL", "US-MT", "US-OH", "US-PR"]);
+  expect(mobileTrustData.stateAuthorities.map(row => row.province)).toEqual(["US-CO", "US-GA", "US-IL", "US-MT", "US-NM", "US-OH", "US-PR"]);
   for (const state of mobileTrustData.stateAuthorities) {
     const { province, issuer, issuerId, source, sha256 } = state;
     const candidates = await publicMdlCandidates({ ...scope, province });
@@ -66,6 +66,24 @@ it("validates direct roots in the browser and keeps distinct published keys duri
       expect(candidates.some(row => row.certificate === other.certificate)).toBe(true);
     }
   }
+});
+
+it("uses only the New Mexico root that matches both the MVD publication and the signer revocation list", async () => {
+  const province = "US-NM";
+  const list = mobileTrustData.signerLists.find(row => row.province === province);
+  const candidates = await publicMdlCandidates({ ...scope, province });
+  expect(candidates).toHaveLength(1);
+  const [root] = candidates;
+  expect(root).toMatchObject({
+    issuerId: list.issuerId,
+    issuerSource: { sha256: list.issuerSha256, source: "https://www.mvd.newmexico.gov/nm-drivers-licenses-ids/new-mexico-mobile-id/" },
+  });
+  const record = mobileTrustData.trustList.find(row => row.issuer_id === list.issuerId);
+  expect(decodeBase64Url(root.certificate)).toEqual(new Uint8Array(new X509Certificate(record.certificates[0].data).raw));
+  const [published] = record.certificates;
+  const substituted = { ...record, certificates: [{ ...published, data: arizona.certificates[0].data }] };
+  vi.spyOn(mobileTrustData, "trustList", "get").mockReturnValue([substituted]);
+  await expect(publicMdlCandidates({ ...scope, province })).resolves.toEqual([]);
 });
 
 it.each(["US-OH", "US-PR"])("accepts padded Key Usage only on the reviewed %s state pin", async province => {
@@ -98,7 +116,7 @@ it("requires the Illinois state pin and the exact reviewed root for noncritical 
   await expect(parseAuthorityCertificate(changed, pin)).resolves.toBeNull();
 });
 
-it.each(["US-CO", "US-IL", "US-MT", "US-OH", "US-PR"])("requires independently pinned %s bytes even when an issuer ID is reused", async province => {
+it.each(["US-CO", "US-IL", "US-MT", "US-NM", "US-OH", "US-PR"])("requires independently pinned %s bytes even when an issuer ID is reused", async province => {
   const state = mobileTrustData.stateAuthorities.find(row => row.province === province);
   const record = mobileTrustData.trustList.find(row => row.issuer_id === state.issuerId);
   const list = vi.spyOn(mobileTrustData, "trustList", "get");
@@ -112,14 +130,14 @@ it.each([
   { country: "GB" }, { docType: "org.example.other" }, { namespaces: [] },
   { namespaces: [namespace + ".US"] }, { namespaces: [namespace, "org.example.other"] },
 ])("does not confer state trust outside the ISO mobile license scope %j", async mismatch => {
-  for (const province of ["US-GA", "US-IL", "US-MT", "US-OH", "US-PR"]) {
+  for (const province of ["US-GA", "US-IL", "US-MT", "US-NM", "US-OH", "US-PR"]) {
     await expect(publicMdlCandidates({ ...scope, province, ...mismatch })).resolves.toEqual([]);
   }
 });
 
 it.each([
   { country: "JP" }, { province: undefined }, { province: "US-XX" },
-  { province: "US-IA" }, { province: "US-MT" }, { province: "US-CO" }, { province: "US-IL" }, { province: "US-OH" }, { province: "US-PR" },
+  { province: "US-IA" }, { province: "US-MT" }, { province: "US-NM" }, { province: "US-CO" }, { province: "US-IL" }, { province: "US-OH" }, { province: "US-PR" },
   { docType: "org.example.other" }, { namespaces: [] }, { namespaces: [namespace + ".US"] },
   { namespaces: [namespace, "org.example.other"] },
 ])("does not broaden the scope of the list for %j", mismatch => {

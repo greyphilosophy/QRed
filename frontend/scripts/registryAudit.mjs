@@ -55,11 +55,12 @@ function mobileRoots() {
     });
   }
   const directSnapshot = digest(registryFile("state-mdl/authorities.json"));
-  const knownSnapshot = directSnapshot === "665168bd70e4bd4387eddf103a22375ace791d630e9e418acbe3510a0dec806c";
+  const knownSnapshot = directSnapshot === "e749b173e9ee6dbb1aa2b72c523db7f424d2b59471d25658ade7f6a2d80739a1";
+  const retrievalDates = { "US-MT": "2026-12-17", "US-NM": "2026-12-18" };
   for (const row of stateAuthorities) {
     const { issuer, issuerId, province, checkedAt, source, certificateUrl, sha256, archiveSha256, pemSha256 } = row;
     const existing = reviewed.get(sha256);
-    const retrievedAt = province === "US-MT" ? "2026-12-17" : "2026-12-16";
+    const retrievedAt = retrievalDates[province] ?? "2026-12-16";
     const downloadSha256 = archiveSha256 ?? pemSha256;
     const comparison = downloadSha256
       ? "Compare the published download and extracted DER with both pins."

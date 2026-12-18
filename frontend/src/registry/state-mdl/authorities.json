@@ -48,6 +48,18 @@
     "certificateRef": "universal-verify/trust-list.json"
   },
   {
+    "province": "US-NM",
+    "issuer": "New Mexico Taxation and Revenue Department",
+    "publishedMonth": "2025-10",
+    "checkedAt": "2026-12-18T18:18:29.909Z",
+    "source": "https://www.mvd.newmexico.gov/nm-drivers-licenses-ids/new-mexico-mobile-id/",
+    "certificateUrl": "https://www.mvd.newmexico.gov/wp-content/uploads/2025/10/New-Mexico-IACA-Certificate.zip",
+    "archiveSha256": "561ee3f628a24b124f235085eddb703075006a28493991f7ed439707e67bbc09",
+    "sha256": "c7878ed308233358da7055768a0c20a9dafeda0856eb88c330d2b6658460bce3",
+    "issuerId": "x509_aki:wDtVKIe7jBPw2n78JqJgSuf1wno",
+    "certificateRef": "universal-verify/trust-list.json"
+  },
+  {
     "province": "US-OH",
     "issuer": "Ohio Department of Public Safety",
     "publishedMonth": null,

@@ -89,6 +89,7 @@ The deployed-site check compares all three public files to the release bytes.
   [Georgia Department of Driver Services](https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id),
   [Illinois Secretary of State](https://www.ilsos.gov/departments/drivers/mobile-id/support.html),
   [Montana Department of Justice](https://mvdmt.gov/mobile-id/id-in-apple-wallet/),
+  [New Mexico Motor Vehicle Division](https://www.mvd.newmexico.gov/nm-drivers-licenses-ids/new-mexico-mobile-id/),
   [Ohio Department of Public Safety](https://bmvonline.dps.ohio.gov/home/Certificate)
   and [Puerto Rico DTOP](https://www.idmovil.pr.gov/) publish verification certificates for mobile license readers. The
   [source records](../frontend/src/registry/state-mdl/authorities.json)

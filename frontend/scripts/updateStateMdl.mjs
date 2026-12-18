@@ -28,6 +28,11 @@ const releases = new Map([
     sha256: "d0f9f9ac7ec847c245b5d7ba106c31dd727b31c8c5e658a153bde83af5c347cf",
     issuerId: "x509_aki:I0-hpnnb-Y53pVjpRENxe7Xvdc8",
   }],
+  ["US-NM", {
+    month: "2025-10", path: "/wp-content/uploads/2025/10/New-Mexico-IACA-Certificate.zip",
+    sha256: "c7878ed308233358da7055768a0c20a9dafeda0856eb88c330d2b6658460bce3",
+    issuerId: "x509_aki:wDtVKIe7jBPw2n78JqJgSuf1wno",
+  }],
   ["US-OH", {
     month: null, path: "/bmvonline/home/Downloads/ohio_mdl_iaca_root_2024.zip",
     title: /Download\s+IACA\s+Certificate/i, pem: true,
@@ -70,6 +75,17 @@ export async function checkSnapshot(records) {
 }
 
 function currentLink(page, { source, province, pemSha256 }) {
+  if (province === "US-NM") {
+    // MVD repeats the notice in its footers. The anchor itself only says “here”.
+    const links = new Set();
+    for (const notice of page.matchAll(/\bIACA\s+(?:Root\s+)?Certificate\b/gi)) {
+      const start = notice.index + notice[0].length;
+      const anchor = /^\s*<a\b[^<>]*?\shref\s*=\s*(["'])([^<>"']+)\1[^<>]*>/i.exec(page.slice(start, start + 1024));
+      if (!anchor) return null;
+      links.add(new URL(anchor[2], source).href);
+    }
+    return links.size === 1 ? links.values().next().value : null;
+  }
   if (province === "US-OH") {
     const hashes = [...page.matchAll(/SHA256:\s*([a-f0-9]{64})\b/gi)];
     requireMatch(hashes.length === 1 && hashes[0][1].toLowerCase() === pemSha256, province + " fingerprint changed");

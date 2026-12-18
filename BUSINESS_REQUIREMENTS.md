@@ -234,7 +234,10 @@ For [mobile license lists](docs/TRUSTED_ISSUERS.md#mdoc-authority-certificates),
 publish verification data. Show the source and inclusion check date offline,
 plus version and publication date when supplied. Monitor changes independently
 of scans and review before distribution. Use automatic checks where permitted.
-Review Illinois and Montana publications manually and verify cached certificates offline.
+Monitor New Mexico’s Mobile ID page and certificate archive automatically.
+Require review if the download link changes, becomes ambiguous or disappears,
+or if the archive changes. Review Illinois and Montana publications manually
+and verify cached certificates offline.
 
 Block disclosure for signer certificates on their authority’s authenticated
 [revocation list](docs/TRUSTED_ISSUERS.md#mobile-license-signer-revocations).

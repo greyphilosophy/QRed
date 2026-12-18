@@ -43,6 +43,13 @@ it("accounts for every public root exactly once and separates evidence from actu
       ...(row.province === "US-MT" ? {} : { downloadSha256: row.archiveSha256 ?? row.pemSha256 }),
     });
   }
+  const newMexico = roots.filter(row => row.province === "US-NM");
+  expect(newMexico).toHaveLength(1);
+  expect(newMexico[0]).toMatchObject({
+    basis: "direct", retrievedAt: "2026-12-18", alsoListedBy: expect.stringContaining("universal-verify/trust-list"),
+    downloadSha256: "561ee3f628a24b124f235085eddb703075006a28493991f7ed439707e67bbc09",
+    sha256: "c7878ed308233358da7055768a0c20a9dafeda0856eb88c330d2b6658460bce3",
+  });
   const montana = roots.find(row => row.province === "US-MT");
   expect(montana).toMatchObject({ basis: "direct", retrievedAt: "2026-12-17", method: expect.stringMatching(/Manual review.*DER certificate/),
     sha256: "d0f9f9ac7ec847c245b5d7ba106c31dd727b31c8c5e658a153bde83af5c347cf",
