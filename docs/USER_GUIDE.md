@@ -564,8 +564,8 @@ or the current validity of a license.
 
 | Source | Selected US issuers in this release |
 | --- | --- |
-| Universal Verify | Arizona, Arkansas, California, Georgia, Hawaii, New Mexico, North Dakota, Oklahoma, Virginia, West Virginia |
-| Direct publications | Colorado, Georgia, Illinois, Montana, Ohio, Puerto Rico |
+| Universal Verify | Arizona, Arkansas, California, Georgia, Hawaii, North Dakota, Oklahoma, Virginia, West Virginia |
+| Direct publications | Colorado, Georgia, Illinois, Montana, New Mexico, Ohio, Puerto Rico |
 
 QRed counts a certificate once across sources. It uses [installed certificates](TRUSTED_ISSUERS.md#mdoc-authority-certificates)
 without contacting publishers or using AAMVA's Digital Trust Service.

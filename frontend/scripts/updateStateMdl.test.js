@@ -5,9 +5,11 @@ import { stateAuthorities, trustList } from "../src/mdoc/mobileTrustData.js";
 import { checkSnapshot, monitorSources, reviewStateFile } from "./updateStateMdl.mjs";
 
 const { AbortSignal, DOMException, Response, URL } = globalThis;
-const [co, ga, il, mt, oh, pr] = stateAuthorities;
+const [co, ga, il, mt, nm, oh, pr] = stateAuthorities;
 const prPem = trustList.find(row => row.issuer_id === pr.issuerId).certificates[0].data;
 const mtPem = trustList.find(row => row.issuer_id === mt.issuerId).certificates[0].data;
+const nmNotice = '<span>Download New 10.2.2025 IACA Certificate <a href="' + nm.certificateUrl
+  + '" target="_blank" rel="noopener"><strong>here</strong></a>.</span>';
 const ohPage = `<a href="${new URL(oh.certificateUrl).pathname}">Download IACA Certificate</a> SHA256: ${oh.pemSha256}`;
 const prPage = `<a href="${pr.certificateUrl}">Descargar el Certificado</a>`;
 const bytes = "Synthetic archive bytes";
@@ -24,17 +26,17 @@ it("checks the published state certificates locally and requires the reviewed pi
     [co, { ...ga, sha256: co.sha256 }], [co, { ...ga, archiveSha256: "" }],
     [co, { ...ga, issuerId: co.issuerId }], [co, { ...ga, source: "https://dds.georgia.gov.example.org/" }],
     [co, { ...ga, certificateUrl: "https://dds.georgia.gov@evil.invalid/download" }],
-  ]) await expect(checkSnapshot([...data, il, mt, oh, pr])).rejects.toThrow();
+  ]) await expect(checkSnapshot([...data, il, mt, nm, oh, pr])).rejects.toThrow();
   for (const changed of [
     [{ ...oh, pemSha256: pr.pemSha256 }, pr], [oh, { ...pr, sha256: oh.sha256 }],
     [oh, { ...pr, certificateRef: "unverified.json" }], [{ ...oh, publishedMonth: "2024-03" }, pr],
     [{ ...oh, certificateUrl: pr.certificateUrl }, pr], [oh, { ...pr, source: oh.source }],
     [oh, { ...pr, archiveSha256 }], [oh, { ...pr, pemSha256: "" }], [oh], [pr, pr],
-  ]) await expect(checkSnapshot([co, ga, il, mt, ...changed])).rejects.toThrow();
+  ]) await expect(checkSnapshot([co, ga, il, mt, nm, ...changed])).rejects.toThrow();
   for (const change of [
     { issuerId: oh.issuerId }, { archiveSha256: "" }, { pemSha256: pr.pemSha256 },
     { source: oh.source }, { certificateUrl: ga.certificateUrl }, { sha256: co.sha256 },
-  ]) await expect(checkSnapshot([co, ga, { ...il, ...change }, mt, oh, pr])).rejects.toThrow();
+  ]) await expect(checkSnapshot([co, ga, { ...il, ...change }, mt, nm, oh, pr])).rejects.toThrow();
 });
 
 const monitoredUrls = rows.filter(row => !["US-IL", "US-MT"].includes(row.province))
@@ -45,6 +47,7 @@ function publishedSources() {
     if (url === co.source) return new Response(`<a href="${new URL(co.certificateUrl).pathname}"><strong>New IACA Root Certificate</strong></a>`);
     if (url === ga.source) return new Response(`<a href="${ga.certificateUrl}"><span>IACA Root Certificate Here (Newest Version)</span></a>
       <a href="https://example.org/">IACA Root Certificate (Previous Version)</a>`);
+    if (url === nm.source) return new Response('<a href="/help">here</a>' + nmNotice);
     if (url === oh.source) return new Response(ohPage);
     if (url === pr.source) return new Response(prPage);
     if (url === pr.certificateUrl) return new Response(prPem);
@@ -78,6 +81,36 @@ it("signals review on a rotated or missing link, blocked response, changed or ov
     await expect(monitorSources(rows, get)).rejects.toThrow();
     expect(get).toHaveBeenCalledTimes(2);
   }
+});
+
+it("requires the New Mexico IACA notice and checks only the reviewed ZIP even when the page repeats the link", async () => {
+  const ordered = [nm, ...stateAuthorities.filter(row => row !== nm)];
+  const changed = nmNotice.replace(nm.certificateUrl, "https://example.invalid/new.zip");
+  for (const page of [
+    nmNotice.replace("IACA", "Other"), nmNotice.replace("<a href", "<span data-href"),
+    changed, nmNotice + changed, nmNotice + nmNotice.replace(nm.certificateUrl, "/replacement.zip"),
+    nmNotice + nmNotice.replace("<a href", "<a-other href"),
+  ]) {
+    const get = vi.fn(async () => new Response(page));
+    await expect(monitorSources(ordered, get)).rejects.toThrow("US-NM publication changed");
+    expect(get.mock.calls.map(([url]) => url)).toEqual([nm.source]);
+  }
+  const get = vi.fn().mockResolvedValueOnce(new Response(nmNotice + nmNotice))
+    .mockResolvedValueOnce(new Response("replacement archive"));
+  await expect(monitorSources(ordered, get)).rejects.toThrow("US-NM download changed");
+  expect(get.mock.calls.map(([url]) => url)).toEqual([nm.source, nm.certificateUrl]);
+});
+
+it("rejects a different New Mexico publication or the link certificate before contacting any publisher", async () => {
+  const get = publishedSources();
+  for (const patch of [
+    { source: "https://www.mvd.newmexico.gov/other/" }, { certificateUrl: oh.certificateUrl },
+    { sha256: "e69c8cd35dbf26a6e2c717d01ceb354e156fa1f35b98159dde99831422aae6e5" },
+  ]) {
+    const altered = stateAuthorities.map(row => row === nm ? { ...row, ...patch } : row);
+    await expect(monitorSources(altered, get)).rejects.toThrow("US-NM");
+  }
+  expect(get).not.toHaveBeenCalled();
 });
 
 it("monitors the Ohio fingerprint and Puerto Rico PEM while fetching only pinned URLs", async () => {
@@ -152,7 +185,7 @@ it("requires the reviewed Montana issuer, publication, complete certificate and 
   for (const change of [
     { issuerId: oh.issuerId }, { source: oh.source }, { certificateUrl: oh.certificateUrl },
     { sha256: pr.sha256 }, { certificateRef: "unverified.json" }, { pemSha256: pr.pemSha256 },
-  ]) await expect(checkSnapshot([co, ga, il, { ...mt, ...change }, oh, pr])).rejects.toThrow("US-MT");
+  ]) await expect(checkSnapshot([co, ga, il, { ...mt, ...change }, nm, oh, pr])).rejects.toThrow("US-MT");
 });
 
 it("accepts a single matching Montana PEM locally regardless of wrapping and rejects extra or altered bytes", async () => {

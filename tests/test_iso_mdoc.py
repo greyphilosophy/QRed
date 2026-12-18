@@ -75,6 +75,10 @@ def test_mobile_issuer_list_provenance_is_available_offline(browser):
             if folder == "state-mdl":
                 expect(section).to_contain_text("Illinois and Montana certificate updates are reviewed manually")
                 expect(section.locator('a[href="https://mvdmt.gov/mobile-id/id-in-apple-wallet/"]')).to_be_visible()
+                nm_source = "https://www.mvd.newmexico.gov/nm-drivers-licenses-ids/new-mexico-mobile-id/"
+                expect(section.locator(f'a[href="{nm_source}"]')).to_be_visible()
+                new_mexico = section.locator("p").filter(has_text="New Mexico Taxation and Revenue Department")
+                expect(new_mexico).to_contain_text("Published October 2025")
                 for name in ("Illinois Secretary of State", "Montana Department of Justice",
                              "Ohio Department of Public Safety",
                              "PR Department of Transportation and Public Works"):

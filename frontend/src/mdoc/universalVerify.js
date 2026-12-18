@@ -7,7 +7,6 @@ const authorities = new Map([
   ["US-CA", ["California Department of Motor Vehicles", "www.dmv.ca.gov"]],
   ["US-GA", ["Georgia Department of Driver Services", "dds.georgia.gov"]],
   ["US-HI", ["Hawaii Department of Transportation", "hidot.hawaii.gov"]],
-  ["US-NM", ["New Mexico Taxation and Revenue Department", "www.mvd.newmexico.gov"]],
   ["US-ND", ["North Dakota Department of Transportation", "www.dot.nd.gov"]],
   ["US-OK", ["Service Oklahoma", "oklahoma.gov"]],
   ["US-VA", ["VA mID IACA-A", "www.dmv.virginia.gov", "Virginia (VA mID IACA-A)"]],

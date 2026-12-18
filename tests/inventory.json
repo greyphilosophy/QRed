@@ -513,7 +513,7 @@
     "frontend/scripts/verificationImprovements/replayQr.mjs": {"features":["performance","qr","verification"],"levels":["integration","performance"],"resources":["external-corpus","node"]},
     "frontend/scripts/verificationImprovements/replayReadingOrder.mjs": {"features":["ocr","review","verification"],"levels":["integration"],"resources":["external-corpus","node"]},
     "frontend/scripts/updateRor.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node","python"]},
-    "frontend/scripts/updateStateMdl.test.js": {"features":["offline","privacy","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
+    "frontend/scripts/updateStateMdl.test.js": {"features":["offline","privacy","security","tooling","verification"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/updateVci.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/scripts/writeRegistrySnapshot.test.js": {"features":["offline","security","tooling"],"levels":["integration","unit"],"resources":["node"]},
     "frontend/src/AccountSealForm.test.jsx": {"features":["authentication","sealing","ui"],"levels":["integration"],"resources":["dom-emulation","node"]},

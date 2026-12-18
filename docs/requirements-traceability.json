@@ -74,6 +74,7 @@
         "frontend/scripts/updateDotGov.test.js",
         "frontend/scripts/updateFdic.test.js",
         "frontend/scripts/updateStateMdl.test.js",
+        "tests/test_iso_mdoc.py",
         "frontend/scripts/updateVci.test.js",
         "frontend/src/registry/DomainContext.test.jsx",
         "frontend/src/registry/auditEntries.test.js",

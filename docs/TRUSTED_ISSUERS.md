@@ -281,14 +281,26 @@ To reproduce the checks from the repository root, use the pinned Node version.
 [Georgia](https://dds.georgia.gov/georgia-licenses-ids-and-permits/ga-digital-id),
 [Illinois](https://www.ilsos.gov/departments/drivers/mobile-id/support.html),
 [Montana](https://mvdmt.gov/mobile-id/id-in-apple-wallet/),
+[New Mexico](https://www.mvd.newmexico.gov/nm-drivers-licenses-ids/new-mexico-mobile-id/),
 [Ohio](https://bmvonline.dps.ohio.gov/home/Certificate) and
 [Puerto Rico](https://www.idmovil.pr.gov/) publish mobile license roots.
 The [reviewed records](../frontend/src/registry/state-mdl/authorities.json)
 pin the source, available publication month, certificate DER digest and key identifier.
-Colorado, Illinois, Montana, Ohio and Puerto Rico reference certificates in Universal Verify.
+Colorado, Illinois, Montana, New Mexico, Ohio and Puerto Rico reference certificates
+in Universal Verify.
 Montana publishes a single PEM certificate. Compare its decoded DER bytes,
 allowing different PEM line wrapping. The other records also pin download bytes.
 QRed independently verifies each against its jurisdiction’s pin.
+
+For New Mexico, the daily monitor checks the link immediately after each
+IACA certificate notice. Repeated notices must agree on the reviewed URL.
+It compares the entire ZIP with its SHA-256 digest without unpacking it in CI.
+When reviewing a change, compare the DER of `NM Mobile Credential Root.cer`
+with the bundled root. The separate `NM Mobile Credential Root_Link.cer` has
+the same public key but a different issuer key and validity period. Only the
+reviewed self-signed root qualifies. The signer revocation list has a
+[separate check](#mobile-license-signer-revocations).
+
 Only the pinned Illinois root can carry a noncritical Extended Key Usage
 extension with the sole purpose of mDL document signing. This exception
 requires the exact certificate digest, state publication and `US-IL` scope.
