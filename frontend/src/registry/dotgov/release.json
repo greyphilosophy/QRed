@@ -1,7 +1,7 @@
 {
-  "commit": "da1d5a731f8d4d38ba8e7567f6fc7be2fb20fabc",
-  "publishedAt": "2026-12-17T12:37:42.000Z",
-  "checkedAt": "2026-12-17T16:40:09.745Z",
-  "sha256": "86fce3b79cc3716483432acce3ff4ee8c590574ec415538a5983f1c3acfe8fb7",
-  "sourceSha256": "037b93a8ac5bf19ee028b2b6d95cf629fbee194f706668bbd21f5c9df74315fb"
+  "commit": "6a044a5e15c88b0fe2216317ad3e666622f86b3f",
+  "publishedAt": "2026-12-18T12:13:29.000Z",
+  "checkedAt": "2026-12-18T18:32:56.671Z",
+  "sha256": "21480adb4827c904e1efd0537596c4cc1f6b1881b8ae8962b87b42e50bb4a227",
+  "sourceSha256": "01fe5a13f1614a748ebe406c365c465f1c3d6bcfc4672bd2952a0e23cdc2474d"
 }
