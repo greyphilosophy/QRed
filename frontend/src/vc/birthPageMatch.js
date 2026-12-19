@@ -2,11 +2,14 @@ import templates from "../verifier/credentialTemplates.json";
 import { compareField, observationText, splitLabel, valueRows } from "../verifier/credentialFieldMatch.js";
 import { labelKey, printedLabels } from "../verifier/credentialLabels.js";
 
+const template = templates.BirthCertificateCredential;
 const roles = new Map();
 for (const [role, names] of Object.entries({
+  ...template.recordLabels,
   birthDate: printedLabels.birthDate,
-  otherDate: [...printedLabels.issueDate, ...printedLabels.expiryDate, "Date filed", "Date of filing", "Issued", "Filed", "Filing date"],
-  registrationDate: ["Registration date", "Date of registration", "Registered", "Date registered"],
+  otherDate: [...printedLabels.issueDate, ...printedLabels.expiryDate, "Issued"],
+  registrationDate: ["Registration date", "Date of registration", "Registered", "Date registered",
+    "Date filed", "Date of filing", "Filed", "Filing date"],
   certificationDate: ["Certification date", "Date of certification", "Certified"],
   certificateNumber: ["Certificate number", "Certificate no.", "Certificate #"],
   gender: ["Gender"],
@@ -16,8 +19,39 @@ for (const [role, names] of Object.entries({
   streetAddress: printedLabels.streetAddress,
   postalCode: printedLabels.postalCode,
   addressCountry: ["Country"],
+  county: ["County"],
+  nameSuffix: ["Suffix", "Name suffix"],
 })) {
   for (const name of names) roles.set(labelKey(name), role);
+}
+
+// Reuse the same labels for a section heading and a fully qualified line.
+const sections = structuredClone(template.sections);
+function addPerson(section, prefix, qualifiers, labels) {
+  for (const [key, names] of Object.entries(labels)) {
+    const role = prefix ? prefix + key[0].toUpperCase() + key.slice(1) : key;
+    section.fields[role] = [...(section.fields[role] || []), ...names];
+    for (const name of names) {
+      for (const qualifier of qualifiers) roles.set(labelKey(qualifier + " " + name), role);
+    }
+  }
+}
+addPerson(sections[0], "", ["Child", "Child's", "Newborn"], { ...template.personLabels, nameSuffix: ["Suffix"] });
+for (const part of ["addressLocality", "county", "addressRegion", "addressCountry"]) {
+  for (const label of template.personLabels[part]) roles.set(labelKey(label), part);
+}
+for (const [i, title] of ["Mother", "Father", "Parent 1", "Parent 2"].entries()) {
+  const numbered = i >= 2;
+  const prefix = numbered ? "p" + (i - 1) : title.toLowerCase();
+  const section = numbered ? { headings: [title, title + " information"], fields: {} } : sections[i + 1];
+  if (numbered) {
+    sections.push(section);
+    roles.set(labelKey(title), prefix + "Label");
+    addPerson(section, prefix, [title], template.numberedParentLabels);
+  }
+  for (const labels of [template.personLabels, template.parentLabels]) {
+    addPerson(section, prefix, [title, title + "'s"], labels);
+  }
 }
 
 const nameLabels = {
@@ -30,8 +64,8 @@ const nameLabels = {
 
 const textOf = words => observationText(words).trim();
 const key = text => text.toLowerCase().replaceAll("’", "'").replace(/[:,]$/, "");
-const fieldRole = field => field.id.startsWith("parent") ? field.label.toLowerCase()
-  : field.id.startsWith("priorName") ? "prior" : field.id;
+const fieldRole = field => field.role ?? (field.id.startsWith("parent") ? field.label.toLowerCase()
+  : field.id.startsWith("priorName") ? "prior" : field.id);
 
 function labelOf(words) {
   const text = labelKey(textOf(words));
@@ -39,7 +73,7 @@ function labelOf(words) {
 }
 
 function birthLine(words) {
-  const row = splitLabel(words, labelOf);
+  const row = splitLabel(words, labelOf, 7);
   if (row.role === "addressLocality" && !row.attached && row.words[0]?.text.endsWith(",")) return { words };
   if (row.role) return row;
   const suffix = labelOf(words.slice(-1));
@@ -103,6 +137,8 @@ function dates(field, rows) {
 
 function fieldRoles(field, fields) {
   const role = fieldRole(field);
+  const place = /^(p[12]|mother|father)(AddressRegion|AddressLocality|AddressCountry|County)$/.exec(role);
+  if (place) return [role, place[1] + "BirthPlace"];
   if (role === "gender" && !field.requireLabel) return ["gender", "sex"];
   if (role !== "prior") return [role];
   const parent = fields.find(f => f.id === "parent" + field.id.slice("priorName".length));
@@ -113,10 +149,15 @@ function values(field, rows, reserved, roles) {
   const names = roles.get(field.id);
   const applies = row => names.includes(row.role);
   const labelled = rows.filter(row => applies(row) && row.words.length && row.words.length <= 24 && textOf(row.words).length <= 256);
-  if (labelled.length) return labelled.map(({ words, role: printed, uncertain }) => ({
-    words, observed: textOf(words).replace(/,$/, ""),
-    uncertain: uncertain || [...roles.values()].filter(group => group.includes(printed)).length > 1,
-  }));
+  if (labelled.length) return labelled.map(({ words, role: printed, uncertain }) => {
+    const observed = textOf(words).replace(/,$/, "");
+    if (field.id === "deceased" || field.id === "amended") {
+      if (!/^(yes|no)$/i.test(observed)) uncertain = true;
+      else return { words, observed, comparison: observed.toLowerCase() === "yes" ? "Yes" : "No", uncertain };
+    }
+    return { words, observed,
+      uncertain: uncertain || [...roles.values()].filter(group => group.includes(printed)).length > 1 };
+  });
   if (field.requireLabel) return [];
   const value = key(field.value.normalize("NFC")), n = value.split(/\s+/).length;
   const matches = [], guesses = [];
@@ -144,7 +185,7 @@ function values(field, rows, reserved, roles) {
 }
 
 export function matchBirthFields(fields, page) {
-  const rows = valueRows(page, birthLine, templates.BirthCertificateCredential.sections);
+  const rows = valueRows(page, birthLine, sections);
   const roles = new Map(fields.map(field => [field.id, fieldRoles(field, fields)]));
   const reserved = new Set(), results = new Map();
   for (const field of [...fields].sort((a, b) => b.value.length - a.value.length)) {

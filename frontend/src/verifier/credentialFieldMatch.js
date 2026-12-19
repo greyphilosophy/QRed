@@ -5,8 +5,8 @@ import { labelAliases, labelKey } from "./credentialLabels.js";
 
 export const observationText = words => words.map(w => w.text).join(" ").normalize("NFC");
 
-export function splitLabel(words, identify) {
-  for (let n = Math.min(5, words.length); n > 0; n--) {
+export function splitLabel(words, identify, maxWords = 5) {
+  for (let n = Math.min(maxWords, words.length); n > 0; n--) {
     const label = words.slice(0, n), last = label.at(-1);
     const colon = last.text.indexOf(":");
     const attached = colon > 0 && colon < last.text.length - 1;
@@ -102,11 +102,12 @@ export function valueRows({ words, width, height }, parseLine, template) {
 export function compareField(field, candidates) {
   if (!candidates.length) return { ...field, status: "missing", observed: "", boxes: [] };
   const expected = field.value.normalize("NFC");
-  const selected = candidates.find(c => c.observed !== expected) || candidates[0];
+  const differs = c => (c.comparison ?? c.observed) !== expected;
+  const selected = candidates.find(differs) || candidates[0];
   const { words, observed } = selected;
   const alternatives = [...new Set(candidates.map(c => c.observed))].filter(v => v !== observed).slice(0, 4);
   const unclear = selected.uncertain || candidates.length > 1 || weak(words);
-  const status = unclear ? "uncertain" : observed === expected ? "match" : "different";
+  const status = unclear ? "uncertain" : differs(selected) ? "different" : "match";
   return { ...field, status, observed, boxes: words.map(w => w.bbox), ...(alternatives.length && { alternatives }) };
 }
 

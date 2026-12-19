@@ -44,8 +44,13 @@ const rc1 = {
   },
 };
 
+export const BIRTH_RECORD = "https://qred.org/contexts/birth-record-v1.jsonld";
 export const VITAL_RC4 = "https://w3id.org/vital-records/v1rc4";
 export const vitalContexts = new Map([
   ["https://w3id.org/vital-records/v1rc1", rc1],
   [VITAL_RC4, rc4],
 ]);
+
+export function isBirthRecordContext(list) {
+  return list.length === 3 && list[1] === VITAL_RC4 && list[2] === BIRTH_RECORD;
+}

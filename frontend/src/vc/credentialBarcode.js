@@ -1,10 +1,11 @@
 import { decode as decodeCborld, encode as encodeCborld } from "@digitalbazaar/cborld";
 import { contexts } from "@digitalbazaar/credentials-context";
 import { decode as decodeCbor } from "cborg";
-import { vitalContexts } from "./vitalRecords.js";
+import birthRecord from "./birthRecordContext.json" with { type: "json" };
+import { BIRTH_RECORD, isBirthRecordContext, vitalContexts } from "./vitalRecords.js";
 import { VC, paperTerms } from "./paperTerms.js";
 
-const documents = new Map([[VC, contexts.get(VC)], ...vitalContexts]);
+const documents = new Map([[VC, contexts.get(VC)], ...vitalContexts, [BIRTH_RECORD, birthRecord]]);
 const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 const header = [0xd9, 0xcb, 0x1d, 0x82, 0x01]; // CBOR-LD 1.0, registry entry 1
 
@@ -19,8 +20,8 @@ export async function documentLoader(url) {
 
 export function requireContexts({ document }) {
   const list = document["@context"];
-  requireFormat(Array.isArray(list) && list.length === 2 && list[0] === VC &&
-    (vitalContexts.has(list[1]) || paperTerms(list[1])));
+  requireFormat(Array.isArray(list) && list[0] === VC && (isBirthRecordContext(list) ||
+    (list.length === 2 && (vitalContexts.has(list[1]) || paperTerms(list[1])))));
 }
 
 export function barcodeBytes(text) {
@@ -41,7 +42,7 @@ export function barcodeBytes(text) {
   return bytes;
 }
 
-function checkCompressedTerms(value, depth = 0, terms) {
+function checkCompressedTerms(value, depth, terms, allowFlags) {
   requireFormat(depth <= 8);
   if (value instanceof Map) {
     if (value === terms) return;
@@ -49,15 +50,16 @@ function checkCompressedTerms(value, depth = 0, terms) {
     for (const [key, child] of value) {
       requireFormat(Number.isInteger(key) && key >= (depth ? 2 : 1) && key <= 1023);
       requireFormat(!(key % 2 && value.has(key - 1)));
-      checkCompressedTerms(child, depth + 1, terms);
+      checkCompressedTerms(child, depth + 1, terms, allowFlags);
     }
   } else if (Array.isArray(value)) {
     requireFormat(value.length <= 8);
-    for (const child of value) checkCompressedTerms(child, depth + 1, terms);
+    for (const child of value) checkCompressedTerms(child, depth + 1, terms, allowFlags);
   } else if (typeof value === "string") {
     requireFormat(value.length <= 256);
   } else {
-    requireFormat(Number.isSafeInteger(value) || (value instanceof Uint8Array && value.length <= 96));
+    requireFormat(Number.isSafeInteger(value) || (value instanceof Uint8Array && value.length <= 96) ||
+      (allowFlags && depth === 2 && typeof value === "boolean"));
   }
 }
 
@@ -75,7 +77,8 @@ export async function decodeCompressed(cborldBytes, { prefix, documentLoader, re
   });
   requireFormat(root instanceof Map);
   compressedContexts(root.get(1));
-  checkCompressedTerms(root, 0, registryEntryId === 1 ? root.get(1)[1] : undefined);
+  const list = registryEntryId === 1 ? root.get(1) : [];
+  checkCompressedTerms(root, 0, list[1], isBirthRecordContext(list));
   const options = { documentLoader, typeTableLoader };
   const credential = await decodeCborld({ cborldBytes, ...options });
   validateContexts(credential["@context"]);

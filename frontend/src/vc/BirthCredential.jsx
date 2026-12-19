@@ -60,11 +60,21 @@ export function BirthCredential({ credential, active, onFinish, source, selected
     {state === "signed" && !license && <>
       {result.generic
         ? <p>The signature covers the text fields shown for review. Check their labels against the paper.</p>
-        : <p>The signature covers all {result.fields.length} birth certificate fields shown for review.</p>}
+        : result.birthRecord ? <BirthRecordSummary record={result.birthRecord} />
+          : <p>The signature covers all {result.fields.length} birth certificate fields shown for review.</p>}
       <CredentialPageReview source={source} selected={selected} fields={result.fields} matchFields={result.generic ? matchLabelledFields : undefined}
         frame={frame} active={active} onFinish={onFinish} />
     </>}
   </section></CredentialEvidence.Provider>;
+}
+
+function BirthRecordSummary({ record: { covered, deceased, amended } }) {
+  const indicator = value => value == null ? "Unknown" : value ? "Yes" : "No";
+  return <aside className="birth-record" aria-label="Signed birth record" data-flagged={Boolean(deceased || amended)}>
+    <strong>{covered} of 24 record items included</strong>
+    <p>Deceased · {indicator(deceased)}<br />Amended · {indicator(amended)}</p>
+    <p>These indicators describe the record at issuance. Check current status separately.</p>
+  </aside>;
 }
 
 function LicenseComparison({ frame = null, ...props }) {

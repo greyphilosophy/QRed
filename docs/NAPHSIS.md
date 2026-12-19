@@ -84,10 +84,76 @@ still needs independently issued barcodes and physical print tests.
 | Area | Assessment |
 | --- | --- |
 | Identifiers (C pp. 1, 7–8) | QRed supports a constrained `did:web` profile including government `.gov` names. It uses approved public keys from the signed snapshot. With explicit consent, [optional lookup](EXTERNAL_KEYS.md) can retrieve a public signing key via did:web or cheqd. This supplies no authority to issue vital records. A NAPHSIS deployment would need to enforce its government-domain profile and validate DID documents, controllers and assertion methods during enrollment and rotation. General DID 1.1 resolution is outside this implementation. Existing HTTPS issuer and `did:key` support remains available. |
-| Data and transport (C pp. 1–5, D pp. 1–4) | The [reader](ARCHITECTURE.md#birth-certificate-qr) checks VC Data Model v2 contexts and a pinned vital-records vocabulary subset using VC1-R, Base45 and CBOR-LD registry 1. It reads that signed payload from QR or PDF417 using the camera, images and PDFs. Support for the [W3C license PDF417 profile](ARCHITECTURE.md#w3c-pdf417-barcodes) is separate. Remaining gaps include biometric payloads, the full 24-field model and deceased/amended indicators. NAPHSIS would need to host its vocabulary, downloadable verifier and issuance barcode software. D recommends a `.us` verifier site, distinct from jurisdictional `.gov` identifiers. |
+| Data and transport (C pp. 1–5, D pp. 1–4) | The [reader](ARCHITECTURE.md#birth-certificate-qr) checks VC Data Model v2 contexts and a pinned vital-records vocabulary subset using VC1-R, Base45 and CBOR-LD registry 1. It reads that signed payload from QR or PDF417 using the camera, images and PDFs. Support for the [W3C license PDF417 profile](ARCHITECTURE.md#w3c-pdf417-barcodes) is separate. The [birth record mapping](#birth-record-field-mapping) adds all 24 items and both indicators through an optional QRed extension. Remaining gaps include agreed exchange terms, independent issuer testing and biometric payloads. NAPHSIS would need to host its vocabulary, downloadable verifier and issuance barcode software. D recommends a `.us` verifier site, distinct from jurisdictional `.gov` identifiers. |
 | Proof and disclosure (C pp. 5–8) | The reader checks one P-256 `ecdsa-rdfc-2019` assertion. The registry authority signs snapshots separately using ML-DSA-65 or legacy ES256. Neither implements selective disclosure. [Question 20](https://edge.growthzonecms.com/sites/2304/2026/12/RFI-Questions-121826.pdf) corrects the Attachment C table to `ecdsa-sd-2023`. Support for that suite remains separate from the printed barcode proof. [W3C §3.6](https://www.w3.org/TR/vc-di-ecdsa/#ecdsa-sd-2023) describes `ecdsa-sd-2023`. |
 | Lifecycle and wallets (C pp. 2–5, D p. 1) | No wallet is required to read paper. VCALM, OAuth-protected lifecycle APIs, OpenID4VCI, general OpenID4VP requests, multi-wallet interoperability testing and system-to-system verification APIs remain outside the reader. |
 | Recalls (C p. 7, D pp. 1–2) | [Cached W3C lists](TRUSTED_ISSUERS.md#w3c-credential-status) support individual revocation, suspension and notice of a newer version. The jurisdiction must publish compatible signed lists and agree how its amendments and recalls map to each purpose. Missing or stale evidence leaves status unknown. A refresh alone does not revoke the original. |
+
+### Birth record field mapping
+
+Attachment D, pages 3–4 describes 24 record items and two additional
+indicators. The following mapping is a QRed proposal. NAPHSIS has not
+approved this extension. [Questions 72, 76 and 79](https://edge.growthzonecms.com/sites/2304/2026/12/RFI-Questions-121826.pdf)
+leave recall policy, unavailable information and the printed subset open.
+Only include data appropriate for the intended disclosure.
+
+Use the [existing birth proof and framing](ARCHITECTURE.md#birth-certificate-qr).
+For the extended profile, use this exact ordered `@context` array.
+
+```json
+[
+  "https://www.w3.org/ns/credentials/v2",
+  "https://w3id.org/vital-records/v1rc4",
+  "https://qred.org/contexts/birth-record-v1.jsonld"
+]
+```
+
+The [extension](../frontend/src/vc/birthRecordContext.json) leaves both
+published contexts unchanged. The table uses `record` for the
+`BirthCertificate` credential subject, `child` for `record.newborn`,
+and `parent` for an entry in `child.parent`. Asterisks identify terms
+supplied by the extension.
+
+| Item | Signed path | Meaning |
+| --- | --- | --- |
+| 1 | `record.certificateNumber` | Text, including leading zeros |
+| 2 | `record.issuingState`* | Issuing jurisdiction, independent of birthplace and issuer trust |
+| 3 | `child.birthPlace.addressLocality`, `county`*, `addressRegion` | City, county and state together count as one item |
+| 4 | `child.birthDate` | UTC timestamp, compare the date portion |
+| 5 | `child.sex` | Keep a separate optional `gender` value |
+| 6–9 | `child.givenName`, `additionalName`, `familyName`, `nameSuffix`* | First, middle, last and suffix |
+| 10–11 | `parent.parentLabel`* | Printed label for each signed position |
+| 12, 18 | `parent.familyName` | Current surname |
+| 13, 19 | `parent.birthSurname`* | Surname at birth |
+| 14, 20 | `parent.maidenName`* | Maiden surname |
+| 15, 21 | `parent.givenName` | First name |
+| 16, 22 | `parent.additionalName` | Middle name or names |
+| 17, 23 | `parent.birthPlace` | City, county*, state or country in a `PostalAddress`. Count each parent's place once |
+| 24 | `record.registrationDate` | UTC registration or filing timestamp, distinct from certification and issuance |
+| Flags | `record.deceased`*, `record.amended`* | Independent JSON booleans, outside the 24 items |
+
+Each supplied parent in the extended profile needs a unique signed
+`parentNumber`* string, `"1"` or `"2"`, and at least one reviewable value.
+The type can be `Mother`, `Father` or the extension's neutral `Parent`.
+Use `PostalAddress` objects for birthplaces. A combined `name` or
+`namePriorToMarriage` remains a separate field. It cannot supply inferred
+name parts. Standard v1rc4 can carry structured names and parental
+birthplaces without the extension, with no assumed parent numbers.
+
+The reader accepts partial disclosures. The displayed count measures
+the presence of signed items. It excludes both indicators, combined names,
+gender and certification dates. It does not establish completeness under
+a jurisdiction's rules. Omit unavailable claims. For indicators, only
+literal `true` and `false` become Yes and No. Omission remains unknown.
+The reader compares labelled Yes and No values independently and sends
+unclear print to review. It cannot infer later amendments or death from
+a static barcode. Revocation and suspension require separate signed lists.
+
+See the [fictional complete record](../frontend/src/vc/testSupport/birthRecord.js).
+Use a new context version for incompatible changes. Before adoption, agree
+on mappings and disclosure rules with each issuer and cross-test signed
+samples and printed documents. The existing 4,296-character barcode limit
+still applies. Actual capacity depends on the values and error correction.
 
 ### Can the printed barcode include a biometric image?
 

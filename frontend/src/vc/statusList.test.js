@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { utf8 } from "../byteCodec.js";
 import { forgetStatusList, readStatusCache, saveStatusList, startStatusSync, verifiedStatusCache } from "../registry/statusCache.js";
 import { barcode, disposableKey, signDocument } from "./testSupport/barcode.js";
+import { birthRecord, signRecord } from "./testSupport/birthRecord.js";
 import { certificate, issuer, signedList, statusEntry, url } from "./testSupport/status.js";
 import { verifyBirthCredential } from "./verify.js";
 import { authenticateStatusList } from "./statusList.js";
@@ -37,6 +38,21 @@ beforeEach(() => {
   });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+it("keeps record flags independent of a cached revocation decision", async () => {
+  const subject = birthRecord();
+  const entry = statusEntry("revocation");
+  await save("revocation", { bytes: marked() });
+  for (const flag of [true, false]) {
+    subject.deceased = flag;
+    subject.amended = flag;
+    const signed = await signRecord(subject, { signer, credentialStatus: entry });
+    const result = await verifyBirthCredential(await barcode(signed), null);
+    expect(result).toMatchObject({ proofValid: true, birthRecord: { deceased: flag, amended: flag },
+      status: [{ purpose: "revocation", state: "set" }] });
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 it("checks v1rc4 against the same cached lists and withholds status for a changed index", async () => {
   const entries = [statusEntry("revocation"), statusEntry("suspension")];

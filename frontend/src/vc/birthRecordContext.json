@@ -1,0 +1,23 @@
+{
+  "@context": {
+    "@protected": true,
+    "Parent": {
+      "@id": "https://qred.org/contexts/birth-record-v1.jsonld#Parent",
+      "@context": {
+        "@protected": true,
+        "name": "https://schema.org/name",
+        "birthPlace": { "@id": "https://w3id.org/vital-records#birthPlace", "@type": "@id" },
+        "namePriorToMarriage": { "@id": "https://w3id.org/vital-records#namePriorToMarriage", "@type": "http://www.w3.org/2001/XMLSchema#string" }
+      }
+    },
+    "issuingState": "https://qred.org/contexts/birth-record-v1.jsonld#issuingState",
+    "county": "https://w3id.org/vital-records#county",
+    "nameSuffix": "https://schema.org/honorificSuffix",
+    "parentNumber": "https://qred.org/contexts/birth-record-v1.jsonld#parentNumber",
+    "parentLabel": "https://qred.org/contexts/birth-record-v1.jsonld#parentLabel",
+    "birthSurname": "https://qred.org/contexts/birth-record-v1.jsonld#birthSurname",
+    "maidenName": "https://qred.org/contexts/birth-record-v1.jsonld#maidenName",
+    "deceased": { "@id": "https://qred.org/contexts/birth-record-v1.jsonld#deceased", "@type": "http://www.w3.org/2001/XMLSchema#boolean" },
+    "amended": { "@id": "https://qred.org/contexts/birth-record-v1.jsonld#amended", "@type": "http://www.w3.org/2001/XMLSchema#boolean" }
+  }
+}
