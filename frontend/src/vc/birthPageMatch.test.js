@@ -190,3 +190,39 @@ it("compares v1rc4 dates and certificate numbers under their own headings only",
     line(80, "Certificate number: 00124"), line(140, "00123")).map(f => f.status))
     .toEqual(["missing", "different", "missing", "different"]);
 });
+
+it("separates numbered parent surnames and birthplaces from the child's, even in reverse section order", () => {
+  const labelled = (id, value) => ({ id, value, requireLabel: true });
+  const fields = [labelled("givenName", "Riley"), labelled("p1FamilyName", "Green"),
+    labelled("p1BirthSurname", "Smith"), labelled("p1MaidenName", "Stone"),
+    labelled("p1AddressRegion", "Ohio"), labelled("p2FamilyName", "Gray"), labelled("p2AddressCountry", "Canada")];
+  const printed = [line(0, "Child information"), line(20, "First name: Riley"),
+    line(100, "Parent 2"), line(120, "Current last name: Green"), line(140, "Birth country: Canada"),
+    line(250, "Parent 1"), line(270, "Last name: Gray"), line(290, "Last name at birth: Stone"),
+    line(310, "Maiden name: Smith"), line(330, "State of birth: Ohio")];
+  expect(match(fields, ...printed).map(f => f.status))
+    .toEqual(["match", "different", "different", "different", "match", "different", "match"]);
+  expect(match(fields, line(50, "Parent 1 last name at birth: Smith"))[2].status).toBe("match");
+  expect(match(fields, line(50, "Parent 2 last name at birth: Smith"))[2].status).toBe("missing");
+  expect(match(fields, line(50, "Parent 1"), line(70, "Last name: Green"))[1].status).not.toBe("match");
+});
+
+it("separates issuing state, birth state, filing date and indicators from each other and unrelated text", () => {
+  const fields = Object.entries({ issuingState: "Oregon", addressRegion: "Ohio", registrationDate: "2023-10-06",
+    deceased: "No", amended: "Yes" }).map(([id, value]) => ({ id, value, requireLabel: true }));
+  expect(match(fields, line(0, "State of issuance: Oregon"), line(25, "State of birth: Ohio"),
+    line(50, "Filing date: 2023-10-06"), line(75, "Deceased: NO"), line(100, "Amended: YES"))
+    .map(f => f.status)).toEqual(Array(5).fill("match"));
+  expect(match(fields, line(0, "State of birth: Oregon"), line(25, "Date issued: 2023-10-06"),
+    line(50, "Deceased: Yes"), line(100, "No"), line(200, "Amended: No"))
+    .map(f => f.status)).toEqual(["missing", "different", "missing", "different", "different"]);
+  expect(match(fields, line(0, "Deceased: Unknown"), line(30, "Yes"))[3].status).toBe("uncertain");
+  expect(match(fields, line(0, "Amended: Yes"), line(30, "Amended: No"))[4].status).toBe("uncertain");
+});
+
+it("keeps an unclear suffix for manual review and preserves the original printed indicator", () => {
+  const fields = [{ id: "nameSuffix", value: "III", requireLabel: true }, { id: "amended", value: "Yes", requireLabel: true }];
+  expect(match(fields, line(0, "Child suffix: III", 5, 45), line(40, "Amended: YES"))).toMatchObject([
+    { status: "uncertain", observed: "III" }, { status: "match", observed: "YES" },
+  ]);
+});

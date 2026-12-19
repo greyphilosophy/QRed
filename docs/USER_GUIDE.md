@@ -787,8 +787,22 @@ QRed reads [short-form birth certificates](ARCHITECTURE.md#birth-certificate-qr)
 that use Vital Records `v1rc1` or `v1rc4`. For `v1rc4`, check the certificate
 number, registration date and certification date when shown. Compare sex
 and gender separately. If a label is missing or unclear, check the original
-by eye. The date comparison covers the day only. QRed cannot issue
-certificates or authenticate the whole page. Try the
+by eye. The date comparison covers the day only.
+
+For a barcode using the [QRed birth record extension](NAPHSIS.md#birth-record-field-mapping),
+check the number of included record items. Open **Signed fields** to see
+the actual values. One item can have multiple readings, such as the birth
+city, county and state. Check the issuing state separately. For each numbered
+parent, compare the printed label, current surname, surname at birth, maiden
+name and birthplace against that parent's section.
+
+**Deceased** and **Amended** describe the signed record at issuance.
+**Unknown** means the barcode omitted the indicator. A **No** cannot tell
+you whether the record changed later. Check the issuer and revocation
+results separately. If the page and the record disagree or a reading is
+unclear, confirm the record with the issuing office.
+
+QRed cannot issue certificates or authenticate the whole page. Try the
 [fictional QR](../tests/fixtures/w3c-birth-certificate/example-1-qr.gif)
 for manual review.
 

@@ -656,6 +656,65 @@ def test_v1rc4_birth_fields_compare_against_print_offline(offline_page):
             expect(reading).to_contain_text("1234562")
 
 
+@pytest.mark.parametrize("suffix", ["Junior", "III"])
+def test_birth_record_checks_printed_parent_surnames_and_indicators_offline(offline_page, suffix):
+    qr = subprocess.run(["node", "--input-type=module", "-e", """
+        import QRCode from "qrcode";
+        import { barcode } from "./src/vc/testSupport/barcode.js";
+        import { birthRecord, signRecord } from "./src/vc/testSupport/birthRecord.js";
+        const subject = birthRecord();
+        subject.newborn.nameSuffix = process.argv[1];
+        const data = await barcode(await signRecord(subject));
+        process.stdout.write(await QRCode.toBuffer([{ data, mode: "alphanumeric" }],
+          { errorCorrectionLevel: "M", scale: 6 }));
+    """, suffix], cwd=ROOT / "frontend", stdout=subprocess.PIPE, check=True).stdout
+
+    def paper(edited):
+        image = Image.new("RGB", (1500, 1780), "white")
+        draw = ImageDraw.Draw(image)
+        font = ImageFont.truetype("DejaVuSans.ttf", 34)
+        lines = [
+            "Certificate number: 001234567", "Issuing state: Oregon", "City of birth: Olympia",
+            "County of birth: Thurston", "State of birth: Washington", "Date of birth: 2023-10-05",
+            "Sex: Male", "Child first name: Riley", "Child middle name: Lee", "Child last name: Green",
+            f"Child suffix: {suffix}", "Parent 1 label: Parent", "Parent 2 label: Father",
+            "Parent 1 current last name: Green", "Parent 1 last name at birth: Stone",
+            "Parent 1 maiden name: White" if edited else "Parent 1 maiden name: Smith",
+            "Parent 1 first name: Robin", "Parent 1 middle name: Jean", "Parent 1 birth state: Ohio",
+            "Parent 2 current last name: Gray", "Parent 2 last name at birth: Brown",
+            "Parent 2 maiden name: Smith" if edited else "Parent 2 maiden name: White",
+            "Parent 2 first name: Alex", "Parent 2 middle name: James", "Parent 2 birth country: Canada",
+            "Filing date: 2023-10-06", "Deceased: Yes" if edited else "Deceased: No",
+            "Amended: No" if edited else "Amended: Yes",
+        ]
+        for index, line in enumerate(lines):
+            draw.text((40, 30 + index * 61), line, font=font, fill="black")
+        with Image.open(io.BytesIO(qr)) as symbol:
+            image.paste(symbol, (image.width - symbol.width - 36, image.height - symbol.height - 36))
+        png = io.BytesIO()
+        image.save(png, "PNG")
+        return {"name": "birth-record.png", "mimeType": "image/png", "buffer": png.getvalue()}
+
+    for edited in (False, True):
+        result = _signed_credential(offline_page, paper(edited))
+        panel = result.get_by_label("Signed birth record")
+        expect(panel).to_contain_text("24 of 24 record items included")
+        expect(panel).to_contain_text("Deceased · No")
+        expect(panel).to_contain_text("Amended · Yes")
+        expect(result.locator(".birth-field")).to_have_count(28, timeout=30000)
+        if suffix == "III":
+            expect(result.locator(".birth-field[data-field=nameSuffix]")).to_have_attribute("data-status", "uncertain")
+            expect(result.locator(".birth-field[data-status=match]")).to_have_count(27)
+            expect(result.locator(".review-reading")).to_contain_text("III")
+            return
+        for field in ["deceased", "amended", "p1MaidenName", "p2MaidenName"]:
+            expect(result.locator(f".birth-field[data-field={field}]")).to_have_attribute(
+                "data-status", "different" if edited else "match")
+        expect(result.locator(".birth-field[data-status=match]")).to_have_count(24 if edited else 28)
+        if not edited:
+            result.get_by_role("button", name="Check another document").click()
+
+
 def _permit_qr(subject=None):
     return subprocess.run(["node", "--input-type=module", "-e", """
         import QRCode from "qrcode";

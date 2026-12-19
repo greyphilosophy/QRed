@@ -293,11 +293,14 @@ while the source, signed fields, orientation and reading still match.
 
 - `vc/credentialBarcode.js` decodes up to 4,296 characters of `VC1-R` Base45
   with spaces preserved. It accepts CBOR-LD 1.0 registry 1, requires one
-  bounded numeric-key map with the two exact birth contexts for this profile,
+  bounded numeric-key map with the exact context sequence for its profile,
   and requires byte-for-byte re-encoding. Unsupported or ambiguous encodings fail closed.
 - Birth credentials require [Credentials v2](https://www.w3.org/ns/credentials/v2)
   followed by exactly one of [v1rc1](https://w3id.org/vital-records/v1rc1)
-  or [v1rc4](https://w3id.org/vital-records/v1rc4). The offline loader uses
+  or [v1rc4](https://w3id.org/vital-records/v1rc4). Only v1rc4 can append
+  the [QRed birth record context](NAPHSIS.md#birth-record-field-mapping)
+  as a third entry. The release publishes the bundled JSON-LD file at
+  `/contexts/birth-record-v1.jsonld`. The offline loader uses
   the same mapping for decompression, re-encoding and proof verification.
   It never fetches a remote context or substitutes a different version.
   `vc/vitalRecords.js` groups [v1rc1 terms](https://naphsis.github.io/verifiable-credentials/contexts/v1rc1.jsonld)
@@ -305,7 +308,7 @@ while the source, signed fields, orientation and reading still match.
   `498f387024170f208719ff600cef6594535c8aac115a4831fad8c69abce811c6`.
   `vc/vitalRecordsRc4.json` preserves the [NAPHSIS v1rc4 definitions](https://naphsis.github.io/verifiable-credentials/contexts/v1rc4.jsonld),
   including type-scoped terms and the change from `xsd:dateTimeStamp` to
-  `xsd:dateTime` for birth dates. Tests pin all three parsed contexts by
+  `xsd:dateTime` for birth dates. Tests pin all four parsed contexts by
   SHA-256 of compact JSON with recursively sorted keys.
 - `vc/birthProfile.js` accepts the short-form BirthCertificateCredential
   with an HTTPS, constrained web DID or supported cheqd mainnet DID issuer, UTC timestamps, one newborn, optional postal address
@@ -316,11 +319,21 @@ while the source, signed fields, orientation and reading still match.
   RDF canonicalization and proof implementation, and Web Crypto. The signature
   covers the credential including undisplayed values such as birth time.
   Both versions require a newborn name and UTC birth date and time.
+  `vc/birthFields.js` accepts a full name or a given or family name
+  for v1rc4. It preserves structured names and parent birthplaces without
+  splitting text or assigning a numbered role from JSON array position.
   The v1rc4 profile also accepts an optional text `certificateNumber`,
   UTC `registrationDate` and newborn `sex`. It shows the date portions of
   registration and certification times when present. These fields,
   sex and gender require their own printed labels for automatic matching.
   The v1rc1 comparison keeps its historical sex label alias for gender.
+- Only the extended profile permits CBOR booleans at the subject depth.
+  The profile accepts them only for `deceased` and `amended`. Missing values
+  stay unknown. Explicit positions bind the parents independently of RDF
+  set order. Reordering the same parents preserves review order. Duplicate
+  positions fail before review. The verifier releases fields and record
+  indicators only after a successful proof. These indicators never supply
+  evidence of revocation, current authority or current life status.
 - After proof verification, `vc/birthPageOcr.js` reads the retained camera
   frame, photo or rendered PDF page locally with bounded resources. OCR
   receives pixels independently of the signed fields and PDF text layer.
@@ -360,6 +373,8 @@ standalone QR from the low-resolution illustration. The browser tests in
 `tests/test_vc_birth_credential.py` pair the published v1rc1 QR with synthetic
 print. A separate test signs a fictional v1rc4 credential with a disposable
 key and checks unchanged and altered certificate numbers offline.
+The extended record tests also swap two surnames in the printed parent
+sections, flip both printed indicators and exercise manual suffix review.
 Physical printing and device capture require separate validation.
 
 ### Other text credentials

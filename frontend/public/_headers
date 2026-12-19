@@ -11,6 +11,10 @@
 /manifest.json
   Cache-Control: no-cache
 
+/contexts/birth-record-v1.jsonld
+  Content-Type: application/ld+json
+  Access-Control-Allow-Origin: *
+
 /build-info.json
   Cache-Control: no-store
 

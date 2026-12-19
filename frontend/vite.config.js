@@ -14,6 +14,10 @@ const { commit: buildId, revisionDate } = resolveBuildInfo();
 function offlineEntries() {
   return {
     name: "qred-offline-entries", apply: "build",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "contexts/birth-record-v1.jsonld",
+        source: readFileSync(new URL("./src/vc/birthRecordContext.json", import.meta.url)) });
+    },
     transformIndexHtml: {
       order: "post",
       handler(_, { chunk, bundle }) {

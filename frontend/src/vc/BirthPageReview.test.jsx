@@ -307,3 +307,16 @@ it.each(["text", "location"])("invalidates decisions after PDF %s changes and on
   expect((await difference()).getAttribute("aria-pressed")).toBe("false");
   expect(ocr.readBirthPage.mock.lastCall[1].turns).toBe(1);
 });
+
+it("shows signed indicators separately and never labels an undisclosed indicator No", () => {
+  const result = { proofValid: true, fields, issuer: "https://hospital.example/issuer",
+    birthRecord: { covered: 9, deceased: true, amended: null } };
+  const { rerender } = render(<BirthCredential credential={{ state: "signed", result, id: 1 }} active />);
+  const panel = screen.getByLabelText("Signed birth record");
+  expect(panel.textContent).toContain("9 of 24 record items included");
+  expect(panel.textContent).toContain("Deceased · Yes");
+  expect(panel.textContent).toContain("Amended · Unknown");
+  expect(panel.dataset.flagged).toBe("true");
+  rerender(<BirthCredential credential={{ state: "invalid", result, id: 2 }} active />);
+  expect(screen.queryByLabelText("Signed birth record")).toBeNull();
+});
