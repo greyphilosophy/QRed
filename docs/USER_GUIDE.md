@@ -783,8 +783,12 @@ For a YYYY-MM-DD date, choose **Check printed birth date**. Tap opposite
 corners of the date, then **Read selected date**. Confirm that any separate
 photo shows the same certificate.
 
-QRed reads [one birth certificate profile](ARCHITECTURE.md#birth-certificate-qr).
-It cannot issue certificates or authenticate the whole page. Try the
+QRed reads [short-form birth certificates](ARCHITECTURE.md#birth-certificate-qr)
+that use Vital Records `v1rc1` or `v1rc4`. For `v1rc4`, check the certificate
+number, registration date and certification date when shown. Compare sex
+and gender separately. If a label is missing or unclear, check the original
+by eye. The date comparison covers the day only. QRed cannot issue
+certificates or authenticate the whole page. Try the
 [fictional QR](../tests/fixtures/w3c-birth-certificate/example-1-qr.gif)
 for manual review.
 

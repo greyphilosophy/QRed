@@ -623,6 +623,39 @@ def _paper_with_qr(source, lines, *, font_size=36):
     return {"name": "page.png", "mimeType": "image/png", "buffer": data.getvalue()}
 
 
+def test_v1rc4_birth_fields_compare_against_print_offline(offline_page):
+    qr = subprocess.run(["node", "--input-type=module", "-e", """
+        import QRCode from "qrcode";
+        import { disposableKey, signDocument } from "./src/vc/testSupport/barcode.js";
+        const data = await signDocument(disposableKey(), {
+          "@context": ["https://www.w3.org/ns/credentials/v2", "https://w3id.org/vital-records/v1rc4"],
+          type: ["VerifiableCredential", "BirthCertificateCredential"],
+          issuer: "https://hospital.example/issuer", validFrom: "2026-01-01T00:00:00Z",
+          credentialSubject: { type: "BirthCertificate", certificateNumber: "1234567",
+            registrationDate: "2023-10-06T08:30:00Z", certificationDate: "2023-10-07T14:00:00Z",
+            newborn: { type: "Newborn", name: "Tim Doe", birthDate: "2023-10-05T14:29:00Z", sex: "Male" } },
+        }, { type: "DataIntegrityProof", cryptosuite: "ecdsa-rdfc-2019",
+          proofPurpose: "assertionMethod", created: "2026-01-01T00:00:00Z" });
+        process.stdout.write(await QRCode.toBuffer([{ data, mode: "alphanumeric" }],
+          { errorCorrectionLevel: "L", scale: 5 }));
+    """], cwd=ROOT / "frontend", stdout=subprocess.PIPE, check=True).stdout
+    for number, status in [("1234567", "match"), ("1234562", "different")]:
+        paper = _paper_with_qr(io.BytesIO(qr), [
+            "Name: Tim Doe", "Date of birth: 2023-10-05", "Sex: Male", f"Certificate number: {number}",
+            "Registration date: 2023-10-06", "Certification date: 2023-10-07",
+        ])
+        result = _signed_credential(offline_page, paper)
+        expect(result.locator(".birth-field[data-field=certificateNumber]")).to_have_attribute(
+            "data-status", status, timeout=30000)
+        expect(result.locator(".birth-field[data-status=match]")).to_have_count(6 if status == "match" else 5)
+        if status == "match":
+            result.get_by_role("button", name="Check another document").click()
+        else:
+            reading = result.locator(".review-reading")
+            expect(reading).to_contain_text("1234567")
+            expect(reading).to_contain_text("1234562")
+
+
 def _permit_qr(subject=None):
     return subprocess.run(["node", "--input-type=module", "-e", """
         import QRCode from "qrcode";

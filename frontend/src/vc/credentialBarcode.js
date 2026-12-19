@@ -1,10 +1,10 @@
 import { decode as decodeCborld, encode as encodeCborld } from "@digitalbazaar/cborld";
 import { contexts } from "@digitalbazaar/credentials-context";
 import { decode as decodeCbor } from "cborg";
-import { vitalRecords } from "./vitalRecords.js";
-import { VC, VITAL, paperTerms } from "./paperTerms.js";
+import { vitalContexts } from "./vitalRecords.js";
+import { VC, paperTerms } from "./paperTerms.js";
 
-const documents = new Map([[VC, contexts.get(VC)], [VITAL, vitalRecords]]);
+const documents = new Map([[VC, contexts.get(VC)], ...vitalContexts]);
 const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 const header = [0xd9, 0xcb, 0x1d, 0x82, 0x01]; // CBOR-LD 1.0, registry entry 1
 
@@ -20,7 +20,7 @@ export async function documentLoader(url) {
 export function requireContexts({ document }) {
   const list = document["@context"];
   requireFormat(Array.isArray(list) && list.length === 2 && list[0] === VC &&
-    (list[1] === VITAL || paperTerms(list[1])));
+    (vitalContexts.has(list[1]) || paperTerms(list[1])));
 }
 
 export function barcodeBytes(text) {

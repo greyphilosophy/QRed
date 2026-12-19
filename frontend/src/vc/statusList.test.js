@@ -38,6 +38,22 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
+it("checks v1rc4 against the same cached lists and withholds status for a changed index", async () => {
+  const entries = [statusEntry("revocation"), statusEntry("suspension")];
+  const signed = await certificate(signer, entries, {
+    "@context": ["https://www.w3.org/ns/credentials/v2", "https://w3id.org/vital-records/v1rc4"],
+  });
+  await save("revocation", { bytes: marked() });
+  const result = await verifyBirthCredential(await barcode(signed), null);
+  expect(result.proofValid).toBe(true);
+  expect(result.status.map(item => [item.purpose, item.state])).toEqual([
+    ["revocation", "set"], ["suspension", "unavailable"],
+  ]);
+  entries[0].statusListIndex = "9";
+  expect(await verifyBirthCredential(await barcode(signed), null)).toEqual({ proofValid: false });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("authenticates the QR and every list independently without sending a request or persisting a presentation", async () => {
   const entries = purposes.map(p => statusEntry(p));
   const signed = await certificate(signer, entries);

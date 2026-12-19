@@ -5,10 +5,12 @@ import { labelKey, printedLabels } from "../verifier/credentialLabels.js";
 const roles = new Map();
 for (const [role, names] of Object.entries({
   birthDate: printedLabels.birthDate,
-  otherDate: [...printedLabels.issueDate, ...printedLabels.expiryDate, "Date filed", "Date registered",
-    "Date of certification", "Date of registration", "Date of filing", "Issued", "Certified", "Filed",
-    "Registered", "Certification date", "Registration date", "Filing date"],
-  gender: printedLabels.gender,
+  otherDate: [...printedLabels.issueDate, ...printedLabels.expiryDate, "Date filed", "Date of filing", "Issued", "Filed", "Filing date"],
+  registrationDate: ["Registration date", "Date of registration", "Registered", "Date registered"],
+  certificationDate: ["Certification date", "Date of certification", "Certified"],
+  certificateNumber: ["Certificate number", "Certificate no.", "Certificate #"],
+  gender: ["Gender"],
+  sex: ["Sex", "Sex at birth"],
   addressLocality: printedLabels.addressLocality,
   addressRegion: printedLabels.addressRegion,
   streetAddress: printedLabels.streetAddress,
@@ -45,6 +47,7 @@ function birthLine(words) {
   return row;
 }
 
+const otherDates = new Set(["otherDate", "registrationDate", "certificationDate"]);
 const isoDate = /^\d{4}-\d\d-\d\d$/;
 const numericDate = /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})$/;
 
@@ -63,7 +66,7 @@ function splitDateLabels(row) {
       const label = { ...word, text: word.text.slice(0, colon) };
       const context = words.slice(-2).concat(label);
       const role = precedingLabel(context, context.length);
-      if (role === "birthDate" || role === "otherDate") {
+      if (role === "birthDate" || otherDates.has(role)) {
         words.push(label, { ...word, text: word.text.slice(colon + 1) });
         continue;
       }
@@ -84,8 +87,9 @@ function dates(field, rows) {
         const observed = raw.replace(/[.,;:]$/, "");
         if (!numericDate.test(observed)) continue;
         const context = precedingLabel(words, i) || (i === 0 ? row.role : undefined);
-        if (context !== "otherDate") candidates.push({
-          words: span, observed, labelled: context === "birthDate", uncertain: row.uncertain || !isoDate.test(raw),
+        const labelled = context === field.id;
+        if (labelled || (field.id === "birthDate" && !otherDates.has(context))) candidates.push({
+          words: span, observed, labelled, uncertain: row.uncertain || !isoDate.test(raw),
         });
         break;
       }
@@ -99,6 +103,7 @@ function dates(field, rows) {
 
 function fieldRoles(field, fields) {
   const role = fieldRole(field);
+  if (role === "gender" && !field.requireLabel) return ["gender", "sex"];
   if (role !== "prior") return [role];
   const parent = fields.find(f => f.id === "parent" + field.id.slice("priorName".length));
   return parent ? [role, fieldRole(parent) + "Prior"] : [role];
@@ -112,6 +117,7 @@ function values(field, rows, reserved, roles) {
     words, observed: textOf(words).replace(/,$/, ""),
     uncertain: uncertain || [...roles.values()].filter(group => group.includes(printed)).length > 1,
   }));
+  if (field.requireLabel) return [];
   const value = key(field.value.normalize("NFC")), n = value.split(/\s+/).length;
   const matches = [], guesses = [];
   const unreadLabel = rows.some(applies);
@@ -142,7 +148,8 @@ export function matchBirthFields(fields, page) {
   const roles = new Map(fields.map(field => [field.id, fieldRoles(field, fields)]));
   const reserved = new Set(), results = new Map();
   for (const field of [...fields].sort((a, b) => b.value.length - a.value.length)) {
-    const candidates = field.id === "birthDate" ? dates(field, rows) : values(field, rows, reserved, roles);
+    const candidates = field.id === "birthDate" || otherDates.has(field.id)
+      ? dates(field, rows) : values(field, rows, reserved, roles);
     if (candidates.length === 1 && !candidates[0].uncertain)
       candidates[0].words.forEach(word => reserved.add(word));
     results.set(field.id, compareField(field, candidates));

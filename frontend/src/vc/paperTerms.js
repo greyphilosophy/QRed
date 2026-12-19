@@ -1,7 +1,6 @@
 import { contexts } from "@digitalbazaar/credentials-context";
 
 export const VC = "https://www.w3.org/ns/credentials/v2";
-export const VITAL = "https://w3id.org/vital-records/v1rc1";
 
 const base = contexts.get(VC)["@context"];
 const reserved = new Set([

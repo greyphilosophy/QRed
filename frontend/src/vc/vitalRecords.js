@@ -1,3 +1,5 @@
+import rc4 from "./vitalRecordsRc4.json" with { type: "json" };
+
 const xml = "http://www.w3.org/2001/XMLSchema#";
 const schema = "https://schema.org/";
 const vital = "https://w3id.org/vital-records#";
@@ -9,7 +11,7 @@ function terms(namespace, names, type) {
   }));
 }
 
-export const vitalRecords = {
+const rc1 = {
   "@context": {
     "@protected": true, id: "@id", type: "@type",
     ...terms(schema, "name"),
@@ -41,3 +43,9 @@ export const vitalRecords = {
     },
   },
 };
+
+export const VITAL_RC4 = "https://w3id.org/vital-records/v1rc4";
+export const vitalContexts = new Map([
+  ["https://w3id.org/vital-records/v1rc1", rc1],
+  [VITAL_RC4, rc4],
+]);
