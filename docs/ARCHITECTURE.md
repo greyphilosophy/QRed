@@ -295,13 +295,18 @@ while the source, signed fields, orientation and reading still match.
   with spaces preserved. It accepts CBOR-LD 1.0 registry 1, requires one
   bounded numeric-key map with the two exact birth contexts for this profile,
   and requires byte-for-byte re-encoding. Unsupported or ambiguous encodings fail closed.
-- The loader serves only [Credentials v2](https://www.w3.org/ns/credentials/v2)
-  from the pinned credentials-context package and [vital-records v1rc1](https://w3id.org/vital-records/v1rc1)
-  from the local mapping in `vc/vitalRecords.js`. The latter implements the
-  [NAPHSIS vocabulary](https://naphsis.github.io/verifiable-credentials/contexts/v1rc1.jsonld)
-  using namespace and datatype groups. The upstream JSON had SHA-256
+- Birth credentials require [Credentials v2](https://www.w3.org/ns/credentials/v2)
+  followed by exactly one of [v1rc1](https://w3id.org/vital-records/v1rc1)
+  or [v1rc4](https://w3id.org/vital-records/v1rc4). The offline loader uses
+  the same mapping for decompression, re-encoding and proof verification.
+  It never fetches a remote context or substitutes a different version.
+  `vc/vitalRecords.js` groups [v1rc1 terms](https://naphsis.github.io/verifiable-credentials/contexts/v1rc1.jsonld)
+  by namespace and datatype. The upstream JSON had SHA-256
   `498f387024170f208719ff600cef6594535c8aac115a4831fad8c69abce811c6`.
-  The tests pin both parsed mappings. The loader never fetches remote contexts.
+  `vc/vitalRecordsRc4.json` preserves the [NAPHSIS v1rc4 definitions](https://naphsis.github.io/verifiable-credentials/contexts/v1rc4.jsonld),
+  including type-scoped terms and the change from `xsd:dateTimeStamp` to
+  `xsd:dateTime` for birth dates. Tests pin all three parsed contexts by
+  SHA-256 of compact JSON with recursively sorted keys.
 - `vc/birthProfile.js` accepts the short-form BirthCertificateCredential
   with an HTTPS, constrained web DID or supported cheqd mainnet DID issuer, UTC timestamps, one newborn, optional postal address
   and up to two parents. Unknown fields, unsupported status extensions and additional
@@ -310,6 +315,12 @@ while the source, signed fields, orientation and reading still match.
   [external assertion key](EXTERNAL_KEYS.md#key-and-proof-checks)), Digital Bazaar's
   RDF canonicalization and proof implementation, and Web Crypto. The signature
   covers the credential including undisplayed values such as birth time.
+  Both versions require a newborn name and UTC birth date and time.
+  The v1rc4 profile also accepts an optional text `certificateNumber`,
+  UTC `registrationDate` and newborn `sex`. It shows the date portions of
+  registration and certification times when present. These fields,
+  sex and gender require their own printed labels for automatic matching.
+  The v1rc1 comparison keeps its historical sex label alias for gender.
 - After proof verification, `vc/birthPageOcr.js` reads the retained camera
   frame, photo or rendered PDF page locally with bounded resources. OCR
   receives pixels independently of the signed fields and PDF text layer.
@@ -346,7 +357,9 @@ while the source, signed fields, orientation and reading still match.
 
 The [fixture notes](../tests/fixtures/w3c-birth-certificate/README.md) distinguish the
 standalone QR from the low-resolution illustration. The browser tests in
-`tests/test_vc_birth_credential.py` pair the real QR with synthetic print.
+`tests/test_vc_birth_credential.py` pair the published v1rc1 QR with synthetic
+print. A separate test signs a fictional v1rc4 credential with a disposable
+key and checks unchanged and altered certificate numbers offline.
 Physical printing and device capture require separate validation.
 
 ### Other text credentials

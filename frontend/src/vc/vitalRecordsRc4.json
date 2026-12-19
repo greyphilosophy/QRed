@@ -1,0 +1,177 @@
+{
+  "@context": {
+    "@protected": true,
+    "Attendant": {
+      "@context": {
+        "@protected": true,
+        "id": "@id",
+        "identifier": "https://schema.org/identifier",
+        "title": "https://schema.org/title",
+        "type": "@type"
+      },
+      "@id": "https://w3id.org/vital-records#Attendant"
+    },
+    "BirthCertificate": {
+      "@context": {
+        "@protected": true,
+        "attendant": {"@id": "https://w3id.org/vital-records#attendant", "@type": "@id"},
+        "certificateNumber": {"@id": "https://w3id.org/vital-records#certificateNumber", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "certificationDate": {"@id": "https://w3id.org/vital-records#certificationDate", "@type": "http://www.w3.org/2001/XMLSchema#dateTime"},
+        "certifier": {"@id": "https://w3id.org/vital-records#certifier", "@type": "@id"},
+        "facility": {"@id": "https://w3id.org/vital-records#facility", "@type": "@id"},
+        "id": "@id",
+        "identifier": "https://schema.org/identifier",
+        "newborn": {"@id": "https://w3id.org/vital-records#newborn", "@type": "@id"},
+        "paternityAcknowledgement": {"@id": "https://w3id.org/vital-records#paternityAcknowledgement", "@type": "http://www.w3.org/2001/XMLSchema#boolean"},
+        "paymentSource": {"@id": "https://w3id.org/vital-records#paymentSource", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "registrationDate": {"@id": "https://w3id.org/vital-records#registrationDate", "@type": "http://www.w3.org/2001/XMLSchema#dateTime"},
+        "ssnRequested": {"@id": "https://w3id.org/vital-records#ssnRequested", "@type": "http://www.w3.org/2001/XMLSchema#boolean"},
+        "transferEvent": {"@id": "https://w3id.org/vital-records#transferEvent", "@type": "@id"},
+        "type": "@type"
+      },
+      "@id": "https://w3id.org/vital-records#BirthCertificate"
+    },
+    "BirthCertificateCredential": {
+      "@context": {
+        "@protected": true,
+        "id": "@id",
+        "image": {"@id": "https://schema.org/image", "@type": "@id"},
+        "type": "@type"
+      },
+      "@id": "https://w3id.org/vital-records#BirthCertificateCredential"
+    },
+    "Certifier": {
+      "@context": {
+        "@protected": true,
+        "id": "@id",
+        "identifier": "https://schema.org/identifier",
+        "name": "https://schema.org/name",
+        "title": "https://schema.org/title",
+        "type": "@type"
+      },
+      "@id": "https://w3id.org/vital-records#Certifier"
+    },
+    "Event": "https://schema.org/Event",
+    "Facility": {
+      "@context": {
+        "@protected": true,
+        "address": {"@id": "https://schema.org/address", "@type": "@id"},
+        "birthLocationDescription": {"@id": "https://w3id.org/vital-records#birthLocationDescription", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "county": {"@id": "https://w3id.org/vital-records#county", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "facilityIdentifier": {"@id": "https://w3id.org/vital-records#facilityIdentifier", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "id": "@id",
+        "identifier": "https://schema.org/identifier",
+        "name": "https://schema.org/name",
+        "type": "@type"
+      },
+      "@id": "https://w3id.org/vital-records#Facility"
+    },
+    "Father": {
+      "@context": {
+        "@protected": true,
+        "address": {"@id": "https://schema.org/address", "@type": "@id"},
+        "birthDate": {"@id": "https://w3id.org/vital-records#birthDate", "@type": "http://www.w3.org/2001/XMLSchema#dateTime"},
+        "birthPlace": {"@id": "https://w3id.org/vital-records#birthPlace", "@type": "@id"},
+        "educationLevel": {"@id": "https://w3id.org/vital-records#educationLevel", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "hispanicBackground": {"@id": "https://w3id.org/vital-records#hispanicBackground", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "id": "@id",
+        "mailingAddress": {"@id": "https://w3id.org/vital-records#mailingAddress", "@type": "@id"},
+        "name": "https://schema.org/name",
+        "namePriorToMarriage": {"@id": "https://w3id.org/vital-records#namePriorToMarriage", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "race": {"@id": "https://w3id.org/vital-records#race", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "residenceAddress": {"@id": "https://w3id.org/vital-records#residenceAddress", "@type": "@id"},
+        "socialSecurityNumber": {"@id": "https://w3id.org/vital-records#socialSecurityNumber", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "type": "@type"
+      },
+      "@id": "https://w3id.org/vital-records#Father"
+    },
+    "Mother": {
+      "@context": {
+        "@protected": true,
+        "address": {"@id": "https://schema.org/address", "@type": "@id"},
+        "birthDate": {"@id": "https://w3id.org/vital-records#birthDate", "@type": "http://www.w3.org/2001/XMLSchema#dateTime"},
+        "birthPlace": {"@id": "https://w3id.org/vital-records#birthPlace", "@type": "@id"},
+        "cigaretteUsage": {"@id": "https://w3id.org/vital-records#cigaretteUsage", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "educationLevel": {"@id": "https://w3id.org/vital-records#educationLevel", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "foodAssistanceDuringPregnancy": {"@id": "https://w3id.org/vital-records#foodAssistanceDuringPregnancy", "@type": "http://www.w3.org/2001/XMLSchema#boolean"},
+        "height": {"@id": "https://w3id.org/vital-records#height", "@type": "@id"},
+        "hispanicBackground": {"@id": "https://w3id.org/vital-records#hispanicBackground", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "id": "@id",
+        "lastMensesDate": {"@id": "https://w3id.org/vital-records#lastMensesDate", "@type": "http://www.w3.org/2001/XMLSchema#date"},
+        "mailingAddress": {"@id": "https://w3id.org/vital-records#mailingAddress", "@type": "@id"},
+        "married": {"@id": "https://w3id.org/vital-records#married", "@type": "http://www.w3.org/2001/XMLSchema#boolean"},
+        "medicalRecordNumber": {"@id": "https://w3id.org/vital-records#medicalRecordNumber", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "name": "https://schema.org/name",
+        "namePriorToMarriage": {"@id": "https://w3id.org/vital-records#namePriorToMarriage", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "prePregnancyWeight": {"@id": "https://w3id.org/vital-records#prePregnancyWeight", "@type": "@id"},
+        "pregnancyOutcome": {"@id": "https://w3id.org/vital-records#pregnancyOutcome", "@type": "@id"},
+        "race": {"@id": "https://w3id.org/vital-records#race", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "residenceAddress": {"@id": "https://w3id.org/vital-records#residenceAddress", "@type": "@id"},
+        "socialSecurityNumber": {"@id": "https://w3id.org/vital-records#socialSecurityNumber", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "type": "@type",
+        "weightAtDelivery": {"@id": "https://w3id.org/vital-records#weightAtDelivery", "@type": "@id"}
+      },
+      "@id": "https://w3id.org/vital-records#Mother"
+    },
+    "Newborn": {
+      "@context": {
+        "@protected": true,
+        "abnormalCondition": {"@id": "https://w3id.org/vital-records#abnormalCondition", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "apgarScore": {"@id": "https://w3id.org/vital-records#apgarScore", "@type": "@id"},
+        "birthDate": {"@id": "https://w3id.org/vital-records#birthDate", "@type": "http://www.w3.org/2001/XMLSchema#dateTime"},
+        "birthLength": {"@id": "https://w3id.org/vital-records#birthLength", "@type": "@id"},
+        "birthOrder": {"@id": "https://w3id.org/vital-records#birthOrder", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "birthPlace": {"@id": "https://w3id.org/vital-records#birthPlace", "@type": "@id"},
+        "birthPlurality": {"@id": "https://w3id.org/vital-records#birthPlurality", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "birthWeight": {"@id": "https://w3id.org/vital-records#birthWeight", "@type": "@id"},
+        "breastfed": {"@id": "https://w3id.org/vital-records#breastfed", "@type": "http://www.w3.org/2001/XMLSchema#boolean"},
+        "congenitalAnomaly": {"@id": "https://w3id.org/vital-records#congenitalAnomaly", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "firstPrenatalVisitDate": {"@id": "https://w3id.org/vital-records#firstPrenatalVisitDate", "@type": "http://www.w3.org/2001/XMLSchema#dateTime"},
+        "gender": {"@id": "https://w3id.org/vital-records#gender", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "gestationEstimation": {"@id": "https://w3id.org/vital-records#gestationEstimation", "@type": "@id"},
+        "height": {"@id": "https://w3id.org/vital-records#height", "@type": "@id"},
+        "id": "@id",
+        "infectionPresentOrTreated": {"@id": "https://w3id.org/vital-records#infectionPresentOrTreated", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "laborAndDeliveryCharacteristic": {"@id": "https://w3id.org/vital-records#laborAndDeliveryCharacteristic", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "laborOnset": {"@id": "https://w3id.org/vital-records#laborOnset", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "lastPrenatalVisitDate": {"@id": "https://w3id.org/vital-records#lastPrenatalVisitDate", "@type": "http://www.w3.org/2001/XMLSchema#dateTime"},
+        "maternalMorbidity": {"@id": "https://w3id.org/vital-records#maternalMorbidity", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "maternalRiskFactor": {"@id": "https://w3id.org/vital-records#maternalRiskFactor", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "medicalRecordNumber": {"@id": "https://w3id.org/vital-records#medicalRecordNumber", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "methodOfDelivery": {"@id": "https://w3id.org/vital-records#methodOfDelivery", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "name": "https://schema.org/name",
+        "obstetricProcedure": {"@id": "https://w3id.org/vital-records#obstetricProcedure", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "parent": {"@id": "https://w3id.org/vital-records#parent", "@type": "@id"},
+        "sex": {"@id": "https://w3id.org/vital-records#sex", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "status": {"@id": "https://w3id.org/vital-records#status", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "totalPrenatalVisits": {"@id": "https://w3id.org/vital-records#totalPrenatalVisits", "@type": "http://www.w3.org/2001/XMLSchema#positiveInteger"},
+        "transferredToFacility": {"@id": "https://w3id.org/vital-records#transferredToFacility", "@type": "@id"},
+        "type": "@type"
+      },
+      "@id": "https://w3id.org/vital-records#Newborn"
+    },
+    "Observation": "https://schema.org/Observation",
+    "PostalAddress": "https://schema.org/PostalAddress",
+    "PregnancyOutcome": {
+      "@context": {
+        "@protected": true,
+        "eventDate": {"@id": "https://w3id.org/vital-records#eventDate", "@type": "http://www.w3.org/2001/XMLSchema#dateTime"},
+        "id": "@id",
+        "liveBirth": {"@id": "https://w3id.org/vital-records#liveBirth", "@type": "http://www.w3.org/2001/XMLSchema#boolean"},
+        "otherOutcome": {"@id": "https://w3id.org/vital-records#otherOutcome", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+        "type": "@type"
+      },
+      "@id": "https://w3id.org/vital-records#PregnancyOutcome"
+    },
+    "additionalName": {"@id": "https://schema.org/additionalName", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+    "addressCountry": "https://schema.org/addressCountry",
+    "addressLocality": "https://schema.org/addressLocality",
+    "addressRegion": "https://schema.org/addressRegion",
+    "familyName": {"@id": "https://schema.org/familyName", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+    "givenName": {"@id": "https://schema.org/givenName", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+    "id": "@id",
+    "postalCode": {"@id": "https://schema.org/postalCode", "@type": "http://www.w3.org/2001/XMLSchema#string"},
+    "streetAddress": "https://schema.org/streetAddress",
+    "type": "@type"
+  }
+}

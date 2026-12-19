@@ -1,6 +1,6 @@
 # NAPHSIS Digital Issuance Framework compatibility
 
-**Assessment date 15 December 2026.** On a prepared device, QRed can check
+**Assessment date 15 December 2026. Birth barcode update 18 December 2026.** On a prepared device, QRed can check
 a W3C birth certificate QR and the issuer-signed contents of an ISO mdoc.
 Operators can distribute W3C issuer authorizations in a signed registry and
 install mdoc issuing-authority certificates in the verifier release.
@@ -74,12 +74,18 @@ flowchart TD
 [Attachment C](https://edge.growthzonecms.com/sites/2304/2026/12/Attachment-C-Technical-Requirements.pdf)
 and [Attachment D](https://edge.growthzonecms.com/sites/2304/2026/12/Attachment-D-RFI-BPS-for-Digital-Issuance-Framework_Attachment-D_Additional-Operational-Requirements_11.19.26.pdf)
 describe the target profile and operational recommendations.
+[Attachment E, page 2](https://edge.growthzonecms.com/sites/2304/2026/12/Attachment-E-W3C-Printed-Verifiable-Barcode-Requirements.pdf#page=2)
+references Vital Records `v1rc4`. QRed bundles that context alongside
+`v1rc1` for offline verification. The v1rc4 reader can compare a signed
+certificate number, registration date, certification date and sex. It
+keeps sex and gender separate. Tests use fictional v1rc4 data. A pilot
+still needs independently issued barcodes and physical print tests.
 
 | Area | Assessment |
 | --- | --- |
 | Identifiers (C pp. 1, 7–8) | QRed supports a constrained `did:web` profile including government `.gov` names. It uses approved public keys from the signed snapshot. With explicit consent, [optional lookup](EXTERNAL_KEYS.md) can retrieve a public signing key via did:web or cheqd. This supplies no authority to issue vital records. A NAPHSIS deployment would need to enforce its government-domain profile and validate DID documents, controllers and assertion methods during enrollment and rotation. General DID 1.1 resolution is outside this implementation. Existing HTTPS issuer and `did:key` support remains available. |
 | Data and transport (C pp. 1–5, D pp. 1–4) | The [reader](ARCHITECTURE.md#birth-certificate-qr) checks VC Data Model v2 contexts and a pinned vital-records vocabulary subset using VC1-R, Base45 and CBOR-LD registry 1. It reads that signed payload from QR or PDF417 using the camera, images and PDFs. Support for the [W3C license PDF417 profile](ARCHITECTURE.md#w3c-pdf417-barcodes) is separate. Remaining gaps include biometric payloads, the full 24-field model and deceased/amended indicators. NAPHSIS would need to host its vocabulary, downloadable verifier and issuance barcode software. D recommends a `.us` verifier site, distinct from jurisdictional `.gov` identifiers. |
-| Proof and disclosure (C pp. 5–8) | The reader checks one P-256 `ecdsa-rdfc-2019` assertion. The registry authority signs snapshots separately using ML-DSA-65 or legacy ES256. Neither implements selective disclosure. C p. 6 names `ecdsa-sd-2023` and SD-JWT, while its p. 8 table says `ecdsa-rdfc-2023`. Resolve this discrepancy with NAPHSIS before selecting a profile. [W3C §3.6](https://www.w3.org/TR/vc-di-ecdsa/#ecdsa-sd-2023) describes `ecdsa-sd-2023`. |
+| Proof and disclosure (C pp. 5–8) | The reader checks one P-256 `ecdsa-rdfc-2019` assertion. The registry authority signs snapshots separately using ML-DSA-65 or legacy ES256. Neither implements selective disclosure. [Question 20](https://edge.growthzonecms.com/sites/2304/2026/12/RFI-Questions-121826.pdf) corrects the Attachment C table to `ecdsa-sd-2023`. Support for that suite remains separate from the printed barcode proof. [W3C §3.6](https://www.w3.org/TR/vc-di-ecdsa/#ecdsa-sd-2023) describes `ecdsa-sd-2023`. |
 | Lifecycle and wallets (C pp. 2–5, D p. 1) | No wallet is required to read paper. VCALM, OAuth-protected lifecycle APIs, OpenID4VCI, general OpenID4VP requests, multi-wallet interoperability testing and system-to-system verification APIs remain outside the reader. |
 | Recalls (C p. 7, D pp. 1–2) | [Cached W3C lists](TRUSTED_ISSUERS.md#w3c-credential-status) support individual revocation, suspension and notice of a newer version. The jurisdiction must publish compatible signed lists and agree how its amendments and recalls map to each purpose. Missing or stale evidence leaves status unknown. A refresh alone does not revoke the original. |
 

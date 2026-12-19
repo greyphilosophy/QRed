@@ -166,3 +166,27 @@ it("keeps partial layouts uncertain and respects a more specific explicit label"
     line(60, "Name of mother: Jane Doe"), line(150, "Father information"));
   expect(complete.map(f => f.status)).toEqual(["match", "match"]);
 });
+
+it("keeps v1rc4 sex and gender separate while preserving the earlier sex label for gender", () => {
+  const gender = { id: "gender", value: "Male" };
+  const fields = [{ ...gender, requireLabel: true }, { id: "sex", value: "M", requireLabel: true }];
+  expect(match([gender], line(0, "Sex: Male"))[0].status).toBe("match");
+  expect(match(fields, line(0, "Sex: M"), line(40, "Gender: Male")).map(f => f.status)).toEqual(["match", "match"]);
+  expect(match(fields, line(0, "Sex: Male"), line(40, "Gender: M")).map(f => f.status)).toEqual(["different", "different"]);
+  expect(match(fields, line(0, "Sex: Male"), line(40, "Male")).map(f => f.status)).toEqual(["missing", "different"]);
+  const rows = [line(0, "Child information"), line(20, "Sex at birth: M"), line(80, "Mother information")];
+  expect(match(fields, ...rows).map(f => f.status)).toEqual(["missing", "match"]);
+});
+
+it("compares v1rc4 dates and certificate numbers under their own headings only", () => {
+  const fields = [birth, { id: "registrationDate", value: "2023-10-06", requireLabel: true },
+    { id: "certificationDate", value: "2023-10-07", requireLabel: true },
+    { id: "certificateNumber", value: "00123", requireLabel: true }];
+  const rows = [line(0, "Date of birth: 2023-10-05"), line(40, "Date of registration: 2023-10-06"),
+    line(80, "Certification date: 2023-10-07"), line(120, "Certificate number: 00123")];
+  expect(match(fields, ...rows).map(f => f.status)).toEqual(Array(4).fill("match"));
+  expect(match(fields, line(0, "Registration date: 10/06/2023"))[1].status).toBe("uncertain");
+  expect(match(fields, line(0, "Registration date: 2023-10-05"), line(40, "Issued: 2023-10-07"),
+    line(80, "Certificate number: 00124"), line(140, "00123")).map(f => f.status))
+    .toEqual(["missing", "different", "missing", "different"]);
+});

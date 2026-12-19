@@ -1,5 +1,6 @@
 import { genericAliases, templateLabels } from "../verifier/credentialLabels.js";
-import { paperTerm, VITAL } from "./paperTerms.js";
+import { paperTerm } from "./paperTerms.js";
+import { vitalContexts, VITAL_RC4 } from "./vitalRecords.js";
 import { isIssuerDid, isIssuerMethod } from "./issuerKey.js";
 import { check, record, plain, timestamp } from "./profile.js";
 
@@ -23,9 +24,9 @@ export function readProfile(credential) {
   check(from < until);
 
   const context = credential["@context"][1];
-  if (context === VITAL) {
+  if (vitalContexts.has(context)) {
     check(type[1] === "BirthCertificateCredential");
-    return { fields: birthFields(subject), credentialType: type[1], from, created, until };
+    return { fields: birthFields(subject, context === VITAL_RC4), credentialType: type[1], from, created, until };
   }
   const credentialType = Object.hasOwn(context, plain(type[1])) ? context[type[1]] : type[1];
   check(paperTerm(credentialType));
@@ -50,21 +51,29 @@ function textFields(subject, context, credentialType) {
   return fields;
 }
 
-function birthFields(subject) {
-  record(subject, ["type", "newborn"], ["certificationDate"]);
+function birthFields(subject, rc4) {
+  record(subject, ["type", "newborn"], rc4
+    ? ["certificationDate", "registrationDate", "certificateNumber"] : ["certificationDate"]);
   check(subject.type === "BirthCertificate");
   if (subject.certificationDate !== undefined) timestamp(subject.certificationDate);
+  if (subject.registrationDate !== undefined) timestamp(subject.registrationDate);
   const child = subject.newborn;
-  record(child, ["type", "name", "birthDate"], ["gender", "birthPlace", "parent"]);
+  record(child, ["type", "name", "birthDate"], ["gender", "birthPlace", "parent", ...(rc4 ? ["sex"] : [])]);
   check(child.type === "Newborn");
   timestamp(child.birthDate);
   const fields = [];
-  function add(id, label, value) {
-    if (value !== undefined) fields.push({ id, label, value: plain(value) });
+  function add(id, label, value, requireLabel = false) {
+    if (value !== undefined) fields.push({ id, label, value: plain(value), ...(requireLabel && { requireLabel }) });
   }
   add("name", "Name", child.name);
   add("birthDate", "Date of birth", child.birthDate.slice(0, 10));
-  add("gender", "Gender", child.gender);
+  add("gender", "Gender", child.gender, rc4);
+  if (rc4) {
+    add("sex", "Sex", child.sex, true);
+    add("certificateNumber", "Certificate number", subject.certificateNumber, true);
+    add("registrationDate", "Registration date", subject.registrationDate?.slice(0, 10), true);
+    add("certificationDate", "Certification date", subject.certificationDate?.slice(0, 10), true);
+  }
   if (child.birthPlace !== undefined) {
     const labels = { streetAddress: "Street", addressLocality: "Locality", addressRegion: "Region",
       postalCode: "Postal code", addressCountry: "Country" };
