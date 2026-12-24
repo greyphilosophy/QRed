@@ -289,3 +289,97 @@ esac
   assert.equal(git("diff", "--name-only", "HEAD^", "HEAD"), [fdic + "/domains.json", fdic + "/release.json"].join("\n"));
   assert.match(git("-C", "destination", "branch", "--list", "automation/registry-fdic-*"), /registry-fdic-[0-9a-f]{20}$/);
 });
+
+test("CRL proposals append only to the inspected bot head and never replace concurrent work", t => {
+  const cwd = mkdtempSync(join(tmpdir(), "qred-crl-review-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const branch = "automation/registry-crl-" + "a".repeat(20);
+  const env = { ...process.env, HOME: cwd, PATH: cwd + ":" + process.env.PATH,
+    GITHUB_REPOSITORY: "local/fixture", GITHUB_STEP_SUMMARY: join(cwd, "summary"), GIT_CONFIG_NOSYSTEM: "1",
+    BRANCH: branch };
+  const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: "pipe" }).trim();
+  const dir = "frontend/src/registry/crl";
+  const write = (name, value) => writeFileSync(join(cwd, name), value);
+  for (const path of [dir, "tools/ci", "frontend/scripts"]) mkdirSync(join(cwd, path), { recursive: true });
+  write("tools/ci/refreshPendingCrl.mjs", read("tools/ci/refreshPendingCrl.mjs"));
+  // Isolate Git publication from signature checks covered by updateCrl.test.js.
+  write("frontend/src/parseJson.js", "export const parseJson = JSON.parse;");
+  write("frontend/scripts/updateCrl.mjs", `
+    export async function refreshPending(pending, candidate) {
+      if (pending.bytes.equals(candidate.bytes)) return null;
+      if (pending.release.sha256 !== "pending" || candidate.release.sha256 !== "fresh") throw Error("wrong inputs");
+      return candidate;
+    }
+  `);
+  write("gh", `#!/bin/bash
+set -eu
+case "$1 $2" in
+  "pr list") printf '%s\\t526\\n' "$BRANCH" ;;
+  "auth setup-git") ;;
+  "api "*/commits*)
+    printf '[{"sha":"%s","author":{"login":"%s"},"committer":{"login":"github-actions[bot]"},"parents":[{}]}]' "$TIP" "$AUTHOR" ;;
+  "api repos/local/fixture/pulls/526")
+    if [[ -e seen && $RACE == yes ]]; then git -C remote update-ref "refs/heads/$BRANCH" "$OTHER"; fi
+    touch seen
+    printf '{"state":"open","draft":false,"user":{"login":"github-actions[bot]"},"commits":1,"base":{"ref":"main"},"head":{"repo":{"full_name":"local/fixture"},"ref":"%s","sha":"%s"}}' "$BRANCH" "$TIP" ;;
+  *) exit 2 ;;
+esac
+`);
+  execFileSync("chmod", ["+x", join(cwd, "gh")]);
+  const put = value => {
+    write(dir + "/lists.json", value);
+    write(dir + "/release.json", JSON.stringify({ sha256: value }) + "\n");
+  };
+  const commit = () => {
+    git("add", "--", dir);
+    git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-m", "snapshot");
+    return git("rev-parse", "HEAD");
+  };
+  git("init", "-b", "main");
+  git("init", "--bare", "-b", "main", "remote");
+  git("remote", "add", "origin", join(cwd, "remote"));
+  put("base");
+  const base = commit();
+  git("push", "origin", "HEAD:main");
+  put("pending");
+  env.TIP = commit();
+  git("push", "origin", "HEAD:refs/heads/" + branch);
+  write("extra", "unreviewed");
+  git("add", "extra");
+  env.OTHER = commit();
+  git("push", "origin", "HEAD:refs/heads/other");
+  git("reset", "--hard", base);
+  put("fresh");
+  const propose = () => {
+    git("reset", "--quiet", "HEAD");
+    rmSync(join(cwd, "seen"), { force: true });
+    return spawnSync("bash", [join(root, "tools/ci/propose_registry.sh"), "Crl"], { cwd, env, encoding: "utf8" });
+  };
+  const tip = () => git("-C", "remote", "rev-parse", branch);
+  env.RACE = "no";
+  env.AUTHOR = "maintainer";
+  assert.match(propose().stderr, /manual edits/);
+  assert.equal(tip(), env.TIP);
+  env.AUTHOR = "github-actions[bot]";
+  env.RACE = "yes";
+  const race = propose();
+  assert.notEqual(race.status, 0);
+  assert.match(race.stderr, /stale info|rejected|cannot lock ref/);
+  assert.equal(tip(), env.OTHER);
+  const initial = env.TIP;
+  env.TIP = env.OTHER;
+  env.RACE = "no";
+  assert.match(propose().stderr, /unexpected files/);
+  git("-C", "remote", "update-ref", "refs/heads/" + branch, initial);
+  env.TIP = initial;
+  const result = propose();
+  assert.equal(result.status, 0, result.stderr);
+  const pushed = tip();
+  assert.equal(git("-C", "remote", "rev-parse", pushed + "^"), initial);
+  assert.equal(git("-C", "remote", "show", pushed + ":" + dir + "/lists.json"), "fresh");
+  assert.equal(git("-C", "remote", "rev-parse", "main"), base);
+  assert.equal(git("rev-parse", "HEAD"), base);
+  env.TIP = pushed;
+  assert.equal(propose().status, 0);
+  assert.equal(tip(), pushed);
+});

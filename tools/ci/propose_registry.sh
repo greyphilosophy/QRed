@@ -25,10 +25,21 @@ prefix="automation/registry-$provider-"
 branch="$prefix$revision"
 title="Review $label update ($revision)"
 
-# Keep at most one open review per source, even when a new snapshot arrives every day.
-open=$(gh pr list --state open --base main --limit 100 --json headRefName,isCrossRepository \
-  --jq '.[] | select(.isCrossRepository == false) | .headRefName')
+# Keep one review per source. Only signed CRL snapshots support per-issuer refreshes.
+open=$(gh pr list --state open --base main --limit 100 --json headRefName,isCrossRepository,number \
+  --jq '.[] | select(.isCrossRepository == false) | [.headRefName, .number] | @tsv')
 if grep -q "^$prefix" <<< "$open"; then
+  if [[ $provider == crl ]]; then
+    pending=$(grep "^$prefix" <<< "$open")
+    if [[ ! $pending =~ ^automation/registry-crl-[0-9a-f]{20}[[:blank:]]([0-9]+)$ ]]; then
+      echo "::error::Ambiguous CRL review. Inspect the open proposals manually."
+      exit 1
+    fi
+    number=${BASH_REMATCH[1]}
+    gh auth setup-git
+    node tools/ci/refreshPendingCrl.mjs "$number" >> "$GITHUB_STEP_SUMMARY"
+    exit 0
+  fi
   echo "A $label update is already under review." >> "$GITHUB_STEP_SUMMARY"
   exit 0
 fi

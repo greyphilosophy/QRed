@@ -797,7 +797,7 @@
     "tools/ci/test_documentation.test.mjs": {"features":["tooling"],"levels":["integration","unit"],"resources":["git","node"]},
     "tools/ci/test_inventory.test.mjs": {"features":["tooling"],"levels":["integration","unit"],"resources":["git","node"]},
     "tools/ci/test_selection.test.mjs": {"features":["tooling"],"levels":["integration","unit"],"resources":["node"]},
-    "tools/ci/test_toolchain_config.test.mjs": {"features":["deployment","security","tooling"],"levels":["integration","unit"],"resources":["git","node"]},
+    "tools/ci/test_toolchain_config.test.mjs": {"features":["deployment","offline","security","tooling"],"levels":["integration","unit"],"resources":["git","node"]},
     "tools/ci/test_verify_e2e_partitions.py": {"features":["tooling"],"levels":["unit"],"resources":["python"]},
     "tools/ci/verify_e2e_partitions.py": {"features":["tooling"],"levels":["integration"],"resources":["python"]},
     "tools/ci/verify_frontend_split.test.mjs": {"features":["tooling"],"levels":["unit"],"resources":["node"]},
