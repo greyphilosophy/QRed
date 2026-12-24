@@ -158,6 +158,34 @@ export function chooseNewer(previous, proposed) {
   return proposed;
 }
 
+// A failed download can leave the daily candidate behind an open proposal for one issuer.
+export function mergeLists(pending, candidate) {
+  return pending.map((saved, i) => {
+    const fresh = candidate[i];
+    check(saved.issuerSha256 === fresh.issuerSha256, "issuer order");
+    if (saved.der === fresh.der) return saved;
+    if (BigInt(fresh.number) < BigInt(saved.number)) return chooseNewer(fresh, saved);
+    return chooseNewer(saved, fresh);
+  });
+}
+
+export async function refreshPending(pending, candidate, now = new Date()) {
+  const roots = authorities();
+  const saved = await checkSnapshot(pending, roots);
+  const fresh = await checkSnapshot(candidate, roots);
+  const checkedAt = candidate.release.checkedAt;
+  check(pending.release.checkedAt <= checkedAt && checkedAt <= now.toISOString(), "clock rollback");
+  const lists = mergeLists(saved, fresh);
+  if (lists.every((row, i) => row === saved[i])) return null;
+  for (const [i, row] of lists.entries()) {
+    if (row !== saved[i]) check(row.checkedAt === checkedAt && now < new Date(row.nextUpdate), "stale update");
+  }
+  const bytes = encode(lists);
+  const next = { bytes, release: { checkedAt, sha256: sha256(bytes) } };
+  await checkSnapshot(next, roots);
+  return next;
+}
+
 export async function update(current, fetcher = fetch, now = new Date(), warn = console.warn) {
   const roots = authorities();
   const previous = await checkSnapshot(current, roots);

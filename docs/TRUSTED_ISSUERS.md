@@ -123,7 +123,19 @@ these registry checks. Run the commands below from the repository root.
 `--check` validates local input without a network connection. `--update`
 checks the upstream release. Inspect proposed data and metadata in Git,
 review key changes and rerun the tests. The job stages only the data files
-for its source. A pending review holds further proposals for that source.
+for its source. A pending review holds further proposals for that source,
+except for [signer revocations](#mobile-license-signer-revocations).
+
+For signer revocations, the job rechecks both snapshots against the trusted
+roots on main. It appends a commit to the existing bot PR only when a signed
+list advances in both number and publication time. Each issuer keeps its
+newest verified list even if another source fails. Identical signed bytes
+retain their original check date. The branch name identifies the initial
+proposal. Review the latest commit and its CI results after every refresh.
+The job stops for manual inspection on conflicting lists, manual edits,
+unexpected files, draft reviews or a concurrent branch update. Review the
+affected PR before rerunning the job. Merging remains a separate decision.
+
 If Actions cannot open a PR, the job summary links to the proposed branch.
 After resolving the failure, rerun the failed job. It reuses the branch only
 if its sole parent matches the run’s base and its entire tree matches the

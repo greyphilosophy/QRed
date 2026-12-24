@@ -4,7 +4,7 @@ import { createHash, X509Certificate } from "node:crypto";
 import { Enumerated, Integer } from "asn1js";
 import { Certificate, CertificateRevocationList } from "pkijs";
 import { expect, it, vi } from "vitest";
-import { checkSnapshot, chooseNewer, inspectList, readSnapshot, update } from "./updateCrl.mjs";
+import { checkSnapshot, chooseNewer, inspectList, mergeLists, readSnapshot, refreshPending, update } from "./updateCrl.mjs";
 import originals from "../src/registry/universal-verify/trust-list.json" with { type: "json" };
 
 const { AbortSignal, Response } = globalThis;
@@ -137,4 +137,31 @@ it("bounds anonymous requests, accepts PEM or DER and retains the reviewed copy 
   }
   await expect(update(snapshot, fetcher, new Date(now.getTime() + 101 * 86400000), warn)).rejects.toThrow(/all sources/);
   await expect(update(snapshot, fetcher, new Date(now.getTime() - 1), warn)).rejects.toThrow(/clock/);
+});
+
+it("advances issuers independently without replacing a newer pending list on download failure", () => {
+  const list = (issuerSha256, number) => ({ issuerSha256, number: String(number), thisUpdate: "2026-12-0" + number,
+    der: issuerSha256 + number });
+  const pending = [list("a", 3), list("b", 1), list("c", 2)];
+  const daily = [list("a", 1), list("b", 3), { ...pending[2], checkedAt: "later" }];
+  const merged = mergeLists(pending, daily);
+  expect(merged).toEqual([pending[0], daily[1], pending[2]]);
+  expect(mergeLists(merged, daily)).toEqual(merged);
+  for (const conflict of [{ ...pending[0], der: "different" }, { ...daily[0], thisUpdate: "2026-12-04" },
+    { ...pending[0], number: "4", der: "same date" }, daily[1]]) {
+    expect(() => mergeLists(pending, [conflict, ...daily.slice(1)])).toThrow();
+  }
+});
+
+it("checks both signed snapshots and ignores repeated downloads", async () => {
+  const later = new Date(+now + 1000);
+  const again = { ...snapshot, release: { ...snapshot.release, checkedAt: later.toISOString() } };
+  expect(await refreshPending(snapshot, again, later)).toBeNull();
+  await expect(refreshPending(again, snapshot, later)).rejects.toThrow(/clock/);
+  await expect(refreshPending(snapshot, again, now)).rejects.toThrow(/clock/);
+  const bytes = decode(rows[0]);
+  bytes[bytes.length - 1] ^= 1;
+  const bad = copy([{ ...rows[0], der: bytes.toString("base64") }, ...rows.slice(1)]);
+  await expect(refreshPending(bad, snapshot, now)).rejects.toThrow(/signature/);
+  await expect(refreshPending(snapshot, bad, now)).rejects.toThrow(/signature/);
 });
