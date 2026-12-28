@@ -23,7 +23,8 @@ it("reconstructs every stored index from signed bytes using only the reviewed CA
   try {
     const verified = await checkSnapshot(snapshot);
     expect(verified).toEqual(rows);
-    expect(verified.map(row => row.province)).toEqual(["US-CA", "US-CO", "US-GA", "US-GA", "US-HI", "US-MT", "US-NM", "US-OH", "US-PR"]);
+    expect(verified.map(row => row.province)).toEqual(["US-CA", "US-CO", "US-GA", "US-GA", "US-HI", "US-MT", "US-NM", "US-OH", "US-PR",
+      "US-AR", "US-AR", "US-AR", "US-AR"]);
     expect(new Set(verified.map(row => row.issuerSha256)).size).toBe(rows.length);
   } finally { vi.useRealTimers(); }
 });
@@ -117,17 +118,19 @@ it("requires increasing issue time and counter even beyond JavaScript number pre
 it("bounds anonymous requests, accepts PEM or DER and retains the reviewed copy on individual failures", async () => {
   const warn = vi.fn();
   const fetcher = vi.fn(async url => {
-    const row = rows.find(item => item.source === url);
+    const row = rows.find(item => (item.distributionPoint ?? item.source) === url);
     if (row === rows[0]) return new Response("invalid");
     if (row === rows[1]) return new Response("-----BEGIN X509 CRL-----\n" + row.der + "\n-----END X509 CRL-----\n");
     return new Response(decode(row));
   });
   expect(await update(snapshot, fetcher, now, warn)).toBeNull();
-  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(rows.map(r => r.source));
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(rows.map(r => r.distributionPoint ?? r.source));
   expect(warn).toHaveBeenCalledWith(expect.stringContaining(rows[0].source));
   expect(warn).toHaveBeenCalledTimes(1 + rows.slice(1).filter(row => Date.parse(row.nextUpdate) <= now).length);
   for (const [url, options] of fetcher.mock.calls) {
-    expect(url).toMatch(/^https:\/\//);
+    if (url.startsWith("http:")) {
+      expect(url).toMatch(/^http:\/\/mdl\.dfa\.arkansas\.gov\/us-ar-prod-iaca-(apple|google|idemia|samsung)-wallet\.crl$/);
+    } else expect(url).toMatch(/^https:\/\//);
     expect(options).toMatchObject({ credentials: "omit", redirect: "error" });
     expect(options.signal).toBeInstanceOf(AbortSignal);
   }
@@ -164,4 +167,47 @@ it("checks both signed snapshots and ignores repeated downloads", async () => {
   const bad = copy([{ ...rows[0], der: bytes.toString("base64") }, ...rows.slice(1)]);
   await expect(refreshPending(bad, snapshot, now)).rejects.toThrow(/signature/);
   await expect(refreshPending(snapshot, bad, now)).rejects.toThrow(/signature/);
+});
+
+it("binds each Arkansas wallet to its own signed list and rejects swaps and stale downloads", async () => {
+  const wallets = rows.filter(row => row.province === "US-AR");
+  expect(wallets.map(row => row.wallet)).toEqual(["Apple", "Google", "IDEMIA", "Samsung"]);
+  for (const row of wallets) {
+    expect(row.distributionPoint).toBe("http://mdl.dfa.arkansas.gov/us-ar-prod-iaca-" + row.wallet.toLowerCase() + "-wallet.crl");
+    const pem = originals.find(item => item.issuer_id === row.issuerId).certificates[0].data;
+    const cert = Certificate.fromBER(new X509Certificate(pem).raw);
+    const list = CertificateRevocationList.fromBER(decode(row));
+    const authority = { cert, metadata: row };
+    expect(inspectList(list, authority, row.thisUpdate).number).toBe(row.number);
+    expect(() => inspectList(list, authority, row.nextUpdate)).toThrow(/time window/);
+    if (list.version === 0) {
+      expect(row.number).toBeNull();
+      list.crlExtensions = example().list.crlExtensions;
+      expect(() => inspectList(list, authority, row.thisUpdate)).toThrow(/v1/);
+    }
+  }
+  const swapped = rows.map(row => row === wallets[0] ? { ...row, der: wallets[1].der } : row);
+  await expect(checkSnapshot(copy(swapped))).rejects.toThrow(/issuer/);
+  const { list, inspect } = example();
+  list.version = 0;
+  delete list.crlExtensions;
+  expect(inspect).toThrow(/v1/);
+});
+
+it("orders unnumbered lists by signed time and disallows downgrading a numbered list", () => {
+  const old = { der: "a", number: null, thisUpdate: "2026-07-01" };
+  const next = { der: "b", number: null, thisUpdate: "2026-10-01" };
+  expect(chooseNewer(old, next)).toBe(next);
+  expect(mergeLists([next], [old])).toEqual([next]);
+  expect(() => chooseNewer(next, old)).toThrow(/rollback/);
+  expect(() => chooseNewer(old, { ...old, der: "c" })).toThrow(/rollback/);
+  expect(() => chooseNewer({ ...old, number: "3" }, next)).toThrow(/rollback/);
+  expect(chooseNewer(old, { ...next, number: "4" }).number).toBe("4");
+});
+
+it("migrates only the complete pre-Arkansas bot proposal and verifies every retained row", async () => {
+  const previous = copy(rows.slice(0, -4));
+  expect(await refreshPending(previous, snapshot, now)).toEqual(snapshot);
+  await expect(checkSnapshot(previous)).rejects.toThrow(/missing/);
+  await expect(refreshPending(copy(rows.slice(0, -3)), snapshot, now)).rejects.toThrow(/missing/);
 });

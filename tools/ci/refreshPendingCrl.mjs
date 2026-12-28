@@ -46,7 +46,7 @@ function snapshot(ref) {
   const blob = path => execFileSync("git", ["cat-file", "blob", ref + ":" + path], { maxBuffer: 2 * 1024 * 1024 });
   return { bytes: blob(paths[0]), release: parseJson(blob(paths[1])) };
 }
-const next = await refreshPending(snapshot(sha), snapshot(""));
+const next = await refreshPending(snapshot(sha), snapshot(""), new Date(), snapshot("HEAD"));
 function buildCommit() {
   git("read-tree", sha);
   const contents = [next.bytes, JSON.stringify(next.release, null, 2) + "\n"];

@@ -85,10 +85,11 @@ function revocations(roots) {
     assert(roots.some(root => root.sha256 === issuerSha256 && root.identifier === issuerId &&
       root.province === province && root.basis !== "excluded"), "Revocation list has no eligible public root");
     return {
-      kind: "crl", name: issuer, province, identifier: issuerId, use: "Signer revocations only",
-      publisher: issuer, source, checkedAt, retrievedAt: checkedAt.slice(0, 10), number, thisUpdate, nextUpdate, issuerSha256,
+      kind: "crl", name: row.wallet ? issuer + " · " + row.wallet : issuer, province, identifier: issuerId, use: "Signer revocations only",
+      publisher: issuer, source, checkedAt, retrievedAt: checkedAt.slice(0, 10), number: number ?? "Unnumbered", thisUpdate, nextUpdate, issuerSha256,
       sha256: digest(Buffer.from(row.der, "base64")), fingerprintOf: "DER revocation list",
-      method: "Verify the list signature with the identified root. Compare the list number and update window.",
+      method: row.distributionPoint ? "Verify the signature and issue time against the wallet root. Distribution point " + row.distributionPoint :
+        "Verify the list signature with the identified root. Compare the list number and update window.",
     };
   });
 }

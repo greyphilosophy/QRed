@@ -363,19 +363,33 @@ Local certificate and chain checks stay enabled.
 The [offline lists](../frontend/src/registry/crl/lists.json) include each signed
 list in base64 DER and a reproducible index of document signer certificate
 serials. See the [release digest](../frontend/src/registry/crl/release.json).
-The sources cover California, Colorado, two Georgia authorities, Hawaii,
+The sources cover four Arkansas wallets (Apple, Google, IDEMIA and Samsung),
+California, Colorado, two Georgia authorities, Hawaii,
 Montana, New Mexico, Ohio and Puerto Rico. See About QRed for each source, publication,
 next scheduled update and inclusion dates.
 
 After installing frontend dependencies, run
-`node frontend/scripts/updateCrl.mjs --update`. Each HTTPS endpoint and
+`node frontend/scripts/updateCrl.mjs --update`. Each endpoint and
 authority digest is reviewed in [the updater](../frontend/scripts/updateCrl.mjs).
 The Hawaii and Puerto Rico certificates encode HTTP distribution points.
 The updater matches each full address against its pin, then uses HTTPS
-on the same host and path. Redirects are disabled. Only complete, direct
+on the same host and path. Arkansas uses the four exact HTTP addresses in
+its pinned certificates. Only the scheduled updater or a manual update
+contacts them. The browser links to the DFA HTTPS page. An intermediary
+can withhold a list or replay a still-current copy, but the updater checks
+the wallet-specific issuer and signature and rejects rollbacks.
+Redirects are disabled. Only complete, direct
 lists for that authority qualify. The updater checks
 authority identifiers, distribution point, signature, validity, number and
-serials. It rejects rollbacks. Failed sources retain their last reviewed
+serials. Only the four Arkansas pins allow extension-free v1 lists.
+Those lists have no counter or authority key identifier. Signed issue time
+must strictly advance for changed lists. Once numbered, a list must also
+advance its counter and cannot revert to v1.
+
+The four initial Arkansas lists were already overdue when retrieved on
+December 28, 2026. Only those exact signed digests and inclusion time
+qualify for historical storage. Their October 1 deadlines remain unchanged.
+The updater requires a current replacement for each wallet. Failed sources retain their last reviewed
 copies while other sources can advance. If no source succeeds the job fails.
 The offline build rechecks the signed bytes and reproduces each index.
 No address from an imported document is fetched.

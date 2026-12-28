@@ -12,6 +12,16 @@ const maxBytes = 128 * 1024;
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const encode = value => Buffer.from(JSON.stringify(value, null, 2) + "\n");
 const read = path => readFileSync(join(directory, path));
+const arkansas = new Map([
+  ["fe6bd7f3178a235f97747beb8e059599a63b272e50dae22e67e3424ef679d861",
+    { wallet: "Apple", initial: "7655cea9071d4f84de511f0ab82200eab26b285f60828812c624af1d9c5a5902" }],
+  ["68cef1c23c01db156b1b77bfd2f9a7d5384e94c7415131c1581d362c9c6c9134",
+    { wallet: "Google", initial: "b23ac0a0a7c2fa525f443d3157b4940b3e575d25f0a783e29919d46ae6ba7ab4" }],
+  ["45a4c1a5f7e8b7b80d932932ff37ea500153637da3549a30f7723a4e2c7255ac",
+    { wallet: "IDEMIA", initial: "ae9f536219f61e6f6bd966c0a5902bf22176e7b12bb8d5f77b48b548106b04be" }],
+  ["cdef37bf4fe40b87bda9aa101bc4b7582c96ac1aa053bd46fc4e81dca689c46c",
+    { wallet: "Samsung", initial: "d8005fb6fc39805ff82284ca2fed5ed7d19c162fb60707b9ca9381b18fd125cb" }],
+]);
 const publications = new Map([
   ["aeca3c4494a6b66ad32805ce9391388fd3b4b0890e420ea62fc2b097cea23c5d",
     "https://crl.dmv.ca.gov/iaca/root"],
@@ -31,6 +41,8 @@ const publications = new Map([
     "https://mdlcrl.dps.ohio.gov/crl/5fcbfff2-7ac0-48c0-ac96-ff2775ed2b44.crl"],
   ["ded9020bea46090c7540724a69fbb50e814d5ea45333dfe1a78a3cd2a7f27270",
     "http://mdl-iaca-colwr.s3.us-gov-east-1.amazonaws.com/crl/028e1db0-61ad-4c87-8592-a45144d58398.crl"],
+  ...Array.from(arkansas, ([pin, { wallet }]) =>
+    [pin, "http://mdl.dfa.arkansas.gov/us-ar-prod-iaca-" + wallet.toLowerCase() + "-wallet.crl"]),
 ]);
 
 function check(ok, reason) {
@@ -58,14 +70,21 @@ function authorities() {
     check(points.length === 1 && points[0].distributionPoint.length === 1 &&
       points[0].distributionPoint[0].type === 6 && points[0].distributionPoint[0].value === publication &&
       (extension("2.5.29.15").valueBlock.valueHexView[0] & 2), "authority scope");
-    const source = publication.replace(/^http:/, "https:");
+    const ar = arkansas.get(issuerSha256);
+    const source = ar ? "https://www.dfa.arkansas.gov/mobile-id/" : publication.replace(/^http:/, "https:");
     check(source.startsWith("https://"), "HTTPS distribution");
     const key = extension("2.5.29.14").valueBlock.valueHexView;
     const issuerId = "x509_aki:" + Buffer.from(key).toString("base64url");
     const subject = oid => cert.subject.typesAndValues.find(field => field.type === oid)?.value.valueBlock.value;
     const issuer = subject("2.5.4.10"), province = subject("2.5.4.8");
     check(issuer && /^US-[A-Z]{2}$/.test(province), "authority identity");
-    return { cert, metadata: { issuer, issuerId, issuerSha256, province, source } };
+    const metadata = { issuer, issuerId, issuerSha256, province, source };
+    if (ar) {
+      check(province === "US-AR" && subject("2.5.4.3") === "US-AR PROD IACA for " + ar.wallet.toUpperCase() + " Wallet",
+        "wallet identity");
+      Object.assign(metadata, { wallet: ar.wallet, distributionPoint: publication });
+    }
+    return { cert, metadata };
   });
 }
 
@@ -92,32 +111,47 @@ function serialsOf(list, issued) {
   return [...serials].sort();
 }
 
-export function inspectList(list, { cert, metadata }, checkedAt) {
-  check(list.version === 1 && list.signature.isEqual(list.signatureAlgorithm) &&
-    list.signature.algorithmId === "1.2.840.10045.4.3.2" && list.signature.algorithmParams === undefined &&
-    list.signatureValue.valueBlock.unusedBits === 0, "signature algorithm");
+function listNumber(list, { cert, metadata }) {
+  check(list.issuer.isEqual(cert.subject), "issuer");
+  if (list.version === 0) {
+    check(arkansas.has(metadata.issuerSha256) && !list.crlExtensions &&
+      !list.revokedCertificates?.some(row => row.crlEntryExtensions), "unexpected v1 list");
+    return null;
+  }
+  check(list.version === 1, "version");
   const extensions = list.crlExtensions?.extensions;
   const aki = extensions?.find(e => e.extnID === "2.5.29.35")?.parsedValue;
   const number = extensions?.find(e => e.extnID === "2.5.29.20")?.parsedValue;
   check(extensions?.length === 2 && extensions.every(ext => !ext.critical) && aki?.keyIdentifier && number,
     "expected complete direct list with a number and authority key identifier");
   const key = Buffer.from(aki.keyIdentifier.valueBlock.valueHexView);
-  check(metadata.issuerId === "x509_aki:" + key.toString("base64url") && list.issuer.isEqual(cert.subject), "issuer");
+  check(metadata.issuerId === "x509_aki:" + key.toString("base64url"), "issuer");
   if (aki.authorityCertSerialNumber || aki.authorityCertIssuer) {
     check(aki.authorityCertSerialNumber?.isEqual(cert.serialNumber) && aki.authorityCertIssuer?.length === 1 &&
       aki.authorityCertIssuer[0].value.isEqual(cert.issuer), "authority reference");
   }
+  return unsigned(number).toString();
+}
+
+export function inspectList(list, { cert, metadata }, checkedAt, historical = false) {
+  check(list.signature.isEqual(list.signatureAlgorithm) &&
+    list.signature.algorithmId === "1.2.840.10045.4.3.2" && list.signature.algorithmParams === undefined &&
+    list.signatureValue.valueBlock.unusedBits === 0, "signature algorithm");
+  const number = listNumber(list, { cert, metadata });
   const issued = list.thisUpdate.value, expires = list.nextUpdate?.value;
   const checked = new Date(checkedAt);
   check(checked.toISOString() === checkedAt && cert.notBefore.value <= issued && expires <= cert.notAfter.value &&
-    issued <= checked && checked < expires && expires - issued <= 100 * 86400000, "time window");
+    issued <= checked && issued < expires && (historical || checked < expires) &&
+    expires - issued <= 100 * 86400000, "time window");
   return { ...metadata, thisUpdate: issued.toISOString(), nextUpdate: expires.toISOString(), checkedAt,
-    number: unsigned(number).toString(), serials: serialsOf(list, issued) };
+    number, serials: serialsOf(list, issued) };
 }
 
-async function authenticate(bytes, authority, checkedAt) {
+async function authenticate(bytes, authority, checkedAt, stored = false) {
   const list = parse(bytes, CertificateRevocationList);
-  const details = inspectList(list, authority, checkedAt);
+  const historical = stored && checkedAt === "2026-12-28T16:31:37.360Z" &&
+    arkansas.get(authority.metadata.issuerSha256)?.initial === sha256(bytes);
+  const details = inspectList(list, authority, checkedAt, historical);
   check(Buffer.from(list.toSchema(true).toBER()).equals(bytes) &&
     await list.verify({ issuerCertificate: authority.cert }), "signature");
   return { ...details, der: Buffer.from(bytes).toString("base64") };
@@ -135,7 +169,7 @@ export async function checkSnapshot({ bytes, release }, roots = authorities()) {
   const verified = await Promise.all(roots.map((authority, index) => {
     const row = rows[index];
     check(typeof row.der === "string" && row.checkedAt <= release.checkedAt, "stored data");
-    return authenticate(Buffer.from(row.der, "base64"), authority, row.checkedAt);
+    return authenticate(Buffer.from(row.der, "base64"), authority, row.checkedAt, true);
   }));
   check(encode(verified).equals(bytes), "derived data mismatch");
   return verified;
@@ -153,7 +187,8 @@ function toDer(bytes) {
 
 export function chooseNewer(previous, proposed) {
   if (previous.der === proposed.der) return previous;
-  check(BigInt(proposed.number) > BigInt(previous.number) && proposed.thisUpdate > previous.thisUpdate,
+  check(proposed.thisUpdate > previous.thisUpdate && (previous.number === null ||
+    (proposed.number !== null && BigInt(proposed.number) > BigInt(previous.number))),
     "rollback or reissued number");
   return proposed;
 }
@@ -164,19 +199,23 @@ export function mergeLists(pending, candidate) {
     const fresh = candidate[i];
     check(saved.issuerSha256 === fresh.issuerSha256, "issuer order");
     if (saved.der === fresh.der) return saved;
-    if (BigInt(fresh.number) < BigInt(saved.number)) return chooseNewer(fresh, saved);
+    if (fresh.thisUpdate < saved.thisUpdate) return chooseNewer(fresh, saved);
     return chooseNewer(saved, fresh);
   });
 }
 
-export async function refreshPending(pending, candidate, now = new Date()) {
+export async function refreshPending(pending, candidate, now = new Date(), baseline = readSnapshot()) {
   const roots = authorities();
-  const saved = await checkSnapshot(pending, roots);
+  // An open bot proposal may predate the four Arkansas pins. Fill only that suffix from reviewed main.
+  const priorCount = roots.length - arkansas.size;
+  const legacy = parseJson(pending.bytes).length === priorCount;
+  const saved = await checkSnapshot(pending, legacy ? roots.slice(0, priorCount) : roots);
+  if (legacy) saved.push(...(await checkSnapshot(baseline, roots)).slice(priorCount));
   const fresh = await checkSnapshot(candidate, roots);
   const checkedAt = candidate.release.checkedAt;
   check(pending.release.checkedAt <= checkedAt && checkedAt <= now.toISOString(), "clock rollback");
   const lists = mergeLists(saved, fresh);
-  if (lists.every((row, i) => row === saved[i])) return null;
+  if (!legacy && lists.every((row, i) => row === saved[i])) return null;
   for (const [i, row] of lists.entries()) {
     if (row !== saved[i]) check(row.checkedAt === checkedAt && now < new Date(row.nextUpdate), "stale update");
   }
@@ -192,7 +231,7 @@ export async function update(current, fetcher = fetch, now = new Date(), warn = 
   const checkedAt = now.toISOString();
   check(checkedAt >= current.release.checkedAt, "clock rollback");
   const outcomes = await Promise.allSettled(roots.map(async (root, i) => {
-    const response = await fetcher(root.metadata.source, {
+    const response = await fetcher(root.metadata.distributionPoint ?? root.metadata.source, {
       signal: AbortSignal.timeout(20000), credentials: "omit", redirect: "error",
     });
     const next = await authenticate(toDer(await readBounded(response, maxBytes)), root, checkedAt);
@@ -200,7 +239,7 @@ export async function update(current, fetcher = fetch, now = new Date(), warn = 
   }));
   const lists = outcomes.map((result, i) => {
     if (result.status === "fulfilled") return result.value;
-    warn("::warning::Unavailable, stale or invalid CRL. Retaining reviewed copy for " + roots[i].metadata.source);
+    warn("::warning::Unavailable, stale or invalid CRL. Retaining reviewed copy for " + (roots[i].metadata.distributionPoint ?? roots[i].metadata.source));
     return previous[i];
   });
   check(outcomes.some(result => result.status === "fulfilled"), "all sources failed");
