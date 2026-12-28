@@ -578,7 +578,9 @@ and **Mobile license signer revocations**. A listed signer certificate blocks
 disclosure, including wallet age results. A signer may have been revoked since
 publication. Missing or overdue lists leave current status unknown. For
 example, this release has an Illinois issuer certificate but no Illinois
-signer revocation list.
+signer revocation list. Arkansas has separate Apple, Google, IDEMIA and
+Samsung lists. Check the update deadline for the matching wallet. The
+initial four lists were already overdue when added.
 
 #### Compare with paper
 
